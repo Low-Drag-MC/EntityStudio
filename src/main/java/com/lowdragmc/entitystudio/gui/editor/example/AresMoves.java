@@ -243,8 +243,9 @@ public final class AresMoves {
      * @param chainUntil     where it closes; {@link #TO_THE_END} for the end of the clip
      * @param requires       tags it cannot start without — a stage of the chain needs the one before it
      * @param refuses        tags it will not start under, beyond the ones every move refuses
-     * @param flies          whether its clip rises or falls, so that it is played in flying — see
-     *                       {@code WitheredInputExample.flightBlock} for why a mover has to be told
+     * @param flies          whether its clip rises or falls, so that it is played in flying — Unreal's answer
+     *                       to root motion that rises: walking puts a body back on its floor after every move
+     *                       and falling leaves the height to gravity
      * @param restarts       whether pressing it again after its committed part starts it over —
      *                       Unreal's {@code bRetriggerInstancedAbility}
      * @param blendIn        how fast it takes the body over; short for a stage that starts from the
@@ -370,7 +371,7 @@ public final class AresMoves {
      *
      * <p>⚠️ Where the numbers were not the whole story: {@code attacka1} opens with its blade already
      * moving — the clip was authored to be entered from another, and its first 0.45 is that entry, not a
-     * blow (see {@code WitheredSet}'s light stages); {@code attacka2} is one fast stretch holding three
+     * blow; {@code attacka2} is one fast stretch holding three
      * blows at 0.26, 0.45 and 0.60, split between them so that each is a window of its own and can land;
      * the ultimate's later blows are slower than 30 and are taken at 20. The two lasers have none: their
      * blade barely moves (15 and 20 at the most), and a beam wants a volume of its own.
@@ -475,7 +476,7 @@ public final class AresMoves {
     // ---- the ultimate: aimed, carried there, a vortex, a blast ----
 
     /**
-     * <b>A move aimed on the ground before it plays</b> — the withered blast's circle (doc 41 §17.10): held down,
+     * <b>A move aimed on the ground before it plays</b> — a circle on the ground (doc 41 §17.10): held down,
      * a circle of {@code radius} follows the camera over the ground no further than {@code range}; the left button
      * puts it down, the right takes it away. Put down, the point is the move's warp target ({@link #WARP_TARGET}),
      * and the point over it another ({@link #WARP_TARGET_ABOVE}), and its clip's root motion is bent over each of
@@ -515,7 +516,7 @@ public final class AresMoves {
                          float blastDamage, float blastImpulse, float blastHeight, float lifetime, String fx) {
     }
 
-    /** How far from her the ultimate may be aimed, blocks — the withered blast's reach. */
+    /** How far from her the ultimate may be aimed, blocks. */
     public static final float ULTIMATE_RANGE = 16f;
     /** How far the vortex reaches, blocks — and the aiming circle's radius. */
     public static final float VORTEX_RADIUS = 6f;

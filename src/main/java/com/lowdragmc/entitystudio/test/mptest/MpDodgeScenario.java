@@ -18,10 +18,10 @@ import org.jetbrains.annotations.Nullable;
  * <b>A roll, on a real connection, with nobody cancelling it</b> — the shape of the bug a player
  * reported as <i>"按住 D 向右走，按一下 V 翻滚，翻滚完会闪回一段距离"</i>.
  *
- * <h2>Why this exists when {@code es_mp_withered_combo} already counts corrections</h2>
+ * <h2>Why a combo's corrections cannot show this</h2>
  *
- * <p>Because that one cannot see this. Measured, by putting the defect back: withered's chain leaves
- * it <b>green</b>. Every attack in a chain is cut by the next one, so its travel is ended by a
+ * <p>Measured, by putting the defect back: the old withered example's chain ({@code es_mp_withered_combo}, since
+ * deleted) stayed <b>green</b>. Every attack in a chain is cut by the next one, so its travel is ended by a
  * {@code CANCEL} that names a tick long before the mesh's montage instance goes away — and the
  * fault was in what happens when <i>the montage ends by itself</i>. A combo never lets one.
  *

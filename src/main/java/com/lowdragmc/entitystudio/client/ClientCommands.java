@@ -10,9 +10,6 @@ import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
-import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
-import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
-import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
@@ -163,7 +160,7 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_example <character|sword|withered|ribbon|skirt>} — builds an example
+     * <b>{@code /entitystudio_example <character|sword|ares_wither_queen|ribbon|skirt|…>} — builds an example
      * into the open project</b>, and says what to do with it.
      *
      * <p>Why a command exists at all: {@code CharacterExample.install} and its sword counterpart are
@@ -181,7 +178,6 @@ public class ClientCommands {
         return createLiteral("entitystudio_example")
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
-                .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
                 .then(createLiteral("ares_wither_queen")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
                 .then(createLiteral("snow_sword")
@@ -194,8 +190,6 @@ public class ClientCommands {
                 .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
-                .then(createLiteral("withered_gas")
-                        .executes(context -> install(context.getSource(), Which.WITHERED_GAS)))
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)));
     }
 
@@ -205,8 +199,6 @@ public class ClientCommands {
      */
     private enum Which {
         CHARACTER, SWORD,
-        /** The four-way locomotion set — see {@link WitheredExample}. */
-        WITHERED,
         /**
          * The Wither Queen as a player transformation: every move an ability, the combo table their
          * tags — see {@code AresWitherQueenExample}.
@@ -268,15 +260,6 @@ public class ClientCommands {
          * is said out loud in {@link JavaGasExample} rather than worked around.
          */
         JAVA_GAS,
-        /**
-         * The withered character with an ability system on it — three attacks that differ only in
-         * their graph and their effect. See {@link WitheredGasExample}.
-         *
-         * <p>⚠️ It <b>adds to</b> the withered prefab rather than replacing it: the combo, the dodge
-         * and the skills all still work, and the abilities are three more keys. That is the claim
-         * the example exists to make.
-         */
-        WITHERED_GAS,
         /** An NPC with an AI perception that goes to what it sees, hears and feels — see {@code PerceptionExample}. */
         WATCHER
     }
@@ -430,27 +413,6 @@ public class ClientCommands {
                     source.sendSystemMessage(Component.literal(
                             "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));
                 }
-            } else if (which == Which.WITHERED) {
-                // ⚠️ 0, and it is the whole reason this character exists: the body is locked to the
-                // camera, so the angle between where it faces and where it travels becomes a full
-                // strafe axis and the 2D blend space has something to blend. The other two examples
-                // pass 180 because neither has sideways clips.
-                var built = WitheredExample.install("withered", WitheredSet.WITHERED, "Withered", false);
-                prefab = built.prefabRef().toString();
-                // ⚠️ The perspective first, and not as a footnote: the whole context is third-person
-                // only (WitheredInputExample says why), so in first person WASD does nothing at all
-                // — which looks exactly like the prefab being broken to somebody who was not told.
-                next = "press F5 first — the controls are third person only. Then WASD walks in four "
-                        + "directions (the body holds the camera, so strafing plays the sideways "
-                        + "clips), space jumps, shift dodges whichever way you are holding, and left "
-                        + "click starts a three-stage chain you continue by clicking again during each "
-                        + "blow lands. Right click is the heavy, and which heavy depends on how many "
-                        + "of those blows actually played first — on its own, after one, after two, "
-                        + "after three are four different attacks, and pressed during a blow it waits "
-                        + "for that blow to finish. X and C are a skill each. ⚠️ Behind the "
-                        + "shoulder the mouse belongs to the character, so mining, placing, using "
-                        + "items and opening things are all off until you press F5 back to first "
-                        + "person";
             } else if (which == Which.ARES_WITHER_QUEEN) {
                 var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.install();
                 prefab = built.prefabRef().toString();
@@ -492,27 +454,6 @@ public class ClientCommands {
                         + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Tags. "
                         + "⚠️ The mouse is the blade's behind the shoulder: mining, placing and using items come "
                         + "back in first person";
-            } else if (which == Which.WITHERED_GAS) {
-                var built = WitheredGasExample.install("withered", WitheredSet.WITHERED, "WitheredGas");
-                prefab = built.prefabRef().toString();
-                next = "wear it and press F, G, H and R — everything the ordinary withered does still "
-                        + "works, and these are four more keys. R puts a circle on the ground where "
-                        + "you look: green where it can go, red where it cannot (too close, or no room). "
-                        + "Left click puts it down and everything inside it takes "
-                        + WitheredGasExample.BLAST_DAMAGE + " health; right click takes it away and "
-                        + "nothing happens - the mouse buttons are the circle's while it is up, and "
-                        + "the character's again after. F strikes ONE body in front. G "
-                        + "cleaves EVERYTHING within " + WitheredGasExample.CLEAVE_RADIUS + " blocks "
-                        + "for less each. H is the plague: everything within "
-                        + WitheredGasExample.PLAGUE_RADIUS + " blocks bleeds one health a second for "
-                        + WitheredGasExample.PLAGUE_SECONDS + " seconds and holds the "
-                        + WitheredGasExample.PLAGUED_TAG + " tag while it does, stacking three deep. "
-                        + "Summon a few pigs with /summon minecraft:pig ~2 ~ ~ and watch F and G "
-                        + "differ. ⚠️ Cleave and plague are ONE graph shape between them: what "
-                        + "makes the plague a plague is the es_effect it names, not the ability - "
-                        + "open WitheredGasPlague in the editor and change its duration. /es attr @s "
-                        + "reads the numbers, and F3+E draws the effects on whatever you are "
-                        + "looking at. ⚠️ Third person only, like the rest of this character";
             } else if (which == Which.WATCHER) {
                 var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);

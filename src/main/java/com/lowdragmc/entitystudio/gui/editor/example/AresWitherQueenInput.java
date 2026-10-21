@@ -144,7 +144,7 @@ public final class AresWitherQueenInput {
         String confirm = action(folder, prefix + "ConfirmTarget");
         String cancel = action(folder, prefix + "CancelTarget");
         String targetingRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Targeting",
-                WitheredGasExample.targetingContext(confirm, cancel));
+                GroundReticle.targetingContext(confirm, cancel));
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
         String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
@@ -208,8 +208,7 @@ public final class AresWitherQueenInput {
         // no trigger: down is triggered, up is completed — the block's whole life
         context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
 
-        // both mouse buttons are hers: every vanilla click is taken, as for the withered character.
-        // Third person only, so F5 gives the world back
+        // both mouse buttons are hers: every vanilla click is taken. Third person only, so F5 gives the world back
         context.suppressing(VanillaInteraction.values());
         return context;
     }
@@ -358,8 +357,8 @@ public final class AresWitherQueenInput {
      * <b>Which way the move keys point, as the dodge's section number</b> — 0 forward, 1 back, 2 left,
      * 3 right ({@link AresMoves#DODGE_SECTIONS}): the harder-pushed axis picks the pair, its sign the
      * one of the pair; with nothing held it is back, the one way a player who pressed dodge alone can
-     * be taken to mean. The withered character's picker, counting instead of naming, because a number
-     * is what an event's magnitude carries to the server.
+     * be taken to mean. Counting instead of naming, because a number is what an event's magnitude carries to the
+     * server.
      */
     private static NodeModel dodgeDirection(CustomGraphModelImpl model, float x, float y) {
         NodeModel value = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(x, y));
@@ -368,7 +367,7 @@ public final class AresWitherQueenInput {
         wire(model, value, "value", split, "in");
         NodeModel moving = addNode(model, GreaterThanNode.class, new Vector2f(x + 200, y - 60));
         wire(model, value, "magnitude", moving, "a");
-        setInputConstant(moving, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(moving, "b", AresWitherQueenExample.STEERING_THRESHOLD);
 
         NodeModel absForward = addNode(model, AbsNode.class, new Vector2f(x + 400, y + 40));
         wire(model, split, "x", absForward, "in");
@@ -405,10 +404,10 @@ public final class AresWitherQueenInput {
         wire(model, value, "value", split, "in");
         NodeModel left = addNode(model, GreaterThanNode.class, new Vector2f(x + 400, y - 60));
         wire(model, split, "y", left, "a");
-        setInputConstant(left, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(left, "b", AresWitherQueenExample.STEERING_THRESHOLD);
         NodeModel right = addNode(model, LessThanNode.class, new Vector2f(x + 400, y + 60));
         wire(model, split, "y", right, "a");
-        setInputConstant(right, "b", -WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(right, "b", -AresWitherQueenExample.STEERING_THRESHOLD);
         NodeModel rightOrNone = numberSelect(model, right, 3f, 0f, x + 600, y + 60);
         NodeModel side = numberSelect(model, left, 2f, null, x + 800, y);
         wire(model, rightOrNone, "out", side, "ifFalse");

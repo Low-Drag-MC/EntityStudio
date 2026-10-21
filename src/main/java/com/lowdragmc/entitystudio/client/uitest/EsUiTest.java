@@ -181,22 +181,21 @@ public final class EsUiTest {
      * the renderer or the mover rather than as an import setting.
      */
     private static final Set<String> AUTHORED_FACING_FORWARD =
-            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "withered.glb", "spider.glb");
+            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "spider.glb");
 
     /**
      * Sources that are not brought to {@code ESObject.AUTHORED_HEIGHT}, and what they are brought to
-     * instead, in blocks.
+     * instead, in blocks — none at the moment: the one that needed it, the wither queen, registers its own
+     * source ({@code AresWitherQueenExample.importSettings}).
      *
      * <p>The same shape as {@link #AUTHORED_FACING_FORWARD} and for the same reason: a per-file fact
      * that a user answers in the Resources panel and a fixture with no user has to state. 1.9 is
-     * {@code studio_entity}'s standing height and the right default for a model of a person;
-     * {@code withered} is a boss the player wears, and 2 is what it was authored to.
+     * {@code studio_entity}'s standing height and the right default for a model of a person.
      *
-     * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), which for
-     * this model is 4.166 units against a standing height of about 3.79 — so the character ends up a
-     * little under the number here. That is the importer's rule, not a slip.
+     * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), not the standing
+     * pose. That is the importer's rule, not a slip.
      */
-    private static final Map<String, Float> FIT_HEIGHTS = Map.of("withered.glb", 2f);
+    private static final Map<String, Float> FIT_HEIGHTS = Map.of();
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not

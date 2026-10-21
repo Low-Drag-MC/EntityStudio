@@ -54,7 +54,7 @@ public class BenchScenario implements UIScenario {
     /**
      * Which models the detail tiers use, and why two.
      *
-     * <p>{@code withered} is the extreme on both axes that matter — 20760 vertices and <b>117
+     * <p>{@code ares_wither_queen} is the extreme on both axes that matter — 20760 vertices and <b>117
      * joints</b>, where the vertex-shader path uploads 356 texels per instance per frame against the
      * deformation path's 6. {@code amy} has the most triangles (24564) but middling vertices (13836)
      * and joints (65).
@@ -63,7 +63,7 @@ public class BenchScenario implements UIScenario {
      * "the vertices were reused" or "the palette was not uploaded", and those two suggest completely
      * different policies. Two points with different vertex-to-joint ratios separate them.
      */
-    private static final String[] DETAIL_MODELS = {"withered", "amy"};
+    private static final String[] DETAIL_MODELS = {"ares_wither_queen", "amy"};
 
     private static final String LAST_SAMPLE = "last_sample";
 

@@ -236,7 +236,8 @@ public final class MaterialExtensibilityGameTest {
 
     /**
      * What a script's texture means: a resource-pack location is a game texture, anything else an imported
-     * name, and a scalar of the same name stays a scalar. That a draw uses it is {@code es_withered_gas}'s.
+     * name, and a scalar of the same name stays a scalar. That a draw uses what a script sets is
+     * {@code es_ares_wither_queen}'s (her aim circle's tint, as drawn).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

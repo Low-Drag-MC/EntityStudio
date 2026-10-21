@@ -470,7 +470,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      *
      * <p>⚠️ Clamped rather than ended, so the move is still <i>there</i>: it is what overrides the
      * walking mode's velocity, and a tick without it is a tick in which the movement keys drive the
-     * body through an attack — which {@code WitheredScenario} asserts against by counting moves.
+     * body through an attack — which {@code MontageRootMotionMoveTest} asserts against.
      * Between a boundary and the re-anchor that follows it this contributes zero travel, which is a
      * tick of standing still rather than a tick of walking.
      *

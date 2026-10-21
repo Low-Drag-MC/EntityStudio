@@ -241,8 +241,8 @@ public final class AresWitherQueenExample {
     /** The source file, in the library's {@code sources/} folder. */
     public static final String SOURCE = "ares_wither_queen.glb";
     /**
-     * Her height in blocks — the withered character's, which is the same model: fitted over the bind
-     * pose, whose weapon hangs below her feet, so she stands about 1.8 blocks, a player's height.
+     * Her height in blocks — fitted over the bind pose, whose weapon hangs below her feet, so she stands about 1.8
+     * blocks, a player's height.
      */
     public static final float FIT_HEIGHT = 2f;
     /**
@@ -259,10 +259,44 @@ public final class AresWitherQueenExample {
 
     // ---- the numbers ----
 
-    /** The walk: vanilla's, as for the withered character, which is the same body with no stride to match. */
-    public static final float WALK_SPEED = WitheredExample.WALK_SPEED;
+    /**
+     * <b>The walk: vanilla's</b>, in blocks per second — a player wearing her expects to travel at the speed they
+     * always have. Nothing else argues for a number: she floats, and over a whole {@code walk_f} cycle each foot moves
+     * a few centimetres, so there is no stride to match and no foot to slide.
+     */
+    public static final float WALK_SPEED = 4.317f;
     /** What sprinting raises the walk to: vanilla's ×1.3 ({@code StanceSettings}). */
     public static final float RUN_SPEED = WALK_SPEED * 1.3f;
+    /**
+     * <b>A little higher than a player jumps</b>, in blocks per second. {@code CharacterMovementSettings
+     * .jumpUpwardsSpeed}'s default of 8.4 is vanilla's own, which clears about 1.25 blocks; height goes with the square
+     * of this, so {@value #JUMP_VELOCITY} reaches about {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks — short of the 2-block
+     * step that would change what she can walk onto.
+     */
+    static final float JUMP_VELOCITY = 9.5f;
+    /**
+     * How far the stick has to be pushed before it is taken as a direction to face. A key released on the same frame
+     * leaves a value near zero, and a direction taken out of that noise would spin the blend space on the way to a
+     * stop.
+     */
+    static final float STEERING_THRESHOLD = 0.1f;
+    /** The camera: over the right shoulder, close, with a little weight behind the body. */
+    public static final float CAMERA_DISTANCE = 3.4f;
+    /** The arm's socket offset across: over the right shoulder. */
+    static final float CAMERA_SIDE = 0.55f;
+    /**
+     * The socket offset up. ⚠️ <b>Zero</b>: it raises the camera without tilting it down, so every block it goes up
+     * pushes the subject a block further toward the bottom edge — 0.45 of lift put her feet outside the frame. Looking
+     * down over the shoulder is the lens's own tilt, relative to the end of the arm it hangs off.
+     */
+    static final float CAMERA_HEIGHT = 0f;
+    /**
+     * ⚠️ Position lag only, rotation lag left at zero: lagging the pivot reads as weight when the body starts and
+     * stops; lagging the rotation puts the crosshair somewhere the camera is not.
+     */
+    static final float CAMERA_POSITION_LAG = 14f;
+    /** The joint her weapon's attack volume hangs on — the scythe's, which travels with every swing. */
+    static final String WEAPON_JOINT = "Weapon";
     /** How long she stands before she plays the long idle once. */
     public static final float IDLE_SPECIAL_AFTER = 8f;
     /**
@@ -367,7 +401,10 @@ public final class AresWitherQueenExample {
 
     /** Where her aim starts: an empty object at her chest, following her as she moves while aiming — Unreal's socket. */
     public static final String AIM_ORIGIN = "AimOrigin";
-    /** How wide a spot the circle needs — the ground trace's collision radius, as the withered blast's. */
+    /**
+     * How wide a spot the circle needs — the ground trace's collision radius. It cannot go nearer her than twice
+     * this, nor where no spot that wide is free: that is when it turns red.
+     */
     public static final float AIM_FOOTPRINT = 1f;
     /** The prefab names beside hers: the circle she aims with, and the vortex. */
     public static final String RETICLE_SUFFIX = "_reticle";
@@ -510,7 +547,7 @@ public final class AresWitherQueenExample {
         Registered registered = source(sourceFile);
         SourceModel source = registered.model();
         String sourceRef = registered.ref();
-        WitheredExample.Clips clips = new WitheredExample.Clips(source.uuid());
+        SourceClips clips = new SourceClips(source.uuid());
 
         String walkRef = write(BlendSpaceResource.INSTANCE, folder, prefix + WALK, walkSpace(prefix, clips));
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, walkRef, clips);
@@ -535,11 +572,11 @@ public final class AresWitherQueenExample {
         // her keys first: an aimed move adds the targeting context they wrote
         AresWitherQueenInput.Built input = AresWitherQueenInput.build(prefix, folder);
         // the circle an aimed move shows where it aims, and the vortex it raises — prefabs beside hers
-        ResourceLocation reticleRef = CharacterExample.writePrefab(prefabName + RETICLE_SUFFIX, WitheredGasExample.reticle(
-                prefix, write(ScriptResource.INSTANCE, folder, prefix + "ReticleScript", WitheredGasExample.reticleScript()),
-                write(MeshResource.INSTANCE, folder, prefix + "ReticleRing", WitheredGasExample.ringMesh(prefix + "ReticleRing")),
+        ResourceLocation reticleRef = CharacterExample.writePrefab(prefabName + RETICLE_SUFFIX, GroundReticle.reticle(
+                prefix, write(ScriptResource.INSTANCE, folder, prefix + "ReticleScript", GroundReticle.reticleScript()),
+                write(MeshResource.INSTANCE, folder, prefix + "ReticleRing", GroundReticle.ringMesh(prefix + "ReticleRing")),
                 write(MaterialResource.INSTANCE, folder, prefix + "ReticleRing",
-                        WitheredGasExample.ringMaterial(prefix + "ReticleRing"))));
+                        GroundReticle.ringMaterial(prefix + "ReticleRing"))));
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
@@ -660,8 +697,8 @@ public final class AresWitherQueenExample {
      * start and its loop) with everything under them making up for it, so every blend between two
      * of her clips swung her skulls and her weapon through the air on the way.
      *
-     * <p>⚠️ Only those. Her size and everything else stay the author's, as {@code WitheredExample}
-     * leaves them ({@code liftingHeight}); {@link #FIT_HEIGHT} is what an entry this registers starts at.
+     * <p>⚠️ Only those. Her size and everything else stay the author's; {@link #FIT_HEIGHT} is what an entry this
+     * registers starts at.
      */
     static ImportSettings importSettings(ImportSettings over) {
         return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(true)
@@ -709,10 +746,10 @@ public final class AresWitherQueenExample {
      * ends, so the seam is the same pose from either side, and the axis wraps so a stick held straight
      * back does not flicker across it ({@link CharacterExample#directionAxis}).
      *
-     * <p>No speed axis, unlike the withered character's: the start and stop clips are what take her
+     * <p>No speed axis: the start and stop clips are what take her
      * from standing to walking and back, so this state is only ever entered already walking.
      */
-    private static BlendSpace walkSpace(String prefix, WitheredExample.Clips clips) {
+    private static BlendSpace walkSpace(String prefix, SourceClips clips) {
         String forward = clips.require("walk_f", "Walk forward");
         String back = clips.require("walk_b", "Walk back");
         String left = clips.require("walk_l", "Walk left");
@@ -727,7 +764,7 @@ public final class AresWitherQueenExample {
 
     // ---- the blueprint ----
 
-    private static AnimationBlueprint buildBlueprint(String sourceRef, String walkRef, WitheredExample.Clips clips) {
+    private static AnimationBlueprint buildBlueprint(String sourceRef, String walkRef, SourceClips clips) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -750,9 +787,18 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The withered character's event graph — the request leads the body, capped at the mode's own
-     * ceiling and gated on there being a request at all, each for the reason {@code WitheredExample}
-     * gives at length — plus the three facts the transitions read.
+     * The event graph — the speed the blend space reads, plus the three facts the transitions read. The speed:
+     * <ul>
+     *   <li><b>leads the body</b> — the larger of what it has and what it is asked for (Get Movement Intent, which
+     *       every client has), so the walk begins on the frame the key goes down rather than after the two or three
+     *       ticks a standing start takes, posed still;</li>
+     *   <li><b>capped at the mode's own ceiling</b> — locomotion cannot exceed it, anything above is a montage, a
+     *       knockback or an explosion moving the body; uncapped, a dodge's 14 blocks/s ran the walk underneath at
+     *       its 3× rate, revealed as a flicker the moment the montage blended out;</li>
+     *   <li><b>gated on there being a request at all</b> — Unreal's locomotion gates on acceleration, which root
+     *       motion never writes; an attack's own lunge drove the speed past a full stride, and the slot thawing on
+     *       blend-out showed a walk for a frame ("经常闪一下"). A ramp, so half a stick asks for half a stride.</li>
+     * </ul>
      */
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
@@ -781,7 +827,7 @@ public final class AresWitherQueenExample {
         wire(event, ceiling, MemberNodes.RESULT, locomotion, "in2");
         NodeModel gate = addNode(event, DivideNode.class, new Vector2f(-760, -140));
         wire(event, amount, "out", gate, "a");
-        setInputConstant(gate, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(gate, "b", STEERING_THRESHOLD);
         NodeModel gateRamp = clamp(event, gate, 0f, 1f, -700, -140);
         NodeModel gated = addNode(event, MultiplyNode.class, new Vector2f(-640, -200));
         wire(event, locomotion, "out", gated, "in1");
@@ -796,7 +842,7 @@ public final class AresWitherQueenExample {
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-820, 240));
         wire(event, amount, "out", steering, "a");
-        setInputConstant(steering, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(steering, "b", STEERING_THRESHOLD);
         last = CharacterExample.set(event, last, "next", MOVING, steering, "out", -320, 240);
         last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
                 SPRINTING, -1100, 340);
@@ -846,7 +892,7 @@ public final class AresWitherQueenExample {
      * order the wires were made in — so the first rule that holds wins, and they read top to bottom as
      * "what she does next".
      */
-    private static void buildMainGraph(AnimGraph main, String walkRef, WitheredExample.Clips clips) {
+    private static void buildMainGraph(AnimGraph main, String walkRef, SourceClips clips) {
         CustomGraphModelImpl model = main.graphModel;
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
@@ -1010,9 +1056,9 @@ public final class AresWitherQueenExample {
      * {@link AresMoves} for what the windows mean and where their times come from.
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
-                                           WitheredExample.Clips clips, String damageRef, String beamDamageRef) {
+                                           SourceClips clips, String damageRef, String beamDamageRef) {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
-        float duration = WitheredExample.durationOf(ref);
+        float duration = SourceClips.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
         notifies.add(tagWindow(0f, Math.min(move.committedUntil(), duration), move.committedTag(),
                 COMMITTED_TRACK));
@@ -1157,9 +1203,9 @@ public final class AresWitherQueenExample {
     private static void addWeaponVolume(ESObject root) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
-        ESObject joint = byName.get(WitheredSet.WITHERED.weaponJoint());
+        ESObject joint = byName.get(WEAPON_JOINT);
         if (joint == null) {
-            throw new IllegalStateException("no joint called '" + WitheredSet.WITHERED.weaponJoint()
+            throw new IllegalStateException("no joint called '" + WEAPON_JOINT
                     + "' to hang the blade's volume on; the rig has " + byName.keySet());
         }
         ESObject blade = new ESObject(AresMoves.WEAPON_COLLIDER);
@@ -1173,7 +1219,7 @@ public final class AresWitherQueenExample {
      * Four sections, one per direction, in {@link AresMoves#DODGE_SECTIONS}'s order; each committed
      * until its travel is spent, so the rest — the body standing back up — can be walked out of.
      */
-    private static String writeDodgeMontage(String prefix, String folder, WitheredExample.Clips clips) {
+    private static String writeDodgeMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -1182,7 +1228,7 @@ public final class AresWitherQueenExample {
             String section = AresMoves.DODGE_SECTIONS.get(i);
             String ref = rooted(folder, prefix + DODGE + section,
                     clips.require(AresMoves.DODGE_CLIPS.get(i), DODGE + section));
-            float duration = WitheredExample.durationOf(ref);
+            float duration = SourceClips.durationOf(ref);
             segments.add(new MontageSegment(ref, at, duration));
             sections.add(new MontageSection(section, at));
             // one track is enough here: the sections follow one another, and so do their windows
@@ -1203,7 +1249,7 @@ public final class AresWitherQueenExample {
      * committed, and the whole swing a parry ({@link AresMoves#PARRY}) — on two tracks, since the two
      * windows lie over one another.
      */
-    private static String writeParryMontage(String prefix, String folder, WitheredExample.Clips clips) {
+    private static String writeParryMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -1212,7 +1258,7 @@ public final class AresWitherQueenExample {
             String section = AresMoves.PARRY_SECTIONS.get(i);
             String ref = rooted(folder, prefix + PARRY + section,
                     clips.require(AresMoves.PARRY_CLIPS.get(i), PARRY + section));
-            float duration = WitheredExample.durationOf(ref);
+            float duration = SourceClips.durationOf(ref);
             segments.add(new MontageSegment(ref, at, duration));
             sections.add(new MontageSection(section, at));
             notifies.add(tagWindow(at, duration, AresMoves.PARRY_SWING, COMMITTED_TRACK));
@@ -1236,15 +1282,15 @@ public final class AresWitherQueenExample {
      * nothing else ({@link ComboGraphs#sectionJumpGraph}). The end has no link, so a montage lowered never runs on
      * into it.
      */
-    private static String writeBlockMontage(String prefix, String folder, WitheredExample.Clips clips) {
+    private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
         String start = rooted(folder, prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
         String loop = rooted(folder, prefix + BLOCK + "Loop", clips.require("block_loop", BLOCK + " loop"));
         String end = rooted(folder, prefix + BLOCK + "End", clips.require("block_end", BLOCK + " end"));
         String hit = rooted(folder, prefix + BLOCK + "Hit", clips.require(AresMoves.BLOCK_HIT_CLIP, BLOCK + " hit"));
-        float startLength = WitheredExample.durationOf(start);
-        float loopLength = WitheredExample.durationOf(loop);
-        float endLength = WitheredExample.durationOf(end);
-        float hitLength = WitheredExample.durationOf(hit);
+        float startLength = SourceClips.durationOf(start);
+        float loopLength = SourceClips.durationOf(loop);
+        float endLength = SourceClips.durationOf(end);
+        float hitLength = SourceClips.durationOf(hit);
         float hitAt = startLength + loopLength + endLength;
         List<MontageSegment> segments = List.of(
                 new MontageSegment(start, 0f, startLength),
@@ -1278,7 +1324,7 @@ public final class AresWitherQueenExample {
     private static String writeReactionMontage(String prefix, String folder, String name, String clipRef,
                                                float committed, String window, float blendIn) {
         String ref = rooted(folder, prefix + name + "Clip", clipRef);
-        float duration = WitheredExample.durationOf(ref);
+        float duration = SourceClips.durationOf(ref);
         Montage montage = new Montage(prefix + name, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, duration)))),
@@ -1454,7 +1500,7 @@ public final class AresWitherQueenExample {
      * On the server's run, which alone may change her health; the player's run makes the spec and applies
      * nothing ({@code Apply Gameplay Effect Spec To Self} outside a prediction window).
      *
-     * <p><b>An aim</b> ({@link AresMoves.Aimed}), before anything else — the withered blast's circle:
+     * <p><b>An aim</b> ({@link AresMoves.Aimed}), before anything else — a circle on the ground ({@link GroundReticle}):
      *
      * <pre>
      * Activate ─► Add Mapping Context(targeting) ─► Wait Target Data(Ground Trace, the player confirms, the circle)
@@ -1588,7 +1634,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The aim</b>, before anything of the move — the withered blast's (doc 41 §17.10): the targeting keys added,
+     * <b>The aim</b>, before anything of the move (doc 41 §17.10): the targeting keys added,
      * a circle of the vortex's size on the ground where the camera looks, no further than the range; put down, the
      * keys go back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken
      * away, the ability is cancelled, having done nothing.
@@ -2158,9 +2204,9 @@ public final class AresWitherQueenExample {
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;
-        mover.settings().characterMovement().jumpUpwardsSpeed = WitheredExample.JUMP_VELOCITY;
-        // the withered character's reason: a chain started facing the wrong way can still be turned
-        // toward the camera while its swings carry the body
+        mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
+        // a chain started facing the wrong way can still be turned toward the camera while its swings carry the
+        // body
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
@@ -2216,9 +2262,9 @@ public final class AresWitherQueenExample {
 
         ESObject boom = new ESObject("CameraBoom");
         SpringArmComponent arm = new SpringArmComponent();
-        arm.targetArmLength = WitheredExample.CAMERA_DISTANCE;
-        arm.socketOffset.set(WitheredExample.CAMERA_SIDE, WitheredExample.CAMERA_HEIGHT, 0f);
-        arm.positionLagSpeed = WitheredExample.CAMERA_POSITION_LAG;
+        arm.targetArmLength = CAMERA_DISTANCE;
+        arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
+        arm.positionLagSpeed = CAMERA_POSITION_LAG;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
         lens.addComponent(new CameraComponent());

@@ -260,7 +260,7 @@ public final class InstantEffectGameTest {
     /**
      * ⭐ <b>{@code Queue Next Mode(flying)} flies a body until something sends it on</b> — with no
      * leave to fly, which a studio entity never has. Unreal's {@code QueueNextMode} into its flying,
-     * which is what a montage that rises is played in ({@code WitheredInputExample.flightBlock});
+     * which is what a montage that rises is played in (the wither queen's moves that fly, {@code AresMoves});
      * sent to falling afterwards, it drops and lands like any fall.
      *
      * <p>Through the node, on the body's own tree with the target unwired, because that is how the

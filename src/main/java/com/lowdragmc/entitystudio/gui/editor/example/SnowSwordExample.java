@@ -234,7 +234,7 @@ public final class SnowSwordExample {
     // ---- the numbers ----
 
     /** The walk: vanilla's. */
-    public static final float WALK_SPEED = WitheredExample.WALK_SPEED;
+    public static final float WALK_SPEED = AresWitherQueenExample.WALK_SPEED;
     /** What sprinting raises it to: vanilla's ×1.3. */
     public static final float RUN_SPEED = WALK_SPEED * 1.3f;
     /**
@@ -400,7 +400,7 @@ public final class SnowSwordExample {
     public static Installed install(String sourceFile, String prefix, String prefabName, String folder) {
         Registered registered = source(sourceFile);
         SourceModel source = registered.model();
-        WitheredExample.Clips clips = new WitheredExample.Clips(source.uuid());
+        SourceClips clips = new SourceClips(source.uuid());
 
         // ---- the locomotion: the walk and the run locked to their spot, the jump too; the landing as authored
         String walkF = locked(folder, prefix + "WalkF", clips.require(SnowSwordMoves.clip("walk_f"), "walk forward"));
@@ -677,7 +677,7 @@ public final class SnowSwordExample {
         wire(event, ceiling, MemberNodes.RESULT, locomotion, "in2");
         NodeModel gate = addNode(event, DivideNode.class, new Vector2f(-760, -140));
         wire(event, amount, "out", gate, "a");
-        setInputConstant(gate, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(gate, "b", AresWitherQueenExample.STEERING_THRESHOLD);
         NodeModel gateRamp = clamp(event, gate, 0f, 1f, -700, -140);
         NodeModel gated = addNode(event, MultiplyNode.class, new Vector2f(-640, -200));
         wire(event, locomotion, "out", gated, "in1");
@@ -695,7 +695,7 @@ public final class SnowSwordExample {
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-820, 240));
         wire(event, amount, "out", steering, "a");
-        setInputConstant(steering, "b", WitheredExample.STEERING_THRESHOLD);
+        setInputConstant(steering, "b", AresWitherQueenExample.STEERING_THRESHOLD);
         last = CharacterExample.set(event, last, "next", MOVING, steering, "out", -320, 240);
         last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
                 SPRINTING, -1100, 340);
@@ -892,14 +892,14 @@ public final class SnowSwordExample {
      * from. Each clip is played up to where it stops ({@link SnowSwordMoves.Move#ends}), one after another.
      */
     private static String writeMoveMontage(String prefix, String folder, SnowSwordMoves.Move move,
-                                           WitheredExample.Clips clips, String damageRef) {
+                                           SourceClips clips, String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         float at = 0f;
         float firstLength = 0f;
         for (int i = 0; i < move.clips().size(); i++) {
             String ref = rooted(folder, prefix + move.name() + "Clip" + (i == 0 ? "" : String.valueOf(i + 1)),
                     clips.require(move.clips().get(i), move.name()));
-            float end = Math.min(move.ends().get(i), WitheredExample.durationOf(ref));
+            float end = Math.min(move.ends().get(i), SourceClips.durationOf(ref));
             segments.add(new MontageSegment(ref, at, 0f, end, 1f, 1));
             if (i == 0) {
                 firstLength = end;
@@ -1009,7 +1009,7 @@ public final class SnowSwordExample {
      * to it, which links back into the loop. And the opening's first {@value SnowSwordMoves#PARRY_SECONDS} s hold
      * {@link SnowSwordMoves#PARRY_WINDOW}: a blow landing then is parried.
      */
-    private static String writeBlockMontage(String prefix, String folder, WitheredExample.Clips clips) {
+    private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
         String start = rooted(folder, prefix + BLOCK + "Start",
                 clips.require(SnowSwordMoves.clip("block_start"), BLOCK + " start"));
         String loop = rooted(folder, prefix + BLOCK + "Loop", clips.require(SnowSwordMoves.clip("block"), BLOCK + " loop"));
@@ -1017,10 +1017,10 @@ public final class SnowSwordExample {
                 clips.require(SnowSwordMoves.clip("block_end"), BLOCK + " end"));
         String hit = rooted(folder, prefix + BLOCK + "Hit",
                 clips.require(SnowSwordMoves.clip("block_hit"), BLOCK + " hit"));
-        float startLength = WitheredExample.durationOf(start);
-        float loopLength = WitheredExample.durationOf(loop);
-        float endLength = WitheredExample.durationOf(end);
-        float hitLength = WitheredExample.durationOf(hit);
+        float startLength = SourceClips.durationOf(start);
+        float loopLength = SourceClips.durationOf(loop);
+        float endLength = SourceClips.durationOf(end);
+        float hitLength = SourceClips.durationOf(hit);
         float hitAt = startLength + loopLength + endLength;
         List<MontageSegment> segments = List.of(
                 new MontageSegment(start, 0f, startLength),
@@ -1047,7 +1047,7 @@ public final class SnowSwordExample {
      * slide back committed. ⚠️ Not the slash's readiness ({@link SnowSwordMoves#R1_FROM_PARRY}): that is the guard's
      * effect, because walking out of the parry or raising the block again over it ends this montage.
      */
-    private static String writeParryMontage(String prefix, String folder, WitheredExample.Clips clips) {
+    private static String writeParryMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -1056,7 +1056,7 @@ public final class SnowSwordExample {
             String section = SnowSwordMoves.PARRY_SECTIONS.get(i);
             String ref = rooted(folder, prefix + PARRY + section,
                     clips.require(SnowSwordMoves.PARRY_CLIPS.get(i), PARRY + " " + section));
-            float length = Math.min(SnowSwordMoves.PARRY_ENDS.get(i), WitheredExample.durationOf(ref));
+            float length = Math.min(SnowSwordMoves.PARRY_ENDS.get(i), SourceClips.durationOf(ref));
             segments.add(new MontageSegment(ref, at, 0f, length, 1f, 1));
             sections.add(new MontageSection(section, at));
             notifies.add(tagWindow(at, Math.min(SnowSwordMoves.PARRY_SLIDE, length), SnowSwordMoves.PARRY_SWING,
@@ -1075,7 +1075,7 @@ public final class SnowSwordExample {
     private static String writeReactionMontage(String prefix, String folder, String name, String clipRef, float end,
                                                float committed, String window) {
         String ref = rooted(folder, prefix + name + "Clip", clipRef);
-        float length = Math.min(end, WitheredExample.durationOf(ref));
+        float length = Math.min(end, SourceClips.durationOf(ref));
         Montage montage = new Montage(prefix + name, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, 0f, length, 1f, 1)))),
@@ -1468,9 +1468,9 @@ public final class SnowSwordExample {
 
         ESObject boom = new ESObject("CameraBoom");
         SpringArmComponent arm = new SpringArmComponent();
-        arm.targetArmLength = WitheredExample.CAMERA_DISTANCE;
-        arm.socketOffset.set(WitheredExample.CAMERA_SIDE, WitheredExample.CAMERA_HEIGHT, 0f);
-        arm.positionLagSpeed = WitheredExample.CAMERA_POSITION_LAG;
+        arm.targetArmLength = AresWitherQueenExample.CAMERA_DISTANCE;
+        arm.socketOffset.set(AresWitherQueenExample.CAMERA_SIDE, AresWitherQueenExample.CAMERA_HEIGHT, 0f);
+        arm.positionLagSpeed = AresWitherQueenExample.CAMERA_POSITION_LAG;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
         lens.addComponent(new CameraComponent());

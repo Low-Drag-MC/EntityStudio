@@ -148,21 +148,6 @@ public final class EsMpClient {
         }
     }
 
-    /**
-     * Holds W <b>and sneak</b> — the withered example's dodge, which is chorded on the walk.
-     *
-     * <p>⚠️ Not {@link #holdForwardAnd} with {@code WitheredInputExample.DODGE_KEY}: that constant
-     * is vanilla's <i>binding</i> name ({@code key.sneak}) so that a player who rebound sneak
-     * dodges with the key they chose, and the raw-key path wants an {@code InputConstants} name.
-     * Going through the sneak flag presses whatever that binding currently is.
-     */
-    public static void holdForwardAndSneak(TestContext ctx) {
-        LocalPlayer player = ctx.mc().player;
-        if (player != null) {
-            HeldKeys.hold(player, 1f, 0f, true);
-        }
-    }
-
     /** Holds space — the jump, through the keyboard, which is the one path that reaches both ends. */
     public static void holdJump(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;

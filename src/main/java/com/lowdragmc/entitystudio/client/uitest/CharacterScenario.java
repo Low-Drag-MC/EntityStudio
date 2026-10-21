@@ -653,7 +653,7 @@ public class CharacterScenario implements UIScenario {
                     // has already been held for half a second does not fire the dodge at all —
                     // measured here, where this wait had been timing out for the full six seconds
                     // and taking the scenario's only roll coverage with it, and measured again from
-                    // the other direction in MpWitheredComboScenario, where pressing the two
+                    // the other direction in the withered combo MP test (since deleted), where pressing the two
                     // together fires it every time. That difference is itself worth chasing; what
                     // it must not go on doing is hiding the roll from every test there is.
                     HeldKeys.release(player);

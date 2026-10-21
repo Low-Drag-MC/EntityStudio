@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
@@ -15,7 +16,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
-import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
+import com.lowdragmc.entitystudio.gui.editor.example.GroundReticle;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -114,9 +115,9 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final KeySpec DODGE = KeySpec.raw(AresWitherQueenInput.DODGE_KEY);
     private static final KeySpec BLOCK = KeySpec.raw(AresWitherQueenInput.BLOCK_KEY);
     /** While the ultimate's circle is up: puts it down — the attack's own button, which it takes while aiming. */
-    private static final KeySpec CONFIRM = KeySpec.raw(WitheredGasExample.CONFIRM_KEY);
+    private static final KeySpec CONFIRM = KeySpec.raw(GroundReticle.CONFIRM_KEY);
     /** And takes it away — the block's button. */
-    private static final KeySpec CANCEL = KeySpec.raw(WitheredGasExample.CANCEL_KEY);
+    private static final KeySpec CANCEL = KeySpec.raw(GroundReticle.CANCEL_KEY);
     /**
      * How long a confirm or a cancel click is held: well inside a tap, and long enough that the aim's keys are
      * gone while it is still down — so what those buttons mean again under it is what hears it come up.
@@ -720,6 +721,7 @@ public class AresWitherQueenScenario implements UIScenario {
         sprintRows(s);
         crouchRows(s);
         skills(s);
+        aimCircle(s);
         ultimateAndAfter(s);
         steering(s);
         vortex(s);
@@ -1191,6 +1193,64 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     // ---- the ultimate ----
+
+    /**
+     * <b>Her aim circle, as drawn</b> (doc 41 §17.10): green where it can go and red where it cannot — the colour its
+     * script sets on its material, read off what reached the draw ({@code MeshDrawing}'s recording) rather than off
+     * the renderer — sized to the vortex from the parameters it was handed; a click where it cannot go casts nothing
+     * and leaves it up, and a right click takes it away.
+     */
+    private static void aimCircle(ScenarioBuilder s) {
+        s.teardown("stop recording draws", ctx -> MeshDrawing.recordTextures(false));
+        s.group("her aim circle: green where it can go, red where it cannot, as its script colours it", g -> {
+            startRecording(g);
+            g.step("record what is drawn", ctx -> MeshDrawing.recordTextures(true));
+            g.step("look down a little, where the circle is to go", ctx -> look(ctx, AIM_PITCH));
+            hold(g, "hold G", SKILL);
+            watch(g, "its circle is up, green", ctx -> {
+                var reticle = reticle(ctx);
+                return reticle != null && reticle.isTargetValid();
+            });
+            watch(g, "its script coloured it green, as drawn", ctx -> tinted(ctx, GroundReticle.VALID_TINT));
+            g.check("and sized it to the vortex, from the parameters it was handed", ctx -> {
+                var reticle = reticle(ctx);
+                org.joml.Vector3f scale = reticle == null || reticle.owner() == null ? new org.joml.Vector3f()
+                        : new org.joml.Vector3f(reticle.owner().root().transform().localScale());
+                ctx.log("circle scale " + scale);
+                return Math.abs(scale.x - AresMoves.VORTEX_RADIUS) < 1e-3f;
+            });
+            g.step("look down at her feet", ctx -> look(ctx, 80f));
+            watch(g, "red: nearer than the circle is wide", ctx -> {
+                var reticle = reticle(ctx);
+                return reticle != null && !reticle.isTargetValid();
+            });
+            watch(g, "its script coloured it red, as drawn", ctx -> tinted(ctx, GroundReticle.INVALID_TINT));
+            pressFor(g, "left click where it cannot go", CONFIRM, CLICK_MS);
+            g.settleMs(400).check("nothing is cast, and the circle stays up",
+                    ctx -> reticle(ctx) != null && !started(ctx, "Ultimate"));
+            pressFor(g, "right click takes it away", CANCEL, CLICK_MS);
+            watch(g, "and it goes", ctx -> reticle(ctx) == null);
+            g.step("stop recording, and look ahead again", ctx -> {
+                MeshDrawing.recordTextures(false);
+                look(ctx, 0f);
+            });
+        });
+    }
+
+    /**
+     * Whether her circle's ring was last drawn in {@code expected} — the Tint its script set, as it reached the draw
+     * ({@code MeshDrawing}'s recording), not as the renderer would answer if asked.
+     */
+    private static boolean tinted(TestContext ctx, org.joml.Vector4f expected) {
+        var reticle = reticle(ctx);
+        var ring = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
+                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+        var material = ring == null ? null : ring.materialForSlot(0);
+        float[] tint = material == null ? null : MeshDrawing.recordedTintForMaterial(material.name());
+        ctx.log("drawn tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
+        return tint != null && Math.abs(tint[0] - expected.x) < 1e-3f && Math.abs(tint[1] - expected.y) < 1e-3f
+                && Math.abs(tint[2] - expected.z) < 1e-3f && Math.abs(tint[3] - expected.w) < 1e-3f;
+    }
 
     /**
      * <b>She comes down after the ultimate, whatever was pressed in it</b> — on both sides. Reported
