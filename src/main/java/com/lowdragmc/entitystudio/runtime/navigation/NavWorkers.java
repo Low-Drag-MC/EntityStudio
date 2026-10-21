@@ -47,6 +47,9 @@ public final class NavWorkers {
     private static ThreadPoolExecutor pool;
     private static int poolThreads = -1;
     private static final AtomicLong SEQUENCE = new AtomicLong();
+    /** Tasks handed out and not run yet ({@link #awaitIdle}); {@link #IDLE} is told when they come to none. */
+    private static final AtomicInteger OUTSTANDING = new AtomicInteger();
+    private static final Object IDLE = new Object();
 
     private static final ThreadLocal<NavSectionBuilder> BUILDERS = ThreadLocal.withInitial(NavSectionBuilder::new);
     private static final ThreadLocal<NavSnapshot.Window> WINDOWS = ThreadLocal.withInitial(NavSnapshot.Window::new);
@@ -154,8 +157,38 @@ public final class NavWorkers {
             }
             poolThreads = threads;
         }
+        OUTSTANDING.incrementAndGet();
         pool.execute(new Prioritized(priority, SEQUENCE.incrementAndGet(), task));
         return true;
+    }
+
+    /**
+     * <b>Waits until every task handed to the workers has run</b>, at most {@code nanos} — Unreal's
+     * {@code EnsureBuildCompletion} wait, for searches as well as builds. True when they all have; at once when
+     * there are no workers. For the game test server, whose ticks do not wait for the clock: its end of tick
+     * ({@code NavigationEvents.onServerTick}). What comes back is taken up by the next navigation tick, as ever.
+     */
+    public static boolean awaitIdle(long nanos) throws InterruptedException {
+        long deadline = System.nanoTime() + nanos;
+        synchronized (IDLE) {
+            while (OUTSTANDING.get() > 0) {
+                long left = deadline - System.nanoTime();
+                if (left <= 0) {
+                    return false;
+                }
+                TimeUnit.NANOSECONDS.timedWait(IDLE, left);
+            }
+        }
+        return true;
+    }
+
+    /** One task run, or dropped: the waiting told once there are none left. */
+    private static void done(int tasks) {
+        if (OUTSTANDING.addAndGet(-tasks) <= 0) {
+            synchronized (IDLE) {
+                IDLE.notifyAll();
+            }
+        }
     }
 
     /**
@@ -164,7 +197,8 @@ public final class NavWorkers {
      */
     public static synchronized void shutdown() {
         if (pool != null) {
-            pool.shutdownNow();
+            // what is running counts itself off as it stops
+            done(pool.shutdownNow().size());
             pool = null;
             poolThreads = -1;
         }
@@ -178,6 +212,8 @@ public final class NavWorkers {
                 task.run();
             } catch (Throwable t) {
                 EntityStudio.LOGGER.error("[es] navigation work failed", t);
+            } finally {
+                done(1);
             }
         }
 

@@ -9,12 +9,16 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.gametest.GameTestHooks;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * <b>Where the game tells navigation what happened</b>: a server level appearing, ticking, a chunk
- * unloading; the server going away. Block changes come through {@code LevelChunkNavMixin}; chunks
- * becoming accessible and not, through {@code ChunkMapNavMixin}; a level unloading, through
- * {@code ESEntityTicker.onLevelUnload} with everything else per level.
+ * unloading; the server going away; on the game test server, a tick ending. Block changes come through
+ * {@code LevelChunkNavMixin}; chunks becoming accessible and not, through {@code ChunkMapNavMixin}; a level
+ * unloading, through {@code ESEntityTicker.onLevelUnload} with everything else per level.
  *
  * <p>⚠️ Not {@code ChunkEvent.Load}: a chunk loads before it is accessible, and is accessible again,
  * after a player walks away and back, without loading — the full status is the question, and
@@ -48,6 +52,38 @@ public final class NavigationEvents {
             }
         }
     }
+
+    /**
+     * <b>The game test server's ticks wait for the workers</b> — test infrastructure, doing nothing anywhere else.
+     *
+     * <p>That server does not wait for the clock between ticks: it runs thousands a second, while the workers build and
+     * search in real time. What a test sees a tick after handing out work was then how busy the machine happened to
+     * be — loaded, its builds and searches came back hundreds of ticks late, and a dozen navigation and AI tests failed
+     * now and then (2026-10-21, doc 50 §5.15). Here every tick ends once all it handed out has run, as a tick of a
+     * running game, fifty milliseconds long, does: whatever comes back is taken up the next tick.
+     *
+     * <p>A wait that runs out — work that never ends — is reported, and none is waited for after it: the run goes on
+     * as it would have, rather than stand still a while every tick.
+     */
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (!waitForWorkers || !GameTestHooks.isGametestServer()) {
+            return;
+        }
+        try {
+            if (!NavWorkers.awaitIdle(WORKER_WAIT_NANOS)) {
+                waitForWorkers = false;
+                EntityStudio.LOGGER.error("[es] navigation workers still busy after {} s — game test ticks no longer"
+                        + " wait for them", TimeUnit.NANOSECONDS.toSeconds(WORKER_WAIT_NANOS));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Far longer than any tick's work: a build is a millisecond or two, the most searches any test asks at once a second. */
+    private static final long WORKER_WAIT_NANOS = TimeUnit.SECONDS.toNanos(10);
+    private static boolean waitForWorkers = true;
 
     @SubscribeEvent
     public static void onChunkUnload(ChunkEvent.Unload event) {

@@ -1007,7 +1007,9 @@ public final class NavigationMazeGameTest {
      * search's own look for ground under a goal, two blocks — and the move end short of it. Then, from sixteen blocks
      * back, the same asked for on the server's own thread: a whole way found, to the goal put on what is built of its
      * ground (D1, V2); there, asked again, already there (V4). And a goal three blocks up, out of reach of putting it on
-     * any floor, its ground still not all built: not refused, on this thread or a worker's (V2).
+     * any floor, its ground still not all built: not refused, on this thread or a worker's (V2) — the worker's search
+     * gives the way as near as there is one, under it, where the walker stands, and the move ends there
+     * {@code BLOCKED | PARTIAL_PATH}; wanting the goal's ground built, it would have ended {@code INVALID_PATH}.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_unbuilt", timeoutTicks = TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -1069,11 +1071,17 @@ public final class NavigationMazeGameTest {
                             + high);
                     count[0] = walker.results.size();
                 }))
-                .thenIdle(5)
+                // ⚠️ waited for: five ticks looked at once held only while the worker's answer came later than that —
+                // which it does not, the server's ticks waiting for the workers (doc 50 §5.15)
+                .thenWaitUntil(legs.waitFor(() -> helper.assertTrue(walker.results.size() > count[0],
+                        "the worker's answer")))
                 .thenExecute(legs.step(() -> {
-                    helper.assertTrue(walker.results.size() == count[0], "and not ended for want of ground at its end:"
-                            + " " + walker.results.getLast());
-                    walker.ai.stopMovement();
+                    PathFollowingResult result = walker.results.getLast();
+                    helper.assertTrue(result.code() == PathFollowingResult.Code.BLOCKED
+                                    && result.has(PathFollowingResult.PARTIAL_PATH)
+                                    && !result.has(PathFollowingResult.INVALID_PATH),
+                            "the way under it, and the move ended there as near as it gets — not for want of ground at"
+                                    + " its end: " + result);
                     EntityStudio.LOGGER.info("[es] nav maze: a goal whose ground is never all built, {} over its floor —"
                             + " got to, and again on the server's thread; {} path(s)", above, walker.taken.size());
                 }))
