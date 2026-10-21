@@ -26,12 +26,19 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * rebuilt after an edit — the whole pipeline the builder's JUnit tests cannot reach: the block table, the
  * chunk hook, the copies, the workers, the versions.
  *
- * <p>⚠️ Each test's invoker dies on its own a few hundred ticks in, whatever happens to the test: a test
- * that fails half way must not leave an invoker building navigation data over its neighbours' ground for
- * the rest of the run.
+ * <p>⚠️ Each test's invoker dies on its own by the time the test would time out, whatever happens to the
+ * test: a test that fails half way must not leave an invoker building navigation data over its neighbours'
+ * ground for the rest of the run.
+ *
+ * <p>⚠️ A timeout here is not much time. The test server runs its ticks as fast as it can — thousands a
+ * second — while the building runs on the workers in real time: on a loaded machine 400 ticks went by in
+ * under a tenth of a second with twenty builds still queued.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class NavigationSystemGameTest {
+
+    /** Seconds of real time even when the ticks fly by; costs nothing when the building is quick. */
+    private static final int BUILT_TIMEOUT = 12000;
 
     private NavigationSystemGameTest() {
     }
@@ -45,9 +52,14 @@ public final class NavigationSystemGameTest {
     }
 
     private static NavInvoker invoke(GameTestHelper helper, NavigationSystem system) {
+        return invoke(helper, system, 600);
+    }
+
+    /** An invoker at the area's middle that dies on its own {@code lifetime} ticks in. */
+    private static NavInvoker invoke(GameTestHelper helper, NavigationSystem system, int lifetime) {
         ServerLevel level = helper.getLevel();
         Vec3 centre = Vec3.atCenterOf(helper.absolutePos(new BlockPos(16, 4, 16)));
-        long deadline = level.getGameTime() + 600;
+        long deadline = level.getGameTime() + lifetime;
         NavInvoker invoker = NavInvoker.following(() -> centre, 40, 64, () -> level.getGameTime() < deadline);
         system.addInvoker(invoker);
         return invoker;
@@ -96,9 +108,10 @@ public final class NavigationSystemGameTest {
     /**
      * ⭐ <b>A course of the blocks users asked about, built and read back</b> — slab, moss carpet, fence,
      * stairs, door, ladder, water, magma — then a slab placed on the ground, and the cell under it seen to
-     * rise.
+     * rise. It waits for the whole of its invoker's range built, the most building any test here waits for,
+     * and timed out so with 400 ticks under load.
      */
-    @GameTest(template = "nav_area", batch = "navigation", timeoutTicks = 400)
+    @GameTest(template = "nav_area", batch = "navigation", timeoutTicks = BUILT_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void sectionsAreBuiltAroundAnInvokerAndFollowEdits(GameTestHelper helper) {
         floor(helper);
@@ -134,7 +147,7 @@ public final class NavigationSystemGameTest {
         helper.setBlock(new BlockPos(25, 3, 5), Blocks.COBWEB);
 
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
-        NavInvoker invoker = invoke(helper, system);
+        NavInvoker invoker = invoke(helper, system, BUILT_TIMEOUT);
         BlockPos placed = new BlockPos(5, 2, 9);
         helper.startSequence()
                 .thenWaitUntil(() -> {
