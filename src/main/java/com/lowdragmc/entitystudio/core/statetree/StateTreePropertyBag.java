@@ -38,8 +38,10 @@ public final class StateTreePropertyBag {
     /** What a node keeps with its instance data while it runs — see {@link #attachment()}. */
     public interface Attachment {
         /**
-         * The tree has dropped the data without the node's own calls letting it go — a global node's, as a transition to
-         * another root gives the globals the tree's defaults again: what it started goes now, as Unreal's object is garbage.
+         * The tree has dropped the data — a state's as the state is no longer selected, a frame's as it goes, a global
+         * node's as a transition to another root gives the globals the tree's defaults again, and all of it as the tree
+         * stops or finishes: what the node still holds goes now, as Unreal's object in it is garbage. May come more than
+         * once, and after the node's own calls have let go of what they could.
          */
         void dropped();
     }

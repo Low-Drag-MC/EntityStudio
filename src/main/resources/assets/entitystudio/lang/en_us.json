@@ -2914,6 +2914,7 @@
   "es.pin.true": "True",
   "es.pin.false": "False",
   "es_ability_task": "Ability Tasks",
+  "es_ability_async": "Ability Async",
   "es_target_data": "Target Data",
   "es_targeting": "Targeting",
   "es_targeting_preset": "Targeting Presets",

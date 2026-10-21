@@ -3685,8 +3685,9 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Async tasks in a task's graph: started in Enter State, their delegate's chain runs with the node's properties and its
-     * writes read back — here Count, which the state's transition waits on; and, as Unreal's, not ended with the state — a
-     * task started by a state left still waits ({@code StateTreeTaskBlueprintBase.h:32-33}).
+     * writes read back — here Count, which the state's transition waits on. Leaving does not end them
+     * ({@code StateTreeTaskBlueprintBase.h:32-33}); the state's data going does — the object holding them collected, in
+     * Unreal — and here the state left is gone from the selection, so its data went with the transition.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3719,9 +3720,10 @@ public final class StateTreeGraphNodesGameTest {
                 .thenExecute(EffectTasksGameTest.Ping::pingAll)
                 .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0", "B 0")),
                         "the chain's Count took it to B: " + heard(component.hostEntity())))
-                .thenExecute(() -> helper.assertTrue(EffectTasksGameTest.Ping.WAITING.size() == 1,
-                        "its task still waits, its state left"))
-                // not kept for the rest of the run: the task holds its node's run, and the run the body
+                .thenExecute(() -> helper.assertTrue(EffectTasksGameTest.Ping.WAITING.isEmpty(),
+                        "its task let go as its state's data went: " + EffectTasksGameTest.Ping.WAITING.size()))
+                // not kept for the rest of the run, whatever the assertion found: the task holds its node's run, and the
+                // run the body
                 .thenExecute(EffectTasksGameTest.Ping.WAITING::clear)
                 .thenSucceed();
     }
@@ -3762,6 +3764,211 @@ public final class StateTreeGraphNodesGameTest {
                     helper.assertTrue(held.cancelled && !held.activated, "cancelled, never started: activated "
                             + held.activated + ", cancelled " + held.cancelled);
                 })
+                .thenSucceed();
+    }
+
+    // =====================================================================================================================
+    // the ability system's async actions, held by a task's graph (doc 52 §4.18.2 1a)
+    // =====================================================================================================================
+
+    private static final GameplayTag CASTING = GameplayTag.of("state.estest.async_casting");
+    private static final GameplayTag GO = GameplayTag.of("estest.graph.async_go");
+
+    /** A body running {@code data} with {@code graph} under {@code ref}, an ability system beside the tree. */
+    private static StateTreeComponent bodyWithAbilities(GameTestHelper helper, int x, StateTreeEditorData data, String ref,
+                                                        CompoundTag graph) {
+        return body(helper, x, library(data, new ConcurrentHashMap<>(Map.of(ref, graph))), root -> {
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(List.of(com.lowdragmc.entitystudio.core.attributes.AttributeSets.VITALS));
+            root.addComponent(system);
+        });
+    }
+
+    private static AbilitySystemComponent systemOf(StateTreeComponent component) {
+        return component.owner().getComponent(AbilitySystemComponent.class);
+    }
+
+    /**
+     * Wait — on Go — A, whose task waits for a tag to go and finishes as it goes — then B. The boss's way of waiting out a
+     * skill: its tag on while it runs; and when it never started, the wait answers at once.
+     */
+    private static StateTreeEditorData waitsOutATag(CompoundTag graph) {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState idle = root.addChildState("Wait");
+        idle.addTask(new FloatProbe("Wait"));
+        StateTreeEditorState a = root.addChildState("A");
+        withData(a.addTask(task("estest:waits_out")), graph);
+        StateTreeEditorState b = root.addChildState("B");
+        b.addTask(new FloatProbe("B"));
+        idle.addTransition(TransitionTrigger.ON_EVENT, GO, TransitionType.GOTO_STATE, a);
+        a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b);
+        return data;
+    }
+
+    private static CompoundTag waitsOutGraph() {
+        return nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel wait = GraphAuthoring.addFunction(model,
+                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagRemoved.class,
+                    "waitGameplayTagRemoveFromActor", new Vector2f(300, 0));
+            GraphAuthoring.setInputConstant(wait, "tag", CASTING.name());
+            GraphAuthoring.setInputConstant(wait, "onlyTriggerOnce", true);
+            GraphAuthoring.wire(model, enter, "next", wait, "trigger");
+            finish(model, wait, "removed", true, 600);
+        });
+    }
+
+    /** The tag on as A is entered: A waits; the tag going finishes the task, and the tree goes on to B. */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskGraphWaitsOutATagWithAnAsyncAction(GameTestHelper helper) {
+        CompoundTag graph = waitsOutGraph();
+        StateTreeComponent component = bodyWithAbilities(helper, 2, waitsOutATag(graph), "estest:waits_out", graph);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("Wait 0")),
+                        "waiting: " + heard(component.hostEntity())))
+                .thenExecute(() -> {
+                    systemOf(component).addLooseTag(CASTING);
+                    component.sendStateTreeEvent(GO);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> helper.assertTrue(component.getActiveStateNames().contains("A"),
+                        "in A, the tag on, its task waiting: " + component.getActiveStateNames()))
+                .thenExecute(() -> systemOf(component).removeLooseTag(CASTING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("Wait 0", "B 0")),
+                        "the tag went: the task finished, and B: " + heard(component.hostEntity())))
+                .thenSucceed();
+    }
+
+    /** The tag never on: the wait answers at once, in the node's own Enter State, and the tree goes straight on to B. */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskGraphsTagWaitAnswersAtOnceWhenTheTagIsOff(GameTestHelper helper) {
+        CompoundTag graph = waitsOutGraph();
+        StateTreeComponent component = bodyWithAbilities(helper, 2, waitsOutATag(graph), "estest:waits_out", graph);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("Wait 0")),
+                        "waiting: " + heard(component.hostEntity())))
+                .thenExecute(() -> component.sendStateTreeEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("Wait 0", "B 0")),
+                        "nothing to wait out: B at once — " + heard(component.hostEntity())))
+                .thenSucceed();
+    }
+
+    /**
+     * An action that never ends by itself — a tag count watched — is let go of as the state it was started in is left and
+     * its data goes, not kept for the rest of the body's life: its listener is off the ability system. The state still
+     * running, it is still held.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskGraphsAsyncActionGoesWithItsStatesData(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel watch = GraphAuthoring.addFunction(model,
+                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagCountChanged.class,
+                    "waitGameplayTagCountChangedOnActor", new Vector2f(300, 0));
+            GraphAuthoring.setInputConstant(watch, "tag", CASTING.name());
+            GraphAuthoring.wire(model, enter, "next", watch, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState a = root.addChildState("A");
+        withData(a.addTask(task("estest:watches")), graph);
+        a.addTask(new FloatProbe("A"));
+        StateTreeEditorState b = root.addChildState("B");
+        b.addTask(new FloatProbe("B"));
+        a.addTransition(TransitionTrigger.ON_EVENT, GO, TransitionType.GOTO_STATE, b);
+        StateTreeComponent component = bodyWithAbilities(helper, 2, data, "estest:watches", graph);
+        int[] before = {-1};
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0")),
+                        "in A: " + heard(component.hostEntity())))
+                .thenExecute(() -> {
+                    before[0] = systemOf(component).tagListenerCount();
+                    helper.assertTrue(before[0] > 0, "its action listens on the ability system");
+                    component.sendStateTreeEvent(GO);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0", "B 0")),
+                        "in B: " + heard(component.hostEntity())))
+                .thenExecute(() -> helper.assertTrue(systemOf(component).tagListenerCount() == before[0] - 1,
+                        "A's data went, and its action with it: " + systemOf(component).tagListenerCount() + " of "
+                                + before[0]))
+                .thenSucceed();
+    }
+
+    /** A graph of {@code kind} whose {@code entry} starts a tag count watch that never ends by itself. */
+    private static CompoundTag watchesFrom(StateTreeNodeTypes.Kind kind, Class<? extends Node> entry) {
+        return nodeGraph(kind, model -> {
+            NodeModel start = GraphAuthoring.addNode(model, entry, new Vector2f());
+            NodeModel watch = GraphAuthoring.addFunction(model,
+                    com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagCountChanged.class,
+                    "waitGameplayTagCountChangedOnActor", new Vector2f(300, 0));
+            GraphAuthoring.setInputConstant(watch, "tag", CASTING.name());
+            GraphAuthoring.wire(model, start, "next", watch, "trigger");
+        });
+    }
+
+    /**
+     * An evaluator's action — started in Tree Start — is let go of as the tree stops, and a restart does not pile another
+     * on: the tree's data goes as it stops (Unreal's instance data reset and collected).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anEvaluatorsAsyncActionGoesAsTheTreeStops(GameTestHelper helper) {
+        CompoundTag graph = watchesFrom(StateTreeNodeTypes.Kind.EVALUATOR, EsStateTreeNodes.TreeStart.class);
+        StateTreeEditorData data = tree();
+        StateTreeGraphEvaluator evaluator = new StateTreeGraphEvaluator();
+        evaluator.graph = AssetRef.of("estest:watching_evaluator");
+        withData(data.addEvaluator(evaluator), graph);
+        data.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
+        StateTreeComponent component = bodyWithAbilities(helper, 2, data, "estest:watching_evaluator", graph);
+        int[] watching = {-1};
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0")),
+                        "running: " + heard(component.hostEntity())))
+                .thenExecute(() -> {
+                    watching[0] = systemOf(component).tagListenerCount();
+                    helper.assertTrue(watching[0] > 0, "its evaluator's action listens");
+                    component.stopLogic("estest");
+                    helper.assertTrue(systemOf(component).tagListenerCount() == watching[0] - 1,
+                            "stopped: the action let go of — " + systemOf(component).tagListenerCount() + " of "
+                                    + watching[0]);
+                    component.restartLogic();
+                    component.restartLogic();
+                    helper.assertTrue(systemOf(component).tagListenerCount() == watching[0],
+                            "restarted twice: one action, not three — " + systemOf(component).tagListenerCount());
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A global task's action is let go of as the tree finishes by itself: its only state completes, and the tree with it.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aGlobalTasksAsyncActionGoesAsTheTreeFinishes(GameTestHelper helper) {
+        CompoundTag graph = watchesFrom(StateTreeNodeTypes.Kind.TASK, EsStateTreeNodes.EnterState.class);
+        StateTreeEditorData data = tree();
+        withData(data.addGlobalTask(task("estest:watching_global")), graph);
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState done = root.addChildState("Done");
+        done.addTransition(TransitionTrigger.ON_EVENT, GO, TransitionType.SUCCEEDED, null);
+        done.addTask(new FloatProbe("Done"));
+        StateTreeComponent component = bodyWithAbilities(helper, 2, data, "estest:watching_global", graph);
+        int[] watching = {-1};
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("Done 0")),
+                        "running: " + heard(component.hostEntity())))
+                .thenExecute(() -> {
+                    watching[0] = systemOf(component).tagListenerCount();
+                    helper.assertTrue(watching[0] > 0, "its global task's action listens");
+                    component.sendStateTreeEvent(GO);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(systemOf(component).tagListenerCount() == watching[0] - 1,
+                        "finished: the action let go of — " + systemOf(component).tagListenerCount() + " of "
+                                + watching[0]))
                 .thenSucceed();
     }
 }

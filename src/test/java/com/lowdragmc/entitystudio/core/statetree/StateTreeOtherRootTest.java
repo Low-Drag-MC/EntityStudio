@@ -93,7 +93,8 @@ class StateTreeOtherRootTest extends StateTreeTestBase {
         assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
         assertEquals(StateTreeRunStatus.STOPPED, exec.stop());
         assertEquals(2, Marked.made, "Other's data marked at its first Tick");
-        assertEquals(List.of("1"), Marked.DROPPED, "and left at Stop, not dropped");
+        assertEquals(List.of("1", "2"), Marked.DROPPED, "and Other's dropped as the tree stops — Unreal's instance data "
+                + "reset, its objects collected");
     }
 
     @Test

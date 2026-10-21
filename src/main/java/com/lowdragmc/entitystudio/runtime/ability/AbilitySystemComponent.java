@@ -946,8 +946,9 @@ public class AbilitySystemComponent extends ESComponent
         if (registration == null) {
             return;
         }
-        if (registration.tag.isNone()) {
-            takeOut(anyTagListeners, registration);
+        // ⚠️ a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a wait
+        // given none): looked for in both, or the second stays for good
+        if (registration.tag.isNone() && takeOut(anyTagListeners, registration)) {
             return;
         }
         List<TagRegistration> on = tagListeners.get(registration.tag);

@@ -291,7 +291,8 @@ public class StateTreeExecutionContext {
                 end.currentRunStatus = globals;
                 end.changeType = StateChangeType.CHANGED;
                 stopGlobalsForFrame(null, frame0, end);
-                exec.activeFrames.clear();
+                // the first frame, whose globals started, may never have been listed: a selection that failed
+                clearFrames(exec, List.of(frame0));
                 exec.treeRunStatus = globals;
             }
             storage.resetTemporaryInstances();
@@ -345,8 +346,10 @@ public class StateTreeExecutionContext {
                 StateTreeTransitionResult transition = new StateTreeTransitionResult();
                 transition.targetState = StateTreeStateHandle.fromCompletionStatus(status);
                 transition.currentRunStatus = status;
+                // taken before the exit, which lists them off as it stops each
+                List<StateTreeExecutionFrame> ending = List.copyOf(exec.activeFrames);
                 exitState(null, transition);
-                exec.activeFrames.clear();
+                clearFrames(exec, ending);
                 result = status;
             }
             exec.treeRunStatus = status;
@@ -492,6 +495,8 @@ public class StateTreeExecutionContext {
         StateTreeExecutionState exec = exec();
         if (triggerTransitions()) {
             RequestedTransition applying = requested;
+            // taken before the exit, which lists off the frames it stops — all of them, when the tree finishes
+            List<StateTreeExecutionFrame> before = List.copyOf(exec.activeFrames);
             exitState(applying.selection, applying.transition);
             if (StateTreeStateHandle.isCompletion(applying.transition.targetState)) {
                 exec.treeRunStatus = StateTreeStateHandle.toCompletionStatus(applying.transition.targetState);
@@ -503,8 +508,8 @@ public class StateTreeExecutionContext {
                     for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
                         stopGlobalsForFrame(fi > 0 ? exec.activeFrames.get(fi - 1) : null, exec.activeFrames.get(fi), end);
                     }
-                    exec.activeFrames.clear();
                 }
+                clearFrames(exec, before);
                 requested = null;
                 return false;
             }
@@ -2230,6 +2235,9 @@ public class StateTreeExecutionContext {
             }
             if (!frameCommon) {
                 exec.activeFrames.remove(fi);
+                // its states' data goes with it; its globals are told as a transition gives them up (updateInstanceData)
+                // or the tree ends (clearFrames)
+                frame.dropStates();
             }
         }
     }
@@ -2313,7 +2321,7 @@ public class StateTreeExecutionContext {
                 if (borrowed != null && !globalsInUse(borrowed, selection)) {
                     // the frame they came from has been left: ⚠️ not Unreal's, whose dropped objects run on until they are
                     // collected (doc 52 §4.6)
-                    StateTreeExecutionFrame.dropGlobals(borrowed);
+                    StateTreeExecutionFrame.dropData(borrowed);
                 }
             }
             if (!frame.activeStates.containsId(s.stateId()) || !frame.stateData.containsKey(s.stateId())) {
@@ -2326,15 +2334,35 @@ public class StateTreeExecutionContext {
                 frame.stateData.put(s.stateId(), data);
             }
         }
+        List<StateTreeStateInstanceData> gone = new ArrayList<>(0);
         for (StateTreeExecutionFrame frame : exec().activeFrames) {
-            frame.stateData.keySet().removeIf(id -> {
+            frame.stateData.entrySet().removeIf(entry -> {
                 for (ActiveState s : selection.selectedStates) {
-                    if (s.stateId() == id) {
+                    if (s.stateId() == entry.getKey()) {
                         return false;
                     }
                 }
+                gone.add(entry.getValue());
                 return true;
             });
+        }
+        // what their nodes keep with them is told, once the data is out — Unreal's objects in it are collected
+        for (StateTreeStateInstanceData data : gone) {
+            StateTreeExecutionFrame.dropData(data.tasks);
+        }
+    }
+
+    /**
+     * The frames go — the tree stopped, finished or failed to start: those still listed and those {@code ending}, taken
+     * before an exit that already listed them off, each told ({@link StateTreeExecutionFrame#dropAll}; telling one twice is
+     * nothing).
+     */
+    private static void clearFrames(StateTreeExecutionState exec, List<StateTreeExecutionFrame> ending) {
+        List<StateTreeExecutionFrame> frames = new ArrayList<>(ending);
+        frames.addAll(exec.activeFrames);
+        exec.activeFrames.clear();
+        for (StateTreeExecutionFrame frame : frames) {
+            frame.dropAll();
         }
     }
 

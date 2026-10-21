@@ -122,11 +122,30 @@ public final class StateTreeExecutionFrame {
     }
 
     /** What the nodes keep with {@code data} told it is dropped ({@link StateTreePropertyBag.Attachment#dropped}). */
-    static void dropGlobals(Object[] data) {
+    static void dropData(Object[] data) {
         for (Object instance : data) {
             if (instance instanceof StateTreePropertyBag bag && bag.attachment() != null) {
                 bag.attachment().dropped();
             }
+        }
+    }
+
+    /**
+     * The frame is going — the tree stopped or finished: every node's data it holds is told so, its globals' (borrowed or
+     * its own: telling twice is nothing) and each active state's — as Unreal's instance data is reset and its objects are
+     * collected.
+     */
+    void dropAll() {
+        if (globalInstances != null) {
+            dropData(globalInstances);
+        }
+        dropStates();
+    }
+
+    /** Each active state's data told it is dropped — the frame left by a transition, its globals another frame's. */
+    void dropStates() {
+        for (StateTreeStateInstanceData data : stateData.values()) {
+            dropData(data.tasks);
         }
     }
 

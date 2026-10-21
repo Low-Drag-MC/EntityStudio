@@ -278,13 +278,26 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * A global task's or an evaluator's data the tree gave its defaults again, the node never left — a transition to
-     * another root: what it started goes, as it would have at Exit State or Tree Stop.
+     * The tree dropped the node's data ({@link StateTreePropertyBag.Attachment#dropped}): what it started goes, as it
+     * would have at Exit State or Tree Stop — a global node's that never left too — and its async tasks with it, which
+     * leaving does not take (Unreal's go when the Blueprint object holding them is collected, here at once).
      */
     @Override
     public void dropped() {
         if (live) {
             leave();
+        }
+        if (!tasks.isEmpty()) {
+            List<ScriptTask> held = List.copyOf(tasks);
+            tasks.clear();
+            for (ScriptTask task : held) {
+                try {
+                    task.cancel();
+                } catch (Exception | LinkageError e) {
+                    WarnOnce.warn("state-tree-graph-task-cancel-threw", e, "an async task a state tree node graph held "
+                            + "threw as it was let go; the rest are let go all the same");
+                }
+            }
         }
     }
 
@@ -603,8 +616,9 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
 
     /**
      * Holds a task and starts it. ⚠️ Not let go when the node leaves: Unreal's Blueprint node cancels its latent actions
-     * and timers as it leaves, and nothing else — a node's async tasks are its author's to cancel in Exit State
-     * ({@code StateTreeTaskBlueprintBase.h:32-33}). Refused, and the task cancelled, once the node has left — a flow that
+     * and timers as it leaves, and nothing else — a node's async tasks are its author's to end in Exit State
+     * ({@code StateTreeTaskBlueprintBase.h:32-33}) — but let go once the tree drops the node's data ({@link #dropped}),
+     * where Unreal's go with the collected object. Refused, and the task cancelled, once the node has left — a flow that
      * goes on after it stopped its own tree: nothing would take the task back.
      */
     @Override
