@@ -161,15 +161,26 @@ public final class EsScriptRunner {
             return false;
         }
         running = true;
-        boolean threw;
+        boolean threw = false;
         try {
-            threw = deeper(entries, () -> run(context, entries));
+            if (deeper(entries)) {
+                try {
+                    threw = run(context, entries);
+                } finally {
+                    shallower();
+                }
+            }
             Object[] next;
             while (!failed && (next = deferred.poll()) != null) {
                 @SuppressWarnings("unchecked")
                 List<NodeModel> queued = (List<NodeModel>) next[1];
-                ScriptContext queuedContext = (ScriptContext) next[0];
-                deeper(queued, () -> run(queuedContext, queued));
+                if (deeper(queued)) {
+                    try {
+                        run((ScriptContext) next[0], queued);
+                    } finally {
+                        shallower();
+                    }
+                }
             }
         } finally {
             running = false;
@@ -180,18 +191,19 @@ public final class EsScriptRunner {
     }
 
     /**
-     * {@code run} one run deeper on this thread — not at all past {@link #RECURSE_LIMIT} runs in one another, whichever
-     * runners they are on (an event that calls itself, scripts that call each other), as Unreal's VM stops at
-     * {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:1241-1262}): said once, and nothing more runs on the thread until
-     * its outermost run ends, as Unreal's runaway flag returns every later call at once.
+     * <b>One run deeper on this thread</b>, {@link #shallower} after it — not at all past {@link #RECURSE_LIMIT} runs in
+     * one another, whichever runners they are on (an event that calls itself, scripts that call each other), as Unreal's
+     * VM stops at {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:1241-1262}): said once, and nothing more runs on the
+     * thread until its outermost run ends, as Unreal's runaway flag returns every later call at once. A pair rather than
+     * a wrapper taking the run: a run makes nothing for it (doc 50 §5.15 — a lambda here was every run's allocation).
      *
      * <p>⚠️ Not quite Unreal's: it counts script frames — a custom event called from a script is two, its stub and the
      * ubergraph — so a self-calling event stops there at about 60; and its flag is reset on the next world tick
      * ({@code LevelTick.cpp:1563}), ours when the outermost run ends. Its shipping builds have no limit at all.
      *
-     * @return what {@code run} answered — false when it did not run
+     * @return whether to run — false, and nothing to undo, when not
      */
-    private static boolean deeper(List<NodeModel> entries, BooleanSupplier run) {
+    private static boolean deeper(List<NodeModel> entries) {
         int[] depth = DEPTH.get();
         if (depth[1] != 0) {
             return false;
@@ -206,12 +218,14 @@ public final class EsScriptRunner {
             return false;
         }
         depth[0]++;
-        try {
-            return run.getAsBoolean();
-        } finally {
-            if (--depth[0] == 0) {
-                depth[1] = 0;
-            }
+        return true;
+    }
+
+    /** The run {@link #deeper} let in is over. */
+    private static void shallower() {
+        int[] depth = DEPTH.get();
+        if (--depth[0] == 0) {
+            depth[1] = 0;
         }
     }
 
@@ -240,7 +254,10 @@ public final class EsScriptRunner {
         if (failed || entries.isEmpty()) {
             return false;
         }
-        return deeper(entries, () -> {
+        if (!deeper(entries)) {
+            return false;
+        }
+        try {
             ScriptContext outer = environment.context();
             Runnable closeScope = context.openScope();
             environment.bind(context);
@@ -256,7 +273,9 @@ public final class EsScriptRunner {
                 environment.bind(outer);
                 closeScope.run();
             }
-        });
+        } finally {
+            shallower();
+        }
     }
 
     /**

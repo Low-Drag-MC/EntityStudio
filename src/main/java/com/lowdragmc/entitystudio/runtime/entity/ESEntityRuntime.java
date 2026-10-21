@@ -81,6 +81,12 @@ public final class ESEntityRuntime {
     private final Entity entity;
     /** mount id -> its live tree, in mount order. */
     private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
+    /**
+     * {@link #instances}' ids and trees in its order, made again as it changes: for who drives the body, asked several
+     * times a tick, to walk by index — a walk of the map makes an iterator every time.
+     */
+    private String[] instanceIds = EMPTY_IDS;
+    private PrefabInstance[] instanceTrees = NO_TREES;
     /** mount id -> the prefab reference its tree was built from, so a repointed mount is noticed. */
     private final Map<String, ResourceLocation> builtFrom = new LinkedHashMap<>();
     /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
@@ -221,12 +227,14 @@ public final class ESEntityRuntime {
         if (mounts == null) {
             return null;
         }
-        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
-            ESMount mount = mounts.find(entry.getKey());
+        String[] ids = instanceIds;
+        PrefabInstance[] trees = instanceTrees;
+        for (int i = 0; i < ids.length; i++) {
+            ESMount mount = mounts.find(ids[i]);
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            MovementComponent found = entry.getValue().root()
+            MovementComponent found = trees[i].root()
                     .getComponentInChildren(MovementComponent.class, ESComponent::isActive);
             if (found != null) {
                 return found;
@@ -250,12 +258,14 @@ public final class ESEntityRuntime {
         if (mounts == null) {
             return null;
         }
-        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
-            ESMount mount = mounts.find(entry.getKey());
+        String[] ids = instanceIds;
+        PrefabInstance[] trees = instanceTrees;
+        for (int i = 0; i < ids.length; i++) {
+            ESMount mount = mounts.find(ids[i]);
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            var found = entry.getValue().root().getComponentInChildren(
+            var found = trees[i].root().getComponentInChildren(
                     com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
                     ESComponent::isActive);
             if (found != null) {
@@ -597,6 +607,7 @@ public final class ESEntityRuntime {
             builtFrom.put(mount.id(), mount.prefab());
             built.setEntity(this);
             instances.put(mount.id(), built);
+            instancesChanged();
             treesChanged = true;
         }
 
@@ -653,6 +664,7 @@ public final class ESEntityRuntime {
     }
 
     private static final String[] EMPTY_IDS = new String[0];
+    private static final PrefabInstance[] NO_TREES = new PrefabInstance[0];
 
     /**
      * A number that changes whenever any of this entity's trees changes shape, or the set of trees
@@ -732,8 +744,14 @@ public final class ESEntityRuntime {
         PrefabInstance instance = instances.remove(mountId);
         builtFrom.remove(mountId);
         if (instance != null) {
+            instancesChanged();
             instance.destroy();
         }
+    }
+
+    private void instancesChanged() {
+        instanceIds = instances.keySet().toArray(EMPTY_IDS);
+        instanceTrees = instances.values().toArray(NO_TREES);
     }
 
     /** Everything this entity was carrying, dropped — despawn, or the level going away. */

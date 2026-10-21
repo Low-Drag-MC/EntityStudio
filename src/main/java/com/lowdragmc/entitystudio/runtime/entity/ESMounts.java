@@ -54,9 +54,11 @@ public record ESMounts(List<ESMount> mounts) {
         return mounts.isEmpty();
     }
 
+    /** By index: asked several times a tick for every body (who drives it), and a walk makes nothing. */
     @Nullable
     public ESMount find(String id) {
-        for (ESMount mount : mounts) {
+        for (int i = 0; i < mounts.size(); i++) {
+            ESMount mount = mounts.get(i);
             if (mount.id().equals(id)) {
                 return mount;
             }
