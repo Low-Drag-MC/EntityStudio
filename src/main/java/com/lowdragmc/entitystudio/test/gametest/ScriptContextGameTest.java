@@ -1062,9 +1062,9 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * An event that calls itself runs inside itself no deeper than Unreal's limit ({@code GScriptRecurseLimit}, 120 —
-     * {@code ScriptCore.cpp:79, 1241}): there the call is dropped, said once, and the flow that started it goes on; the
-     * next run starts afresh (doc 52 §4.15).
+     * An event that calls itself runs inside itself no deeper than Unreal's limit ({@code GScriptRecurseLimit}, 120 runs
+     * in one another — {@code ScriptCore.cpp:79, 1241}), Begin Play's own run the first of them: there the call is
+     * dropped, said once, and the flow that started it goes on; the next outermost run starts afresh (doc 52 §4.15).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1076,13 +1076,49 @@ public final class ScriptContextGameTest {
         ESLevelRuntime.tick(entity);   // Begin Play calls loop, which calls itself
         ScriptComponent root = scriptOf(helper, entity);
         EsScriptRunner runner = root.runner();
-        assertEq(helper, "it ran inside itself as deep as the limit, and no deeper", (float) EsScriptRunner.RECURSE_LIMIT,
-                floatOf(runner.variable("depth")), EPS);
+        assertEq(helper, "it ran inside Begin Play as deep as the limit, and no deeper",
+                EsScriptRunner.RECURSE_LIMIT - 1f, floatOf(runner.variable("depth")), EPS);
         assertEq(helper, "Begin Play went on after the call", "yes", runner.variable("beginDone"));
         assertTrue(helper, "and the script did not give up", !runner.hasFailed());
         root.callCustomScriptEvent("loop", java.util.Map.of());
-        assertEq(helper, "called again from outside, it starts afresh: the call itself, and the limit inside it",
-                2f * EsScriptRunner.RECURSE_LIMIT + 1f, floatOf(runner.variable("depth")), EPS);
+        assertEq(helper, "called again from outside, it starts afresh: the limit's worth of runs",
+                2f * EsScriptRunner.RECURSE_LIMIT - 1f, floatOf(runner.variable("depth")), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Two scripts on one object that call each other's events — an unwired call goes to both — share the one limit, as
+     * Unreal's is a thread's, not a script's: what each Begin Play sets off stops at 120 runs in one another in all, where
+     * a limit of each script's own let every level of one start the other afresh — 120 × 120 runs, and a stack twice as
+     * deep (doc 52 §4.15).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void scriptsCallingEachOtherShareTheRecursionLimit(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        installServer(new Library(recursingScript(), null, owner -> {
+            ScriptComponent second = new ScriptComponent();
+            second.setScriptRef(SCRIPT_REF);
+            owner.addComponent(second);
+        }, null));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // each Begin Play calls loop on both
+        float runs = 0f;
+        List<String> each = new java.util.ArrayList<>();
+        for (ESComponent component : scriptOf(helper, entity).owner().components()) {
+            if (component instanceof ScriptComponent script && script.runner() != null) {
+                // a loop that never ran never wrote its depth
+                Object depth = script.runner().variable("depth");
+                each.add(depth + ", Begin Play " + script.runner().variable("beginDone"));
+                runs += depth instanceof Number number ? number.floatValue() : 0f;
+                assertTrue(helper, "neither gave up", !script.runner().hasFailed());
+            }
+        }
+        assertTrue(helper, "both scripts' Begin Play ran through: " + each, each.size() == 2
+                && each.stream().allMatch(said -> said.endsWith("Begin Play yes")) && runs > 0f);
+        assertTrue(helper, "⭐ what the two Begin Plays set off stayed within one limit each: " + runs,
+                runs <= 2f * EsScriptRunner.RECURSE_LIMIT);
         helper.succeed();
     }
 

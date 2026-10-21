@@ -27,7 +27,7 @@ public record ScriptEventRef(@Nullable LatentHost host, String event, Map<String
     }
 
     /**
-     * Runs it, now or queued behind a run of the same script under way.
+     * Runs it there and then — inside a run of the same script under way too, as Unreal's call.
      *
      * @return false when it is bound to nothing, or the run declares no such event
      */

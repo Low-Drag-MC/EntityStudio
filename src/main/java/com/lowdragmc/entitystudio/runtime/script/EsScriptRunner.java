@@ -60,12 +60,17 @@ public final class EsScriptRunner {
      */
     private boolean running;
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
-    /** Unreal's {@code GScriptRecurseLimit}: how deep runs may go into one another ({@link #executeNow}). */
+    /**
+     * How deep runs may be in one another on one thread, whichever runners they are on — Unreal's
+     * {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}) — see {@link #deeper}.
+     */
     public static final int RECURSE_LIMIT = 120;
-    /** How deep runs are in one another now, inside the one under way. */
-    private int nested;
-    /** The limit was reached: nothing more runs inside the run under way — Unreal's {@code bRanaway}. */
-    private boolean runaway;
+    /**
+     * How deep runs are in one another on this thread now, and whether the limit was reached — Unreal's
+     * {@code FBlueprintContextTracker}, a thread's, not a script's ({@code ScriptCore.cpp:306}): a chain that goes
+     * through several scripts shares one budget.
+     */
+    private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[2]);
 
     /** @see #retainExecOutputsWhile */
     private BooleanSupplier retainExecOutputs = () -> false;
@@ -157,20 +162,56 @@ public final class EsScriptRunner {
         running = true;
         boolean threw;
         try {
-            threw = run(context, entries);
+            threw = deeper(entries, () -> run(context, entries));
             Object[] next;
             while (!failed && (next = deferred.poll()) != null) {
                 @SuppressWarnings("unchecked")
                 List<NodeModel> queued = (List<NodeModel>) next[1];
-                run((ScriptContext) next[0], queued);
+                ScriptContext queuedContext = (ScriptContext) next[0];
+                deeper(queued, () -> run(queuedContext, queued));
             }
         } finally {
             running = false;
-            runaway = false;
             deferred.clear();
             settleExecOutputs();
         }
         return threw;
+    }
+
+    /**
+     * {@code run} one run deeper on this thread — not at all past {@link #RECURSE_LIMIT} runs in one another, whichever
+     * runners they are on (an event that calls itself, scripts that call each other), as Unreal's VM stops at
+     * {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:1241-1262}): said once, and nothing more runs on the thread until
+     * its outermost run ends, as Unreal's runaway flag returns every later call at once.
+     *
+     * <p>⚠️ Not quite Unreal's: it counts script frames — a custom event called from a script is two, its stub and the
+     * ubergraph — so a self-calling event stops there at about 60; and its flag is reset on the next world tick
+     * ({@code LevelTick.cpp:1563}), ours when the outermost run ends. Its shipping builds have no limit at all.
+     *
+     * @return what {@code run} answered — false when it did not run
+     */
+    private static boolean deeper(List<NodeModel> entries, BooleanSupplier run) {
+        int[] depth = DEPTH.get();
+        if (depth[1] != 0) {
+            return false;
+        }
+        if (depth[0] >= RECURSE_LIMIT) {
+            depth[1] = 1;
+            NodeModel entry = entries.getFirst();
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-recursion-" + entry.getUid(),
+                    "script runs went {} deep in one another — Unreal's infinite script recursion — at '{}': what was asked"
+                            + " for after that was dropped until the outermost run ended", RECURSE_LIMIT,
+                    entry.getTitle().getString());
+            return false;
+        }
+        depth[0]++;
+        try {
+            return run.getAsBoolean();
+        } finally {
+            if (--depth[0] == 0) {
+                depth[1] = 0;
+            }
+        }
     }
 
     /**
@@ -187,10 +228,7 @@ public final class EsScriptRunner {
      * <p>Whether its context is still wanted is the caller's to know: it asks this of something going on right now. A
      * run queued instead is asked again as its turn comes ({@link ScriptContext#whileLive}).
      *
-     * <p>⚠️ No deeper than {@link #RECURSE_LIMIT} runs into one another — an event that calls itself, or two that call
-     * each other — as Unreal's VM stops at {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79, 1241-1262}): said once,
-     * and every run asked for inside the one under way after that is dropped until it ends, as Unreal's runaway flag
-     * returns every later call at once until it is reset.
+     * <p>⚠️ No deeper than {@link #RECURSE_LIMIT} runs in one another on the thread ({@link #deeper}).
      *
      * @return whether that flow threw
      */
@@ -198,33 +236,26 @@ public final class EsScriptRunner {
         if (!running) {
             return executeFlow(context, entries);
         }
-        if (failed || entries.isEmpty() || runaway) {
+        if (failed || entries.isEmpty()) {
             return false;
         }
-        if (nested >= RECURSE_LIMIT) {
-            runaway = true;
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-recursion-" + entries.getFirst().getUid(),
-                    "a graph's events ran inside one another {} deep — Unreal's infinite script recursion: what they asked"
-                            + " for after that was dropped until the run under way ended", RECURSE_LIMIT);
-            return false;
-        }
-        ScriptContext outer = environment.context();
-        Runnable closeScope = context.openScope();
-        environment.bind(context);
-        nested++;
-        try {
-            for (int i = 0; i < entries.size(); i++) {
-                executor.executeFrom(entries.get(i));
+        return deeper(entries, () -> {
+            ScriptContext outer = environment.context();
+            Runnable closeScope = context.openScope();
+            environment.bind(context);
+            try {
+                for (int i = 0; i < entries.size(); i++) {
+                    executor.executeFrom(entries.get(i));
+                }
+                return false;
+            } catch (Exception | LinkageError e) {
+                threw(e);
+                return true;
+            } finally {
+                environment.bind(outer);
+                closeScope.run();
             }
-            return false;
-        } catch (Exception | LinkageError e) {
-            threw(e);
-            return true;
-        } finally {
-            nested--;
-            environment.bind(outer);
-            closeScope.run();
-        }
+        });
     }
 
     /**

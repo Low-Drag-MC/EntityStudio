@@ -752,8 +752,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Back into the graph at {@code node} with {@code extra} — the road the montage callbacks
-     * and a bound event's firings take too. Nothing when the component has stopped running scripts:
+     * Back into the graph at {@code node} with {@code extra} — a wait finishing; a bound event's
+     * firing runs there and then instead ({@link #resumeNow}), as does a task's delegate
+     * ({@link #fireTask}). Nothing when the component has stopped running scripts:
      * a timer that fires after the graph was retired was cleared with it, and one that fires on a
      * disabled component is dropped rather than run on a graph that was told it stopped.
      *
