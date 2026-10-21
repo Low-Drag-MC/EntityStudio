@@ -259,9 +259,9 @@ public final class MoverTagNodesGameTest {
      * Unreal's {@code OnGameplayTagAdded/Removed} on the mover, through the component that hosts the
      * entries, with nothing fired by hand.
      *
-     * <p>⚠️ The loose tag Begin Play adds is heard <b>at once</b> — straight after Begin Play, whose
-     * run the entry's is queued behind, the listener already attached — and marked external; the
-     * air tag the simulation gives is not.
+     * <p>⚠️ The loose tag Begin Play adds is heard <b>at once</b> — inside Begin Play's run, as the
+     * tag is added, the listener already attached — and marked external; the air tag the simulation
+     * gives is not.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
