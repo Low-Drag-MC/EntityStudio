@@ -80,6 +80,7 @@ public final class EventBindingGameTest {
     private static final GameplayTag WANTED = GameplayTag.of("test.wanted");
     private static final GameplayTag OTHER = GameplayTag.of("test.other");
     private static final GameplayTag INSIDE = GameplayTag.of("test.inside");
+    private static final GameplayTag ARMED = GameplayTag.of("test.armed");
 
     /**
      * <pre>
@@ -178,6 +179,37 @@ public final class EventBindingGameTest {
                 model.createVariableNode(insideFired, new Vector2f(800, 2100), null, null).getOutputPort());
         wire(model, add, MemberNodes.NEXT, after, "trigger");
 
+        // an event entry its own flow sets off: armSelf adds ARMED, which the On Tag Changed entry hears, then calls fire
+        var armedByEntry = (VariableDeclarationModelBase) model.createVariable("armedByEntry", float.class, 0f,
+                VariableKind.LOCAL);
+        NodeModel armedEntry = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 2400));
+        setFilter(armedEntry, "tag", ARMED.name());
+        NodeModel marked = addNode(model, SetVarNode.class, new Vector2f(300, 2400));
+        setOption(marked, "varName", "armedByEntry");
+        setInputConstant(marked, "value", 1f);
+        wire(model, armedEntry, "next", marked, "trigger");
+        NodeModel armSelf = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 2600));
+        setOption(armSelf, "name", "armSelf");
+        NodeModel addArmed = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
+                new Vector2f(300, 2600));
+        setInputConstant(addArmed, "gameplayTag", ARMED.name());
+        wire(model, armSelf, "next", addArmed, "trigger");
+        NodeModel armedAfter = addNode(model, SetVarNode.class, new Vector2f(600, 2600));
+        setOption(armedAfter, "varName", "armedRightAfter");
+        model.createWire(GraphAuthoring.port(armedAfter, "value", true),
+                model.createVariableNode(armedByEntry, new Vector2f(500, 2700), null, null).getOutputPort());
+        wire(model, addArmed, MemberNodes.NEXT, armedAfter, "trigger");
+        NodeModel callFire = addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(800, 2600));
+        setOption(callFire, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "fire");
+        wire(model, armedAfter, "next", callFire, "trigger");
+        NodeModel fire = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 2800));
+        setOption(fire, "name", "fire");
+        NodeModel fireSaw = addNode(model, SetVarNode.class, new Vector2f(300, 2800));
+        setOption(fireSaw, "varName", "fireSaw");
+        model.createWire(GraphAuthoring.port(fireSaw, "value", true),
+                model.createVariableNode(armedByEntry, new Vector2f(200, 2900), null, null).getOutputPort());
+        wire(model, fire, "next", fireSaw, "trigger");
+
         // what End Play binds would outlive the graph
         NodeModel end = addNode(model, EsScriptNodes.EndPlay.class, new Vector2f(0, 1600));
         wire(model, end, "next", bindTagChanged(model, LATE, 300, 1600), "trigger");
@@ -264,6 +296,24 @@ public final class EventBindingGameTest {
         f.script().callCustomScriptEvent("inside", Map.of());
         assertEq(helper, "On Fired ran", 1f, floatOf(f.runner().variable("insideFired")), 1e-4f);
         assertEq(helper, "⭐ before the node after the Add read it", 1f, floatOf(f.runner().variable("seenAfter")), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>An event entry the script's own flow sets off runs inside it</b> — the flow adds a tag its On Tag Changed entry
+     * listens for: the entry has run before the next node, and before a custom event the flow calls after it — the order
+     * Unreal's has, where queued it would have come after the custom event (doc 52 §4.17).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEntryTheFlowSetsOffRunsInsideIt(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        f.script().callCustomScriptEvent("armSelf", Map.of());
+        assertEq(helper, "the entry ran", 1f, floatOf(f.runner().variable("armedByEntry")), 1e-4f);
+        assertEq(helper, "⭐ before the node after the Add read it", 1f,
+                floatOf(f.runner().variable("armedRightAfter")), 1e-4f);
+        assertEq(helper, "⭐ and before the custom event the flow called next", 1f,
+                floatOf(f.runner().variable("fireSaw")), 1e-4f);
         helper.succeed();
     }
 

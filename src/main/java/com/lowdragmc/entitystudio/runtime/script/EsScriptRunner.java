@@ -55,8 +55,9 @@ public final class EsScriptRunner {
      * every node after the call node answered its no-run default. The inner run is queued instead
      * and runs when the outer one has finished, as its own run — unless it asks to run now
      * ({@link #executeNow}), which nests it inside the running one without either of those: what Unreal
-     * runs inside the call that set it off — a custom event called, a bound event's broadcast, an ability
-     * task's delegate, an ability's end — does that.
+     * runs inside the call that set it off does that — a custom event called, an event's or a bound
+     * event's broadcast, an rpc run locally, an ability task's delegate, an ability's end. What is still
+     * queued is a wait coming back, which Unreal runs on a tick of its own.
      */
     private boolean running;
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();

@@ -139,13 +139,17 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             runner();
         }
 
+        /**
+         * There and then — fired from inside a run of this script too (a tag its flow added, a montage it played),
+         * before the node that set it off goes on, as Unreal's delegate runs a Blueprint event inside its broadcast.
+         */
         @Override
         public void runEventEntries(List<NodeModel> entries, ESEventCall call) {
             EsScriptRunner active = runner();
             if (active == null || !isActive() || !runsHere()) {
                 return;
             }
-            active.execute(context(ScriptContext.timeOf(call), call), entries);
+            active.executeNow(context(ScriptContext.timeOf(call), call), entries);
         }
 
         @Override
@@ -959,14 +963,18 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return ESRpc.call(this, rpcSchema.indexOf(name), args);
     }
 
-    /** Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. */
+    /**
+     * Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. There and then: a call
+     * that runs on this machine, made from inside a run of this script, has run its entry before the calling node goes
+     * on, as Unreal's RPC executed locally is a plain call.
+     */
     private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
         EsScriptRunner active = runner;
         if (active == null || !isActive()) {
             return;   // a switched-off script's entries are as silent as the rest of it
         }
         Entity sender = invocation.sender() instanceof Entity e ? e : null;
-        active.execute(context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender,
+        active.executeNow(context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender,
                 invocation.local())), List.of(entry));
     }
 

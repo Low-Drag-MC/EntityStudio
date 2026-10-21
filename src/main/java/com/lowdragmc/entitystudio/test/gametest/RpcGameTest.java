@@ -475,6 +475,9 @@ public final class RpcGameTest {
     private static CompoundTag rpcScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
+        var localVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("local", Boolean.class, false,
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
         GraphAuthoring.setOption(call, "name", "hello");
@@ -489,6 +492,12 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, hostAfter, MemberNodes.RESULT, hostOk, "in");
         NodeModel after = setFrom(model, "after", hostOk, "out", 900, 0);
         GraphAuthoring.wire(model, sent, "next", after, "trigger");
+        // what the entry set, read after the call: a call run on this machine is a plain call, as Unreal's (doc 52 §4.17)
+        NodeModel rightAfter = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(1100, 0));
+        GraphAuthoring.setOption(rightAfter, "varName", "localRightAfter");
+        model.createWire(GraphAuthoring.port(rightAfter, "value", true),
+                model.createVariableNode(localVar, new Vector2f(1000, 100), null, null).getOutputPort());
+        GraphAuthoring.wire(model, after, "next", rightAfter, "trigger");
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hello");
@@ -874,6 +883,8 @@ public final class RpcGameTest {
         assertEq(helper, "as a local call", true, runner.variable("local"));
         assertEq(helper, "and the nodes after the call node still saw the run's context",
                 true, runner.variable("after"));
+        assertEq(helper, "⭐ the entry had run before the nodes after the call: what it set was there to read",
+                true, runner.variable("localRightAfter"));
 
         assertTrue(helper, "a multicast from Java on the script's table runs its entry",
                 script.callRpc("shout", RpcKind.MULTICAST, "test"));
