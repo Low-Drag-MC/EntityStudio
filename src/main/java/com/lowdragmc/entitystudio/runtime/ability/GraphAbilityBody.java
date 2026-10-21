@@ -189,9 +189,10 @@ public final class GraphAbilityBody implements AbilityBody {
         if (entries == null || entries.isEmpty()) {
             return false;
         }
-        // true even when refused — see AbilityBody#onCustomScriptEvent
+        // true even when refused — see AbilityBody#onCustomScriptEvent; there and then, from inside a flow of the run
+        // too, as Unreal's call
         if (run.isRunnable()) {
-            runner.execute(run.context(new EsLatentNodes.CustomScriptEventCall(name, args)), entries);
+            runner.executeNow(run.context(new EsLatentNodes.CustomScriptEventCall(name, args)), entries);
         }
         return true;
     }

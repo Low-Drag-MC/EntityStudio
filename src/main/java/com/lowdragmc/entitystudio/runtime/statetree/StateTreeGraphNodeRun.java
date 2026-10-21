@@ -530,6 +530,14 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         }
     }
 
+    /** {@link #resume} there and then while the node runs — a bound event's firing. */
+    @Override
+    public void resumeNow(NodeModel node, Object extra) {
+        if (live) {
+            synced(() -> runner.executeNow(context(extra), List.of(node)));
+        }
+    }
+
     @Override
     @Nullable
     public LatentAction latentAction(UUID node) {
@@ -549,9 +557,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * A custom event of the graph called — through {@code Create Event}'s handle, a timer set by event, a bound event: its
-     * entries run while the node runs, as a Blueprint object's events do; its Exit State clears the timers that would call
-     * one later ({@code StateTreeTaskBlueprintBase.cpp:70-74}).
+     * A custom event of the graph called — through {@code Call Custom Script Event}, {@code Create Event}'s handle, a timer
+     * set by event: its entries run while the node runs, as a Blueprint object's events do — there and then, called from
+     * inside a flow of the node too, before the calling node goes on, as Unreal's call; its Exit State clears the timers
+     * that would call one later ({@code StateTreeTaskBlueprintBase.cpp:70-74}).
      *
      * @return whether the graph has it — true even when the node has left
      */
@@ -564,10 +573,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         if (live) {
             EsLatentNodes.CustomScriptEventCall call = new EsLatentNodes.CustomScriptEventCall(name,
                     args == null ? Map.of() : args);
-            synced(() -> {
-                runner.execute(context(call), named);
-                return false;
-            });
+            synced(() -> runner.executeNow(context(call), named));
         }
         return true;
     }

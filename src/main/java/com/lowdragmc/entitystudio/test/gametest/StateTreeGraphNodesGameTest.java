@@ -2314,7 +2314,9 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * An event broadcast while a flow of the node runs — a tag the flow itself adds, heard by what it bound just before —
-     * runs its chain on what the flow has written: Phase set to 2 first is 2 in the bound chain, and stays 2 after.
+     * runs its chain on what the flow has written: Phase set to 2 first is 2 in the bound chain, and stays 2 after. Inside
+     * the broadcast, as Unreal's delegate runs its bound event (doc 52 §4.15): the node right after the tag reads Seen at 2
+     * already.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2322,7 +2324,8 @@ public final class StateTreeGraphNodesGameTest {
         GameplayTag poke = GameplayTag.of("estest.graph.poke_in_flow");
         CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase phase = variable(model, "Phase", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
-            variable(model, "Seen", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            VariableDeclarationModelBase seenVar = variable(model, "Seen", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            variable(model, "After", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel bind = bindTagChanged(model, poke, enter, "next", 200);
             NodeModel two = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 200));
@@ -2333,6 +2336,7 @@ public final class StateTreeGraphNodesGameTest {
                     new Vector2f(700, 0));
             GraphAuthoring.setInputConstant(tag, "gameplayTag", poke.name());
             GraphAuthoring.wire(model, setPhase, "next", tag, "trigger");
+            set(model, tag, "next", "After", seenVar, 900);
             set(model, bind, EsDelegateNodes.ON_FIRED, "Seen", phase, 500);
         });
         StateTreeEditorData data = tree();
@@ -2341,12 +2345,15 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorState a1 = a.addChildState("A1");
         StateTreeEditorNode<FloatProbe> phase = a1.addTask(new FloatProbe("phase"));
         StateTreeEditorNode<FloatProbe> seen = a1.addTask(new FloatProbe("seen"));
+        StateTreeEditorNode<FloatProbe> after = a1.addTask(new FloatProbe("after"));
         data.addPropertyBinding(writer.id, "Phase", phase.id, "value");
         data.addPropertyBinding(writer.id, "Seen", seen.id, "value");
+        data.addPropertyBinding(writer.id, "After", after.id, "value");
         StateTreeComponent component = body(helper, 2, library(data, Map.of("estest:in_flow", graph)),
                 StateTreeGraphNodesGameTest::withAbilities);
-        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("phase 2", "seen 2")),
-                "what the flow wrote, seen by the chain its own broadcast ran: " + heard(component.hostEntity())));
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("phase 2", "seen 2",
+                        "after 2")), "what the flow wrote, seen by the chain its own broadcast ran there and then: "
+                + heard(component.hostEntity())));
     }
 
     /** Enter State → Bind Event(a tag changed: {@code poke}) → on fired, the body's tree told not to start by itself. */
@@ -3536,8 +3543,9 @@ public final class StateTreeGraphNodesGameTest {
     /**
      * A node graph's Call Custom Script Event with nothing wired to its target calls the graph's own event, as a Blueprint
      * calls a custom event on itself (doc 52 §4.6 ②): Enter State calls bump(2) — not on the body, which has no script —
-     * and bump adds its By to Count, which the state's transition waits on, the graph's write read back. Its Ok says the
-     * graph has the event: true for bump, false for nobody, which only then sets Checked — the transition's other condition.
+     * and bump adds its By to Count, which the state's transition waits on, the graph's write read back. There and then,
+     * as Unreal's call (doc 52 §4.15): the node right after the call reads Count at 2 already. Its Ok says the graph has the
+     * event: true for bump, false for nobody, which only then sets Checked — the transition's other condition.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3551,9 +3559,16 @@ public final class StateTreeGraphNodesGameTest {
             GraphAuthoring.setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "bump");
             GraphAuthoring.setInputConstant(call, "p0", 2f);
             GraphAuthoring.wire(model, enter, "next", call, "trigger");
+            // Count read right after the call: past 1.5 only if bump has run already
+            NodeModel already = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(400, 0));
+            NodeModel past = GraphAuthoring.addNode(model, GreaterThanNode.class, new Vector2f(400, 200));
+            readInto(model, count, past, "a", 300);
+            GraphAuthoring.setInputConstant(past, "b", 1.5f);
+            GraphAuthoring.wire(model, past, "out", already, "cond");
+            GraphAuthoring.wire(model, call, "next", already, "in");
             NodeModel found = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(500, 0));
             GraphAuthoring.wire(model, call, "ok", found, "cond");
-            GraphAuthoring.wire(model, call, "next", found, "in");
+            GraphAuthoring.wire(model, already, "trueExec", found, "in");
             NodeModel nobody = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(700, 0));
             GraphAuthoring.setOption(nobody, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "nobody");
             GraphAuthoring.wire(model, found, "trueExec", nobody, "trigger");

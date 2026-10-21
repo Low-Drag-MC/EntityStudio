@@ -327,8 +327,8 @@ public final class BoundEvents {
      *
      * <p>⚠️ Every binding is released whatever another's unsubscribe throws (said once, with where it threw), so a
      * throw cannot stop the graph's teardown half-way. Nothing the graph ever bound runs after ({@link Life}), including
-     * a listener a broadcast under way still has. (A firing a script's graph queued behind its own run before this still
-     * runs; an ability's ended run drops it.)
+     * a listener a broadcast under way still has. (A firing runs inside its broadcast — {@code LatentHost.resumeNow} — so
+     * none is left waiting behind a run.)
      */
     public void close() {
         open = false;

@@ -162,8 +162,8 @@ public final class EsLatentNodes {
     /**
      * Runs the {@code Custom Script Event} named {@code event} on the scripts of the target object
      * (unwired: this script's own owner) — Unreal's call of a custom event on an actor
-     * reference. The event runs now, or is queued when this is inside a run of the same script.
-     * Unwired in a graph that is no object's script — a state tree node's, an ability's — and
+     * reference. The event runs now — inside a run of the same script too, before this node goes on,
+     * as Unreal's call. Unwired in a graph that is no object's script — a state tree node's, an ability's — and
      * naming no other script, it is the graph's own event, as a Blueprint calls a custom event on
      * {@code self} (doc 52 §4.6 ②); one naming another script still goes to the owner's.
      */

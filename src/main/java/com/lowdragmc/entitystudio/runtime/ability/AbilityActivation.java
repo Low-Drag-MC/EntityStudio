@@ -970,6 +970,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
     }
 
+    /** {@link #resume} there and then, through the same gate — a bound event's firing. */
+    @Override
+    public void resumeNow(NodeModel node, Object extra) {
+        if (!ended) {
+            body.resumeNow(this, node, extra);
+        }
+    }
+
     @Override
     @Nullable
     public LatentAction latentAction(UUID node) {

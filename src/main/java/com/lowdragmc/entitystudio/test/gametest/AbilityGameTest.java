@@ -908,13 +908,30 @@ public class AbilityGameTest {
         }
 
         /**
-         * Calls the ability's own {@code Ping} — queued behind the run under way — then ends the run and starts the
-         * ability again: a chain the first run asked for is still waiting when the second one begins.
+         * Calls the ability's own {@code Ping} — which runs there and then, inside the run under way — then ends the run
+         * and starts the ability again.
          */
         @ScriptCallable
         public static void pingEndAndRestart(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
             if (context.latent() instanceof AbilityActivation run) {
                 run.callCustomScriptEvent(EVENT_NAME, null);
+                run.end(false);
+                run.system().tryActivateAbility(run.spec().handle());
+            }
+        }
+
+        /**
+         * A wait that finishes as it starts — its {@code Completed} comes back queued behind the run under way, as a
+         * latent action's does on a tick of its own in Unreal — then ends the run and starts the ability again: a chain
+         * the first run asked for is still waiting when the second one begins.
+         */
+        @ScriptCallable
+        public static void waitEndAndRestart(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
+            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {
+            };
+            latent.start(done);
+            latent.finish(done);
+            if (latent.host() instanceof AbilityActivation run) {
                 run.end(false);
                 run.system().tryActivateAbility(run.spec().handle());
             }
@@ -927,14 +944,6 @@ public class AbilityGameTest {
                 run.end(false);
                 run.system().tryActivateAbility(run.spec().handle());
                 run.end(false);   // the one instance, in the run just begun
-            }
-        }
-
-        /** Calls the ability's own {@code Ping} — queued behind the run under way. */
-        @ScriptCallable
-        public static void ping(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
-            if (context.latent() instanceof AbilityActivation run) {
-                run.callCustomScriptEvent(EVENT_NAME, null);
             }
         }
 
@@ -1054,16 +1063,14 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A firing queued behind its run goes with the run</b> — what a run's own flow set off comes back queued
-     * behind it ({@link AbilityActivation#resume}), here a {@code Bind Event}'s {@code On Fired}, and the rest of that
-     * flow ended the ability: nothing of a run runs after its end. With the run still going, the same firing arrives.
-     *
-     * <p>⚠️ Queued is ours: Unreal's VM runs a delegate's bound event inside the broadcast, so there it would have run
-     * before the {@code End Ability} (doc 33 §35.6).
+     * ⭐ <b>A firing set off inside its run runs there and then</b> — a {@code Bind Event}'s {@code On Fired} told by a tag
+     * the run's own flow adds runs inside that broadcast ({@link AbilityActivation#resumeNow}), as Unreal's VM runs a
+     * delegate's bound event, so before the {@code End Ability} the flow goes on to (doc 33 §35.6): it arrives whether
+     * the flow then ends the ability or not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aFiringQueuedBehindItsRunGoesWithTheRun(GameTestHelper helper) {
+    public static void aFiringSetOffInsideItsRunRunsThereAndThen(GameTestHelper helper) {
         Fixture going = fixtureWith(helper, firedInsideGraph(false));
         ticks(going.pig, 2);
         int handle = going.system.grantAbility(going.ability, 1);
@@ -1076,25 +1083,44 @@ public class AbilityGameTest {
         handle = ending.system.grantAbility(ending.ability, 1);
         assertTrue(helper, "it runs", ending.system.tryActivateAbility(handle));
         assertEq(helper, "and ends itself", 1f, ends(ending), EPS);
-        assertEq(helper, "⭐ the firing queued behind it went with it", 0f, resumes(ending), EPS);
+        assertEq(helper, "⭐ the firing ran before the End Ability after it", 1f, resumes(ending), EPS);
         helper.succeed();
     }
 
     /**
-     * ⚠️⚠️ <b>A flow that breaks loses only itself</b>: what it queued behind it still runs — its own {@code Ping}
-     * here. A runner that retired at the first throw cleared the queue with it. (Unreal's Blueprint VM loses less still:
-     * it goes on past a runtime error in the same flow, which a KilaGraph node that throws cannot.)
+     * ⭐ <b>A custom event the run calls on itself runs there and then</b>, as Unreal's call of a custom event runs its
+     * chain before it returns: the first run of a Per Actor instance calls its own {@code Ping}, ends and starts again —
+     * the Ping has run by then, so it is the first run's; queued behind the flow, it would have gone with that run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCustomEventTheRunCallsOnItselfRunsThereAndThen(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, secondRunGraph("pingEndAndRestart"), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "both runs ended — the first by the probe, the second by itself", 2f, ends(f), EPS);
+        assertEq(helper, "⭐ the first run's Ping ran before it ended, and the second run's mark after", 2f, resumes(f),
+                EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A flow that breaks loses only itself</b>: what it queued behind it still runs — the wait it set off, which
+     * finished at once and came back queued. A runner that retired at the first throw cleared the queue with it.
+     * (Unreal's Blueprint VM loses less still: it goes on past a runtime error in the same flow, which a KilaGraph node
+     * that throws cannot.)
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFlowThatBreaksLosesOnlyItself(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, twoStepGraph("ping", true), PER_ACTOR);
+        Fixture f = fixtureWith(helper, twoStepGraph("waitForNothing", true), PER_ACTOR);
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertTrue(helper, "and its flow broke, so nothing ended it", f.system.ability(handle).isActive());
         assertEq(helper, "nothing got past the broken node", 0f, pastBroken(f), EPS);
-        assertEq(helper, "⭐ the Ping it queued before breaking still ran", 1f, resumes(f), EPS);
+        assertEq(helper, "⭐ the wait it set off before breaking still came back", 1f, resumes(f), EPS);
         assertTrue(helper, "it is ended from outside", f.system.endAbility(handle));
         assertEq(helper, "with its On End", 1f, ends(f), EPS);
         helper.succeed();
@@ -1223,6 +1249,12 @@ public class AbilityGameTest {
         NodeModel probe = then.isEmpty() ? brokenBranch(model, 720, 0)
                 : addFunction(model, Probes.class, then, new Vector2f(720, 0));
         wire(model, set, "next", probe, then.isEmpty() ? "in" : "trigger");
+        if (then.startsWith("wait")) {
+            // what its wait comes back to
+            NodeModel back = addApplyEffectToSelf(model, new Vector2f(960, 0));
+            setInputConstant(back, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+            wire(model, probe, MemberNodes.COMPLETED, back, "trigger");
+        }
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, -200));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, branch, "trueExec", mark, "trigger");
@@ -1243,20 +1275,21 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A chain one run of a Per Actor instance asked for does not go on in the next run</b> — the first run calls
-     * its own {@code Ping} (queued behind the flow it is in), ends and starts again; when the queue drains the instance
-     * is in its second run, and the first run's {@code Ping} is not run as the second's.
+     * ⭐ <b>A chain one run of a Per Actor instance asked for does not go on in the next run</b> — the first run's wait
+     * finishes as it starts (its {@code Completed} queued behind the flow it is in), and the run ends and starts again;
+     * when the queue drains the instance is in its second run, and the first run's {@code Completed} is not run as the
+     * second's.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aChainTheLastRunAskedForDoesNotGoOnInTheNext(GameTestHelper helper) {
-        Fixture f = fixtureWith(helper, secondRunGraph("pingEndAndRestart"), PER_ACTOR);
+        Fixture f = fixtureWith(helper, secondRunGraph("waitEndAndRestart"), PER_ACTOR);
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
         assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
         assertEq(helper, "both runs ended — the first by the probe, the second by itself", 2f, ends(f), EPS);
-        assertEq(helper, "⭐ the second run found the first's mark, and the first run's Ping went with its run", 1f,
+        assertEq(helper, "⭐ the second run found the first's mark, and the first run's wait went with its run", 1f,
                 resumes(f), EPS);
         helper.succeed();
     }

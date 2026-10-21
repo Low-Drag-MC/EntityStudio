@@ -770,6 +770,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
+    /** {@link #resume} there and then, under the same conditions — a bound event's firing. */
+    @Override
+    public void resumeNow(NodeModel node, Object extra) {
+        EsScriptRunner active = runner;
+        if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
+            active.executeNow(context(ScriptContext.timeOf(extra), extra), List.of(node));
+        }
+    }
+
     @Override
     @Nullable
     public LatentAction latentAction(UUID node) {
@@ -790,8 +799,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     /**
      * Runs the script's {@code Custom Script Event} entries named {@code name} with {@code args} by
      * parameter name — Unreal's custom event called from Java, from {@code Call Custom Script Event}
-     * or from a timer set by event. A parameter not in {@code args} reads its type's default. Queued
-     * when a run is under way, dropped while the component is switched off.
+     * or from a timer set by event. A parameter not in {@code args} reads its type's default. There
+     * and then, inside a run of the script under way too — its chain has run before the calling node
+     * goes on, as Unreal's call — and dropped while the component is switched off.
      *
      * @return whether the script declares such an event, whatever became of the run
      */
@@ -803,7 +813,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
-            active.execute(context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
+            active.executeNow(context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
                     entries);
         }
         return true;

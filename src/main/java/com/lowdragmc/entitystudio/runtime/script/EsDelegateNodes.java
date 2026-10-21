@@ -408,9 +408,10 @@ public final class EsDelegateNodes {
                 host.boundEvents().bind(event, source, node, held -> event.listenUnchecked(source, Map.of(), payload -> {
                     // nothing a graph that went ever bound runs, nor a binding whose unsubscribe or subscribe threw, even
                     // if it is still on the source; one Unbind Event took off cleanly, in a graph still running, is told a
-                    // broadcast already under way (BoundEvents)
+                    // broadcast already under way (BoundEvents). Run inside the broadcast, as Unreal's delegate runs its
+                    // bound event — fired from inside the graph's own flow, before that flow goes on
                     if (held.getAsBoolean()) {
-                        host.resume(node, new BoundEventFired(node, new ESEventCall(event, source, payload)));
+                        host.resumeNow(node, new BoundEventFired(node, new ESEventCall(event, source, payload)));
                     }
                 }));
             }

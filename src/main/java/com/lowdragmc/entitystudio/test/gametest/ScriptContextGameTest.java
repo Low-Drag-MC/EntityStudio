@@ -691,6 +691,8 @@ public final class ScriptContextGameTest {
         EsScriptRunner runner = root.runner();
         assertEq(helper, "Call Custom Script Event passed damage through the mirrored pin", 3f, floatOf(runner.variable("dmg")), EPS);
         assertEq(helper, "and the label", "x", runner.variable("lbl"));
+        assertEq(helper, "⭐ the node right after the call read it: the event ran there and then, inside Begin Play", 3f,
+                floatOf(runner.variable("dmgRightAfter")), EPS);
         ESLevelRuntime.tick(entity);
         ESLevelRuntime.tick(entity);   // tick 3: 0.1 s
         assertEq(helper, "the timer by event fired with the values its pins had when it was set", 7f, floatOf(runner.variable("dmg")), EPS);
@@ -733,6 +735,8 @@ public final class ScriptContextGameTest {
     private static CompoundTag typedEventScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
+        var dmg = (VariableDeclarationModelBase) model.createVariable("dmg", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         NodeModel hit = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(hit, "name", "hit");
@@ -749,6 +753,12 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(call, "p0", 3f);
         GraphAuthoring.setInputConstant(call, "p1", "x");
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
+        // dmg read by the node right after the call: hit has run there and then, as Unreal's call (doc 52 §4.15)
+        NodeModel rightAfter = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(300, -150));
+        GraphAuthoring.setOption(rightAfter, "varName", "dmgRightAfter");
+        model.createWire(GraphAuthoring.port(rightAfter, "value", true),
+                model.createVariableNode(dmg, new Vector2f(200, -250), null, null).getOutputPort());
+        GraphAuthoring.wire(model, call, "next", rightAfter, "trigger");
         NodeModel timer = GraphAuthoring.addFunction(model,
                 com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class, "setTimerByEvent", new Vector2f(400, 0));
         NodeModel later = GraphAuthoring.addCreateEvent(model, "hit", new Vector2f(400, 150));
@@ -756,7 +766,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(timer, "time", 0.1f);
         GraphAuthoring.setInputConstant(later, "p0", 7f);
         GraphAuthoring.setInputConstant(later, "p1", "t");
-        GraphAuthoring.wire(model, call, "next", timer, "trigger");
+        GraphAuthoring.wire(model, rightAfter, "next", timer, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1049,6 +1059,61 @@ public final class ScriptContextGameTest {
         assertEq(helper, "the call found the brain's event", true, root.runner().variable("pokeOk"));
         assertEq(helper, "and the brain's poke read x through its own pin", 4f, floatOf(brainScript.runner().variable("poked")), EPS);
         helper.succeed();
+    }
+
+    /**
+     * An event that calls itself runs inside itself no deeper than Unreal's limit ({@code GScriptRecurseLimit}, 120 —
+     * {@code ScriptCore.cpp:79, 1241}): there the call is dropped, said once, and the flow that started it goes on; the
+     * next run starts afresh (doc 52 §4.15).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEventCallingItselfStopsAtTheRecursionLimit(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        installServer(new Library(recursingScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // Begin Play calls loop, which calls itself
+        ScriptComponent root = scriptOf(helper, entity);
+        EsScriptRunner runner = root.runner();
+        assertEq(helper, "it ran inside itself as deep as the limit, and no deeper", (float) EsScriptRunner.RECURSE_LIMIT,
+                floatOf(runner.variable("depth")), EPS);
+        assertEq(helper, "Begin Play went on after the call", "yes", runner.variable("beginDone"));
+        assertTrue(helper, "and the script did not give up", !runner.hasFailed());
+        root.callCustomScriptEvent("loop", java.util.Map.of());
+        assertEq(helper, "called again from outside, it starts afresh: the call itself, and the limit inside it",
+                2f * EsScriptRunner.RECURSE_LIMIT + 1f, floatOf(runner.variable("depth")), EPS);
+        helper.succeed();
+    }
+
+    /** Begin Play → Call loop → beginDone = "yes"; loop → depth = depth + 1 → Call loop. */
+    private static CompoundTag recursingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var depth = (VariableDeclarationModelBase) model.createVariable("depth", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel loop = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(loop, "name", "loop");
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 400));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true),
+                model.createVariableNode(depth, new Vector2f(100, 450), null, null).getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel count = setFrom(model, "depth", add, "out", 300, 300);
+        GraphAuthoring.wire(model, loop, "next", count, "trigger");
+        NodeModel again = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(500, 300));
+        GraphAuthoring.setOption(again, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION,
+                "loop");
+        GraphAuthoring.wire(model, count, "next", again, "trigger");
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel first = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(first, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION,
+                "loop");
+        GraphAuthoring.wire(model, begin, "next", first, "trigger");
+        GraphAuthoring.wire(model, first, "next", setConstant(model, "beginDone", "yes", 400, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**

@@ -188,8 +188,8 @@ public interface AbilityBody {
     }
 
     /**
-     * The same, before returning — even from inside a run of this body's graph: what a task's delegate does,
-     * which Unreal's VM runs inside the broadcast. Only called while the activation is still running or ending.
+     * The same, before returning — even from inside a run of this body's graph: what a task's delegate and a bound
+     * event's firing do, which Unreal's VM runs inside the broadcast. Only called through the activation's gates.
      */
     default void resumeNow(AbilityActivation run, NodeModel node, @Nullable Object extra) {
         resume(run, node, extra);

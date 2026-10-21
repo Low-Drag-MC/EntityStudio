@@ -54,10 +54,18 @@ public final class EsScriptRunner {
      * {@code clearCache} and its final {@code bind(null)} wipe the outer run's memo and context, so
      * every node after the call node answered its no-run default. The inner run is queued instead
      * and runs when the outer one has finished, as its own run — unless it asks to run now
-     * ({@link #executeNow}), which nests it inside the running one without either of those.
+     * ({@link #executeNow}), which nests it inside the running one without either of those: what Unreal
+     * runs inside the call that set it off — a custom event called, a bound event's broadcast, an ability
+     * task's delegate, an ability's end — does that.
      */
     private boolean running;
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
+    /** Unreal's {@code GScriptRecurseLimit}: how deep runs may go into one another ({@link #executeNow}). */
+    public static final int RECURSE_LIMIT = 120;
+    /** How deep runs are in one another now, inside the one under way. */
+    private int nested;
+    /** The limit was reached: nothing more runs inside the run under way — Unreal's {@code bRanaway}. */
+    private boolean runaway;
 
     /** @see #retainExecOutputsWhile */
     private BooleanSupplier retainExecOutputs = () -> false;
@@ -158,6 +166,7 @@ public final class EsScriptRunner {
             }
         } finally {
             running = false;
+            runaway = false;
             deferred.clear();
             settleExecOutputs();
         }
@@ -178,18 +187,31 @@ public final class EsScriptRunner {
      * <p>Whether its context is still wanted is the caller's to know: it asks this of something going on right now. A
      * run queued instead is asked again as its turn comes ({@link ScriptContext#whileLive}).
      *
+     * <p>⚠️ No deeper than {@link #RECURSE_LIMIT} runs into one another — an event that calls itself, or two that call
+     * each other — as Unreal's VM stops at {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79, 1241-1262}): said once,
+     * and every run asked for inside the one under way after that is dropped until it ends, as Unreal's runaway flag
+     * returns every later call at once until it is reset.
+     *
      * @return whether that flow threw
      */
     public boolean executeNow(ScriptContext context, List<NodeModel> entries) {
         if (!running) {
             return executeFlow(context, entries);
         }
-        if (failed || entries.isEmpty()) {
+        if (failed || entries.isEmpty() || runaway) {
+            return false;
+        }
+        if (nested >= RECURSE_LIMIT) {
+            runaway = true;
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-recursion-" + entries.getFirst().getUid(),
+                    "a graph's events ran inside one another {} deep — Unreal's infinite script recursion: what they asked"
+                            + " for after that was dropped until the run under way ended", RECURSE_LIMIT);
             return false;
         }
         ScriptContext outer = environment.context();
         Runnable closeScope = context.openScope();
         environment.bind(context);
+        nested++;
         try {
             for (int i = 0; i < entries.size(); i++) {
                 executor.executeFrom(entries.get(i));
@@ -199,6 +221,7 @@ public final class EsScriptRunner {
             threw(e);
             return true;
         } finally {
+            nested--;
             environment.bind(outer);
             closeScope.run();
         }

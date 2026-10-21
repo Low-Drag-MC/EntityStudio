@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -78,6 +79,7 @@ public final class EventBindingGameTest {
     private static final GameplayTag LATE = GameplayTag.of("test.late");
     private static final GameplayTag WANTED = GameplayTag.of("test.wanted");
     private static final GameplayTag OTHER = GameplayTag.of("test.other");
+    private static final GameplayTag INSIDE = GameplayTag.of("test.inside");
 
     /**
      * <pre>
@@ -155,6 +157,27 @@ public final class EventBindingGameTest {
         wire(model, multiCount, "next", letGo, "trigger");
         wire(model, multi, EsDelegateNodes.BINDING_PIN, letGo, EsDelegateNodes.BINDING_PIN);
 
+        // a firing the flow itself sets off: Bind Event on INSIDE, INSIDE added, then what On Fired set read at once
+        var insideFired = (VariableDeclarationModelBase) model.createVariable("insideFired", float.class, 0f,
+                VariableKind.LOCAL);
+        NodeModel inside = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 2000));
+        setOption(inside, "name", "inside");
+        NodeModel bindInside = bindTagChanged(model, INSIDE, 300, 2000);
+        wire(model, inside, "next", bindInside, "trigger");
+        NodeModel fired = addNode(model, SetVarNode.class, new Vector2f(600, 2150));
+        setOption(fired, "varName", "insideFired");
+        setInputConstant(fired, "value", 1f);
+        wire(model, bindInside, EsDelegateNodes.ON_FIRED, fired, "trigger");
+        NodeModel add = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
+                new Vector2f(600, 2000));
+        setInputConstant(add, "gameplayTag", INSIDE.name());
+        wire(model, bindInside, "next", add, "trigger");
+        NodeModel after = addNode(model, SetVarNode.class, new Vector2f(900, 2000));
+        setOption(after, "varName", "seenAfter");
+        model.createWire(GraphAuthoring.port(after, "value", true),
+                model.createVariableNode(insideFired, new Vector2f(800, 2100), null, null).getOutputPort());
+        wire(model, add, MemberNodes.NEXT, after, "trigger");
+
         // what End Play binds would outlive the graph
         NodeModel end = addNode(model, EsScriptNodes.EndPlay.class, new Vector2f(0, 1600));
         wire(model, end, "next", bindTagChanged(model, LATE, 300, 1600), "trigger");
@@ -227,6 +250,21 @@ public final class EventBindingGameTest {
 
     private static float floatOf(Object value) {
         return value instanceof Number number ? number.floatValue() : 0f;
+    }
+
+    /**
+     * ⭐ <b>A firing the script's own flow sets off runs inside it</b> — Bind Event on a tag, then the tag added by the same
+     * flow: On Fired has run before the node after the Add, as Unreal's delegate runs its bound event inside the broadcast
+     * (doc 52 §4.15).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aFiringTheFlowSetsOffRunsInsideIt(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        f.script().callCustomScriptEvent("inside", Map.of());
+        assertEq(helper, "On Fired ran", 1f, floatOf(f.runner().variable("insideFired")), 1e-4f);
+        assertEq(helper, "⭐ before the node after the Add read it", 1f, floatOf(f.runner().variable("seenAfter")), 1e-4f);
+        helper.succeed();
     }
 
     /** ⭐⭐ <b>Bind Event's pins are its event's</b>: the filters in, the values out, after its own. */

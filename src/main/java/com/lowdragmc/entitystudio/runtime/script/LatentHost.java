@@ -33,9 +33,17 @@ public interface LatentHost {
 
     /**
      * Runs {@code node} again with {@code extra} as the run's extra — queued if a run is under way,
-     * dropped if the host no longer runs scripts.
+     * dropped if the host no longer runs scripts: a wait coming back, which Unreal's latent action
+     * manager runs on a tick of its own, never inside a flow.
      */
     void resume(NodeModel node, Object extra);
+
+    /**
+     * {@link #resume} there and then — inside a run under way too, before the node that set it off goes
+     * on: a bound event's firing, which Unreal's delegate runs inside its broadcast
+     * ({@code ScriptDelegates.h:1436-1447}).
+     */
+    void resumeNow(NodeModel node, Object extra);
 
     /** The action a latent node waits on, by the node, or null — what tells a second call apart. */
     @Nullable
@@ -49,11 +57,12 @@ public interface LatentHost {
 
     /**
      * Runs the graph's {@code Custom Script Event} entries named {@code name} with {@code args} — the
-     * arguments by parameter name — on their pins; what a timer set by event fires. False when the
-     * graph declares no such event.
+     * arguments by parameter name — on their pins; what a timer set by event fires. There and then, as
+     * Unreal calls a custom event: called from inside a run of the graph, its chain has run before the
+     * calling node goes on. False when the graph declares no such event.
      */
     boolean callCustomScriptEvent(String name, Map<String, Object> args);
 
-    /** What the graph bound with {@code Bind Event}, whose firings come back through {@link #resume} — let go with the graph. */
+    /** What the graph bound with {@code Bind Event}, whose firings come back through {@link #resumeNow} — let go with the graph. */
     BoundEvents boundEvents();
 }
