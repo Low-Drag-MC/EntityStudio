@@ -678,9 +678,10 @@ final class MemberCall implements ScriptCall {
             if (param.type() == LatentInfo.class) {
                 return latentInfo();
             }
-            // a hidden parameter is what its class's target rule gives from the run, as this kind of graph aims it —
+            // a hidden parameter is what its class's own-target rule gives from the run, as this kind of graph aims it —
             // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
-            return MemberTargets.ruleFor(param.type(), MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
+            return MemberTargets.ownRuleFor(param.type())
+                    .inGraph(MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
                     .target(null, context, param.type(), cache);
         }
         knowArgs();

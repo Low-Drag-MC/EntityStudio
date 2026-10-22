@@ -278,7 +278,7 @@ public final class ScriptMembers {
      */
     static boolean handedOverIn(MemberFunction function, Class<?> graphType) {
         for (MemberFunction.MemberParam param : function.params()) {
-            if (param.hidden() && !MemberTargets.ruleFor(param.type()).availableIn(graphType)) {
+            if (param.hidden() && !MemberTargets.ownRuleFor(param.type()).availableIn(graphType)) {
                 return false;
             }
         }
@@ -360,9 +360,9 @@ public final class ScriptMembers {
     @Nullable
     private static String findProblem(MemberFunction function) {
         for (MemberFunction.MemberParam param : function.params()) {
-            if (param.hidden() && MemberTargets.ruleFor(param.type()).pin(param.type()) != null) {
+            if (param.hidden() && MemberTargets.ownRuleFor(param.type()).pin(param.type()) != null) {
                 return "its hidden parameter '" + param.name() + "' is a " + param.type().getSimpleName()
-                        + ", which no run hands over — only a class whose target rule gives it from the run "
+                        + ", which no run hands over — only a class whose own-target rule gives it from the run "
                         + "(MemberTargets.fromRun) can be hidden";
             }
             if (!param.runContext() && PinExpansions.of(param.type()) != null

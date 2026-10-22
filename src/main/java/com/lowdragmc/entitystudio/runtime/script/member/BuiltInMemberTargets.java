@@ -99,11 +99,18 @@ public final class BuiltInMemberTargets {
         // effects, as every ability, tag and effect node found it — Unreal's is on the actor
         MemberTargets.register(AbilitySystemComponent.class, MemberTargets.searched(AbilitySystems::of,
                 "add the Ability System component to the prefab whose gameplay state this is meant to touch"));
-        // an ability's own functions are the run's activation's, offered in an ability's graph alone — as Unreal offers a
-        // Blueprint's own functions to that Blueprint; quiet with no activation behind the run (the editor drawing pins)
-        MemberTargets.register(AbilityActivation.class, MemberTargets.onlyIn(EsAbilityGraph.class,
-                MemberTargets.fromRun(context -> context.latent() instanceof AbilityActivation running ? running : null,
-                        true)));
+        // an ability's functions as Unreal's UGameplayAbility has them (doc 52 §4.18.7): each — Get Cooldown Time Remaining,
+        // Commit Ability, End Ability, Send Gameplay Event alike, as a native function's C++ protected section restricts
+        // nothing in a Blueprint (EdGraphSchema_K2.cpp:773-778) — is called on any ability wired into its Target pin, from
+        // any graph, and on the run's own in an ability's graph when the pin is left alone (Unreal's self); the activation
+        // an ability task waits in is the run's own, with no pin, in an ability's graph alone — quiet with no activation
+        // behind the run (the editor drawing pins)
+        java.util.function.Function<com.lowdragmc.entitystudio.runtime.script.ScriptContext, Object> running =
+                context -> context.latent() instanceof AbilityActivation run ? run : null;
+        MemberTargets.register(AbilityActivation.class, MemberTargets.perGraph(EsAbilityGraph.class,
+                MemberTargets.pinOrRun(running), MemberTargets.plain(false)));
+        MemberTargets.registerOwn(AbilityActivation.class, MemberTargets.onlyIn(EsAbilityGraph.class,
+                MemberTargets.fromRun(running, true)));
         // what holds a run's tasks — Unreal's IGameplayTaskOwnerInterface — in the graphs whose runs hold them: where a
         // task function is offered at all (ScriptMembers.holdsTasks), and what a task of another mod's takes, hidden, to
         // end itself by. An ability's activation, a character script's component, a state tree task's or evaluator's node

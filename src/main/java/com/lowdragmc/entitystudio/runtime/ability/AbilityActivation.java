@@ -335,6 +335,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void setCanBeCanceled(boolean canBeCanceled) {
+        if (refusedAsClass("Set Can Be Canceled")) {
+            return;
+        }
         if (canBeCanceled != cancelable) {
             cancelable = canBeCanceled;
             system.handleChangeAbilityCanBeCanceled(this, canBeCanceled);
@@ -1285,8 +1288,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     // ---- the ability's own functions, from its graph (doc 47): Unreal's UGameplayAbility BlueprintCallable surface ----
     //
-    // Called on the activation the run belongs to — there is no pin to aim them anywhere else, as Unreal's are the
-    // ability Blueprint's own — and offered in an ability's graph alone (BuiltInMemberTargets).
+    // Public, as Unreal's are: on the run's own activation in its graph, or on any ability wired into the Target pin, from
+    // any graph (doc 52 §4.18.7, BuiltInMemberTargets) — but not on what stands for a grant's class, which never runs.
 
     /**
      * Spends the cost and starts the cooldown — Unreal's {@code CommitAbility}. The gates were checked before the
@@ -1298,7 +1301,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbility() {
-        return system.commitAbility(this);
+        return !refusedAsClass("Commit Ability") && system.commitAbility(this);
     }
 
     /**
@@ -1311,7 +1314,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbilityCost(boolean broadcastCommitEvent) {
-        return system.commitAbilityCost(this, broadcastCommitEvent);
+        return !refusedAsClass("Commit Ability Cost") && system.commitAbilityCost(this, broadcastCommitEvent);
     }
 
     /**
@@ -1324,7 +1327,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbilityCooldown(boolean broadcastCommitEvent, boolean forceCooldown) {
-        return system.commitAbilityCooldown(this, broadcastCommitEvent, forceCooldown);
+        return !refusedAsClass("Commit Ability Cooldown")
+                && system.commitAbilityCooldown(this, broadcastCommitEvent, forceCooldown);
     }
 
     /**
@@ -1474,6 +1478,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                                      @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
                                                      @ScriptPin(defaultValue = "1") int stacks) {
         List<Integer> handles = new ArrayList<>(2);
+        if (refusedAsClass("Apply Gameplay Effect To Target")) {
+            return handles;
+        }
+        context = asThis(context);
         EffectDef effect = effectNamed(gameplayEffectClass, "Apply Gameplay Effect To Target");
         // Unreal's ApplyGameplayEffectToTarget (GameplayAbility.cpp:2081-2121): no spec is made — and so no Edit Spec
         // Values asked — for an application that could not go on
@@ -1499,6 +1507,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                           @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
                                           @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
                                           @ScriptPin(defaultValue = "1") int stacks) {
+        if (refusedAsClass("Apply Gameplay Effect To Owner")) {
+            return -1;
+        }
+        context = asThis(context);
         EffectDef effect = effectNamed(gameplayEffectClass, "Apply Gameplay Effect To Owner");
         // Unreal's ApplyGameplayEffectToOwner (GameplayAbility.cpp:2040-2054): no spec is made — and so no Edit Spec
         // Values asked — for an application that could not go on
@@ -1526,7 +1538,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                                      String gameplayEffectClass,
                                                      @ScriptPin(defaultValue = "1") int level) {
         EffectDef effect = effectNamed(gameplayEffectClass, "Make Outgoing Spec");
-        return effect == null ? null : makeOutgoingGameplayEffectSpec(effect, level, system.scriptEffectContext(context));
+        return effect == null ? null
+                : makeOutgoingGameplayEffectSpec(effect, level, system.scriptEffectContext(asThis(context)));
     }
 
     /** The effect a graph names, through this body's library; nothing — said once — when the library has none. */
@@ -1656,7 +1669,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public int applyGameplayEffectSpecToOwner(ScriptContext context, @Nullable EffectSpec effectSpecHandle) {
-        return system.applyGameplayEffectSpecToSelf(context, effectSpecHandle);
+        return refusedAsClass("Apply Gameplay Effect Spec To Owner") ? -1
+                : system.applyGameplayEffectSpecToSelf(asThis(context), effectSpecHandle);
     }
 
     // ---- cues on the owner (Unreal's K2_ExecuteGameplayCue … K2_RemoveGameplayCue, GameplayAbility.cpp:1719-1787) ----
@@ -1674,7 +1688,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(displayName = "Execute GameplayCue On Owner", category = "es_gameplay_cue")
     public void executeGameplayCueOnOwner(ScriptContext context, GameplayTag gameplayCueTag,
                                           @Nullable EffectContext effectContext) {
-        system.executeGameplayCue(gameplayCueTag, contextFor(context, effectContext));
+        if (!refusedAsClass("Execute GameplayCue On Owner")) {
+            system.executeGameplayCue(gameplayCueTag, contextFor(asThis(context), effectContext));
+        }
     }
 
     /**
@@ -1687,7 +1703,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(displayName = "Execute GameplayCueWithParams On Owner", category = "es_gameplay_cue")
     public void executeGameplayCueWithParamsOnOwner(GameplayTag gameplayCueTag,
                                                     @Nullable GameplayCueParameters gameplayCueParameters) {
-        system.executeGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
+        if (!refusedAsClass("Execute GameplayCueWithParams On Owner")) {
+            system.executeGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
+        }
     }
 
     /**
@@ -1701,7 +1719,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public void addGameplayCueToOwner(ScriptContext context, GameplayTag gameplayCueTag,
                                       @Nullable EffectContext effectContext,
                                       @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
-        system.addGameplayCue(gameplayCueTag, GameplayCueParameters.of(contextFor(context, effectContext)));
+        if (refusedAsClass("Add GameplayCue To Owner")) {
+            return;
+        }
+        system.addGameplayCue(gameplayCueTag, GameplayCueParameters.of(contextFor(asThis(context), effectContext)));
         track(gameplayCueTag, removeOnAbilityEnd);
     }
 
@@ -1716,6 +1737,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public void addGameplayCueWithParamsToOwner(GameplayTag gameplayCueTag,
                                                 @Nullable GameplayCueParameters gameplayCueParameters,
                                                 @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
+        if (refusedAsClass("Add GameplayCueWithParams To Owner")) {
+            return;
+        }
         system.addGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters));
         track(gameplayCueTag, removeOnAbilityEnd);
     }
@@ -1727,6 +1751,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable(displayName = "Remove GameplayCue From Owner", category = "es_gameplay_cue")
     public void removeGameplayCueFromOwner(GameplayTag gameplayCueTag) {
+        if (refusedAsClass("Remove GameplayCue From Owner")) {
+            return;
+        }
         system.removeGameplayCue(gameplayCueTag);
         trackedCues.removeIf(tracked -> tracked.equals(gameplayCueTag));   // every one, as TArray::Remove
     }
@@ -1759,7 +1786,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
-        system.handleGameplayEvent(AbilitySystemLibrary.eventFor(context, system.hostEntity(), eventTag, payload));
+        if (!refusedAsClass("Send Gameplay Event")) {
+            system.handleGameplayEvent(AbilitySystemLibrary.eventFor(asThis(context), system.hostEntity(), eventTag,
+                    payload));
+        }
     }
 
     /**
@@ -1779,7 +1809,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void cancelAbility() {
-        cancel(true);
+        if (!refusedAsClass("Cancel Ability")) {
+            cancel(true);
+        }
     }
 
     /**
@@ -1799,7 +1831,36 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void invalidateClientPredictionKey() {
-        system.invalidateClientPredictionKey();
+        if (!refusedAsClass("Invalidate Client Prediction Key")) {
+            system.invalidateClientPredictionKey();
+        }
+    }
+
+    /**
+     * The run a call aimed at this ability is made in — Unreal's is made on the ability itself, whoever calls it: the
+     * caller's own when it is this ability's graph running (its hit, its prediction window), else this ability's, as a run
+     * of its own graph would be — so a call through the Target pin, from another graph or another ability, acts as this
+     * ability: its context names this ability, its level, its grant.
+     */
+    private ScriptContext asThis(ScriptContext context) {
+        return context.latent() == this ? context : askingContext(null);
+    }
+
+    /**
+     * Whether this is what stands for a grant's class — {@code Get Gameplay Ability From Spec Handle} with Is Instance
+     * false, Unreal's class default object — which never runs: a function that changes a body or a run, called on it, is
+     * said once and does nothing, where Unreal's asserts or does nothing ({@code ensure(CurrentActorInfo)},
+     * {@code GameplayAbility.cpp:453, 1410}). Its questions — the cooldown, the cost — are answered, as Unreal's class
+     * default's are not; what only a run has (End Ability, the montage, the tasks) is nothing on it anyway.
+     */
+    private boolean refusedAsClass(String what) {
+        if (!system.isDefaultInstance(this)) {
+            return false;
+        }
+        WarnOnce.warn("ability-class-call:" + what + ":" + spec.def().id(), "{} was called on what stands for the class of "
+                + "the ability '{}' (Get Gameplay Ability From Spec Handle with Is Instance false), which never runs — "
+                + "nothing was done", what, spec.def().id());
+        return true;
     }
 
     // ---- the montage it plays (doc 33 §35.31) ----
@@ -2047,6 +2108,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void removeGrantedByEffect() {
+        if (refusedAsClass("Remove Granted By Effect")) {
+            return;
+        }
         int effect = system.findActiveGameplayEffectHandle(spec.handle());
         if (effect > 0) {
             system.removeEffect(effect);
@@ -2066,7 +2130,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public List<Integer> applyGameplayEffectSpecToTarget(@Nullable EffectSpec effectSpecHandle,
                                                          @Nullable TargetDataHandle targetData) {
         List<Integer> handles = new ArrayList<>(2);
-        system.applySpecToTargets(targetData, effectSpecHandle, handles);
+        if (!refusedAsClass("Apply Gameplay Effect Spec To Target")) {
+            system.applySpecToTargets(targetData, effectSpecHandle, handles);
+        }
         return handles;
     }
 

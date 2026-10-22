@@ -283,6 +283,31 @@ public final class MemberTargets {
     }
 
     /**
+     * A pin of the class that, left unwired, means the run's own — Unreal's {@code DefaultToSelf} Target of a class's
+     * public function in that class's own Blueprint: an ability's Get Cooldown Time Remaining in its own graph, aimed at
+     * itself unless another ability is wired in.
+     *
+     * <p>⚠️ The pin and the reading of a wired value are {@link #plain}'s, but nothing else is: a {@link Forwarding} round
+     * it would hand its own {@code inGraph} — the plain rule — to {@link #runFirst}, which would wrap that instead and say
+     * the pin means nothing when unwired.
+     */
+    public static Rule pinOrRun(Function<ScriptContext, Object> fromRun) {
+        return runFirst(fromRun, new Rule() {
+            @Override
+            public TypeHandle pin(Class<?> owner) {
+                return PLAIN.pin(owner);
+            }
+
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                return PLAIN.target(wired, context, owner, cache);
+            }
+        });
+    }
+
+    /**
      * <b>What a node found last time</b>, kept for its next call — one per member node (per node and executor, in a
      * graph a crowd shares: {@link MemberCallScope}), so a script calling a component's method every tick does not
      * search the tree every tick.
@@ -366,6 +391,8 @@ public final class MemberTargets {
 
     private static final Map<Class<?>, Rule> REGISTERED = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Rule> RESOLVED = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Rule> REGISTERED_OWN = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Rule> RESOLVED_OWN = new ConcurrentHashMap<>();
 
     private MemberTargets() {
     }
@@ -377,6 +404,19 @@ public final class MemberTargets {
     public static void register(Class<?> type, Rule rule) {
         REGISTERED.put(type, rule);
         RESOLVED.clear();
+        // a class with no rule of its own for its hidden parameters fills them by this one
+        RESOLVED_OWN.clear();
+    }
+
+    /**
+     * What a hidden parameter of a class is filled with — the run's own object, in the kind of graph that runs as one, with
+     * no pin: the activation an ability task waits in, where the class's members take any ability wired into their
+     * Target pin. For it and everything that extends or implements it; a class without one fills its hidden parameters
+     * by the rule its members are aimed by ({@link #register}).
+     */
+    public static void registerOwn(Class<?> type, Rule rule) {
+        REGISTERED_OWN.put(type, rule);
+        RESOLVED_OWN.clear();
     }
 
     /** The rule for a member declared on {@code owner}: its own, the nearest supertype's, else the default. */
@@ -384,18 +424,39 @@ public final class MemberTargets {
         return RESOLVED.computeIfAbsent(owner, MemberTargets::resolve);
     }
 
-    private static Rule resolve(Class<?> owner) {
+    /**
+     * What a hidden parameter of {@code owner} is filled by ({@link #registerOwn}): its own rule, the nearest supertype's,
+     * else the rule its members are aimed by.
+     */
+    public static Rule ownRuleFor(Class<?> owner) {
+        return RESOLVED_OWN.computeIfAbsent(owner, type -> {
+            Rule own = nearest(REGISTERED_OWN, type);
+            return own != null ? own : ruleFor(type);
+        });
+    }
+
+    /** {@code registered}'s rule for {@code owner} or its nearest supertype, or null. */
+    @Nullable
+    private static Rule nearest(Map<Class<?>, Rule> registered, Class<?> owner) {
         for (Class<?> c = owner; c != null; c = c.getSuperclass()) {
-            Rule own = REGISTERED.get(c);
+            Rule own = registered.get(c);
             if (own != null) {
                 return own;
             }
             for (Class<?> implemented : c.getInterfaces()) {
-                Rule inherited = REGISTERED.get(implemented);
+                Rule inherited = registered.get(implemented);
                 if (inherited != null) {
                     return inherited;
                 }
             }
+        }
+        return null;
+    }
+
+    private static Rule resolve(Class<?> owner) {
+        Rule registered = nearest(REGISTERED, owner);
+        if (registered != null) {
+            return registered;
         }
         if (ESComponent.class.isAssignableFrom(owner)) {
             return components(false);
