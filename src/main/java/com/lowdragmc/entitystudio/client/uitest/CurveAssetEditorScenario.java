@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorPanel;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
-import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -199,7 +199,7 @@ public class CurveAssetEditorScenario implements UIScenario {
                 triangle.floatCurve.addKey(0, 0);
                 triangle.floatCurve.addKey(0.5f, 1);
                 triangle.floatCurve.addKey(1, 0);
-                CurveCodec.readCurve(CurveCodec.writeCurve(triangle.floatCurve), curve(ctx));
+                RichCurveCodec.readCurve(RichCurveCodec.writeCurve(triangle.floatCurve), curve(ctx));
                 panel(ctx).editor.selection.clear();
             });
             EsUiTest.clickPoint(g, "Filter...", EsUiTest.at("#es_curve_filter"));

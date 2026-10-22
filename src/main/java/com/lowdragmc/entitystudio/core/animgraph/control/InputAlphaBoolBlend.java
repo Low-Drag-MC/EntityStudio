@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -31,7 +31,7 @@ public final class InputAlphaBoolBlend {
     public AlphaBlendOption blendOption = AlphaBlendOption.DEFAULT;
 
     @Configurable(name = "es.skeletal_control.custom_curve", tips = "es.skeletal_control.custom_curve.tips")
-    public BlendCurve customCurve = BlendCurve.LINEAR;
+    public RichCurve customCurve = new RichCurve();
 
     /** The traveller and whether it has been started, one per graph instance. */
     public static final class State {

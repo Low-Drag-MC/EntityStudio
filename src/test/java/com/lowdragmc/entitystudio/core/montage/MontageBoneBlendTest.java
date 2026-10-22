@@ -41,13 +41,20 @@ class MontageBoneBlendTest {
     /** A Time Factor bone runs a Custom blend's drawn shape too, at its own divided alpha — not the straight line. */
     @Test
     void aTimeFactorBoneFollowsACustomBlendsDrawnCurve() {
-        var curve = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
-                new float[]{0f, 0.8f, 1f});
+        var curve = drawn();
         // the montage a quarter of the way in: a bone taking half the time is halfway along the curve
         float bone = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.CUSTOM, curve,
                 0.25f, 1f, 0f, 0.4f);
         assertEquals(0.8f, bone, EPS);
+    }
+
+    /** Linear keys from 0 to 1, at 0.8 halfway. */
+    private static com.lowdragmc.entitystudio.core.curve.RichCurve drawn() {
+        var curve = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        curve.addKey(0f, 0f);
+        curve.addKey(0.5f, 0.8f);
+        curve.addKey(1f, 1f);
+        return curve;
     }
 
     @Test
@@ -207,9 +214,7 @@ class MontageBoneBlendTest {
      */
     @Test
     void aCustomBlendsCurveReachesTheBonesThroughTheSnapshot() {
-        var curve = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
-                new float[]{0f, 0.8f, 1f});
+        var curve = drawn();
         Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
                 List.of(new BlendProfile.Entry("spine", 0.5f, true))));
         Clip clip = new Clip("long", 10f, false, new Track[0], Clip.NO_NOTIFIES, null);

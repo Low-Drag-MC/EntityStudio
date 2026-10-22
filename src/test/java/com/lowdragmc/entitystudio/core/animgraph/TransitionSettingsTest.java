@@ -6,9 +6,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
@@ -155,46 +156,65 @@ class TransitionSettingsTest {
 
     // ============================================================ the custom curve
 
-    /** The mode and the packed curve a Custom transition carries — Unreal's {@code CustomBlendCurve}. */
-    private static Map<String, Object> custom(BlendCurve curve) {
+    /** The mode and the curve a Custom transition carries, as its text — Unreal's {@code CustomBlendCurve}. */
+    private static Map<String, Object> custom(RichCurve curve) {
         Map<String, Object> attrs = new LinkedHashMap<>();
         attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
-        attrs.put("curve", curve.encode());
+        attrs.put("curve", RichCurveCodec.toText(curve));
         return attrs;
+    }
+
+    /** Linear keys at (time, value) pairs. */
+    private static RichCurve curve(float... timeValues) {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < timeValues.length; i += 2) {
+            curve.addKey(timeValues[i], timeValues[i + 1]);
+        }
+        return curve;
+    }
+
+    /** What a Custom transition plays {@code alpha} of the way along {@code curve}. */
+    private static float played(float alpha, RichCurve curve) {
+        return AlphaBlendOption.CUSTOM.apply(alpha, curve);
     }
 
     /**
      * A long slow start, then a rush — a shape no built-in option produces, and one that needs a
      * third key, which is the whole reason the curve is keyed rather than a pair of handles.
      */
-    private static final BlendCurve DRAWN = new BlendCurve(Interpolation.LINEAR,
-            new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
+    private static final RichCurve DRAWN = curve(0f, 0f, 0.5f, 0.1f, 1f, 1f);
 
     @Test
-    void aCustomBlendModeTakesItsShapeFromTheDrawnHandles() {
+    void aCustomBlendModeTakesItsShapeFromTheDrawnCurve() {
         AnimGraphInstance instance = machine(custom(DRAWN));
         fire(instance);
         instance.update(0.3f);
-        assertEquals(10f * DRAWN.apply(0.3f), spineX(instance), EPS);
+        assertEquals(10f * played(0.3f, DRAWN), spineX(instance), EPS);
         assertTrue(spineX(instance) < 1.5f,
                 () -> "the drawn curve has to be visibly behind the linear 3.0, was " + spineX(instance));
     }
 
     /**
-     * ⚠️ Custom with handles nobody moved is <b>exactly linear</b>, which is Unreal's behaviour for
-     * a Custom blend with an empty curve slot — switching the mode alone cannot change a blend.
+     * ⚠️ Custom with no curve, or with the straight line picking Custom starts it as, is <b>exactly
+     * linear</b> — Unreal's Custom with no curve falls through to linear — so switching the mode alone
+     * cannot change a blend.
      */
     @Test
-    void customWithUntouchedHandlesIsExactlyLinear() {
+    void customWithNoCurveOrTheStartingLineIsExactlyLinear() {
         AnimGraphInstance instance = machine(Map.of("blendMode", AlphaBlendOption.CUSTOM.name()));
         fire(instance);
         instance.update(0.4f);
         assertEquals(4f, spineX(instance), EPS);
+
+        AnimGraphInstance started = machine(custom(CurvePresets.linear()));
+        fire(started);
+        started.update(0.4f);
+        assertEquals(4f, spineX(started), EPS);
     }
 
-    /** The handles stay on the wire but are unread — the mode is what decides they matter. */
+    /** The curve stays on the wire but is unread — the mode is what decides it matters. */
     @Test
-    void theHandlesDoNothingUnderAnyOtherBlendMode() {
+    void theCurveDoesNothingUnderAnyOtherBlendMode() {
         Map<String, Object> attrs = new LinkedHashMap<>(custom(DRAWN));
         attrs.put("blendMode", AlphaBlendOption.LINEAR.name());
         AnimGraphInstance instance = machine(attrs);
@@ -222,19 +242,18 @@ class TransitionSettingsTest {
     @Test
     void theSideOfACrossfadeAtZeroWeightStillAdvancesItsOwnClip() {
         // held at 0 until half way, then a straight run to 1
-        BlendCurve held = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0f, 1f});
+        RichCurve held = curve(0f, 0f, 0.5f, 0f, 1f, 1f);
         AnimGraphInstance instance = machine(custom(held), constX("a", "spine", 0f, 1f, true),
                 linearX("b", "spine", 100f, 200f, 1f, true));
         fire(instance);
 
         instance.update(0.3f);
-        assertEquals(0f, held.apply(0.3f), EPS, "the fixture's curve has to be flat at 0 here");
+        assertEquals(0f, played(0.3f, held), EPS, "the fixture's curve has to be flat at 0 here");
         assertEquals(0f, spineX(instance), EPS, "nothing of the target is showing yet");
 
         instance.update(0.45f);
         // alpha = curve(0.75) = 0.5, and the target's clip has had the whole 0.75s: 100 + 75 = 175
-        assertEquals(0.5f, held.apply(0.75f), EPS, "and half way up by now");
+        assertEquals(0.5f, played(0.75f, held), EPS, "and half way up by now");
         assertEquals(0.5f * 175f, spineX(instance), 0.5f,
                 "the target blended in at its 0.75s pose, not at the 0.45s one it would have"
                         + " if the flat stretch had given it no time");
@@ -246,17 +265,26 @@ class TransitionSettingsTest {
         AnimGraphInstance instance = machine(custom(DRAWN));
         fire(instance);
         instance.update(0.999f);
-        assertEquals(10f * DRAWN.apply(0.999f), spineX(instance), EPS, "still on its own curve");
+        assertEquals(10f * played(0.999f, DRAWN), spineX(instance), EPS, "still on its own curve");
         instance.update(0.2f);
         assertEquals(10f, spineX(instance), EPS);
     }
 
     /**
-     * Custom with the straight line is legal and plays linearly, but it is almost certainly an
-     * author who picked the mode and never dragged anything, so the compile says so.
+     * Custom with no curve, or still the straight line it starts as, is legal and plays linearly,
+     * but it is almost certainly an author who picked the mode and never dragged anything, so the
+     * compile says so — and says nothing of a curve that was drawn.
      */
     @Test
     void customWithAnUndrawnCurveIsWarnedAbout() {
+        assertTrue(neverDrawnWarned(Map.of()), "no curve");
+        assertTrue(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear()))),
+                "the line it starts as");
+        assertFalse(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(DRAWN))), "a drawn one");
+    }
+
+    /** Whether a Custom transition carrying {@code curve} compiles with the never-drawn warning. */
+    private static boolean neverDrawnWarned(Map<String, Object> curve) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -264,9 +292,11 @@ class TransitionSettingsTest {
         sm.wire(entry, "out", a, "in");
         sm.nest(a.id().toString(), clipBody("a"));
         sm.nest(b.id().toString(), clipBody("b"));
-        sm.wire(a, "out", b, "in",
-                Map.of("duration", 1f, "hasExitTime", true,
-                        "blendMode", AlphaBlendOption.CUSTOM.name()), null);
+        Map<String, Object> attrs = new LinkedHashMap<>(curve);
+        attrs.put("duration", 1f);
+        attrs.put("hasExitTime", true);
+        attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
+        sm.wire(a, "out", b, "in", attrs, null);
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
@@ -276,9 +306,7 @@ class TransitionSettingsTest {
 
         var result = AnimGraphCompiler.compile(g.build());
         assertTrue(result.success(), () -> "report: " + result.report().messages());
-        assertTrue(result.report().messages().stream()
-                        .anyMatch(m -> m.text().contains("never drawn")),
-                () -> "messages = " + result.report().messages());
+        return result.report().messages().stream().anyMatch(m -> m.text().contains("never drawn"));
     }
 
     // ============================================================ disabled

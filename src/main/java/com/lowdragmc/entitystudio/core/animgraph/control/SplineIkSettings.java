@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -58,7 +58,7 @@ public final class SplineIkSettings {
      * drawn under Custom, where the option row offers it.
      */
     @Configurable(name = "es.spline_ik.twist_blend_curve", tips = "es.spline_ik.twist_blend_curve.tips")
-    public BlendCurve twistBlendCurve = BlendCurve.LINEAR;
+    public RichCurve twistBlendCurve = new RichCurve();
 
     /**
      * Unreal's {@code Stretch}: 0 keeps every bone its authored length, 1 scales them so the chain

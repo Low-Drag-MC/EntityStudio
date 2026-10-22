@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
@@ -225,26 +227,26 @@ public class MontageBasicSettingsPanel extends UIElement {
         rows.addConfigurator(time);
         // es_montage_blend_in_option / es_montage_blend_out_option, and the plots' likewise
         String id = "es_montage_" + nameKey.substring(nameKey.lastIndexOf('.') + 1);
-        // the shape, picked by its picture, and the drawn curve under Custom only — the transition's row
-        var curve = BlendCurveConfigurator.optionSelector("es.montage.blend.curve",
+        // the shape, picked by its picture, and the drawn curve under Custom only — the transition's row. The montage's
+        // blend is shared by everything playing it: the curve is edited as a copy and kept as one (doc 53)
+        HeldCurve drawn = HeldCurve.ofCopy(() -> getter.get().customCurve(), kept -> {
+            if (readOnly) return;
+            view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withCustomCurve(kept)));
+        });
+        var curve = BlendOptionSelector.create("es.montage.blend.curve",
                 () -> getter.get().option(),
                 option -> {
                     if (readOnly) return;
                     view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withOption(option)));
                 },
                 // read-only, a pick writes nothing — forceUpdate snaps the row back to what the montage says
-                AlphaBlendOption.DEFAULT, readOnly, EnumAccessor::getEnumDisplayKey, () -> getter.get().customCurve(),
+                AlphaBlendOption.DEFAULT, readOnly, EnumAccessor::getEnumDisplayKey, drawn,
                 () -> {
-                    var customCurve = new BlendCurveConfigurator("es.montage.blend.custom_curve",
-                            () -> getter.get().customCurve(),
-                            drawn -> {
-                                if (readOnly) return;
-                                view.editRow("es.montage.edit.blend",
-                                        () -> setter.accept(getter.get().withCustomCurve(drawn)));
-                            }).withInterpolation();
+                    var customCurve = new CurveFieldConfigurator("es.montage.blend.custom_curve", drawn::get, drawn::set);
                     customCurve.setTips(Component.translatable("es.montage.blend.custom_curve.tips"));
-                    customCurve.plot.setId(id + "_curve");
-                    customCurve.interpolation.selector.setId(id + "_curve_interp");
+                    customCurve.setId(id + "_curve");
+                    // a montage that is not writable: the curve takes no edit either
+                    customCurve.setActive(!readOnly);
                     return customCurve;
                 });
         curve.setTips(Component.translatable("es.montage.blend.curve.tips"));

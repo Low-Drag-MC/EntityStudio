@@ -191,7 +191,7 @@ public final class MontageBoneBlend {
      * @param curve what a {@link AlphaBlendOption#CUSTOM} easing follows; null is linear
      */
     public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
-                                   @Nullable com.lowdragmc.entitystudio.core.blend.BlendCurve curve,
+                                   @Nullable com.lowdragmc.entitystudio.core.curve.RichCurve curve,
                                    float linearAlpha, float desiredValue, float startAlpha, float weight) {
         if (mode == BlendProfileMode.WEIGHT_FACTOR) {
             // ⚠️ Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
@@ -72,7 +72,7 @@ public final class BlendProfileWeights {
      * would give a bone that arrives early on a curve nobody authored.
      */
     public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
-                                  AlphaBlendOption easing, @Nullable BlendCurve curve) {
+                                  AlphaBlendOption easing, @Nullable RichCurve curve) {
         AlphaBlendOption option = easing == null ? AlphaBlendOption.LINEAR : easing;
         return switch (mode) {
             case TIME_FACTOR -> timeFactorWeight(factor, alpha, option, curve);
@@ -105,7 +105,7 @@ public final class BlendProfileWeights {
      * the profiled bones and from its first key everywhere else.
      */
     private static float timeFactorWeight(float factor, float alpha, AlphaBlendOption option,
-                                          @Nullable BlendCurve curve) {
+                                          @Nullable RichCurve curve) {
         if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
             return option.apply(clamp01(alpha), curve);
         }

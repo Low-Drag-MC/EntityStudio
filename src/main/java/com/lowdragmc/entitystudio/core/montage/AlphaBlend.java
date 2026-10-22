@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -30,11 +30,11 @@ public final class AlphaBlend {
     private AlphaBlendOption option = AlphaBlendOption.DEFAULT;
     /**
      * The drawn shape {@link AlphaBlendOption#CUSTOM} reads — Unreal's {@code CustomCurve}
-     * ({@code AlphaBlend.h}), null for the built-in shapes and for a Custom blend nobody drew, which
-     * is linear either way ({@link AlphaBlendOption#apply(float, BlendCurve)}).
+     * ({@code AlphaBlend.h}); null or with no keys for the built-in shapes and for a Custom blend nobody drew, which
+     * is linear either way ({@link AlphaBlendOption#apply(float, RichCurve)}).
      */
     @Nullable
-    private BlendCurve customCurve;
+    private RichCurve customCurve;
     private float blendTime;
     /** The linear alpha, 0..1. */
     private float alphaLerp;
@@ -156,13 +156,13 @@ public final class AlphaBlend {
     }
 
     /** {@code SetCustomCurve}: what a {@link AlphaBlendOption#CUSTOM} shape reads; null is linear. */
-    public void setCustomCurve(@Nullable BlendCurve curve) {
+    public void setCustomCurve(@Nullable RichCurve curve) {
         this.customCurve = curve;
         desiredCacheDirty = true;
     }
 
     @Nullable
-    public BlendCurve customCurve() {
+    public RichCurve customCurve() {
         return customCurve;
     }
 

@@ -258,37 +258,4 @@ class BlendCurveTest {
         assertFalse(curve(Interpolation.STEP, 0f, 0f, 1f, 1f).isLinearRamp(),
                 "a step from 0 to 1 is not a ramp — it holds at 0 and then arrives");
     }
-
-    // ============================================================ the option beside it
-
-    /**
-     * ⚠️ A {@code CUSTOM} with no curve is <b>linear</b>, not an error and not the default easing —
-     * Unreal's {@code Custom} with an empty curve slot falls through to linear
-     * ({@code AlphaBlend.cpp:256-269}).
-     */
-    @Test
-    void customWithoutACurveIsLinear() {
-        assertEquals(0.3f, AlphaBlendOption.CUSTOM.apply(0.3f, null), EPS);
-        assertEquals(0.3f, AlphaBlendOption.CUSTOM.apply(0.3f), EPS);
-    }
-
-    @Test
-    void customWithACurveReadsTheCurve() {
-        BlendCurve drawn = curve(Interpolation.LINEAR, 0f, 0f, 0.5f, 0.1f, 1f, 1f);
-        assertEquals(drawn.apply(0.3f), AlphaBlendOption.CUSTOM.apply(0.3f, drawn), EPS);
-        assertNotEquals(0.3f, AlphaBlendOption.CUSTOM.apply(0.3f, drawn), 1e-2f,
-                "and that is a different number from linear, or this proves nothing");
-    }
-
-    /** Every other option ignores the curve — the keys stay remembered but unread. */
-    @Test
-    void anyOtherOptionIgnoresTheCurve() {
-        BlendCurve drawn = curve(Interpolation.LINEAR, 0f, 0f, 0.5f, 0.1f, 1f, 1f);
-        for (AlphaBlendOption option : AlphaBlendOption.values()) {
-            if (option == AlphaBlendOption.CUSTOM) {
-                continue;
-            }
-            assertEquals(option.apply(0.3f), option.apply(0.3f, drawn), 0f, option.name());
-        }
-    }
 }

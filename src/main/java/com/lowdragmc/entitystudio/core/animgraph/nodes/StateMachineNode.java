@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.jetbrains.annotations.Nullable;
@@ -68,8 +68,9 @@ public final class StateMachineNode extends AnimNode {
         /** Blend profile slot of this crossfade, or -1 — see {@link CompiledTransition}. */
         int profileIndex = -1;
         AlphaBlendOption blendMode = AlphaBlendOption.DEFAULT;
-        /** Its drawn curve, read only when {@link #blendMode} is Custom. */
-        BlendCurve blendCurve = BlendCurve.LINEAR;
+        /** Its drawn curve, read only when {@link #blendMode} is Custom; none is linear. */
+        @Nullable
+        RichCurve blendCurve;
         /**
          * The notifies this crossfade fires as it completes and if a newer one replaces it, or null.
          *

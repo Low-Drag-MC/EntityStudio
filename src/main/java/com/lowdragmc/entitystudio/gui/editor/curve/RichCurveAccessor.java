@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AlphaBlendOptionAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -29,6 +30,13 @@ public class RichCurveAccessor extends TypesAccessor<RichCurve> {
     @Override
     public Configurator create(String name, Supplier<RichCurve> supplier, Consumer<RichCurve> consumer, boolean forceUpdate,
                                @Nullable Field field, @Nullable Object owner) {
+        if (field != null && owner != null && field.equals(AlphaBlendOptionAccessor.curveUnderOption(owner.getClass()))) {
+            // drawn under its blend option's Custom (AlphaBlendOptionAccessor), not as a row of its own that, under any
+            // other shape, would edit something nothing reads
+            var none = new Configurator("");
+            none.setDisplay(false);
+            return none;
+        }
         return new CurveFieldConfigurator(name, supplier, consumer);
     }
 }

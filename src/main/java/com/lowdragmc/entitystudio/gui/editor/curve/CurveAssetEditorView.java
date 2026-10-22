@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -79,7 +79,7 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
     @Override
     public void beginChange() {
         if (pendingBefore == null) {
-            pendingBefore = CurveCodec.writeCurve(working.floatCurve);
+            pendingBefore = RichCurveCodec.writeCurve(working.floatCurve);
         }
     }
 
@@ -91,7 +91,7 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
         if (before == null) {
             return;
         }
-        CompoundTag after = CurveCodec.writeCurve(working.floatCurve);
+        CompoundTag after = RichCurveCodec.writeCurve(working.floatCurve);
         if (before.equals(after)) {
             return;
         }
@@ -105,7 +105,7 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
 
     /** An undo or a redo: the curve read back in place — the panel keeps the same curve, its keys new. */
     private void restore(CompoundTag state) {
-        CurveCodec.readCurve(state, working.floatCurve);
+        RichCurveCodec.readCurve(state, working.floatCurve);
         version++;
     }
 

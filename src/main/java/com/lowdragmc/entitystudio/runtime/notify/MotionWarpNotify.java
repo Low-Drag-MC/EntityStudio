@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
@@ -62,7 +62,7 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
     private AlphaBlendOption addTranslationEasing = AlphaBlendOption.DEFAULT;
 
     @Configurable(name = "es.notify.warp.easing_curve", tips = "es.notify.warp.easing_curve.tips")
-    private BlendCurve addTranslationCurve = BlendCurve.LINEAR;
+    private RichCurve addTranslationCurve = new RichCurve();
 
     @Configurable(name = "es.notify.warp.rotation", tips = "es.notify.warp.rotation.tips")
     private boolean warpRotation = true;
@@ -191,9 +191,9 @@ public final class MotionWarpNotify extends ConfiguredStateNotify<Void> implemen
         return this;
     }
 
-    public MotionWarpNotify setAddTranslationEasing(AlphaBlendOption easing, @Nullable BlendCurve curve) {
+    public MotionWarpNotify setAddTranslationEasing(AlphaBlendOption easing, @Nullable RichCurve curve) {
         this.addTranslationEasing = easing == null ? AlphaBlendOption.DEFAULT : easing;
-        this.addTranslationCurve = curve == null ? BlendCurve.LINEAR : curve;
+        this.addTranslationCurve = curve == null ? new RichCurve() : curve;
         return this;
     }
 

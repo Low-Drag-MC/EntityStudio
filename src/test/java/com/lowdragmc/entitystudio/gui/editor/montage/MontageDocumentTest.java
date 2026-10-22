@@ -529,12 +529,13 @@ class MontageDocumentTest {
     @Test
     void aBlendsDrawnCurveReachesTheAsset() {
         MontageDocument doc = MontageDocument.empty("Curved");
-        var drawn = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.25f, 1f},
-                new float[]{0f, 0.8f, 1f});
+        var drawn = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        drawn.addKey(0f, 0f);
+        drawn.addKey(0.25f, 0.8f);
+        drawn.addKey(1f, 1f);
         doc.setBlendOut(doc.blendOut().withOption(AlphaBlendOption.CUSTOM).withCustomCurve(drawn));
         assertEquals(drawn, doc.toAsset().blendOut().customCurve());
         assertEquals(AlphaBlendOption.CUSTOM, doc.toAsset().blendOut().option());
-        assertTrue(doc.toAsset().blendIn().customCurve().isLinearRamp(), "the blend in kept its own");
+        assertTrue(doc.toAsset().blendIn().customCurve().isEmpty(), "the blend in kept its own: none");
     }
 }

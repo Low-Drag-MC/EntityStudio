@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -33,7 +33,7 @@ public abstract class WarpModifier extends RootMotionModifier {
     /** How a window with no translation of its own adds it — {@code AddTranslationEasingFunc}. */
     public final AlphaBlendOption addTranslationEasing;
     @Nullable
-    public final BlendCurve addTranslationCurve;
+    public final RichCurve addTranslationCurve;
     public final boolean warpRotation;
     public final WarpRotationType rotationType;
     public final WarpRotationMethod rotationMethod;
@@ -77,7 +77,7 @@ public abstract class WarpModifier extends RootMotionModifier {
         boolean ignoreVertical = true;
         AlphaBlendOption addTranslationEasing = AlphaBlendOption.DEFAULT;
         @Nullable
-        BlendCurve addTranslationCurve;
+        RichCurve addTranslationCurve;
         boolean warpRotation = true;
         WarpRotationType rotationType = WarpRotationType.DEFAULT;
         WarpRotationMethod rotationMethod = WarpRotationMethod.SLERP;
@@ -119,7 +119,7 @@ public abstract class WarpModifier extends RootMotionModifier {
             return (B) this;
         }
 
-        public B addTranslationEasing(AlphaBlendOption easing, @Nullable BlendCurve curve) {
+        public B addTranslationEasing(AlphaBlendOption easing, @Nullable RichCurve curve) {
             this.addTranslationEasing = easing == null ? AlphaBlendOption.DEFAULT : easing;
             this.addTranslationCurve = curve;
             return (B) this;

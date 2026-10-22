@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -55,7 +55,7 @@ class CurveEditorTest {
         public void beginChange() {
             openChanges++;
             if (before == null) {
-                before = CurveCodec.writeCurve(curve);
+                before = RichCurveCodec.writeCurve(curve);
             }
         }
 
@@ -64,7 +64,7 @@ class CurveEditorTest {
             openChanges--;
             CompoundTag was = before;
             before = null;
-            if (was != null && !was.equals(CurveCodec.writeCurve(curve))) {
+            if (was != null && !was.equals(RichCurveCodec.writeCurve(curve))) {
                 steps.add(name.getContents() instanceof TranslatableContents translatable ? translatable.getKey()
                         : name.getString());
             }
@@ -523,7 +523,7 @@ class CurveEditorTest {
         RichCurveKey a = curve.addKey(0, 0);
         CurveEditor editor = editor(curve);
         editor.selectAdd(a, CurveEditorSelection.KEY);
-        CurveCodec.readCurve(CurveCodec.writeCurve(curve), curve);
+        RichCurveCodec.readCurve(RichCurveCodec.writeCurve(curve), curve);
         editor.cleanseSelection();
         assertTrue(editor.selection.isEmpty());
         assertNotNull(curve.key(0));

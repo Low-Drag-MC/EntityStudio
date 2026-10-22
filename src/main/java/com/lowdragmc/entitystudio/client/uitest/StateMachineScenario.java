@@ -1,18 +1,22 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineCanvas;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -23,8 +27,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -99,25 +105,24 @@ public class StateMachineScenario implements UIScenario {
         // widget looks identical in a screenshot to one that works. Every assertion below reads the
         // translated IR — the same form the compiler is handed — rather than the widget back.
         s.group("the transition settings write themselves into the IR", g -> {
-            g.check("every wire starts on the default blend mode and the straight line", ctx -> {
+            g.check("every wire starts on the default blend mode and no curve", ctx -> {
                 List<IRWire> wires = transitionWires(ctx);
                 ctx.require("the fixture's three transitions are in the IR", wires.size() == 3);
                 for (IRWire wire : wires) {
                     ctx.log("blendMode = " + wire.stringAttr("blendMode", "") + ", curve = "
                             + curveOf(wire));
                     if (!AlphaBlendOption.DEFAULT.name().equals(wire.stringAttr("blendMode", ""))
-                            || !curveOf(wire).isLinearRamp()) {
+                            || !curveOf(wire).isEmpty()) {
                         return false;
                     }
                 }
                 return true;
             });
-            // ⚠️ The curve rows belong to Custom and to nothing else: a curve editor sitting under
+            // ⚠️ The curve row belongs to Custom and to nothing else: a curve editor sitting under
             // HermiteCubic edits something nothing reads. The row is a
             // ConfiguratorSelectorConfigurator, so this is the half that says the swap happens.
-            g.check("a built-in mode offers no curve rows at all", ctx ->
-                    ctx.count("#es_transition_blend_curve") == 0
-                            && ctx.count("#es_transition_curve_interp") == 0);
+            g.check("a built-in mode offers no curve row at all", ctx ->
+                    ctx.count("#es_transition_blend_curve") == 0);
 
             g.settleMs(400).step("pick the Custom blend mode", ctx -> {
                 @SuppressWarnings("unchecked")
@@ -127,29 +132,37 @@ public class StateMachineScenario implements UIScenario {
                 // row's writer, which is how a "green" row can write nothing at all
                 selector.setSelected(AlphaBlendOption.CUSTOM);
             }).check("the IR says Custom", ctx -> transitionWire(ctx, AlphaBlendOption.CUSTOM) != null)
-                    .check("and the curve rows arrived with it", ctx ->
-                            ctx.count("#es_transition_blend_curve") == 1
-                                    && ctx.count("#es_transition_curve_interp") == 1)
-                    // ⚠️ The settle is load-bearing, not politeness: the plot had no laid-out size
-                    // a moment ago, and the gestures below aim at points computed from its content
+                    .check("and the curve row arrived with it", ctx -> ctx.count("#es_transition_blend_curve") == 1)
+                    // picking the mode writes the mode alone — one undo step, nothing left behind under
+                    // another mode; the curve of no keys plays linear and is shown as that line (the
+                    // first edit below carries the line's two keys into the IR)
+                    .check("the curve still has no keys", ctx -> drawn(ctx).isEmpty())
+                    // ⚠️ The wait is load-bearing, not politeness: the plot had no laid-out size a
+                    // moment ago, and the gestures below aim at points computed from its content
                     // box. Without it the aim reads a stale box, the press lands on the canvas
                     // behind, and a drag's move steps PAN THE GRAPH — which also drops the
-                    // selection, so every step after it fails for a reason of its own.
-                    .settleMs(400)
-                    .check("the plot is laid out on screen",
-                            ctx -> plot(ctx).isVisible() && plot(ctx).getContentWidth() > 10f)
-                    // ⚠️⚠️ And that the whole box can be hit. The plot is a full-width row UNDER
-                    // its label for a reason: in the inline slot beside it, the row's 14x14 help
-                    // icon was laid out on top of the box's top-right, so the hit test found the
-                    // icon there and a gesture aimed into it fell through to the canvas behind.
-                    .check("every corner of the box belongs to the plot", ctx -> {
+                    // selection, so every step after it fails for a reason of its own. Framed on
+                    // the line, not on no keys (time to 2.1), so a point aimed at is the one hit.
+                    .waitUntil("the plot is laid out on screen and framed on the line", ctx ->
+                            plot(ctx).isVisible() && plot(ctx).getContentWidth() > 10f
+                                    && plot(ctx).viewMaxInput() < 2f)
+                    // ⚠️⚠️ And that the whole box is in the panel and can be hit. The Inspector here is
+                    // narrower than Unreal's 200-wide plot: a plot that wide ran past the panel's edge,
+                    // its right end — the line's last key — clipped away, and a plot as tall as Unreal's
+                    // put its bottom below the fold. (Before that, the old plot shared its line with the
+                    // row's help icon, which took the hits on its top right.)
+                    .check("every corner of the plot is in the panel and belongs to the plot", ctx -> {
                         var mui = ctx.requireUI();
-                        var p = plot(ctx);
-                        for (float x : new float[]{0.03f, 0.5f, 0.97f}) {
-                            for (float y : new float[]{0.97f, 0.5f, 0.03f}) {
-                                var probe = p.screenFor(x, y);
-                                if (mui.hitTestAtScreen(probe.x, probe.y) != p) {
-                                    ctx.log("something else owns " + x + "," + y);
+                        InlineCurveEditor p = plot(ctx);
+                        for (float fx : new float[]{0.03f, 0.5f, 0.97f}) {
+                            for (float fy : new float[]{0.97f, 0.5f, 0.03f}) {
+                                float x = p.getContentX() + fx * p.getContentWidth();
+                                float y = p.getContentY() + fy * p.getContentHeight();
+                                if (fx < 0.5f && fy < 0.5f) {
+                                    continue;   // the zoom buttons' corner
+                                }
+                                if (mui.hitTestAtScreen(x, y) != p) {
+                                    ctx.log("something else owns " + fx + "," + fy);
                                     return false;
                                 }
                             }
@@ -158,54 +171,76 @@ public class StateMachineScenario implements UIScenario {
                     })
                     .screenshot("26_sm_transition_custom_curve");
 
-            // and now what the two-handle version could not do at all: a key of one's own
-            EsUiTest.doubleClick(g, "double-click a new key into the middle",
+            // a key of one's own: Shift+click away from the line adds one where the mouse is
+            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+            EsUiTest.clickPoint(g, "Shift+click a new key into the middle",
                     ctx -> point(ctx, plot(ctx).screenFor(0.5f, 0.85f)));
-            g.settleMs(300).check("the IR has three keys, the new one where it was put", ctx -> {
-                BlendCurve curve = curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
-                ctx.log("curve = " + curve);
-                return curve.keyCount() == 3 && Math.abs(curve.keyTime(1) - 0.5f) < 0.1f
-                        && Math.abs(curve.keyValue(1) - 0.85f) < 0.1f;
-            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.waitUntil("the IR has three keys, the new one where it was put", ctx ->
+                    drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), 0.5f, 0.85f))
+                    .check("between the two of the line it was shown as", ctx ->
+                            drawn(ctx).key(0).time == 0f && drawn(ctx).key(0).value == 0f
+                                    && drawn(ctx).key(2).time == 1f && drawn(ctx).key(2).value == 1f)
+                    // the key selected, its Time and Value fields show along the plot's top — inside it, the
+                    // Value under the Time when the two do not fit on one line
+                    .waitUntil("the key's fields are shown", ctx -> ctx.el("#es_curve_value").element().isDisplayed()
+                            && ctx.el("#es_curve_value").element().getSizeWidth() > 0)
+                    .check("and both fit in the plot", ctx -> {
+                        var mui = ctx.requireUI();
+                        InlineCurveEditor p = plot(ctx);
+                        for (String id : new String[]{"#es_curve_time", "#es_curve_value"}) {
+                            var field = ctx.el(id).element();
+                            float right = field.getPositionX() + field.getSizeWidth();
+                            float centerX = field.getPositionX() + field.getSizeWidth() / 2;
+                            float centerY = field.getPositionY() + field.getSizeHeight() / 2;
+                            var hit = mui.hitTestAtScreen(centerX, centerY);
+                            ctx.log(id + " ends at " + right + ", the plot at " + (p.getContentX() + p.getContentWidth()));
+                            if (right > p.getContentX() + p.getContentWidth() || hit == null
+                                    || (hit != field && !field.isAncestorOf(hit))) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
 
             EsUiTest.drag(g, "drag that key somewhere else",
-                    ctx -> point(ctx, plot(ctx).keyScreen(1)),
+                    ctx -> point(ctx, plot(ctx).screenFor(drawn(ctx).key(1).time, drawn(ctx).key(1).value)),
                     ctx -> point(ctx, plot(ctx).screenFor(DRAGGED_X, DRAGGED_Y)));
-            g.check("the dragged key landed in the IR", ctx -> {
-                BlendCurve curve = curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
-                ctx.log("curve = " + curve);
-                // the gesture ends a pixel off its target on purpose (see EsUiTest.drag), so this
-                // is "the key went where it was pulled", not an exact coordinate
-                return curve.keyCount() == 3
-                        && Math.abs(curve.keyTime(1) - DRAGGED_X) < 0.1f
-                        && Math.abs(curve.keyValue(1) - DRAGGED_Y) < 0.1f;
-            }).check("and the ends stayed pinned where they were", ctx -> {
-                BlendCurve curve = curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
-                return curve.keyTime(0) == 0f && curve.keyValue(0) == 0f
-                        && curve.keyTime(2) == 1f && curve.keyValue(2) == 1f;
-            }).screenshot("27_sm_transition_curve_dragged");
+            // the gesture ends a pixel off its target on purpose (see EsUiTest.drag), so this is
+            // "the key went where it was pulled", not an exact coordinate
+            g.waitUntil("the dragged key landed in the IR", ctx ->
+                    drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(1), DRAGGED_X, DRAGGED_Y))
+                    .check("and the ends stayed where they were", ctx ->
+                            near(drawn(ctx).key(0), 0f, 0f) && near(drawn(ctx).key(2), 1f, 1f))
+                    .screenshot("27_sm_transition_curve_dragged");
 
-            g.settleMs(300).step("switch the curve to Cubic", ctx -> {
-                @SuppressWarnings("unchecked")
-                Selector<Interpolation> selector = ctx.el("#es_transition_curve_interp")
-                        .as(Selector.class);
-                selector.setSelected(Interpolation.CUBIC);
-            }).check("the IR carries the mode with the keys", ctx ->
-                    curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM)).interp()
-                            == Interpolation.CUBIC);
-
-            EsUiTest.rightClickPoint(g, "right-click that key",
-                    ctx -> point(ctx, plot(ctx).keyScreen(1)));
-            g.settleMs(300).check("it is gone, and the two ends are not deletable", ctx -> {
-                BlendCurve curve = curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
-                ctx.log("curve = " + curve);
-                return curve.keyCount() == 2;
+            // the closed row draws the shape that plays — under the line where the key was pulled
+            // down, so not the straight line it started as
+            g.check("the closed row's thumbnail draws the curve", ctx -> {
+                BlendOptionSelector.Swatch swatch = swatch(ctx);
+                float expected = AlphaBlendOption.CUSTOM.apply(DRAGGED_X, drawn(ctx));
+                ctx.log("drawn at " + DRAGGED_X + " = " + (swatch == null ? "none" : swatch.valueAt(DRAGGED_X))
+                        + ", plays " + expected);
+                return swatch != null && Math.abs(swatch.valueAt(DRAGGED_X) - expected) < 1e-4f
+                        && expected < DRAGGED_X - 0.05f;
             });
+
+            // the library's presets copy in over the curve, as in every curve row
+            EsUiTest.clickPoint(g, "Load", ctx -> {
+                var bounds = field(ctx).loadButton;
+                return new float[]{bounds.getPositionX() + bounds.getSizeWidth() / 2,
+                        bounds.getPositionY() + bounds.getSizeHeight() / 2};
+            });
+            g.waitUntil("the library's menu", ctx -> ctx.exists("#es_curve_field_menu"));
+            EsUiTest.hoverMenuBranch(g, "open Presets", Component.translatable("es.curve.presets").getString());
+            EsUiTest.clickMenuLeaf(g, "Ease Out", "Ease Out");
+            g.waitUntil("the IR carries Ease Out's curve", ctx -> drawn(ctx).equals(CurvePresets.ALL.stream()
+                    .filter(p -> p.name().equals("Ease Out")).findFirst().orElseThrow().curve().get()));
 
             // ⚠️ Opened through the widget, not clicked: a collapsed group's rows are not laid out,
             // so no query matches them — and by this point the header of a group further down is
             // itself below the fold, where a click lands on the canvas behind and clears the
-            // selection. The gesture that opens a group is covered by the Blend Curve one above.
+            // selection.
             g.settleMs(300).step("open the Rules group", ctx -> ctx
                             .el("#es_transition_rules_group").as(ConfiguratorGroup.class)
                             .setCollapse(false))
@@ -352,8 +387,36 @@ public class StateMachineScenario implements UIScenario {
 
     private static final String GREY_BEFORE = "greyMarkerPixelsBefore";
 
-    private static BlendCurveConfigurator.Plot plot(TestContext ctx) {
-        return ctx.el("#es_transition_blend_curve").as(BlendCurveConfigurator.Plot.class);
+    /** The transition's curve row, under Custom. */
+    private static CurveFieldConfigurator field(TestContext ctx) {
+        return ctx.el("#es_transition_blend_curve").as(CurveFieldConfigurator.class);
+    }
+
+    private static InlineCurveEditor plot(TestContext ctx) {
+        return field(ctx).curveEditor;
+    }
+
+    /** The edited transition's curve, as the IR has it. */
+    private static RichCurve drawn(TestContext ctx) {
+        return curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
+    }
+
+    /** Within a couple of pixels' worth of the plot: a key put where the mouse was. */
+    private static boolean near(RichCurveKey key, float time, float value) {
+        return Math.abs(key.time - time) < 0.05f && Math.abs(key.value - value) < 0.05f;
+    }
+
+    /** What the closed blend mode row draws, or null. */
+    @Nullable
+    private static BlendOptionSelector.Swatch swatch(TestContext ctx) {
+        @SuppressWarnings("unchecked")
+        Selector<AlphaBlendOption> selector = ctx.el("#es_transition_blend_mode").as(Selector.class);
+        for (var child : selector.preview.getChildren()) {
+            if (child instanceof BlendOptionSelector.Swatch swatch) {
+                return swatch;
+            }
+        }
+        return null;
     }
 
     /** Every transition of the translated blueprint — the entry wire, which has no rule, aside. */
@@ -395,9 +458,9 @@ public class StateMachineScenario implements UIScenario {
         return found;
     }
 
-    private static BlendCurve curveOf(@Nullable IRWire wire) {
-        return wire == null ? BlendCurve.LINEAR
-                : BlendCurve.parse(wire.stringAttr("curve", ""), BlendCurve.LINEAR);
+    /** A wire's curve as the compiler reads it; no keys for no wire. */
+    private static RichCurve curveOf(@Nullable IRWire wire) {
+        return wire == null ? new RichCurve() : RichCurveCodec.fromText(wire.stringAttr("curve", ""));
     }
 
     @Nullable

@@ -93,10 +93,12 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         buttons.addChildren(loadButton, saveButton, editorButton);
         inlineContainer.addChild(buttons);
 
-        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false, desired 300 × 150, min width 200
+        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false; its desired 300 × 150 kept as a shape — half as tall as
+        // wide, at most 150 — and not its min width 200: a transition's Inspector is narrower than that, and a plot wider
+        // than its panel hid its own right end, a blend's last key
         curveEditor = new InlineCurveEditor(owner(), 0.0f, 5.0f, false, null, null);
         curveEditor.setId("es_curve_field_editor");
-        curveEditor.layout(layout -> layout.widthPercent(100).height(150).minWidth(200));
+        curveEditor.layout(layout -> layout.widthPercent(100).aspectRatio(2f).maxHeight(150));
         curveEditor.addEventListener(UIEvents.DOUBLE_CLICK, this::onCurveDoubleClick);
         addChild(curveEditor);
 

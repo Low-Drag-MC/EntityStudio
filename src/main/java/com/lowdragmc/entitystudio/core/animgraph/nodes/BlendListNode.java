@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode;
 import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -47,7 +47,7 @@ public abstract class BlendListNode extends AnimNode {
     /** One per pose: how long the fade into that pose takes. Pins, as Unreal shows them by default. */
     private final ValuePin[] blendTimes;
     private final AlphaBlendOption blendType;
-    private final BlendCurve customBlendCurve;
+    private final RichCurve customBlendCurve;
     private final BlendListChildUpdateMode childUpdateMode;
     /** One per pose: the binding's blend profile slot to fade with when that pose is picked, or −1 for none. */
     private final int[] profileWhenPicked;

@@ -190,12 +190,14 @@ class MontagePlayerTest {
     void aCustomBlendInAndOutFollowTheirDrawnCurves() {
         Clip clip = clip("walk", 2f);
         // in: most of the way there a quarter of the way through; out: barely gone halfway through
-        var in = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.25f, 1f},
-                new float[]{0f, 0.8f, 1f});
-        var out = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
-                new float[]{0f, 0.1f, 1f});
+        var in = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        in.addKey(0f, 0f);
+        in.addKey(0.25f, 0.8f);
+        in.addKey(1f, 1f);
+        var out = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        out.addKey(0f, 0f);
+        out.addKey(0.5f, 0.1f);
+        out.addKey(1f, 1f);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.CUSTOM, in, ""),
                 new MontageBlend(1f, AlphaBlendOption.CUSTOM, out, ""), Montage.BLEND_OUT_TRIGGER_DEFAULT, false);

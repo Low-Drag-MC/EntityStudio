@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
 
@@ -186,13 +185,12 @@ class BlendProfileWeightsTest {
      */
     @Test
     void aCurveThatStartsAboveZeroStartsThereForAProfiledBoneToo() {
-        BlendCurve fromAThird = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0.3f, 1f});
+        RichCurve fromAThird = curve(0f, 0.3f, 1f, 1f);
         AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
-        float begin = fromAThird.apply(0f);
+        float begin = custom.apply(0f, fromAThird);
         assertEquals(0.3f, begin, EPS, "the fixture's curve has to start above the floor");
 
-        float boneAlpha = fromAThird.apply(0.5f);      // factor 0.5 halves the time: 0.25 -> 0.5
+        float boneAlpha = custom.apply(0.5f, fromAThird);      // factor 0.5 halves the time: 0.25 -> 0.5
         assertEquals(begin + boneAlpha * (1f - begin), BlendProfileWeights.boneAlpha(
                 BlendProfileMode.TIME_FACTOR, 0.5f, 0.25f, custom, fromAThird), EPS);
         assertTrue(Math.abs(begin + boneAlpha * (1f - begin) - boneAlpha) > 1e-2f,
@@ -200,24 +198,32 @@ class BlendProfileWeightsTest {
 
         // ⚠️ the factor >= 1 fast path is Unreal's own and has NO begin term: it returns the
         // transition's eased alpha unchanged ("it will just follow the main weight")
-        assertEquals(fromAThird.apply(0.25f), BlendProfileWeights.boneAlpha(
+        assertEquals(custom.apply(0.25f, fromAThird), BlendProfileWeights.boneAlpha(
                 BlendProfileMode.TIME_FACTOR, 1f, 0.25f, custom, fromAThird), EPS);
     }
 
     /** A drawn curve eases each mode in the same place a built-in option does. */
     @Test
     void aCustomEasingReadsItsCurveInTheSameTwoPlaces() {
-        BlendCurve drawn = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
+        RichCurve drawn = curve(0f, 0f, 0.5f, 0.1f, 1f, 1f);
         AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
         float linear = 0.25f;
 
-        assertEquals(drawn.apply(0.5f), BlendProfileWeights.boneAlpha(
+        assertEquals(custom.apply(0.5f, drawn), BlendProfileWeights.boneAlpha(
                 BlendProfileMode.TIME_FACTOR, 0.5f, linear, custom, drawn), EPS);
-        assertEquals(drawn.apply(linear) * 2f, BlendProfileWeights.boneAlpha(
+        assertEquals(custom.apply(linear, drawn) * 2f, BlendProfileWeights.boneAlpha(
                 BlendProfileMode.WEIGHT_FACTOR, 2f, linear, custom, drawn), EPS);
-        assertEquals(drawn.apply(linear), BlendProfileWeights.boneAlpha(
+        assertEquals(custom.apply(linear, drawn), BlendProfileWeights.boneAlpha(
                 BlendProfileMode.BLEND_MASK, 1f, linear, custom, drawn), EPS);
+    }
+
+    /** Linear keys at (time, value) pairs. */
+    private static RichCurve curve(float... timeValues) {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < timeValues.length; i += 2) {
+            curve.addKey(timeValues[i], timeValues[i + 1]);
+        }
+        return curve;
     }
 
     /** Custom without a curve is linear, so an unprofiled bone reads the alpha unchanged. */

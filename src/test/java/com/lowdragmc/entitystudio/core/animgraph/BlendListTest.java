@@ -5,8 +5,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -95,8 +96,11 @@ class BlendListTest {
     @Test
     void aCustomBlendTypeFollowsTheDrawnCurve() {
         // most of the way there a quarter of the way through
-        String curve = new BlendCurve(Interpolation.LINEAR, new float[]{0f, 0.25f, 1f},
-                new float[]{0f, 0.8f, 1f}).encode();
+        RichCurve drawn = new RichCurve();
+        drawn.addKey(0f, 0f);
+        drawn.addKey(0.25f, 0.8f);
+        drawn.addKey(1f, 1f);
+        String curve = RichCurveCodec.toText(drawn);
         AnimGraphInstance inst = highLow(opts("trueBlendTime", 0.4f, "falseBlendTime", 0.4f,
                 "blendType", "CUSTOM", "customBlendCurve", curve));
         inst.update(0f);

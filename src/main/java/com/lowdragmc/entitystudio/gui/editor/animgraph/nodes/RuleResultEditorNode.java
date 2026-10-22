@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -54,14 +53,14 @@ public class RuleResultEditorNode extends AnimEditorNode {
                 .withoutConfigurator()
                 .showInInspectorOnly()
                 .build();
-        // The Custom curve — Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49).
-        // Packed into ONE String, which is how this project's node options already carry a list
-        // (a layered blend's filters and masks): LDLib2's option types are bool/float/int/String,
-        // and a String is also the one type that cannot later change under a saved asset and take
-        // the author's curve with it. The editor's rows live on the blend mode selector instead,
-        // which is what decides whether this is read at all.
+        // The Custom curve — Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49), held
+        // here (doc 53) as its text (RichCurveCodec.toText): LDLib2's option types are
+        // bool/float/int/String, and a String is also the one type that cannot later change under a
+        // saved asset and take the author's curve with it. Empty is no keys, linear. The editor's
+        // rows live on the blend mode selector instead, which is what decides whether this is read
+        // at all.
         context.addOption("curve", TypeHandles.STRING)
-                .withDefaultValue(BlendCurve.LINEAR.encode())
+                .withDefaultValue("")
                 .withoutConfigurator()
                 .showInInspectorOnly()
                 .build();

@@ -1521,7 +1521,12 @@ public final class AnimGraphGameTest {
         setOption(observe, "alphaScaleBias/scale", 0.5f);
         setOption(observe, "alphaBoolBlend/blendOutTime", 0.35f);
         setOption(observe, "alphaBoolBlend/blendOption", "CUBIC_IN_OUT");
-        setOption(observe, "alphaBoolBlend/customCurve", "LINEAR|0.0,0.0;0.5,0.9;1.0,1.0");
+        var drawn = new com.lowdragmc.entitystudio.core.curve.RichCurve();
+        drawn.addKey(0f, 0f);
+        drawn.addKey(0.5f, 0.9f);
+        drawn.addKey(1f, 1f);
+        setOption(observe, "alphaBoolBlend/customCurve",
+                com.lowdragmc.entitystudio.core.curve.RichCurveCodec.toText(drawn));
         setOption(observe, "alphaScaleBiasClamp/clampResult", true);
         setOption(observe, "alphaScaleBiasClamp/clampMin", 0.25f);
         setOption(observe, "alphaScaleBiasClamp/interpSpeedDecreasing", 3f);
@@ -1547,8 +1552,7 @@ public final class AnimGraphGameTest {
         assertEq(helper, "and one two tables over", 0.35f, alpha.alphaBoolBlend.blendOutTime, EPS);
         assertTrue(helper, "a nested enum arrived",
                 alpha.alphaBoolBlend.blendOption == com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUBIC_IN_OUT);
-        assertEq(helper, "a drawn curve arrived with its keys", 3, alpha.alphaBoolBlend.customCurve.keyCount());
-        assertEq(helper, "…and their values", 0.9f, alpha.alphaBoolBlend.customCurve.keyValue(1), EPS);
+        assertTrue(helper, "a drawn curve arrived, key for key", alpha.alphaBoolBlend.customCurve.equals(drawn));
         assertTrue(helper, "a nested boolean arrived", alpha.alphaScaleBiasClamp.clampResult);
         assertEq(helper, "and the number beside it", 0.25f, alpha.alphaScaleBiasClamp.clampMin, EPS);
         assertEq(helper, "and a speed", 3f, alpha.alphaScaleBiasClamp.interpSpeedDecreasing, EPS);

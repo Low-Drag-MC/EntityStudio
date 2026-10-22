@@ -204,8 +204,7 @@ public final class AnimGraphFrontend {
                 attrs.put("blendProfile", result.readStringOption("blendProfile", ""));
                 attrs.put("blendMode", result.readStringOption("blendMode",
                         com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.DEFAULT.name()));
-                attrs.put("curve", result.readStringOption("curve",
-                        com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR.encode()));
+                attrs.put("curve", result.readStringOption("curve", ""));
                 attrs.put("disabled", result.readBoolOption("disabled", false));
                 attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
                 attrs.put("startNotify", result.readStringOption("startNotify", ""));

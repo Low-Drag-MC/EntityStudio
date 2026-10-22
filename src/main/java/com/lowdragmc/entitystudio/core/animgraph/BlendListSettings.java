@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
@@ -21,7 +21,7 @@ public final class BlendListSettings {
 
     /** Unreal's {@code CustomBlendCurve}: what a {@link AlphaBlendOption#CUSTOM} blend type follows. */
     @Configurable(name = "es.blend_list.custom_blend_curve", tips = "es.blend_list.custom_blend_curve.tips")
-    public BlendCurve customBlendCurve = BlendCurve.LINEAR;
+    public RichCurve customBlendCurve = new RichCurve();
 
     /** Unreal's {@code ChildUpateMode}. */
     @Configurable(name = "es.blend_list.child_update_mode", tips = "es.blend_list.child_update_mode.tips")

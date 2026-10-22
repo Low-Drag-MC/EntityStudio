@@ -18,7 +18,7 @@ public final class MontageEvalState {
     private String blendProfile = "";
     private AlphaBlendOption blendOption = AlphaBlendOption.DEFAULT;
     @org.jetbrains.annotations.Nullable
-    private com.lowdragmc.entitystudio.core.blend.BlendCurve blendCurve;
+    private com.lowdragmc.entitystudio.core.curve.RichCurve blendCurve;
     private float blendAlpha;
     private float blendDesiredValue;
     private float blendStartAlpha;
@@ -76,7 +76,7 @@ public final class MontageEvalState {
 
     /** The shape a {@link AlphaBlendOption#CUSTOM} easing follows, or null — linear, as Unreal's empty curve slot. */
     @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.blend.BlendCurve blendCurve() {
+    public com.lowdragmc.entitystudio.core.curve.RichCurve blendCurve() {
         return blendCurve;
     }
 

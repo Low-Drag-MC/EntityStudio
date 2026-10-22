@@ -3,7 +3,8 @@ package com.lowdragmc.entitystudio.core.animgraph.compile;
 import com.lowdragmc.entitystudio.core.animgraph.control.PinHiddenByDefault;
 import com.lowdragmc.entitystudio.core.animgraph.control.PinShownByDefault;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
@@ -58,7 +59,7 @@ public final class SettingsOptions {
     /** Whether a field's type is a settings class of its own — walked as a group rather than read as a value. */
     public static boolean isNested(Class<?> type) {
         if (type.isPrimitive() || type.isEnum() || type == String.class || type == BoneName.class
-                || type == Vector3f.class || type == BlendCurve.class) {
+                || type == Vector3f.class || type == RichCurve.class) {
             return false;
         }
         for (Field field : type.getFields()) {
@@ -105,8 +106,9 @@ public final class SettingsOptions {
             if (xyz.length == 3) {
                 ((Vector3f) field.get(settings)).set(xyz[0], xyz[1], xyz[2]);
             }
-        } else if (type == BlendCurve.class) {
-            field.set(settings, BlendCurve.parse(node.stringOption(key, ""), (BlendCurve) field.get(settings)));
+        } else if (type == RichCurve.class) {
+            // the curve as text (RichCurveCodec.toText): an option holds only strings; unreadable is no keys, linear
+            field.set(settings, RichCurveCodec.fromText(node.stringOption(key, "")));
         } else if (isNested(type)) {
             read(node, key, field.get(settings));
         } else {

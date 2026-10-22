@@ -8,7 +8,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -349,13 +350,12 @@ class BlendProfileGraphTest {
      */
     @Test
     void aProfiledCrossfadeAtFullAlphaIsNotTheTargetAlone() {
-        BlendCurve early = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 1f, 1f});
+        RichCurve early = curve(0f, 0f, 0.5f, 1f, 1f, 1f);
         BlendProfile slow = new BlendProfile("slowArm", BlendProfileMode.WEIGHT_FACTOR,
                 List.of(new BlendProfile.Entry("arm", 0.5f, true)));
         Map<String, Object> attrs = new LinkedHashMap<>();
         attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
-        attrs.put("curve", early.encode());
+        attrs.put("curve", RichCurveCodec.toText(early));
         AnimGraphInstance instance = transitioning("slowArm", attrs, slow);
         instance.update(0.75f);   // the curve has been at 1 since half way
         LocalPose pose = evaluate(instance);
@@ -406,18 +406,17 @@ class BlendProfileGraphTest {
      */
     @Test
     void aProfiledTransitionReadsTheDrawnCurveTooAndPerBoneTimeIsWhatItReadsItAt() {
-        BlendCurve drawn = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
+        RichCurve drawn = curve(0f, 0f, 0.5f, 0.1f, 1f, 1f);
         BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
                 List.of(new BlendProfile.Entry("arm", 0.5f, true)));
         Map<String, Object> attrs = new LinkedHashMap<>();
         attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
-        attrs.put("curve", drawn.encode());
+        attrs.put("curve", RichCurveCodec.toText(drawn));
         AnimGraphInstance instance = transitioning("fastArm", attrs, fast);
         instance.update(0.25f);
         LocalPose pose = evaluate(instance);
-        assertEquals(10f * drawn.apply(0.25f), pose.tx(SPINE), EPS);
-        assertEquals(10f * drawn.apply(0.5f), pose.tx(ARM), EPS);
+        assertEquals(10f * AlphaBlendOption.CUSTOM.apply(0.25f, drawn), pose.tx(SPINE), EPS);
+        assertEquals(10f * AlphaBlendOption.CUSTOM.apply(0.5f, drawn), pose.tx(ARM), EPS);
         // and the drawn shape is nowhere near the linear 2.5 / 5.0 those two would otherwise read
         assertTrue(pose.tx(SPINE) < 1f && pose.tx(ARM) < 2.5f,
                 () -> "spine=" + pose.tx(SPINE) + " arm=" + pose.tx(ARM));
@@ -467,5 +466,14 @@ class BlendProfileGraphTest {
         AnimGraphInstance instance = transitioning("fastArm", fast);
         instance.update(0.5f);
         assertEquals(0f, evaluate(instance).tx(ROOT), EPS);
+    }
+
+    /** Linear keys at (time, value) pairs. */
+    private static RichCurve curve(float... timeValues) {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < timeValues.length; i += 2) {
+            curve.addKey(timeValues[i], timeValues[i + 1]);
+        }
+        return curve;
     }
 }

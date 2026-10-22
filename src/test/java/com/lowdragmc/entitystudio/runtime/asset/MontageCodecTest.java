@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -36,12 +37,8 @@ class MontageCodecTest {
                         new MontageSection("Loop", 0.5f, "Loop"),
                         new MontageSection("End", 1.2f)),
                 // a drawn curve followed, and one kept under another shape
-                new MontageBlend(0.1f, AlphaBlendOption.CUSTOM, new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.3f, 1f},
-                        new float[]{0f, 0.9f, 1f}), "UpperOnly"),
-                new MontageBlend(0.4f, AlphaBlendOption.LINEAR, new com.lowdragmc.entitystudio.core.blend.BlendCurve(
-                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
-                        new float[]{0f, 0.1f, 1f}), ""),
+                new MontageBlend(0.1f, AlphaBlendOption.CUSTOM, curve(0f, 0f, 0.3f, 0.9f, 1f, 1f), "UpperOnly"),
+                new MontageBlend(0.4f, AlphaBlendOption.LINEAR, curve(0f, 0f, 0.5f, 0.1f, 1f, 1f), ""),
                 0.3f, false, "Locomotion", 2,
                 new NotifyEvent[]{
                         TestNotifies.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
@@ -216,5 +213,14 @@ class MontageCodecTest {
         assertEquals(0, MontageCodec.read(tag).curveCount());
         assertFalse(MontageCodec.write(MontageCodec.read(tag)).contains("curves"),
                 "and it is not written back either, so a file does not grow a key by being opened");
+    }
+
+    /** Linear keys at (time, value) pairs. */
+    private static RichCurve curve(float... timeValues) {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < timeValues.length; i += 2) {
+            curve.addKey(timeValues[i], timeValues[i + 1]);
+        }
+        return curve;
     }
 }

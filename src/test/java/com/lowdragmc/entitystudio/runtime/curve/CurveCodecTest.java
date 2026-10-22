@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
@@ -86,7 +87,7 @@ class CurveCodecTest {
         cubic.interpMode = RichCurveInterpMode.CUBIC;
         cubic.leaveTangent = 40.0f;
         RichCurve read = new RichCurve();
-        CurveCodec.readCurve(CurveCodec.writeCurve(curve), read);
+        RichCurveCodec.readCurve(RichCurveCodec.writeCurve(curve), read);
         assertEquals(7.0f, read.key(0).value);
         assertEquals(5.0f, read.key(1).value);
         assertEquals(40.0f, read.key(1).leaveTangent, "an Auto key's tangent as saved, not worked out on reading");
@@ -102,10 +103,10 @@ class CurveCodecTest {
         for (int i = 0; i < 600; i++) {
             curve.addKey(i / 60f, (float) Math.sin(i / 60f));
         }
-        CompoundTag tag = CurveCodec.writeCurve(curve);
+        CompoundTag tag = RichCurveCodec.writeCurve(curve);
         assertEquals(java.util.Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
         RichCurve read = new RichCurve();
-        CurveCodec.readCurve(tag, read);
+        RichCurveCodec.readCurve(tag, read);
         assertEquals(curve, read);
         // a key is two ints, where a compound a key was over forty bytes
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -123,7 +124,7 @@ class CurveCodecTest {
         every.defaultValue = -3f;
         every.preInfinityExtrap = RichCurveExtrapolation.NONE;
         RichCurve back = new RichCurve();
-        CurveCodec.readCurve(CurveCodec.writeCurve(every), back);
+        RichCurveCodec.readCurve(RichCurveCodec.writeCurve(every), back);
         assertEquals(every, back, "every field, a negative zero too");
     }
 
@@ -136,7 +137,7 @@ class CurveCodecTest {
         RichCurve curve = new RichCurve();
         curve.addKey(0f, 0f).leaveTangent = -0.0f;
         curve.addKey(1f, 1f).arriveTangentWeight = -0.0f;
-        RichCurve read = CurveCodec.readCurve(CurveCodec.writeCurve(curve));
+        RichCurve read = RichCurveCodec.readCurve(RichCurveCodec.writeCurve(curve));
         assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(read.key(0).leaveTangent));
         assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(read.key(1).arriveTangentWeight));
     }
@@ -144,14 +145,14 @@ class CurveCodecTest {
     /** No more keys than {@link CurveCodec#MAX_KEYS} are read, whatever a file says. */
     @Test
     void aFileOfTooManyKeysIsReadUpToTheCap() {
-        int[] bits = new int[CurveCodec.MAX_KEYS + 5];
+        int[] bits = new int[RichCurveCodec.MAX_KEYS + 5];
         for (int i = 0; i < bits.length; i++) {
             bits[i] = Float.floatToRawIntBits(i);
         }
         CompoundTag tag = new CompoundTag();
         tag.putIntArray("t", bits);
         tag.putIntArray("v", bits);
-        assertEquals(CurveCodec.MAX_KEYS, CurveCodec.readCurve(tag).numKeys());
+        assertEquals(RichCurveCodec.MAX_KEYS, RichCurveCodec.readCurve(tag).numKeys());
     }
 
     /**
@@ -167,7 +168,7 @@ class CurveCodecTest {
         tag.putIntArray("at", new int[]{Float.floatToRawIntBits(5f)});
         tag.putByte("pre", (byte) 42);
         RichCurve read = new RichCurve();
-        CurveCodec.readCurve(tag, read);
+        RichCurveCodec.readCurve(tag, read);
         assertEquals(2, read.numKeys(), "as far as the values go");
         assertEquals(1f, read.key(0).time, "in time order");
         assertEquals(10f, read.key(0).value);
@@ -187,9 +188,26 @@ class CurveCodecTest {
     void aCurveHeldInPlaceComesBackFieldForField() {
         RichCurve held = new RichCurve();
         held.addKey(0.0f, 1.0f).set(everyField());
-        assertEquals(held, CurveCodec.readCurve(CurveCodec.writeCurve(held)));
-        assertTrue(CurveCodec.writeCurve(new RichCurve()).isEmpty(), "nothing held: nothing written");
-        assertFalse(CurveCodec.readCurve(new CompoundTag()).hasAnyData());
+        assertEquals(held, RichCurveCodec.readCurve(RichCurveCodec.writeCurve(held)));
+        assertTrue(RichCurveCodec.writeCurve(new RichCurve()).isEmpty(), "nothing held: nothing written");
+        assertFalse(RichCurveCodec.readCurve(new CompoundTag()).hasAnyData());
+    }
+
+    /**
+     * The same form as text, where only a string can be kept (an animation graph node's option): field for field back; empty
+     * text for a curve of nothing, and a curve of nothing for empty or broken text.
+     */
+    @Test
+    void aCurveAsTextComesBackFieldForField() {
+        RichCurve held = new RichCurve();
+        held.addKey(-1.0f, 0.0f);
+        held.addKey(0.5f, 0.0f).set(everyField());
+        held.postInfinityExtrap = RichCurveExtrapolation.OSCILLATE;
+        String text = RichCurveCodec.toText(held);
+        assertEquals(held, RichCurveCodec.fromText(text));
+        assertEquals("", RichCurveCodec.toText(new RichCurve()));
+        assertFalse(RichCurveCodec.fromText("").hasAnyData());
+        assertFalse(RichCurveCodec.fromText("{not nbt").hasAnyData());
     }
 
     @Test

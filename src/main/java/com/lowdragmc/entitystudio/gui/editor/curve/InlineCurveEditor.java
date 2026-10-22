@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.mojang.math.Axis;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -1216,12 +1217,17 @@ public class InlineCurveEditor extends UIElement {
         overlay.layout(layout -> {
             layout.positionType(TaffyPosition.ABSOLUTE);
             layout.left(32);
+            // as wide as the plot, the Value field going under the Time field in a narrow one: in a transition's Inspector
+            // the one line ran past the plot's edge and cut the Value field off
+            layout.right(4);
             layout.top(12);
             layout.flexDirection(FlexDirection.ROW);
+            layout.flexWrap(FlexWrap.WRAP);
             layout.alignItems(AlignItems.CENTER);
             layout.gapAll(1);
-            layout.height(14);
         });
+        // ⚠️ the empty part of a line that wide is the plot's: only the buttons and fields take the mouse
+        overlay.setAllowHitTest(false);
         fitHorizontal.setId("es_curve_fit_horizontal");
         fitHorizontal.noText().buttonStyle(style -> style.baseTexture(Icons.ARROW_LEFT_RIGHT))
                 .setOnClick(e -> zoomToFitHorizontal(false));
@@ -1261,9 +1267,20 @@ public class InlineCurveEditor extends UIElement {
         });
         valueField.addEventListener(UIEvents.BLUR, e -> commitValue());
 
-        overlay.addChildren(fitHorizontal, fitVertical, timeLabel, timeField, valueLabel, valueField);
+        // a name and its field wrap together
+        UIElement time = fieldWithName(timeLabel, timeField);
+        UIElement value = fieldWithName(valueLabel, valueField);
+        overlay.addChildren(fitHorizontal, fitVertical, time, value);
         addChild(overlay);
         addEventListener(UIEvents.TICK, e -> updateOverlay());
+    }
+
+    private static UIElement fieldWithName(Label name, TextField field) {
+        UIElement pair = new UIElement();
+        pair.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).flexShrink(0));
+        pair.setAllowHitTest(false);
+        pair.addChildren(name, field);
+        return pair;
     }
 
     /** What the fields show: the selected keys' time and value when they all share it, else nothing ("Multiple Values"). */

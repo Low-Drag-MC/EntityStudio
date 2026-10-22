@@ -2,13 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -323,20 +324,21 @@ public class StateMachineCanvas extends GraphView {
             // expecting Unreal's default, which is HermiteCubic.
             //
             // The rows under it are the chosen mode's own — Custom's curve, under Custom only — and
-            // every entry is drawn as its shape: see BlendCurveConfigurator.optionSelector.
-            var blendMode = BlendCurveConfigurator.optionSelector("es.transition.blend_mode",
+            // every entry is drawn as its shape: see BlendOptionSelector.
+            // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49), held as its text on
+            // the Result node (doc 53)
+            HeldCurve blendCurve = HeldCurve.ofText(() -> result.readStringOption("curve", ""),
+                    text -> AnimEditorNode.writeOption(resultModel, "curve", text));
+            var blendMode = BlendOptionSelector.create("es.transition.blend_mode",
                     () -> AlphaBlendOption.parse(
                             result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
                             AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    AlphaBlendOption.DEFAULT, false, EnumAccessor::getEnumDisplayKey, () -> readCurve(result),
+                    AlphaBlendOption.DEFAULT, false, EnumAccessor::getEnumDisplayKey, blendCurve,
                     () -> {
-                        // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49)
-                        var editor = new BlendCurveConfigurator("es.transition.blend_curve",
-                                () -> readCurve(result),
-                                curve -> writeCurve(resultModel, curve)).withInterpolation();
-                        editor.plot.setId("es_transition_blend_curve");
-                        editor.interpolation.selector.setId("es_transition_curve_interp");
+                        var editor = new CurveFieldConfigurator("es.transition.blend_curve",
+                                blendCurve::get, blendCurve::set);
+                        editor.setId("es_transition_blend_curve");
                         editor.setTips("es.transition.blend_curve.tips");
                         return editor;
                     });
@@ -414,15 +416,6 @@ public class StateMachineCanvas extends GraphView {
         group.setId(nameKey.replace('.', '_') + "_group");
         group.addConfigurators(rows);
         return group;
-    }
-
-    /** The Custom curve as it is stored: one packed String on the Result node. */
-    private static BlendCurve readCurve(RuleResultEditorNode result) {
-        return BlendCurve.parse(result.readStringOption("curve", ""), BlendCurve.LINEAR);
-    }
-
-    private static void writeCurve(NodeModel resultModel, BlendCurve curve) {
-        AnimEditorNode.writeOption(resultModel, "curve", curve.encode());
     }
 
     @Nullable

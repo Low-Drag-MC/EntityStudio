@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions;
 import com.lowdragmc.entitystudio.core.animgraph.control.PinShownByDefault;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
@@ -156,10 +159,10 @@ final class SettingsRows {
             // by name: the IR carries strings and the compiler reads the enum back by it
             handle = TypeHandles.STRING;
             initial = ((Enum<?>) fallback).name();
-        } else if (type == BlendCurve.class) {
-            // packed, as a transition's Custom curve is: a String cannot change type under a saved asset
+        } else if (type == RichCurve.class) {
+            // as its text, as a transition's Custom curve is: a String cannot change type under a saved asset
             handle = TypeHandles.STRING;
-            initial = ((BlendCurve) fallback).encode();
+            initial = RichCurveCodec.toText((RichCurve) fallback);
         } else if (type == float.class) {
             handle = TypeHandles.FLOAT;
             initial = fallback;
@@ -331,13 +334,14 @@ final class SettingsRows {
             // the transition's row: every entry drawn as its shape, and the table's curve under Custom only
             AlphaBlendOption first = (AlphaBlendOption) defaultOf(field, owner);
             Field curve = curveOf(owner.getClass());
-            row = BlendCurveConfigurator.optionSelector(configurable.name(),
+            HeldCurve held = curve == null ? null : heldCurve(prefix, curve);
+            row = BlendOptionSelector.create(configurable.name(),
                     () -> AlphaBlendOption.parse(node.readStringOption(id, first.name()), first),
                     chosen -> write(id, chosen.name()), first, configurable.forceUpdate(),
                     option -> EnumLabels.key(configurable.name(), option),
-                    curve == null ? () -> null : () -> readCurve(prefix, curve, owner),
+                    held,
                     curve == null ? null : () -> {
-                        Configurator under = curveRow(prefix, curve, owner);
+                        Configurator under = curveRow(curve, held);
                         under.setTips(configurableOf(curve).tips());
                         return under;
                     });
@@ -349,8 +353,8 @@ final class SettingsRows {
                     () -> node.rawOption(id) instanceof String saved && names.contains(saved) ? saved : first,
                     chosen -> write(id, chosen), first, configurable.forceUpdate(), names,
                     choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
-        } else if (type == BlendCurve.class) {
-            row = curveRow(prefix, field, owner);
+        } else if (type == RichCurve.class) {
+            row = curveRow(field, heldCurve(prefix, field));
         } else {
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
             row = accessor.create(configurable.name(), () -> current(id, field, owner),
@@ -374,13 +378,13 @@ final class SettingsRows {
     }
 
     /**
-     * The curve a blend option's Custom follows: the table's own {@link BlendCurve} field, or null for a table with
-     * none — whose Custom {@link AlphaBlendOption#apply(float, BlendCurve)} runs straight, and draws so.
+     * The curve a blend option's Custom follows: the table's own {@link RichCurve} field, or null for a table with
+     * none — whose Custom {@link AlphaBlendOption#apply(float, RichCurve)} runs straight, and draws so.
      */
     @Nullable
     private static Field curveOf(Class<?> table) {
         for (Field sibling : tableFields(table)) {
-            if (sibling.getType() == BlendCurve.class) {
+            if (sibling.getType() == RichCurve.class) {
                 return sibling;
             }
         }
@@ -404,20 +408,15 @@ final class SettingsRows {
         return false;
     }
 
-    private BlendCurve readCurve(String prefix, Field curve, Object owner) {
+    /** The table's curve, kept as its text in the node's option ({@code RichCurveCodec.toText}) — no text, no keys. */
+    private HeldCurve heldCurve(String prefix, Field curve) {
         String id = prefix.isEmpty() ? curve.getName() : prefix + SettingsOptions.NESTED + curve.getName();
-        return BlendCurve.parse(node.readStringOption(id, ""), (BlendCurve) defaultOf(curve, owner));
+        return HeldCurve.ofText(() -> node.readStringOption(id, ""), text -> write(id, text));
     }
 
-    /**
-     * A curve's row: the plot with its Interpolation. Made here rather than through {@link BlendCurveAccessor}, which
-     * stands aside for a curve its owner's blend option draws — every table that reaches here has one. The caller
-     * sets the tips.
-     */
-    private Configurator curveRow(String prefix, Field curve, Object owner) {
-        String id = prefix.isEmpty() ? curve.getName() : prefix + SettingsOptions.NESTED + curve.getName();
-        return new BlendCurveConfigurator(configurableOf(curve).name(), () -> readCurve(prefix, curve, owner),
-                value -> write(id, value.encode())).withInterpolation();
+    /** A curve's row — the one every curve has (doc 53) — over the table's curve. The caller sets the tips. */
+    private Configurator curveRow(Field curve, HeldCurve held) {
+        return new CurveFieldConfigurator(configurableOf(curve).name(), held::get, held::set);
     }
 
     /** The option's value, or the field's default when the option has never been written. */
