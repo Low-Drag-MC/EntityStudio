@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.curve;
 
 /**
  * <b>Which of a key's tangents have a length of their own</b> — Unreal's {@code ERichCurveTangentWeightMode}
- * ({@code RichCurve.h:31-42}), in its order. A weighted side's handle is as long as its weight; an unweighted one is a third of
+ * ({@code RichCurve.h:31-42}), in its order (the ordinals are what is saved). A weighted side's handle is as long as its weight; an unweighted one is a third of
  * the segment, the plain cubic.
  */
 public enum RichCurveTangentWeightMode {

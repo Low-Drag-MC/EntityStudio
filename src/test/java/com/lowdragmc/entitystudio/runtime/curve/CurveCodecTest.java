@@ -96,6 +96,69 @@ class CurveCodecTest {
         assertEquals(40.0f, read.key(1).leaveTangent, "an Auto key's tangent as saved, not worked out on reading");
     }
 
+    /**
+     * Packed arrays, not a compound a key: a dense Linear curve is its times and values alone — no modes, tangents or weights
+     * written while all are the defaults — and comes back the same curve.
+     */
+    @Test
+    void aDenseCurveIsWrittenAsItsTimesAndValuesAlone() {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < 600; i++) {
+            curve.addKey(i / 60f, (float) Math.sin(i / 60f));
+        }
+        CompoundTag tag = CurveCodec.writeCurve(curve);
+        assertEquals(java.util.Set.of("t", "v"), tag.getAllKeys(), tag.getAllKeys().toString());
+        RichCurve read = new RichCurve();
+        CurveCodec.readCurve(tag, read);
+        assertEquals(curve, read);
+        // a key is two ints, where a compound a key was over forty bytes
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
+            tag.write(out);
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        assertTrue(bytes.size() < 600 * 8 + 64, bytes.size() + " bytes");
+
+        RichCurve every = new RichCurve();
+        every.addKey(-1.0f, 0.0f);
+        every.addKey(0.5f, 0.0f).set(everyField());
+        every.key(0).leaveTangent = -0.0f;
+        every.defaultValue = -3f;
+        every.preInfinityExtrap = RichCurveExtrapolation.NONE;
+        RichCurve back = new RichCurve();
+        CurveCodec.readCurve(CurveCodec.writeCurve(every), back);
+        assertEquals(every, back, "every field, a negative zero too");
+    }
+
+    /**
+     * A broken file reads what it can, the safe way: as many keys as both times and values give, modes, tangents and weights
+     * missing read as Linear / Auto / 0, a number Unreal has not got as the default, keys put back in time order.
+     */
+    @Test
+    void aBrokenCurveReadsWhatItCan() {
+        CompoundTag tag = new CompoundTag();
+        tag.putIntArray("t", new int[]{Float.floatToRawIntBits(2f), Float.floatToRawIntBits(1f), Float.floatToRawIntBits(3f)});
+        tag.putIntArray("v", new int[]{Float.floatToRawIntBits(20f), Float.floatToRawIntBits(10f)});
+        tag.putByteArray("m", new byte[]{(byte) 0x7F});
+        tag.putIntArray("at", new int[]{Float.floatToRawIntBits(5f)});
+        tag.putByte("pre", (byte) 42);
+        RichCurve read = new RichCurve();
+        CurveCodec.readCurve(tag, read);
+        assertEquals(2, read.numKeys(), "as far as the values go");
+        assertEquals(1f, read.key(0).time, "in time order");
+        assertEquals(10f, read.key(0).value);
+        assertEquals(RichCurveInterpMode.LINEAR, read.key(0).interpMode, "no mode byte: Linear");
+        assertEquals(RichCurveTangentMode.AUTO, read.key(0).tangentMode);
+        RichCurveKey first = read.key(1);
+        assertEquals(RichCurveInterpMode.NONE, first.interpMode, "0x7F: interp 3");
+        assertEquals(RichCurveTangentMode.AUTO, first.tangentMode, "tangent 7: none such, the default");
+        assertEquals(RichCurveTangentWeightMode.WEIGHTED_BOTH, first.tangentWeightMode, "weight 3");
+        assertEquals(5f, first.arriveTangent);
+        assertEquals(0f, read.key(0).arriveTangent, "past the tangents saved: 0");
+        assertEquals(RichCurveExtrapolation.CONSTANT, read.preInfinityExtrap, "42: none such");
+    }
+
     @Test
     void aCurveHeldInPlaceComesBackWithItsKeysAndTheAssetItNames() {
         RuntimeFloatCurve held = new RuntimeFloatCurve();

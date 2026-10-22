@@ -677,4 +677,60 @@ class RichCurveTest {
         assertEquals(-1, curve.indexOf(copy.key(0)));
         assertFalse(curve.contains(copy.key(0)));
     }
+
+    /**
+     * Two curves are equal field for field — stricter than Unreal's {@code ==}, which leaves the weights and the default value
+     * out: either changed is a change. Equal curves hash alike.
+     */
+    @Test
+    void curvesAreEqualFieldForField() {
+        RichCurve curve = cubic(cubicKey(0f, 0f, 0f, 1f), cubicKey(1f, 1f, 1f, 0f));
+        RichCurve copy = curve.copy();
+        assertEquals(curve, copy);
+        assertEquals(curve.hashCode(), copy.hashCode());
+        copy.key(0).leaveTangentWeight = 0.5f;
+        assertFalse(curve.equals(copy), "a weight");
+        copy.key(0).leaveTangentWeight = 0f;
+        copy.defaultValue = 3f;
+        assertFalse(curve.equals(copy), "the default value");
+        copy.defaultValue = curve.defaultValue;
+        copy.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
+        assertFalse(curve.equals(copy), "the extrapolation");
+        copy.postInfinityExtrap = curve.postInfinityExtrap;
+        copy.addKey(2f, 1f);
+        assertFalse(curve.equals(copy), "another key");
+        assertEquals(new RichCurve(), new RichCurve());
+    }
+
+    /**
+     * A weighted segment is read every frame where a pose is worked out: it allocates nothing — its root finding works in each
+     * thread's own scratch rather than in arrays of its own.
+     */
+    @Test
+    void aWeightedSegmentIsReadWithoutAllocating() {
+        com.sun.management.ThreadMXBean threads = java.lang.management.ManagementFactory.getThreadMXBean()
+                instanceof com.sun.management.ThreadMXBean bean ? bean : null;
+        org.junit.jupiter.api.Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+        RichCurveKey first = cubicKey(0f, 0f, 0f, 2f);
+        first.tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_BOTH;
+        first.leaveTangentWeight = 1f;
+        RichCurveKey second = cubicKey(1f, 1f, 2f, 0f);
+        second.tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_BOTH;
+        second.arriveTangentWeight = 0.5f;
+        RichCurve curve = cubic(first, second);
+        float sum = 0;
+        for (int i = 0; i < 200; i++) {
+            sum += curve.eval(i / 200f);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 2000; i++) {
+            sum += curve.eval((i % 200) / 200f);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        assertTrue(sum > 0);
+        // a fresh pair of arrays a read was 80 bytes: 160 000 over these reads
+        assertTrue(allocated < 16_000, allocated + " bytes over 2000 weighted reads");
+    }
 }

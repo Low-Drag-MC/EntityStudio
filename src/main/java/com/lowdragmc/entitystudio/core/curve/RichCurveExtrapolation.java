@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.curve;
 
 /**
  * <b>What a curve does before its first key and after its last</b> — Unreal's {@code ERichCurveExtrapolation}
- * ({@code RealCurve.h:25-40}), in its order.
+ * ({@code RealCurve.h:25-40}), in its order (the ordinals are what is saved).
  */
 public enum RichCurveExtrapolation {
     /** The keys over again. */

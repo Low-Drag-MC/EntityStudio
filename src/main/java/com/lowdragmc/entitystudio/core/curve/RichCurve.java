@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.curve;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -35,6 +36,9 @@ public final class RichCurve {
     private static final float PI = 3.1415926535897932f;
     private static final float HALF_PI = 1.57079632679f;
     private static final float TWO_PI = 6.28318530717f;
+    /** {@link #weightedEvalForTwoKeys}'s coefficients and roots, one pair a thread. */
+    private static final ThreadLocal<double[][]> WEIGHTED_SCRATCH =
+            ThreadLocal.withInitial(() -> new double[][]{new double[4], new double[3]});
 
     private final ArrayList<RichCurveKey> keys = new ArrayList<>();
     /** Unreal's {@code DefaultValue}: what the curve reads with no keys; {@link #UNSET} reads the caller's default. */
@@ -70,6 +74,60 @@ public final class RichCurve {
         defaultValue = other.defaultValue;
         preInfinityExtrap = other.preInfinityExtrap;
         postInfinityExtrap = other.postInfinityExtrap;
+    }
+
+    /**
+     * The same curve, field for field: the keys in the same order with all they hold — weights too — the default value and
+     * the extrapolation. Stricter than Unreal's {@code ==} ({@code RichCurve.cpp:1256-1277}, which leaves the weights and the
+     * default value out), so that a change to either is a change. A key itself is a handle and compares as itself.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof RichCurve other) || keys.size() != other.keys.size()
+                || Float.compare(defaultValue, other.defaultValue) != 0
+                || preInfinityExtrap != other.preInfinityExtrap || postInfinityExtrap != other.postInfinityExtrap) {
+            return false;
+        }
+        for (int i = 0; i < keys.size(); i++) {
+            RichCurveKey a = keys.get(i);
+            RichCurveKey b = other.keys.get(i);
+            if (a.interpMode != b.interpMode || a.tangentMode != b.tangentMode || a.tangentWeightMode != b.tangentWeightMode
+                    || Float.compare(a.time, b.time) != 0 || Float.compare(a.value, b.value) != 0
+                    || Float.compare(a.arriveTangent, b.arriveTangent) != 0
+                    || Float.compare(a.arriveTangentWeight, b.arriveTangentWeight) != 0
+                    || Float.compare(a.leaveTangent, b.leaveTangent) != 0
+                    || Float.compare(a.leaveTangentWeight, b.leaveTangentWeight) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public int hashCode() {
+        int hash = Float.hashCode(defaultValue);
+        hash = 31 * hash + preInfinityExtrap.ordinal();
+        hash = 31 * hash + postInfinityExtrap.ordinal();
+        for (RichCurveKey key : keys) {
+            hash = 31 * hash + Float.hashCode(key.time);
+            hash = 31 * hash + Float.hashCode(key.value);
+            hash = 31 * hash + key.interpMode.ordinal();
+            hash = 31 * hash + key.tangentMode.ordinal();
+            hash = 31 * hash + key.tangentWeightMode.ordinal();
+            hash = 31 * hash + Float.hashCode(key.arriveTangent);
+            hash = 31 * hash + Float.hashCode(key.leaveTangent);
+            hash = 31 * hash + Float.hashCode(key.arriveTangentWeight);
+            hash = 31 * hash + Float.hashCode(key.leaveTangentWeight);
+        }
+        return hash;
+    }
+
+    @Override
+    public String toString() {
+        return "RichCurve" + keys;
     }
 
     // ------------------------------------------------------------------------------------------------------------ the keys
@@ -706,9 +764,13 @@ public final class RichCurve {
         final float normalizedX1 = dx1 / rangeX;
         final float normalizedX2 = dx2 / rangeX;
 
-        // in double, for the root finding
-        double[] coeff = new double[4];
-        double[] results = new double[3];
+        // in double, for the root finding — into this thread's scratch, so that a weighted key read every frame allocates
+        // nothing (a pose is worked out on worker threads, each with its own)
+        double[][] scratch = WEIGHTED_SCRATCH.get();
+        double[] coeff = scratch[0];
+        double[] results = scratch[1];
+        // the roots not solved for read 0, as a fresh array's do
+        Arrays.fill(results, 0.0);
         bezierToPower(0.0, normalizedX1, normalizedX2, 1.0, coeff);
         coeff[0] = coeff[0] - alpha;
 

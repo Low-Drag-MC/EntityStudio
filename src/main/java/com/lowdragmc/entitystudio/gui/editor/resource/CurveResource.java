@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveAssetContainer;
 import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -13,14 +15,24 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Curve asset — Unreal's {@code UCurveFloat}, as a browsable library resource (doc 52 §4.18.6): one float curve, which
- * anything holding a curve may name instead of drawing its own.
+ * The Curve asset — Unreal's {@code UCurveFloat}, as a browsable library resource (doc 52 §4.18.6, doc 53): one float curve, a
+ * shape kept to be copied into a curve field — Photon's curve library — with the built-in presets beside the saved ones.
  */
 public class CurveResource extends Resource<CurveFloat> {
 
     public static final CurveResource INSTANCE = new CurveResource();
 
     protected CurveResource() {
+    }
+
+    /** The built-in shapes ({@link CurvePresets}), read-only: what a curve field copies in, or a copy of one is made from. */
+    @Override
+    public void buildBuiltin(BuiltinResourceProvider<CurveFloat> provider) {
+        for (CurvePresets.Preset preset : CurvePresets.ALL) {
+            CurveFloat asset = new CurveFloat();
+            asset.floatCurve.set(preset.curve().get());
+            provider.addResource(preset.name(), asset);
+        }
     }
 
     @Override

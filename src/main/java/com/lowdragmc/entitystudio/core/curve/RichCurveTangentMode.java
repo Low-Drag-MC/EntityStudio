@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.curve;
 
 /**
  * <b>How a cubic key's tangents are set</b> — Unreal's {@code ERichCurveTangentMode} ({@code RichCurve.h:13-27}), in its
- * order.
+ * order (the ordinals are what is saved).
  */
 public enum RichCurveTangentMode {
     /** Worked out from the neighbours by {@link RichCurve#autoSetTangents}; arrive and leave the same. */
