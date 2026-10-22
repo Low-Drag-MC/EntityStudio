@@ -19,6 +19,12 @@ import net.minecraft.network.codec.ByteBufCodecs;
  */
 public final class ESAccessors {
 
+    /** A place in the world over the wire: its three doubles. */
+    private static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, net.minecraft.world.phys.Vec3>
+            VEC3_STREAM = net.minecraft.network.codec.StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, v -> v.x, ByteBufCodecs.DOUBLE, v -> v.y, ByteBufCodecs.DOUBLE, v -> v.z,
+            net.minecraft.world.phys.Vec3::new);
+
     private static boolean registered;
 
     private ESAccessors() {
@@ -215,9 +221,7 @@ public final class ESAccessors {
         // millions of blocks wide. Immutable, so no copy mark.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(net.minecraft.world.phys.Vec3.class)
                 .codec(net.minecraft.world.phys.Vec3.CODEC)
-                .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
-                        ByteBufCodecs.DOUBLE, v -> v.x, ByteBufCodecs.DOUBLE, v -> v.y, ByteBufCodecs.DOUBLE, v -> v.z,
-                        net.minecraft.world.phys.Vec3::new))
+                .streamCodec(VEC3_STREAM)
                 .build(), 100);
 
         // A state tree's value of any enum (doc 52, Unreal's FStateTreeAnyEnum): the enum's name and the constant's on
@@ -233,6 +237,37 @@ public final class ESAccessors {
                 .copyMark(any -> com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.of(any.value))
                 .build(), 100);
 
+        // A state tree's range of numbers and its transform (doc 52 §4.18, Unreal's FFloatInterval and FTransform): what a
+        // parameter of one is saved as. Mutable, so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval.class)
+                .codec(com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
+                        com.mojang.serialization.Codec.FLOAT.fieldOf("min").forGetter(interval -> interval.min),
+                        com.mojang.serialization.Codec.FLOAT.fieldOf("max").forGetter(interval -> interval.max)
+                ).apply(instance, com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval::new)))
+                .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
+                        ByteBufCodecs.FLOAT, interval -> interval.min, ByteBufCodecs.FLOAT, interval -> interval.max,
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval::new))
+                .copyMark(interval -> new com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval(interval.min,
+                        interval.max))
+                .build(), 100);
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeTransform.class)
+                .codec(com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
+                        net.minecraft.util.ExtraCodecs.QUATERNIONF.fieldOf("rotation")
+                                .forGetter(transform -> transform.rotation),
+                        net.minecraft.world.phys.Vec3.CODEC.fieldOf("translation")
+                                .forGetter(transform -> transform.translation),
+                        net.minecraft.world.phys.Vec3.CODEC.fieldOf("scale").forGetter(transform -> transform.scale3D)
+                ).apply(instance, ESAccessors::transform)))
+                .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
+                        ByteBufCodecs.QUATERNIONF, transform -> transform.rotation,
+                        VEC3_STREAM, transform -> transform.translation,
+                        VEC3_STREAM, transform -> transform.scale3D,
+                        ESAccessors::transform))
+                .copyMark(transform -> transform(transform.rotation, transform.translation, transform.scale3D))
+                .build(), 100);
+
         // A Java class — a state tree's Object Class Is (doc 52, Unreal's TSubclassOf): its full name on disk; a class this
         // build does not have reads as nothing. Immutable.
         AccessorRegistries.registerAccessor(classAccessor(), 100);
@@ -246,6 +281,14 @@ public final class ESAccessors {
                 .streamCodec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.STREAM_CODEC)
                 .copyMark(config -> config == null ? null : config.copy())
                 .build(), 100);
+    }
+
+    private static com.lowdragmc.entitystudio.core.statetree.StateTreeTransform transform(
+            org.joml.Quaternionf rotation, net.minecraft.world.phys.Vec3 translation, net.minecraft.world.phys.Vec3 scale) {
+        com.lowdragmc.entitystudio.core.statetree.StateTreeTransform transform =
+                new com.lowdragmc.entitystudio.core.statetree.StateTreeTransform(rotation, translation);
+        transform.scale3D = scale;
+        return transform;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

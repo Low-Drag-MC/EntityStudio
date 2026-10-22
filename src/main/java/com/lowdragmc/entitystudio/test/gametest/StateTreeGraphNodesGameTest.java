@@ -73,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeActorPropertyFunctions;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
@@ -1089,7 +1090,7 @@ public final class StateTreeGraphNodesGameTest {
         data.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
         // the library on this side, as the editor asks it
         body(helper, 2, data, library.toArray());
-        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.values()) {
+        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.GRAPH_KINDS) {
             String ref = "estest:pick/four_" + kind.name().toLowerCase(java.util.Locale.ROOT);
             Map<String, StateTreeNodeTypes.Entry> entries = picked(kind);
             helper.assertTrue(entries.keySet().equals(Set.of(ref)), kind + "'s picker, its own graph alone: "
@@ -1111,7 +1112,7 @@ public final class StateTreeGraphNodesGameTest {
                 StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.OUTPUT, StateTreeProperty.Usage.CONTEXT);
         List<StateTreeProperty.Usage> without = List.of(StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER,
                 StateTreeProperty.Usage.CONTEXT);
-        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.values()) {
+        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.GRAPH_KINDS) {
             boolean outputs = kind == StateTreeNodeTypes.Kind.TASK || kind == StateTreeNodeTypes.Kind.EVALUATOR;
             List<StateTreeProperty.Usage> usages = EsStateTreeVariableDeclarationModel.usagesFor(kind);
             helper.assertTrue(usages.equals(outputs ? withOutput : without), kind + ": " + usages);
@@ -3941,6 +3942,47 @@ public final class StateTreeGraphNodesGameTest {
                             "restarted twice: one action, not three — " + systemOf(component).tagListenerCount());
                 })
                 .thenSucceed();
+    }
+
+    // =====================================================================================================================
+    // property functions on a body (doc 52 §4.18.5)
+    // =====================================================================================================================
+
+    /**
+     * "Near" or "Far" by how far the body is from a place: Distance Compare's Source worked out by Get Actor Location of the
+     * tree's owner — Unreal's way of choosing by distance, made of what every tree has. A body at the place is near; one six
+     * blocks off is far.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aDistanceWorkedOutByGetActorLocationChoosesTheState(GameTestHelper helper) {
+        net.minecraft.world.phys.Vec3 place = helper.absoluteVec(new net.minecraft.world.phys.Vec3(2.5, 2, 2.5));
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState near = root.addChildState("Near");
+        near.addTask(new FloatProbe("Near"));
+        StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance> within =
+                near.addEnterCondition(new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions
+                        .CompareDistance(com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions
+                        .ComparisonOperator.LESS, false));
+        within.<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance.Data>getInstanceData()
+                .target = place;
+        within.<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareDistance.Data>getInstanceData()
+                .distance = 3;
+        StateTreeEditorNode<StateTreeActorPropertyFunctions.GetActorLocation> location = data.addFunctionBinding(
+                new StateTreeActorPropertyFunctions.GetActorLocation(), within, "source");
+        data.addPropertyBinding(com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.empty(
+                        data.schema.contextData().getFirst().id()),
+                com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(location.id, "input"));
+        root.addChildState("Far").addTask(new FloatProbe("Far"));
+        StateTreeComponent atThePlace = body(helper, 2, data);
+        StateTreeComponent offIt = body(helper, 8, data);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(heard(atThePlace.hostEntity()).equals(List.of("Near 0")),
+                    "the body at the place: " + heard(atThePlace.hostEntity()));
+            helper.assertTrue(heard(offIt.hostEntity()).equals(List.of("Far 0")),
+                    "the body six blocks off: " + heard(offIt.hostEntity()));
+        });
     }
 
     /**

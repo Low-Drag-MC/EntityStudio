@@ -52,6 +52,23 @@ public final class StateTreeDescriptions {
         return StateTreeText.translatable(value ? "es.state_tree.desc.true" : "es.state_tree.desc.false");
     }
 
+    /** Unreal's {@code GetMathOperationText} (:207-217): {@code (Left Operation Right)}, the operation subdued. */
+    public static StateTreeText mathOperation(StateTreeText operation, StateTreeText left, StateTreeText right) {
+        return StateTreeText.join(StateTreeText.literal("("), left, StateTreeText.literal(" "), operation.subdued(),
+                StateTreeText.literal(" "), right, StateTreeText.literal(")"));
+    }
+
+    /** Unreal's {@code GetSingleParamFunctionText} (:219-226): {@code Function(Input)}, the function subdued. */
+    public static StateTreeText singleParamFunction(StateTreeText function, StateTreeText input) {
+        return StateTreeText.join(function.subdued(), StateTreeText.literal("("), input, StateTreeText.literal(")"));
+    }
+
+    /** Unreal's {@code GetIntervalText} (:107-124): {@code [Min, Max]}, the comma subdued. */
+    public static StateTreeText interval(StateTreeText min, StateTreeText max) {
+        return StateTreeText.join(StateTreeText.literal("["), min, StateTreeText.literal(",").subdued(),
+                StateTreeText.literal(" "), max, StateTreeText.literal("]"));
+    }
+
     /** Unreal's {@code GetExactMatchText} (:178-185): nothing, or "exactly" subdued and a space. */
     public static StateTreeText exactly(boolean exact) {
         return exact ? StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.exactly").subdued(),

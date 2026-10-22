@@ -84,7 +84,7 @@ public final class StateTreeEditorValidation {
             PropertyBindingPath source = refreshed(data, structs, binding.sourcePath());
             PropertyBindingPath target = refreshed(data, structs, binding.targetPath());
             if (source != binding.sourcePath() || target != binding.targetPath()) {
-                data.bindings.set(i, new StateTreeEditorPropertyBinding(source, target, binding.output()));
+                data.bindings.set(i, binding.withPaths(source, target));
             }
         }
     }
@@ -103,7 +103,7 @@ public final class StateTreeEditorValidation {
             structs.putIfAbsent(struct.id(), struct);
         }
         data.forEachState(state -> {
-            for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(state)) {
+            for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(data, state)) {
                 structs.putIfAbsent(struct.id(), struct);
             }
         });
@@ -143,6 +143,12 @@ public final class StateTreeEditorValidation {
                 }
             }
         });
+        // the property functions, which the bindings hold
+        for (StateTreeEditorPropertyBinding binding : List.copyOf(data.bindings)) {
+            if (binding.function() != null) {
+                action.accept(binding.function());
+            }
+        }
     }
 
     /**
@@ -179,15 +185,45 @@ public final class StateTreeEditorValidation {
         if (copies.isEmpty()) {
             return;
         }
+        // Unreal's CopyBindingsInternal (StateTreeEditorPropertyBindings.cpp:123-157): a function binding is made again with a
+        // new function of the same type, as its defaults, and what was bound into the old function copied onto the new one
+        List<UUID[]> pending = new ArrayList<>();
+        copies.forEach((from, tos) -> tos.forEach(to -> pending.add(new UUID[]{from, to})));
+        List<StateTreeEditorPropertyBinding> existing = List.copyOf(data.bindings);
         List<StateTreeEditorPropertyBinding> added = new ArrayList<>();
-        for (StateTreeEditorPropertyBinding binding : data.bindings) {
-            UUID target = binding.targetPath().structId();
-            for (UUID copy : copies.getOrDefault(target, List.of())) {
-                added.add(new StateTreeEditorPropertyBinding(binding.sourcePath(),
-                        binding.targetPath().withStructId(copy), binding.output()));
+        for (int i = 0; i < pending.size(); i++) {
+            UUID from = pending.get(i)[0];
+            UUID to = pending.get(i)[1];
+            for (StateTreeEditorPropertyBinding binding : existing) {
+                if (!from.equals(binding.targetPath().structId())) {
+                    continue;
+                }
+                PropertyBindingPath target = binding.targetPath().withStructId(to);
+                StateTreeEditorNode<?> function = binding.function();
+                if (function == null) {
+                    added.add(new StateTreeEditorPropertyBinding(binding.sourcePath(), target, binding.output()));
+                    continue;
+                }
+                StateTreeEditorNode<?> fresh = freshFunction(function);
+                added.add(new StateTreeEditorPropertyBinding(binding.sourcePath().withStructId(fresh.id), target, false,
+                        fresh));
+                pending.add(new UUID[]{function.id, fresh.id});
             }
         }
         data.bindings.addAll(added);
+    }
+
+    /** A new function of {@code function}'s type, as its defaults — one of a type this build does not have, a copy. */
+    private static StateTreeEditorNode<?> freshFunction(StateTreeEditorNode<?> function) {
+        StateTreeNodeBase node = function.getNode();
+        StateTreeNodeTypes.Type type = node == null || node instanceof StateTreeUnknownNode ? null
+                : StateTreeNodeTypes.byClass(node.getClass());
+        if (type != null) {
+            return new StateTreeEditorNode<>(type.create());
+        }
+        StateTreeEditorNode<?> copy = StateTreeEditorOps.copyNode(function);
+        copy.id = UUID.randomUUID();
+        return copy;
     }
 
     private static void fixNode(StateTreeEditorNode<?> node, Set<UUID> seen, Map<UUID, List<UUID>> copies) {

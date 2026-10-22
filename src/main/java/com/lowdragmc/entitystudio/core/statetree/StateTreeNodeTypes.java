@@ -20,14 +20,22 @@ import java.util.function.Supplier;
  */
 public final class StateTreeNodeTypes {
 
-    /** Which of Unreal's four node bases a node is. */
+    /** Which of Unreal's five node bases a node is. */
     public enum Kind {
         TASK,
         CONDITION,
         EVALUATOR,
-        CONSIDERATION;
+        CONSIDERATION,
+        /** {@link StateTreePropertyFunctionBase}: offered where a property is bound, not in a node picker. */
+        PROPERTY_FUNCTION;
 
-        /** The kind a node class is, or null for none of the four. */
+        /**
+         * The kinds a node written as a graph can be — Unreal's Blueprint node bases ({@code StateTreeTaskBlueprintBase} and
+         * the like): Unreal has no Blueprint property function.
+         */
+        public static final List<Kind> GRAPH_KINDS = List.of(TASK, CONDITION, EVALUATOR, CONSIDERATION);
+
+        /** The kind a node class is, or null for none of the five. */
         @Nullable
         public static Kind of(Class<?> nodeClass) {
             if (StateTreeTaskBase.class.isAssignableFrom(nodeClass)) {
@@ -41,6 +49,9 @@ public final class StateTreeNodeTypes {
             }
             if (StateTreeConsiderationBase.class.isAssignableFrom(nodeClass)) {
                 return CONSIDERATION;
+            }
+            if (StateTreePropertyFunctionBase.class.isAssignableFrom(nodeClass)) {
+                return PROPERTY_FUNCTION;
             }
             return null;
         }
@@ -106,7 +117,7 @@ public final class StateTreeNodeTypes {
     /**
      * Makes a node class nameable in a file. Registering the same class under the same id again is harmless.
      *
-     * @throws IllegalArgumentException when the class is none of the four node kinds
+     * @throws IllegalArgumentException when the class is none of the five node kinds
      * @throws IllegalStateException    when the id or the class is registered already as something else
      */
     public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
@@ -129,7 +140,8 @@ public final class StateTreeNodeTypes {
                                                                           boolean hidden) {
         Kind kind = Kind.of(nodeClass);
         if (kind == null) {
-            throw new IllegalArgumentException(nodeClass.getName() + " is not a task, condition, evaluator or consideration");
+            throw new IllegalArgumentException(nodeClass.getName()
+                    + " is not a task, condition, evaluator, consideration or property function");
         }
         Type existing = BY_ID.get(id);
         if (existing != null) {

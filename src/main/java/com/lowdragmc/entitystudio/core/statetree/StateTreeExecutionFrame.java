@@ -25,7 +25,7 @@ public final class StateTreeExecutionFrame {
     final StateTreeTasksStatus tasksStatus;
     /** The last node Enter (or TreeStart) reached, walked back by Exit; later ones get no Exit, Tick or StateCompleted. */
     int activeNodeIndex = -1;
-    /** Evaluators then global tasks, by {@code nodeIndex − evaluatorsBegin}; null for a frame that is not global. */
+    /** Evaluators then global tasks, by {@link StateTree#globalInstanceIndex}; null for a frame that is not global. */
     @Nullable
     Object[] globalInstances;
     /**
@@ -47,16 +47,17 @@ public final class StateTreeExecutionFrame {
         this.globalFrame = globalFrame;
         int frameIndex = tree.frameIndexOfRoot(rootState);
         this.tasksStatus = new StateTreeTasksStatus(frameIndex >= 0 ? tree.frameNumMasks[frameIndex] : 1);
-        if (globalFrame) {
-            int count = tree.evaluatorsNum + tree.globalTasksNum;
-            globalInstances = new Object[count];
-            for (int i = 0; i < count; i++) {
-                Object template = tree.defaultInstanceData[tree.evaluatorsBegin + i];
-                globalInstances[i] = template == null ? null : StateTreeStructs.copy(template);
-            }
-        } else {
-            globalInstances = null;
+        globalInstances = globalFrame ? defaultGlobals(tree) : null;
+    }
+
+    /** The tree's defaults for its globals' data, each a copy. */
+    private static Object[] defaultGlobals(StateTree tree) {
+        Object[] globals = new Object[tree.evaluatorsNum + tree.globalTasksNum];
+        for (int i = 0; i < globals.length; i++) {
+            Object template = tree.defaultInstanceData[tree.globalNodeIndex(i)];
+            globals[i] = template == null ? null : StateTreeStructs.copy(template);
         }
+        return globals;
     }
 
     /**
@@ -107,12 +108,7 @@ public final class StateTreeExecutionFrame {
         }
         borrowedGlobals = false;
         Object[] borrowed = globalInstances;
-        int count = tree.evaluatorsNum + tree.globalTasksNum;
-        globalInstances = new Object[count];
-        for (int i = 0; i < count; i++) {
-            Object template = tree.defaultInstanceData[tree.evaluatorsBegin + i];
-            globalInstances[i] = template == null ? null : StateTreeStructs.copy(template);
-        }
+        globalInstances = defaultGlobals(tree);
         return borrowed;
     }
 

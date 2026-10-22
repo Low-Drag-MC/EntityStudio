@@ -443,7 +443,8 @@ class StateTreeNodeDescriptionsTest {
                 assertTrue(english.has(level) && chinese.has(level), "category " + level);
             }
         }
-        assertEquals(22, builtIns, "Unreal's eighteen and the four nodes written as graphs");
+        assertEquals(42, builtIns, "Unreal's eighteen nodes, its twenty property functions and the four nodes written as "
+                + "graphs");
     }
 
     @Test

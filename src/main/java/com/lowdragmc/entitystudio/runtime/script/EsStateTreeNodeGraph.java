@@ -45,6 +45,8 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
             case CONDITION -> Condition::new;
             case EVALUATOR -> Evaluator::new;
             case CONSIDERATION -> Consideration::new;
+            // Unreal has no Blueprint property function
+            case PROPERTY_FUNCTION -> throw new IllegalArgumentException("a property function is not written as a graph");
         };
     }
 

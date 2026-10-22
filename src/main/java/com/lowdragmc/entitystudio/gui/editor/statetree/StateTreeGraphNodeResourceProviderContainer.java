@@ -52,7 +52,7 @@ public class StateTreeGraphNodeResourceProviderContainer extends ResourceProvide
             return;
         }
         var menu = TreeBuilder.Menu.start();
-        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.values()) {
+        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.GRAPH_KINDS) {
             menu.leaf(StateTreeNodeEditor.kindKey(kind), () -> addNewResource(StateTreeGraphNodeDocument.newPayload(kind)));
         }
         editor.openMenu(ui.getLastMouseX(), ui.getLastMouseY(), menu);

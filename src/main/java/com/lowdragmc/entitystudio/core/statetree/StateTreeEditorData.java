@@ -93,6 +93,47 @@ public final class StateTreeEditorData {
         bindings.add(binding);
     }
 
+    /**
+     * Unreal's {@code AddFunctionBinding} ({@code StateTreeEditorPropertyBindings.cpp:23-46}): {@code function} bound in place
+     * of where {@code target} is bound from — a binding to {@code target} itself replaced — the binding's source the path
+     * {@code sourceSegments} in the function's data. What was bound into a function it replaces goes at the next validation.
+     *
+     * @return the function's node, to set and bind its inputs on
+     */
+    public <T extends StateTreePropertyFunctionBase> StateTreeEditorNode<T> addFunctionBinding(
+            T function, List<PropertyBindingPath.Segment> sourceSegments, PropertyBindingPath target) {
+        StateTreeEditorNode<T> node = new StateTreeEditorNode<>(function);
+        bindings.removeIf(existing -> existing.targetPath().equals(target));
+        bindings.add(new StateTreeEditorPropertyBinding(new PropertyBindingPath(node.id, sourceSegments), target, false,
+                node));
+        return node;
+    }
+
+    /**
+     * {@link #addFunctionBinding(StateTreePropertyFunctionBase, List, PropertyBindingPath)} from the function's one Output
+     * ({@link StateTreePropertyFunctionBase#singleOutput}).
+     *
+     * @throws IllegalArgumentException when its data has no single Output
+     */
+    public <T extends StateTreePropertyFunctionBase> StateTreeEditorNode<T> addFunctionBinding(T function,
+                                                                                            PropertyBindingPath target) {
+        java.lang.reflect.Field output = StateTreePropertyFunctionBase.singleOutput(function.getInstanceDataType());
+        if (output == null) {
+            throw new IllegalArgumentException(function.getClass().getName() + " has no single Output to bind from");
+        }
+        return addFunctionBinding(function, List.of(new PropertyBindingPath.Segment(output.getName(), -1)), target);
+    }
+
+    /** {@link #addFunctionBinding(StateTreePropertyFunctionBase, PropertyBindingPath)} into {@code targetPath} of a node. */
+    public <T extends StateTreePropertyFunctionBase> StateTreeEditorNode<T> addFunctionBinding(
+            T function, StateTreeEditorNode<?> target, String targetPath) {
+        PropertyBindingPath path = PropertyBindingPath.parse(target.id, targetPath);
+        if (path == null) {
+            throw new IllegalArgumentException("not a property path: " + targetPath);
+        }
+        return addFunctionBinding(function, path);
+    }
+
     /** Unreal's {@code AddPropertyBinding(SourceNode, "Path", TargetNode, "Path")}; false when a path does not parse. */
     public boolean addPropertyBinding(StateTreeEditorNode<?> source, String sourcePath, StateTreeEditorNode<?> target,
                                       String targetPath) {

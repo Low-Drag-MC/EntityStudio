@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -79,6 +80,9 @@ public final class StateTreeEditorDescriptions {
             if (!target.equals(binding.targetPath().structId()) || !path.equals(binding.targetPath().toString())) {
                 continue;
             }
+            if (binding.function() != null) {
+                return functionSource(data, binding);
+            }
             UUID sourceId = binding.sourcePath().structId();
             StateTreeEditorStructs.Struct source = sourceId == null ? null : StateTreeEditorStructs.find(data, sourceId);
             StateTreeText name = structName(data, source);
@@ -90,6 +94,38 @@ public final class StateTreeEditorDescriptions {
             return StateTreeText.join(name, StateTreeText.literal("."), sourcePath);
         }
         return null;
+    }
+
+    /** The functions being described, inside one another — a file written by hand may bind one into itself. */
+    private static final ThreadLocal<java.util.Set<UUID>> DESCRIBING = ThreadLocal.withInitial(java.util.HashSet::new);
+
+    /**
+     * Where a function binding reads from — Unreal's {@code GetPropertyPathDisplayName} for a property function's path
+     * ({@code StateTreeEditorPropertyBindings.cpp:270-325}): what the function says it works out — its inputs as they are
+     * bound, so nested functions read {@code ((A + B) / C)} — else its name; and the path after it, but for a single Output,
+     * which is left unsaid. "???" for a function of a type this build does not have.
+     */
+    public static StateTreeText functionSource(StateTreeEditorData data, StateTreeEditorPropertyBinding binding) {
+        StateTreeEditorNode<?> function = binding.function();
+        StateTreeNodeBase base = function.getNode();
+        if (base == null || base instanceof StateTreeUnknownNode || !DESCRIBING.get().add(function.id)) {
+            return StateTreeText.literal("???");
+        }
+        try {
+            StateTreeText name = description(data, function);
+            if (name == null) {
+                name = nodeName(function);
+            }
+            int skip = StateTreePropertyFunctionBase.singleOutput(base.getInstanceDataType()) != null ? 1 : 0;
+            List<PropertyBindingPath.Segment> segments = binding.sourcePath().segments();
+            if (segments.size() <= skip) {
+                return name;
+            }
+            PropertyBindingPath rest = binding.sourcePath().withSegments(segments.subList(skip, segments.size()));
+            return StateTreeText.join(name, StateTreeText.literal("."), StateTreeText.literal(rest.toString()));
+        } finally {
+            DESCRIBING.get().remove(function.id);
+        }
     }
 
     /**

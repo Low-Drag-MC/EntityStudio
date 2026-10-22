@@ -127,8 +127,8 @@ public final class StateTreeStrongExecutionContext {
         StateTreeExecutionFrame frame = path.frame();
         StateTree frameTree = frame.tree;
         int index = path.nodeIndex();
-        if (index >= frameTree.evaluatorsBegin && index < frameTree.globalTasksEnd()) {
-            return frame.globalInstances == null ? null : frame.globalInstances[index - frameTree.evaluatorsBegin];
+        if (frameTree.isGlobalNode(index)) {
+            return frame.globalInstances == null ? null : frame.globalInstances[frameTree.globalInstanceIndex(index)];
         }
         if (!StateTreeStateHandle.isValid(path.stateHandle())) {
             return null;
@@ -267,6 +267,12 @@ public final class StateTreeStrongExecutionContext {
             return false;
         }
         StateTreePropertyBindings bindings = path.frame().tree.bindings;
+        StateTreePropertyBindings.Batch compiled = bindings.batch(batch);
+        if (compiled != null && compiled.hasFunctions()) {
+            // StateTreeAsyncExecutionContext.cpp:414-419: a property function runs on an execution context, which there is
+            // none of here
+            return false;
+        }
         boolean ok = true;
         for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(batch)) {
             Object source = asyncSource(path, copy.externalHandle);
@@ -290,7 +296,7 @@ public final class StateTreeStrongExecutionContext {
             case EVALUATOR, GLOBAL_TASK -> {
                 StateTreeExecutionFrame global = frame.globalFrame ? frame : storage.executionState.activeFrames.get(0);
                 return global.globalInstances == null ? null
-                        : global.globalInstances[handle.index() - global.tree.evaluatorsBegin];
+                        : global.globalInstances[global.tree.globalInstanceIndex(handle.index())];
             }
             case TASK -> {
                 int index = frame.activeStates.indexOfReverse(handle.stateHandle());

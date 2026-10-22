@@ -19,8 +19,17 @@ public final class StateTreePropertyBindings {
     private final List<Batch> batches = new ArrayList<>();
     private final List<Copy> copies = new ArrayList<>();
 
-    /** One batch: the struct it targets (an input batch) or the node it copies out of (an output batch), and its copies. */
-    public record Batch(StateTreeBindableStructDesc node, int copiesBegin, int copiesEnd, boolean output) {
+    /**
+     * One batch: the struct it targets (an input batch) or the node it copies out of (an output batch), its copies, and the
+     * property functions run before them — Unreal's {@code PropertyFunctionsBegin/End}: nodes {@code [functionsBegin,
+     * functionsEnd)} of the tree, {@code -1} for none.
+     */
+    public record Batch(StateTreeBindableStructDesc node, int copiesBegin, int copiesEnd, boolean output,
+                        int functionsBegin, int functionsEnd) {
+
+        public boolean hasFunctions() {
+            return functionsBegin != functionsEnd;
+        }
     }
 
     /**
@@ -84,10 +93,11 @@ public final class StateTreePropertyBindings {
         return sourceStructs.size() - 1;
     }
 
-    int addBatch(StateTreeBindableStructDesc node, List<Copy> batchCopies, boolean output) {
+    int addBatch(StateTreeBindableStructDesc node, List<Copy> batchCopies, boolean output, int functionsBegin,
+                 int functionsEnd) {
         int begin = copies.size();
         copies.addAll(batchCopies);
-        batches.add(new Batch(node, begin, copies.size(), output));
+        batches.add(new Batch(node, begin, copies.size(), output, functionsBegin, functionsEnd));
         return batches.size() - 1;
     }
 
@@ -99,6 +109,12 @@ public final class StateTreePropertyBindings {
 
     public StateTreeBindableStructDesc sourceStruct(int index) {
         return sourceStructs.get(index);
+    }
+
+    /** The batch, or null for none ({@code -1}) or one this tree does not have. */
+    @Nullable
+    public Batch batch(int batchIndex) {
+        return batchIndex < 0 || batchIndex >= batches.size() ? null : batches.get(batchIndex);
     }
 
     public List<Copy> batchCopies(int batchIndex) {

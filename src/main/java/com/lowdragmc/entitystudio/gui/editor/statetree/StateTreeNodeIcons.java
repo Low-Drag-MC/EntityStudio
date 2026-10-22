@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctionBase;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 
@@ -19,7 +20,8 @@ public final class StateTreeNodeIcons {
             StateTreeNodeBase.ICON_TIME, "⌛",
             StateTreeNodeBase.ICON_TEXT, "T",
             StateTreeNodeBase.ICON_MOVEMENT, "➜",
-            StateTreeNodeBase.ICON_TAG, "#"));
+            StateTreeNodeBase.ICON_TAG, "#",
+            StateTreePropertyFunctionBase.ICON_FUNCTION, "ƒ"));
 
     private StateTreeNodeIcons() {
     }

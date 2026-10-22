@@ -52,8 +52,9 @@ public final class StateTreeEditorBindings {
 
     /**
      * The row at {@code path} as a binding target, or null when it is none: a property of a node's instance data — an Input
-     * or a Context only at the top, a Parameter or an Output at any depth — or of a state's parameters (not a Subtree's).
-     * The tree's own parameters, a node's own settings, events and the context are sources only.
+     * or a Context only at the top, a Parameter or an Output at any depth — or of a state's parameters (not a Subtree's). A
+     * property function's inputs are a node's, its Output none (the editor hides it). The tree's own parameters, a node's own
+     * settings, events and the context are sources only.
      */
     @Nullable
     public static Target target(StateTreeEditorData data, PropertyBindingPath path) {
@@ -71,7 +72,7 @@ public final class StateTreeEditorBindings {
                     return null;
                 }
             }
-            case EVALUATOR, GLOBAL_TASK, TASK, CONDITION, CONSIDERATION -> {
+            case EVALUATOR, GLOBAL_TASK, TASK, CONDITION, CONSIDERATION, PROPERTY_FUNCTION -> {
                 StateTreeEditorNode<?> node = struct.node();
                 PropertyBindingPath.Segment first = path.segments().getFirst();
                 if (node != null && node.instanceData() instanceof StateTreePropertyBag bag) {
@@ -92,6 +93,9 @@ public final class StateTreeEditorBindings {
                 }
                 if ((usage == StateTreeProperty.Usage.INPUT || usage == StateTreeProperty.Usage.CONTEXT)
                         && path.segments().size() != 1) {
+                    return null;
+                }
+                if (struct.kind() == Source.PROPERTY_FUNCTION && usage == StateTreeProperty.Usage.OUTPUT) {
                     return null;
                 }
             }
@@ -269,6 +273,9 @@ public final class StateTreeEditorBindings {
             return new Shown(Look.MISSING_SOURCE, StateTreeText.translatable("es.state_tree.binding.missing", raw),
                     StateTreeText.translatable("es.state_tree.binding.tips.missing", raw));
         }
+        if (binding.function() != null) {
+            return shownFunction(data, target, targetType, binding, sourceStruct);
+        }
         StateTreeText name = StateTreeEditorDescriptions.structName(data, sourceStruct);
         StateTreeText path = displayPath(data, sourceStruct, source);
         StateTreeText text = source.isEmpty() ? name : StateTreeText.join(name, StateTreeText.literal("."), path);
@@ -284,6 +291,24 @@ public final class StateTreeEditorBindings {
         return new Shown(Look.MISMATCH, text, source.isEmpty()
                 ? StateTreeText.translatable("es.state_tree.binding.tips.mismatch_whole", name, sourceTypeText, targetType)
                 : StateTreeText.translatable("es.state_tree.binding.tips.mismatch", name, path, sourceTypeText, targetType));
+    }
+
+    /**
+     * A function binding's button — Unreal's {@code GetPropertyFunctionText} / {@code GetPropertyFunctionTooltipText}
+     * ({@code StateTreeBindingExtension.cpp:660-690}): what the function says it works out, as the source; the path after
+     * it when its Output is not its only one.
+     */
+    private static Shown shownFunction(StateTreeEditorData data, @Nullable Target target, StateTreeText targetType,
+                                       StateTreeEditorPropertyBinding binding, StateTreeEditorStructs.Struct function) {
+        StateTreeText text = StateTreeEditorDescriptions.functionSource(data, binding);
+        StateTreePropertyType sourceType = sourceType(data, function, binding.sourcePath());
+        boolean fits = target != null && target.type() != null && sourceType != null && fits(data, sourceType, target);
+        if (fits) {
+            return new Shown(Look.BOUND, text, StateTreeText.translatable("es.state_tree.binding.tips.bound_whole", text));
+        }
+        StateTreeText sourceTypeText = sourceType == null ? StateTreeText.EMPTY : typeText(sourceType);
+        return new Shown(Look.MISMATCH, text,
+                StateTreeText.translatable("es.state_tree.binding.tips.mismatch_whole", text, sourceTypeText, targetType));
     }
 
     /** The type a source path reads — the whole struct's for an empty one — or null when it leads nowhere. */
@@ -517,6 +542,11 @@ public final class StateTreeEditorBindings {
                 // only for its editable fields and compiles it a source only for a property ref or a delegate, neither here
                 continue;
             }
+            if (struct.kind() == Source.PROPERTY_FUNCTION) {
+                // a function bound already is no source to pick (StateTreeBindingExtension.cpp:476-479, 510-514): the menu
+                // offers functions afresh, in its last section
+                continue;
+            }
             StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
             if (layout == null) {
                 continue;
@@ -554,6 +584,101 @@ public final class StateTreeEditorBindings {
             case TRANSITION_EVENT, NONE -> transition != null ? transition : state.path();
             default -> state.path();
         };
+    }
+
+    // =====================================================================================================================
+    // the menu's property functions
+    // =====================================================================================================================
+
+    /** What the property functions' section of the menu is called — Unreal's {@code PropertyFunctionStateName}. */
+    public static final String PROPERTY_FUNCTIONS = StateTreeCompiler.PROPERTY_FUNCTIONS;
+
+    /**
+     * A property function the menu offers — Unreal's template ({@code EnumerateBindablePropertyFunctionNodes},
+     * {@code StateTreeEditorData.cpp:555-608}), filed under its category: picked whole when its one Output fits
+     * ({@code StateTreeBindingExtension.cpp:469-493}); else by one of its Outputs or what is under one that does
+     * ({@code :504-528}). Paths start at its {@link #functionTemplateId}; a pick makes a new function of {@code type}.
+     */
+    public record FunctionChoice(StateTreeNodeTypes.Type type, boolean whole, @Nullable PropertyBindingPath wholePath,
+                                 List<Member> members) {
+    }
+
+    /**
+     * The property functions the schema allows and that are not hidden — every one of them a struct of Unreal's binding
+     * menu, which is why its Promote to Parameter always opens as a submenu ({@link #promoteIsSubmenu}).
+     */
+    public static List<StateTreeNodeTypes.Type> functionTypes(StateTreeEditorData data) {
+        List<StateTreeNodeTypes.Type> out = new ArrayList<>();
+        for (StateTreeNodeTypes.Type type : StateTreeNodeTypes.all(StateTreeNodeTypes.Kind.PROPERTY_FUNCTION)) {
+            if (!type.hidden() && (data.schema == null || data.schema.isNodeAllowed(type.nodeClass()))) {
+                out.add(type);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What the menu's last section offers for {@code targetPath}: each function with something that fits. None on an
+     * Output's row ({@code StateTreeBindingExtension.cpp:441-445}): an output binding cannot write into a function.
+     */
+    public static List<FunctionChoice> functions(StateTreeEditorData data, PropertyBindingPath targetPath) {
+        Target target = target(data, targetPath);
+        if (target == null || target.output()) {
+            return List.of();
+        }
+        Predicate<StateTreePropertyType> fit = type -> fits(data, type, target);
+        List<FunctionChoice> out = new ArrayList<>();
+        for (StateTreeNodeTypes.Type type : functionTypes(data)) {
+            Class<?> instanceType = type.create().getInstanceDataType();
+            if (instanceType == null || instanceType == StateTreePropertyBag.class) {
+                continue;
+            }
+            PropertyBindingPath template = PropertyBindingPath.empty(functionTemplateId(type));
+            Field single = StateTreePropertyFunctionBase.singleOutput(instanceType);
+            if (single != null && fit.test(StateTreePropertyType.ofField(single))) {
+                out.add(new FunctionChoice(type, true, template.withSegments(List.of(
+                        new PropertyBindingPath.Segment(single.getName(), -1))), List.of()));
+                continue;
+            }
+            // only its Outputs, and what is under them (:516-529)
+            List<Member> members = new ArrayList<>();
+            for (Field field : bindableFields(instanceType)) {
+                StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
+                if (meta != null && meta.value() == StateTreeProperty.Usage.OUTPUT) {
+                    addMember(data, members, field.getName(), field.getName(), StateTreePropertyType.ofField(field),
+                            template, fit, 0, new HashSet<>());
+                }
+            }
+            if (!members.isEmpty()) {
+                out.add(new FunctionChoice(type, false, null, members));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The id the menu names a function by before it is picked — Unreal's {@code NewDeterministicGuid} of the function's
+     * struct name: the same each time, and no node's.
+     */
+    public static UUID functionTemplateId(StateTreeNodeTypes.Type type) {
+        return UUID.nameUUIDFromBytes(("Property Functions/" + type.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A function picked in the menu — Unreal's {@code AddFunctionBinding} through the extension's {@code AddBindingInternal}
+     * ({@code StateTreeBindingExtension.cpp:215-252}): a new function of {@code type} bound to the row from {@code segments}
+     * of its data, replacing what was bound there; what was bound into a function it replaces goes at the next validation.
+     */
+    public static StateTreeEditorNode<?> bindFunction(StateTreeEditorData data, StateTreeNodeTypes.Type type,
+                                                      List<PropertyBindingPath.Segment> segments,
+                                                      PropertyBindingPath targetPath) {
+        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
+        PropertyBindingPath source = new PropertyBindingPath(node.id, segments);
+        PropertyBindingPath targetWithTypes = withValueTypes(data, targetPath);
+        data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
+        data.bindings.add(new StateTreeEditorPropertyBinding(source, targetWithTypes, false, node));
+        bindingChanged(data, source, targetWithTypes);
+        return node;
     }
 
     // =====================================================================================================================
@@ -876,11 +1001,13 @@ public final class StateTreeEditorBindings {
 
     /**
      * Whether Promote to Parameter is a submenu — Unreal's: when the row can read more than one struct
-     * ({@code PropertyBindingExtension.cpp:1444, 1459}); else a single entry.
+     * ({@code PropertyBindingExtension.cpp:1444, 1459}), the property functions counted among them as Unreal's menu has
+     * them ({@code AppendBindablePropertyFunctionStructs}); else a single entry.
      */
     public static boolean promoteIsSubmenu(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
-        return target != null && StateTreeEditorStructs.accessible(data, target.struct().id()).size() > 1;
+        return target != null
+                && StateTreeEditorStructs.accessible(data, target.struct().id()).size() + functionTypes(data).size() > 1;
     }
 
     /**
@@ -985,6 +1112,9 @@ public final class StateTreeEditorBindings {
         if (target == null) {
             return new PasteCheck(PasteRefusal.SILENT, StateTreeText.EMPTY, StateTreeText.EMPTY);
         }
+        if (copied.function() != null) {
+            return checkFunctionPaste(data, copied, target);
+        }
         PropertyBindingPath source = copied.sourcePath();
         StateTreeEditorStructs.Struct sourceStruct = null;
         for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.accessible(data, target.struct().id())) {
@@ -1013,12 +1143,71 @@ public final class StateTreeEditorBindings {
     }
 
     /**
+     * A copied function binding's checks ({@code StateTreeBindingExtension.cpp:1067-1080, 1160-1235}): a function is always
+     * one the row can read (Unreal looks its template up, which every row has); its Output must fit — never an Output's row,
+     * which cannot write into a function. Its name in the message is its type's, as Unreal's is its struct's.
+     */
+    @Nullable
+    private static PasteCheck checkFunctionPaste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied,
+                                                 Target target) {
+        StateTreeNodeBase function = copied.function().getNode();
+        Class<?> instanceType = function == null || function instanceof StateTreeUnknownNode ? null
+                : function.getInstanceDataType();
+        StateTreePropertyAccess.ResolvedPath resolved = instanceType == null ? null
+                : StateTreePropertyAccess.resolve(new StateTreePropertyAccess.ClassLayout(instanceType), copied.sourcePath(),
+                new StringBuilder());
+        if (resolved == null || resolved.leafType() == null) {
+            return new PasteCheck(PasteRefusal.SILENT, StateTreeText.EMPTY, StateTreeText.EMPTY);
+        }
+        if (!target.output() && fits(data, resolved.leafType(), target)) {
+            return null;
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(function.getClass());
+        return new PasteCheck(PasteRefusal.NOT_COMPATIBLE,
+                StateTreeText.literal(type == null ? function.getClass().getSimpleName() : type.id()),
+                leafName(data, target.struct(), target.path()));
+    }
+
+    /**
+     * What Copy Binding takes — Unreal's clipboard of one binding ({@code StateTreeEditorDataClipboardHelpers.cpp:215-233}):
+     * the binding, and for a function's the bindings into its inputs and its own functions', however deep.
+     */
+    public static List<StateTreeEditorPropertyBinding> copied(StateTreeEditorData data,
+                                                              StateTreeEditorPropertyBinding binding) {
+        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        out.add(binding);
+        if (binding.function() != null) {
+            out.addAll(StateTreeEditorOps.bindingsIntoFunction(data, binding.function()));
+        }
+        return out;
+    }
+
+    /**
      * Paste Binding ({@code StateTreeBindingExtension.cpp:1036-1262}): what is bound to the row taken away (an Output's every
      * binding too, {@code :1238}), then the copied source bound to it, as an Output's when it is one.
      */
     public static void paste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
+        paste(data, List.of(copied), targetPath);
+    }
+
+    /**
+     * {@link #paste(StateTreeEditorData, StateTreeEditorPropertyBinding, PropertyBindingPath)} of what Copy Binding took
+     * ({@link #copied}): a function binding pasted with copies of its functions — new ids, their inputs as they were set —
+     * and the bindings into them ({@code :1236-1258}).
+     */
+    public static void paste(StateTreeEditorData data, List<StateTreeEditorPropertyBinding> copied,
+                             PropertyBindingPath targetPath) {
         data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
-        bind(data, copied.sourcePath(), targetPath);
+        StateTreeEditorPropertyBinding first = copied.getFirst();
+        if (first.function() == null) {
+            bind(data, first.sourcePath(), targetPath);
+            return;
+        }
+        PropertyBindingPath target = withValueTypes(data, targetPath);
+        for (StateTreeEditorPropertyBinding binding : StateTreeEditorOps.pastedFunctionBindings(copied, target)) {
+            data.bindings.add(binding);
+            bindingChanged(data, binding.sourcePath(), binding.targetPath());
+        }
     }
 
     /** A struct as the paste messages name it: {@code StatePath/Name}. */

@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
@@ -1142,6 +1143,75 @@ public class StateTreeEditorScenario implements UIScenario {
                                     && StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null)
                     .waitUntil("and Asset Details without it", ctx -> !ctx.exists("#es_st_parameter_root_duration"));
         });
+        s.group("a property function: the menu's last section offers what fits; picked, its inputs come under the row, each "
+                + "bound as any row is — a function in a function; Copy and Paste give the row pasted onto a copy of its own",
+                g -> {
+            clickInDetails(g, "open the Duration's binding menu", ctx -> bindButton(ctx, delay(ctx, 0)));
+            g.waitUntil("the Property Functions section", ctx -> ctx.exists("#es_st_bind_pick_heading_functions"))
+                    .typeInto("#es_st_bind_search", "add")
+                    .waitUntil("Add found", ctx -> ctx.exists("#es_st_bind_found_function_es_add_float"));
+            EsUiTest.doubleClick(g, "pick it", ctx -> center(ctx, "#es_st_bind_found_function_es_add_float"));
+            g.check("the Duration worked out by a new Add", ctx -> function(ctx, duration(ctx, 0))
+                            instanceof StateTreePropertyFunctions.AddFloat)
+                    .waitUntil("its button says what the Add works out; its inputs under it, each with a button", ctx ->
+                            ctx.exists(bindButton(ctx, delay(ctx, 0)))
+                                    && EsUiTest.textOf(ctx.el(bindButton(ctx, delay(ctx, 0))).element()).contains("(0 + 0)")
+                                    && ctx.exists(functionInputButton(ctx, duration(ctx, 0), "left"))
+                                    && ctx.exists(functionInputButton(ctx, duration(ctx, 0), "right")))
+                    .check("its Result not shown", ctx -> !ctx.exists(functionInputButton(ctx, duration(ctx, 0), "result")));
+            clickInDetails(g, "open its Left's binding menu", ctx -> functionInputButton(ctx, duration(ctx, 0), "left"));
+            g.waitUntil("the menu open", ctx -> ctx.exists("#es_st_bind_search"))
+                    .typeInto("#es_st_bind_search", "multiply")
+                    .waitUntil("Multiply found", ctx -> ctx.exists("#es_st_bind_found_function_es_multiply_float"));
+            EsUiTest.doubleClick(g, "pick it", ctx -> center(ctx, "#es_st_bind_found_function_es_multiply_float"));
+            g.check("the Add's Left worked out by a Multiply", ctx -> function(ctx, functionInput(ctx, duration(ctx, 0),
+                            "left")) instanceof StateTreePropertyFunctions.MultiplyFloat)
+                    .waitUntil("the Duration's button says both", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0)))
+                            && EsUiTest.textOf(ctx.el(bindButton(ctx, delay(ctx, 0))).element()).contains("((0 * 0) + 0)"))
+                    .screenshot("st_09_property_function");
+            EsUiTest.rightClickPoint(g, "right-click the bound Duration's name", ctx -> centerOf(bindRow(ctx, delay(ctx, 0))
+                    .label));
+            g.waitUntil("Copy Binding offered", ctx -> menuSays(ctx).contains("Copy Binding"));
+            clickMenuEntry(g, "Copy Binding", "Copy Binding");
+            scrollDetailsTo(g, "bring the second Delay into view", ctx -> bindButton(ctx, delay(ctx, 1)));
+            EsUiTest.rightClickPoint(g, "right-click the second Delay's Duration", ctx -> centerOf(bindRow(ctx, delay(ctx, 1))
+                    .label));
+            g.waitUntil("Paste Binding offered", ctx -> menuSays(ctx).contains("Paste Binding"));
+            clickMenuEntry(g, "Paste Binding", "Paste Binding");
+            g.check("the second Duration worked out by an Add of its own, a Multiply of its own in it", ctx -> {
+                StateTreeEditorPropertyBinding first = StateTreeEditorBindings.at(data(ctx), duration(ctx, 0));
+                StateTreeEditorPropertyBinding second = StateTreeEditorBindings.at(data(ctx), duration(ctx, 1));
+                return first != null && second != null && second.function() != null
+                        && second.function().getNode() instanceof StateTreePropertyFunctions.AddFloat
+                        && !second.function().id.equals(first.function().id)
+                        && function(ctx, functionInput(ctx, duration(ctx, 1), "left"))
+                        instanceof StateTreePropertyFunctions.MultiplyFloat
+                        && !functionInput(ctx, duration(ctx, 1), "left").equals(functionInput(ctx, duration(ctx, 0), "left"));
+            });
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the paste undone", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 1)) == null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the Multiply undone", ctx -> StateTreeEditorBindings.at(data(ctx), functionInput(ctx,
+                            duration(ctx, 0), "left")) == null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the Add undone: nothing bound", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 0))
+                            == null && data(ctx).bindings.stream().noneMatch(b -> b.function() != null));
+            g.step("as a file written by hand could have it: an Add on the Duration whose Left is bound into itself", ctx ->
+                    view(ctx).edit("es.state_tree.editor.undo.set_binding", () -> {
+                        StateTreeEditorNode<StateTreePropertyFunctions.AddFloat> add = data(ctx).addFunctionBinding(
+                                new StateTreePropertyFunctions.AddFloat(), duration(ctx, 0));
+                        data(ctx).bindings.add(new StateTreeEditorPropertyBinding(new PropertyBindingPath(add.id,
+                                List.of(new PropertyBindingPath.Segment("result", -1))), new PropertyBindingPath(add.id,
+                                List.of(new PropertyBindingPath.Segment("left", -1))), false, add));
+                    }));
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            EsUiTest.clickPoint(g, "select Rest: its Details made again", ctx -> center(ctx, state(ctx, "Rest")));
+            g.waitUntil("Details made, the Add's rows there once", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0)))
+                            && EsUiTest.descendantsWithIdPrefix(view(ctx), "es_st_function_").size() == 1)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone", ctx -> data(ctx).bindings.stream().noneMatch(b -> b.function() != null));
+        });
         s.group("a list's elements bind one by one: each its own button, its value's right click its menu; a source list's "
                 + "element picked by its index", g -> {
             g.step("give the tree a list Waits of 1, 2, 3 and Rest's NewProperty a list of one float", ctx ->
@@ -1437,6 +1507,25 @@ public class StateTreeEditorScenario implements UIScenario {
     private static String bindButton(TestContext ctx, StateTreeEditorNode<?> delay) {
         return "#es_st_bind_" + key(new PropertyBindingPath(delay.id, List.of(new PropertyBindingPath.Segment("duration",
                 -1))));
+    }
+
+    /** The property function {@code target} is worked out by, or null. */
+    @Nullable
+    private static Object function(TestContext ctx, PropertyBindingPath target) {
+        StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), target);
+        return binding == null || binding.function() == null ? null : binding.function().getNode();
+    }
+
+    /** The input {@code name} of the function {@code target} is worked out by. */
+    private static PropertyBindingPath functionInput(TestContext ctx, PropertyBindingPath target, String name) {
+        StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), target);
+        UUID function = binding == null || binding.function() == null ? new UUID(0, 0) : binding.function().id;
+        return new PropertyBindingPath(function, List.of(new PropertyBindingPath.Segment(name, -1)));
+    }
+
+    /** The binding button of that input's row. */
+    private static String functionInputButton(TestContext ctx, PropertyBindingPath target, String name) {
+        return "#es_st_bind_" + key(functionInput(ctx, target, name));
     }
 
     /** The row a Delay's Duration's binding button is on. */

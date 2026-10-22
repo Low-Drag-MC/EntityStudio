@@ -46,12 +46,19 @@ public final class StateTreePropertyBindingCompiler {
         return index == null ? null : bindings.sourceStruct(index);
     }
 
+    /** {@link #compileBatch(StateTreeBindableStructDesc, List, boolean, int, int)} with no property functions. */
+    public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output) {
+        return compileBatch(target, all, output, -1, -1);
+    }
+
     /**
      * <b>The batch of one target</b> — Unreal's {@code CompileBatch}: the bindings whose target is {@code target}'s struct
-     * (others skipped), resolved, type-checked and sorted. The batch's index, {@code -1} when there is nothing to copy, and
-     * {@code -2} on an error (logged). {@code output} picks the bindings that are output ones.
+     * (others skipped), resolved, type-checked and sorted, and the tree's nodes {@code [functionsBegin, functionsEnd)} the
+     * property functions run before them ({@code -1} for none). The batch's index, {@code -1} when there is nothing to copy,
+     * and {@code -2} on an error (logged). {@code output} picks the bindings that are output ones.
      */
-    public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output) {
+    public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output,
+                            int functionsBegin, int functionsEnd) {
         List<StateTreePropertyBindings.Copy> copies = new ArrayList<>();
         List<StateTreePropertyAccess.ResolvedPath> targets = new ArrayList<>();
         for (StateTreeEditorPropertyBinding binding : all) {
@@ -94,7 +101,7 @@ public final class StateTreePropertyBindingCompiler {
             return -1;
         }
         sortByTarget(copies, targets);
-        return bindings.addBatch(target, copies, output);
+        return bindings.addBatch(target, copies, output, functionsBegin, functionsEnd);
     }
 
     /** Unreal's {@code GetDescAndPathAsString}. */

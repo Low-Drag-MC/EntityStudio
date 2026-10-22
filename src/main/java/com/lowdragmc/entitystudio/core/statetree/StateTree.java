@@ -17,7 +17,8 @@ import java.util.UUID;
  *
  * <p>Nodes are laid out evaluators, global tasks, every state's tasks in state order, then each state's enter conditions and
  * its transitions' conditions, then considerations (doc 52 research A.1) — so along any root-to-leaf path a deeper state's
- * tasks have larger indices, which the runtime's {@code activeNodeIndex} relies on.
+ * tasks have larger indices, which the runtime's {@code activeNodeIndex} relies on. The property functions bound into a group's
+ * nodes come right after the group, a state's parameters' just before its tasks ({@link #globalInstanceIndex}).
  */
 public final class StateTree {
 
@@ -281,5 +282,26 @@ public final class StateTree {
 
     int evaluatorsEnd() {
         return evaluatorsBegin + evaluatorsNum;
+    }
+
+    /** Whether node {@code nodeIndex} is an evaluator or a global task — not a property function between them. */
+    boolean isGlobalNode(int nodeIndex) {
+        return (nodeIndex >= evaluatorsBegin && nodeIndex < evaluatorsEnd())
+                || (nodeIndex >= globalTasksBegin && nodeIndex < globalTasksEnd());
+    }
+
+    /**
+     * Where a global node's data is among a frame's globals ({@code globalInstances}) — Unreal's {@code GlobalInstanceData}
+     * index: the evaluators', then the global tasks'. The evaluators' property functions come between them in the nodes
+     * ({@code StateTreeCompiler.cpp:1041-1049}) and keep no data there: theirs is made for each run of them.
+     */
+    int globalInstanceIndex(int nodeIndex) {
+        return nodeIndex < evaluatorsEnd() ? nodeIndex - evaluatorsBegin : evaluatorsNum + nodeIndex - globalTasksBegin;
+    }
+
+    /** The node whose data is at {@code globalInstanceIndex} among a frame's globals. */
+    int globalNodeIndex(int globalInstanceIndex) {
+        return globalInstanceIndex < evaluatorsNum ? evaluatorsBegin + globalInstanceIndex
+                : globalTasksBegin + globalInstanceIndex - evaluatorsNum;
     }
 }

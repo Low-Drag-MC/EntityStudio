@@ -60,7 +60,7 @@ import java.util.UUID;
  *   parameters:  {id: uuid, [entries: [entry]]}           entry: {id: uuid, name, type: class, [container], [value]}
  *   [evaluators: [node]]  [globalTasks: [node]]  [globalTasksCompletion: "ALL"]
  *   [states: [state]]                                     (the top states — Unreal's SubTrees)
- *   [bindings: [{source: path, target: path, [output: 1b]}]]
+ *   [bindings: [{source: path, target: path, [output: 1b], [function: node]}]]
  *                                    path: {[struct: uuid], [path: "a.b[1]"], [ids: ["uuid" or "" for each segment]]}
  *   [colors: [{id, name, rgb}]]                           (the theme, when it is not just the default colour)
  *
@@ -142,6 +142,9 @@ public final class StateTreeCodec {
             if (binding.output()) {
                 b.putBoolean("output", true);
             }
+            if (binding.function() != null) {
+                b.put("function", writeNode(binding.function()));
+            }
             bindings.add(b);
         }
         if (!bindings.isEmpty()) {
@@ -155,7 +158,9 @@ public final class StateTreeCodec {
             PropertyBindingPath source = readPath(binding.getCompound("source"));
             PropertyBindingPath target = readPath(binding.getCompound("target"));
             if (source != null && target != null) {
-                into.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output")));
+                StateTreeEditorNode<?> function = binding.contains("function", Tag.TAG_COMPOUND)
+                        ? readNode(binding.getCompound("function")) : null;
+                into.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output"), function));
             }
         }
     }

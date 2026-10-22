@@ -294,6 +294,8 @@ public class StateTreeEditorView extends View {
             case CONDITION -> "StateTreeCondition";
             case EVALUATOR -> "StateTreeEvaluator";
             case CONSIDERATION -> "StateTreeConsideration";
+            // Unreal has no Blueprint property function
+            case PROPERTY_FUNCTION -> throw new IllegalArgumentException("a property function is not written as a graph");
         } + "_New");
         Dialog.showFileDialog("es.state_tree.editor.new_node.title", LDLib2.getAssetsDir(), false, first,
                 Dialog.suffixFilter(suffix), picked -> {

@@ -55,6 +55,8 @@ final class StateTreeParametersEditor {
         this.owner = owner;
         this.rebuild = rebuild;
         this.bindings = new StateTreeBindingRows(host, owner, rebuild);
+        // a parameter bound to a property function: the function's inputs under it, as a node's property's are
+        this.bindings.setFunctionRows(StateTreeNodeEditor.functionRows(host, owner, rebuild, bindings));
     }
 
     /** Which bag: the tree's ({@code stateId} null) or a state's — found again in the document for every edit and frame. */

@@ -36,6 +36,8 @@ import java.util.function.Predicate;
  *       state's tree; one frame per parentless state ({@code :812-986});</li>
  *   <li>evaluators, then global tasks, their bindings and the global completion mask ({@code :1015-1118});</li>
  *   <li>per state: parameters, the required event, tasks, completion mask, bindings ({@code :1120-1420});</li>
+ *   <li>the property functions bound into a struct become nodes as its bindings are made: after the nodes of its group, or
+ *       before a state's tasks for its parameters ({@code :1243-1266, :1864-2098});</li>
  *   <li>per state: enter conditions, then each transition — resolved, checked, its conditions ({@code :1422-1797});</li>
  *   <li>per state: considerations ({@code :1799-1862});</li>
  *   <li>link.</li>
@@ -50,6 +52,8 @@ public final class StateTreeCompiler {
     public static final int MAX_TASKS_PER_GROUP = 32;
     /** {@code StateTreeTypes.h}: {@code MaxExpressionIndent}. */
     public static final int MAX_EXPRESSION_INDENT = 4;
+    /** Where a property function is in messages — Unreal's {@code PropertyFunctionStateName}. */
+    static final String PROPERTY_FUNCTIONS = "Property Functions";
 
     private final StateTreeCompilerLog log;
     private boolean compiled;
@@ -80,6 +84,8 @@ public final class StateTreeCompiler {
     private int evaluatorsNum;
     private int globalTasksBegin;
     private int globalTasksNum;
+    /** The property functions being made, their own being made first — a file written by hand may bind one into itself. */
+    private final Set<UUID> functionsInProgress = new HashSet<>();
 
     public StateTreeCompiler(StateTreeCompilerLog log) {
         this.log = log;
@@ -174,6 +180,9 @@ public final class StateTreeCompiler {
                 }
             }
         });
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            all.add(binding.function());
+        }
         boolean ok = true;
         for (StateTreeEditorNode<?> node : all) {
             if (node != null && node.getNode() instanceof StateTreeUnknownNode unknown) {
@@ -403,7 +412,14 @@ public final class StateTreeCompiler {
                 continue;
             }
             if (state.type != StateType.SUBTREE) {
-                int[] batch = createBindingsForStruct(paramsDesc, compact.parameters, false, null);
+                // StateTreeCompiler.cpp:1243-1266: the functions bound into the parameters come before the state's tasks
+                int functionsBegin = nodes.size();
+                if (!createPropertyFunctionsForStruct(state.parametersId)) {
+                    ok = false;
+                    continue;
+                }
+                int[] batch = createBindingsForStruct(paramsDesc, compact.parameters, false, null, functionsBegin,
+                        nodes.size());
                 if (batch == null) {
                     ok = false;
                     continue;
@@ -1116,7 +1132,10 @@ public final class StateTreeCompiler {
         return created;
     }
 
-    /** {@code StateTreeCompiler.cpp:1864-1945}: each created node's input and output batches. */
+    /**
+     * {@code StateTreeCompiler.cpp:1864-1945}: each created node's input and output batches — the property functions bound
+     * into it made first, after the group's nodes, for its input batch to run.
+     */
     private boolean createBindingsForNodes(List<StateTreeEditorNode<?>> editorNodes, int nodesBegin) {
         boolean ok = true;
         int index = nodesBegin;
@@ -1124,12 +1143,17 @@ public final class StateTreeCompiler {
             StateTreeNodeBase node = nodes.get(index);
             Object instance = instanceTemplates.get(index);
             index++;
+            int functionsBegin = nodes.size();
+            if (!createPropertyFunctionsForStruct(editorNode.id)) {
+                ok = false;
+                continue;
+            }
             StateTreeBindableStructDesc desc = bindingsCompiler.sourceById(editorNode.id);
             if (desc == null) {
                 // a node without instance data is no binding target
                 continue;
             }
-            int[] batches = createBindingsForStruct(desc, instance, true, node);
+            int[] batches = createBindingsForStruct(desc, instance, true, node, functionsBegin, nodes.size());
             if (batches == null) {
                 ok = false;
                 continue;
@@ -1141,18 +1165,78 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:1947-2020}: the bindings of one struct validated, then its input batch and (for a node)
-     * its output batch. Null on an error; else {input batch, output batch}, {@code -1} for none.
+     * {@code StateTreeCompiler.cpp:2022-2047}: the property functions bound into {@code structId}, in the bindings' order,
+     * each one's own functions made before it. False on an error (logged).
+     */
+    private boolean createPropertyFunctionsForStruct(UUID structId) {
+        for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
+            StateTreeEditorNode<?> function = binding.function();
+            if (function != null && structId.equals(binding.targetPath().structId())
+                    && !createPropertyFunction(function)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * {@code StateTreeCompiler.cpp:2049-2098}: a property function as a node of the tree — its own functions first, its data
+     * made from its defaults for each run of it (Unreal's evaluation scope data), and its input batch, which runs no
+     * functions.
+     */
+    private boolean createPropertyFunction(StateTreeEditorNode<?> editorNode) {
+        if (!functionsInProgress.add(editorNode.id)) {
+            log.error(editorNode.getName(), "The property function is bound into itself.");
+            return false;
+        }
+        try {
+            if (!createPropertyFunctionsForStruct(editorNode.id)) {
+                return false;
+            }
+            if (!(editorNode.getNode() instanceof StateTreePropertyFunctionBase)) {
+                log.error(editorNode.getName(), "The node is not a property function.");
+                return false;
+            }
+            int index = nodes.size();
+            StateTreeBindableStructDesc desc = createNode(null, editorNode, Source.PROPERTY_FUNCTION,
+                    StateTreeStateHandle.INVALID, PROPERTY_FUNCTIONS);
+            if (desc == null) {
+                return false;
+            }
+            StateTreeBindableStructDesc bindable = bindingsCompiler.sourceById(editorNode.id);
+            if (bindable == null) {
+                log.error(desc.name(), "The property function has no instance data to work its Output out in.");
+                return false;
+            }
+            StateTreeNodeBase function = nodes.get(index);
+            int[] batches = createBindingsForStruct(bindable, instanceTemplates.get(index), false, function, -1, -1);
+            if (batches == null) {
+                return false;
+            }
+            function.bindingsBatch = batches[0];
+            return true;
+        } finally {
+            functionsInProgress.remove(editorNode.id);
+        }
+    }
+
+    /**
+     * {@code StateTreeCompiler.cpp:1947-2020}: the bindings of one struct validated, then its input batch — running the tree's
+     * nodes {@code [functionsBegin, functionsEnd)} first, the property functions bound into the struct — and (for a node) its
+     * output batch, which runs none. Null on an error; else {input batch, output batch}, {@code -1} for none.
      */
     @Nullable
     private int[] createBindingsForStruct(StateTreeBindableStructDesc target, @Nullable Object targetValue,
-                                          boolean withOutput, @Nullable StateTreeNodeBase node) {
+                                          boolean withOutput, @Nullable StateTreeNodeBase node, int functionsBegin,
+                                          int functionsEnd) {
         List<StateTreeEditorPropertyBinding> copy = new ArrayList<>();
         List<StateTreeEditorPropertyBinding> output = new ArrayList<>();
         if (!getAndValidateBindings(target, targetValue, copy, output, node)) {
             return null;
         }
-        int input = bindingsCompiler.compileBatch(target, copy, false);
+        boolean functions = functionsBegin != functionsEnd;
+        int input = bindingsCompiler.compileBatch(target, copy, false, functions ? functionsBegin : -1,
+                functions ? functionsEnd : -1);
         if (input == -2) {
             return null;
         }

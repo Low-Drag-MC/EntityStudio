@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -40,14 +41,29 @@ final class StateTreeBindingRows {
     private static final int ERROR = 0xFFFF5555;
     private static final int UNBOUND = 0xFF9A9A9A;
 
+    /** What makes a property function's input rows — each with its binding column — into a group. */
+    @FunctionalInterface
+    interface FunctionRows {
+        void add(ConfiguratorGroup into, StateTreeEditorNode<?> function);
+    }
+
     private final StateTreeEditorView host;
     private final UIElement owner;
     private final Runnable rebuild;
+    @Nullable
+    private FunctionRows functionRows;
+    /** The functions whose rows are being made, one inside another. */
+    private final java.util.Set<java.util.UUID> buildingFunctions = new java.util.HashSet<>();
 
     StateTreeBindingRows(StateTreeEditorView host, UIElement owner, Runnable rebuild) {
         this.host = host;
         this.owner = owner;
         this.rebuild = rebuild;
+    }
+
+    /** Where a row bound to a property function gets the function's input rows from. */
+    void setFunctionRows(FunctionRows functionRows) {
+        this.functionRows = functionRows;
     }
 
     private StateTreeEditorData data() {
@@ -83,7 +99,8 @@ final class StateTreeBindingRows {
             }
             shownVersion[0] = host.document().version();
             StateTreeEditorBindings.Shown shown = StateTreeEditorBindings.shown(data(), path);
-            button.setText(label(shown));
+            StateTreeEditorPropertyBinding at = StateTreeEditorBindings.at(data(), path);
+            button.setText(at != null && at.function() != null ? functionLabel(shown, at.function()) : label(shown));
             button.style(style -> style.tooltips(StateTreeTexts.text(shown.tooltip())));
             boolean bound = shown.look() != StateTreeEditorBindings.Look.UNBOUND;
             // Unreal's value box folds while the exact path is bound; the button takes the row
@@ -107,11 +124,14 @@ final class StateTreeBindingRows {
         int at = row.lineContainer.getChildren().indexOf(row.tip);
         row.lineContainer.addChildAt(reset, at < 0 ? row.lineContainer.getChildren().size() : at);
         row.lineContainer.addChildAt(button, at < 0 ? row.lineContainer.getChildren().size() - 1 : at);
-        boolean exactlyBound = StateTreeEditorBindings.at(data(), path) != null;
-        if (exactlyBound) {
+        StateTreeEditorPropertyBinding exactly = StateTreeEditorBindings.at(data(), path);
+        if (exactly != null) {
             // while bound the row's own Copy and Paste are off (Unreal disables them, StateTreeBindingExtension.cpp:991-1006)
             row.setCopiable((Supplier<Supplier<?>>) null);
             row.setPastable((Predicate<Class<?>>) null, null);
+            if (exactly.function() != null) {
+                addFunctionRows(row, exactly.function());
+            }
         }
         row.addMenuContributor((clicked, menu) -> {
             // an element's row is its "=" and its value's own row: Unreal's element row is one row
@@ -121,17 +141,45 @@ final class StateTreeBindingRows {
             menu.crossLine();
             StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(), path);
             if (binding != null) {
-                menu.leaf(Icons.COPY, Component.translatable("es.state_tree.binding.copy"), () -> copy(binding));
+                menu.leaf(Icons.COPY, Component.translatable("es.state_tree.binding.copy"),
+                        () -> copy(StateTreeEditorBindings.copied(data(), binding)));
             } else {
                 menu.disabledLeaf(Icons.COPY, Component.translatable("es.state_tree.binding.copy"));
             }
-            StateTreeEditorPropertyBinding copied = clipboardBinding();
+            List<StateTreeEditorPropertyBinding> copied = clipboardBinding();
             if (copied != null && writable) {
                 menu.leaf(Icons.PASTE, Component.translatable("es.state_tree.binding.paste"), () -> paste(copied, path));
             } else {
                 menu.disabledLeaf(Icons.PASTE, Component.translatable("es.state_tree.binding.paste"));
             }
         });
+    }
+
+    /**
+     * The inputs of the function bound to {@code row}, under it — Unreal's: the bound row's children become the function's
+     * input rows ({@code StateTreeBindingExtension.cpp:745-800, 905-925}), each with its own binding button, which is how a
+     * function is put into another; its header and its Output not shown. ⚠️ An untitled group in the row: an LDLib2 row has
+     * no rows of its own.
+     */
+    private void addFunctionRows(Configurator row, StateTreeEditorNode<?> function) {
+        // a function bound — by a file written by hand — into itself or one of its own gets its rows once (Unreal has no
+        // guard: StateTreeBindingExtension.cpp:950, "@todo: detect cyclic reference")
+        if (functionRows == null || function.instanceData() == null || !buildingFunctions.add(function.id)) {
+            return;
+        }
+        try {
+            ConfiguratorGroup inputs = new ConfiguratorGroup("", false);
+            inputs.setId("es_st_function_" + function.id);
+            inputs.setCanCollapse(false);
+            inputs.lineContainer.setDisplay(false);
+            inputs.layout(l -> l.paddingLeft(10));
+            functionRows.add(inputs, function);
+            if (!inputs.getConfigurators().isEmpty()) {
+                row.addChild(inputs);
+            }
+        } finally {
+            buildingFunctions.remove(function.id);
+        }
     }
 
     /**
@@ -211,6 +259,21 @@ final class StateTreeBindingRows {
                 .filter(row -> row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator).toList();
     }
 
+    /**
+     * A function binding's words: the function's icon in its colour, then what it works out — Unreal's
+     * {@code GetPropertyFunctionImage} / {@code GetPropertyFunctionIconColor} ({@code StateTreeBindingExtension.cpp:692-718});
+     * the error mark when it does not fit.
+     */
+    private static Component functionLabel(StateTreeEditorBindings.Shown shown, StateTreeEditorNode<?> function) {
+        String glyph = function.getNode() == null ? "" : StateTreeNodeIcons.glyph(function.getNode());
+        if (shown.look() != StateTreeEditorBindings.Look.BOUND || glyph.isEmpty()) {
+            return label(shown);
+        }
+        int color = function.getNode().getIconColor();
+        return Component.literal(glyph + " ").withStyle(style -> style.withColor(color & 0xFFFFFF))
+                .append(StateTreeTexts.text(shown.text()).withStyle(ChatFormatting.WHITE));
+    }
+
     /** The button's words: the type's mark alone, or the source with the mark before it — red when it does not fit. */
     private static Component label(StateTreeEditorBindings.Shown shown) {
         return switch (shown.look()) {
@@ -253,7 +316,10 @@ final class StateTreeBindingRows {
                     }
                 }
                 default -> {
-                    if (pick.source() != null) {
+                    if (pick.source() != null && pick.function() != null) {
+                        edit("es.state_tree.editor.undo.set_binding", () -> StateTreeEditorBindings.bindFunction(data(),
+                                pick.function(), pick.source().segments(), path));
+                    } else if (pick.source() != null) {
                         edit("es.state_tree.editor.undo.set_binding",
                                 () -> StateTreeEditorBindings.bind(data(), pick.source(), path));
                     }
@@ -280,18 +346,22 @@ final class StateTreeBindingRows {
 
     // ---- copy and paste ----
 
-    /** Copy Binding: the binding onto the clipboard as an editor-data fragment holding it alone. */
-    private static void copy(StateTreeEditorPropertyBinding binding) {
+    /**
+     * Copy Binding: the binding — and for a function's, the bindings into its inputs ({@link StateTreeEditorBindings#copied})
+     * — onto the clipboard as an editor-data fragment holding them alone.
+     */
+    private static void copy(List<StateTreeEditorPropertyBinding> bindings) {
         Minecraft.getInstance().keyboardHandler.setClipboard(
-                StateTreeCodec.writeEditorData(List.of(), List.of(), List.of(binding)).toString());
+                StateTreeCodec.writeEditorData(List.of(), List.of(), bindings).toString());
     }
 
     /**
      * The binding on the clipboard — Unreal's Paste Binding is there only when the clipboard holds bindings and nothing else,
-     * all into one struct ({@code StateTreeBindingExtension.cpp:936-986}) — or null.
+     * all into one struct ({@code StateTreeBindingExtension.cpp:936-986}), or a function binding and the bindings into its
+     * functions — or null.
      */
     @Nullable
-    private static StateTreeEditorPropertyBinding clipboardBinding() {
+    private static List<StateTreeEditorPropertyBinding> clipboardBinding() {
         StateTreeCodec.EditorDataFragment fragment = StateTreeCodec.readEditorDataText(
                 Minecraft.getInstance().keyboardHandler.getClipboard());
         if (fragment == null || !fragment.nodes().isEmpty() || !fragment.transitions().isEmpty()
@@ -299,17 +369,25 @@ final class StateTreeBindingRows {
             return null;
         }
         StateTreeEditorPropertyBinding first = fragment.bindings().getFirst();
+        java.util.Set<java.util.UUID> functions = new java.util.HashSet<>();
         for (StateTreeEditorPropertyBinding binding : fragment.bindings()) {
-            if (!java.util.Objects.equals(binding.targetPath().structId(), first.targetPath().structId())) {
+            if (binding.function() != null) {
+                functions.add(binding.function().id);
+            }
+        }
+        for (StateTreeEditorPropertyBinding binding : fragment.bindings()) {
+            java.util.UUID into = binding.targetPath().structId();
+            boolean intoFunction = binding != first && first.function() != null && functions.contains(into);
+            if (!intoFunction && !java.util.Objects.equals(into, first.targetPath().structId())) {
                 return null;
             }
         }
-        return first;
+        return first.function() != null ? fragment.bindings() : List.of(first);
     }
 
     /** Paste Binding: checked as Unreal's — refused with its toast's words, or silently — then one step. */
-    private void paste(StateTreeEditorPropertyBinding copied, PropertyBindingPath path) {
-        StateTreeEditorBindings.PasteCheck check = StateTreeEditorBindings.checkPaste(data(), copied, path);
+    private void paste(List<StateTreeEditorPropertyBinding> copied, PropertyBindingPath path) {
+        StateTreeEditorBindings.PasteCheck check = StateTreeEditorBindings.checkPaste(data(), copied.getFirst(), path);
         if (check == null) {
             edit("es.state_tree.editor.undo.paste_binding", () -> StateTreeEditorBindings.paste(data(), copied, path));
             return;

@@ -99,6 +99,10 @@ public class StateTreeExecutionContext {
     @Nullable
     private SelectStateResult currentSelection;
     private boolean allowedToScheduleNextTick = true;
+    /** The property functions' data of the batches being copied, the latest last — Unreal's evaluation scope stack. */
+    private final List<EvaluationScope> evaluationScopes = new ArrayList<>();
+    /** Where a copy's source is now ({@link #resolveDataHandle}), made once. */
+    private final java.util.function.Function<StateTreeDataHandle, Object> resolver = this::resolveDataHandle;
 
     public StateTreeExecutionContext(Object owner, StateTree tree, StateTreeInstanceData instanceData) {
         this.owner = owner;
@@ -566,7 +570,7 @@ public class StateTreeExecutionContext {
                     if (state.copyParameterBindingsOnTick && state.parameterBindingsBatch >= 0) {
                         StateTreeStateInstanceData data = frame.stateData.get(stateId);
                         if (data != null && data.parameters != null) {
-                            tree.bindings.copyBatch(state.parameterBindingsBatch, data.parameters, this::resolveDataHandle);
+                            copyBatch(tree, state.parameterBindingsBatch, data.parameters, false);
                         }
                     }
                     boolean stop = false;
@@ -637,7 +641,7 @@ public class StateTreeExecutionContext {
             boolean running = status.isRunning(k);
             boolean needs = shouldTick && running
                     && (task.shouldCallTick || (hasEvents && task.shouldCallTickOnlyOnEvents));
-            Object data = stateId == 0 ? frame.globalInstances[t - tree.evaluatorsBegin] : nodeData(frame, stateId, t);
+            Object data = stateId == 0 ? frame.globalInstances[tree.globalInstanceIndex(t)] : nodeData(frame, stateId, t);
             if (needs && task.bindingsBatch >= 0 && task.shouldCopyBoundPropertiesOnTick) {
                 copyInputBindings(task, data);
             }
@@ -693,7 +697,7 @@ public class StateTreeExecutionContext {
             for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd(); e++) {
                 StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
                 frame.activeNodeIndex = e;
-                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                Object data = frame.globalInstances[tree.globalInstanceIndex(e)];
                 copyInputBindings(evaluator, data);
                 callNode(evaluator, data, () -> evaluator.treeStart(this));
                 copyOutputBindings(evaluator, data);
@@ -709,7 +713,7 @@ public class StateTreeExecutionContext {
                     continue;
                 }
                 frame.activeNodeIndex = t;
-                Object data = frame.globalInstances[t - tree.evaluatorsBegin];
+                Object data = frame.globalInstances[tree.globalInstanceIndex(t)];
                 copyInputBindings(task, data);
                 StateTreeRunStatus r = callNode(task, data, () -> task.enterState(this, tr));
                 int current = globalStatus.setTaskStatusWithPriority(k, r.toTaskStatus(), null);
@@ -750,7 +754,7 @@ public class StateTreeExecutionContext {
             tr.currentState = StateTreeStateHandle.INVALID;
             for (int t = Math.min(frame.activeNodeIndex + 1, tree.globalTasksEnd()) - 1; t >= tree.globalTasksBegin; t--) {
                 StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
-                Object data = frame.globalInstances[t - tree.evaluatorsBegin];
+                Object data = frame.globalInstances[tree.globalInstanceIndex(t)];
                 if (task.taskEnabled) {
                     callNode(task, data, () -> {
                         task.exitState(this, tr);
@@ -762,7 +766,7 @@ public class StateTreeExecutionContext {
             }
             for (int e = Math.min(frame.activeNodeIndex + 1, tree.evaluatorsEnd()) - 1; e >= tree.evaluatorsBegin; e--) {
                 StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
-                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                Object data = frame.globalInstances[tree.globalInstanceIndex(e)];
                 callNode(evaluator, data, () -> evaluator.treeStop(this));
                 copyOutputBindings(evaluator, data);
                 frame.activeNodeIndex = e - 1;
@@ -807,7 +811,7 @@ public class StateTreeExecutionContext {
         try {
             for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd(); e++) {
                 StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
-                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                Object data = frame.globalInstances[tree.globalInstanceIndex(e)];
                 copyInputBindings(evaluator, data);
                 callNode(evaluator, data, () -> evaluator.tick(this, deltaTime));
                 copyOutputBindings(evaluator, data);
@@ -927,7 +931,7 @@ public class StateTreeExecutionContext {
                             continue;
                         }
                         Object data = handler.state() == StateTreeStateHandle.INVALID
-                                ? frame.globalInstances[handler.task() - tree.evaluatorsBegin]
+                                ? frame.globalInstances[tree.globalInstanceIndex(handler.task())]
                                 : nodeData(frame, handler.stateId(), handler.task());
                         copyInputBindings(task, data);
                         callNode(task, data, () -> {
@@ -2071,8 +2075,7 @@ public class StateTreeExecutionContext {
                     Object template = tree.defaultInstanceData[index];
                     Object data = template == null ? null : StateTreeStructs.copy(template);
                     if (condition.bindingsBatch >= 0 && data != null) {
-                        boolean copied = onActive ? tree.bindings.copyBatch(condition.bindingsBatch, data,
-                                this::resolveDataHandle) : copyBatchWithValidation(tree, condition.bindingsBatch, data);
+                        boolean copied = copyBatch(tree, condition.bindingsBatch, data, !onActive);
                         if (!copied) {
                             // EC:5107-5116
                             log.warning("Evaluation forced to false: source data cannot be accessed (e.g. enter conditions "
@@ -2275,12 +2278,12 @@ public class StateTreeExecutionContext {
             try {
                 if (frame.globalFrame) {
                     for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd() && e <= frame.activeNodeIndex; e++) {
-                        copyInputBindings(tree.nodes[e], frame.globalInstances[e - tree.evaluatorsBegin]);
+                        copyInputBindings(tree.nodes[e], frame.globalInstances[tree.globalInstanceIndex(e)]);
                     }
                     for (int t = tree.globalTasksBegin; t < tree.globalTasksEnd() && t <= frame.activeNodeIndex; t++) {
                         StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
                         if (task.shouldCopyBoundPropertiesOnExitState) {
-                            copyInputBindings(task, frame.globalInstances[t - tree.evaluatorsBegin]);
+                            copyInputBindings(task, frame.globalInstances[tree.globalInstanceIndex(t)]);
                         }
                     }
                 }
@@ -2786,8 +2789,11 @@ public class StateTreeExecutionContext {
         }
         StateTree tree = currentFrame.tree;
         int index = node.nodeIndex;
-        if (index >= tree.evaluatorsBegin && index < tree.globalTasksEnd() && currentFrame.globalInstances != null) {
-            return currentFrame.globalInstances[index - tree.evaluatorsBegin];
+        if (tree.isGlobalNode(index) && currentFrame.globalInstances != null) {
+            return currentFrame.globalInstances[tree.globalInstanceIndex(index)];
+        }
+        if (node instanceof StateTreePropertyFunctionBase) {
+            return propertyFunctionData(tree, index);
         }
         for (int si = currentFrame.activeStates.num() - 1; si >= 0; si--) {
             StateTreeCompactState state = tree.states[currentFrame.activeStates.get(si)];
@@ -2864,8 +2870,87 @@ public class StateTreeExecutionContext {
         if (node.bindingsBatch < 0 || data == null) {
             return true;
         }
-        StateTreeExecutionFrame frame = currentFrame;
-        return rootTreeOf(frame).bindings.copyBatch(node.bindingsBatch, data, this::resolveDataHandle);
+        return copyBatch(rootTreeOf(currentFrame), node.bindingsBatch, data, false);
+    }
+
+    /**
+     * <b>One batch of copies into {@code target}</b> — Unreal's {@code CopyBatchInternal} (EC:3346-3412): the property
+     * functions the batch runs first, each on data fresh from the tree's defaults — Unreal's evaluation scope, put up for the
+     * batch and taken down after it — then the copies, which read what they worked out. On the active instances every copy
+     * is made, a failed one too; {@code withValidation} stops at the first source that is not there now (EC:3384-3399). False
+     * when a copy failed.
+     */
+    private boolean copyBatch(StateTree tree, int batchIndex, Object target, boolean withValidation) {
+        StateTreePropertyBindings.Batch batch = tree.bindings.batch(batchIndex);
+        if (batch == null) {
+            return true;
+        }
+        if (!batch.hasFunctions()) {
+            return withValidation ? copyCopiesWithValidation(tree, batchIndex, target)
+                    : tree.bindings.copyBatch(batchIndex, target, resolver);
+        }
+        EvaluationScope scope = new EvaluationScope(tree, batch.functionsBegin(), batch.functionsEnd());
+        evaluationScopes.add(scope);
+        try {
+            evaluatePropertyFunctions(scope, withValidation);
+            return withValidation ? copyCopiesWithValidation(tree, batchIndex, target)
+                    : tree.bindings.copyBatch(batchIndex, target, resolver);
+        } finally {
+            evaluationScopes.remove(evaluationScopes.size() - 1);
+        }
+    }
+
+    /**
+     * Unreal's {@code EvaluatePropertyFunctionsInternal} (EC:5406-5430): in order — a function's own functions before it —
+     * its inputs copied in (a copy that fails is let be, as Unreal's), then its {@code execute}.
+     */
+    private void evaluatePropertyFunctions(EvaluationScope scope, boolean withValidation) {
+        StateTree tree = scope.tree;
+        for (int index = scope.begin; index < scope.end; index++) {
+            StateTreePropertyFunctionBase function = (StateTreePropertyFunctionBase) tree.nodes[index];
+            Object data = scope.data[index - scope.begin];
+            if (function.bindingsBatch >= 0 && data != null) {
+                copyBatch(tree, function.bindingsBatch, data, withValidation);
+            }
+            callNode(function, data, () -> function.execute(this));
+        }
+    }
+
+    /**
+     * The data of the property functions one batch runs — Unreal's {@code FEvaluationScopeInstanceContainer}: nodes
+     * {@code [begin, end)} of {@code tree}, each made from the tree's defaults (EC:241-251), gone with the batch.
+     */
+    private static final class EvaluationScope {
+        final StateTree tree;
+        final int begin;
+        final int end;
+        final Object[] data;
+
+        EvaluationScope(StateTree tree, int begin, int end) {
+            this.tree = tree;
+            this.begin = begin;
+            this.end = end;
+            this.data = new Object[end - begin];
+            for (int i = begin; i < end; i++) {
+                Object template = tree.defaultInstanceData[i];
+                data[i - begin] = template == null ? null : StateTreeStructs.copy(template);
+            }
+        }
+    }
+
+    /**
+     * A property function's data as it is now — EC:2790-2810: in the scopes put up, from the latest, the one of this tree
+     * that holds it; null outside the batch it runs for.
+     */
+    @Nullable
+    private Object propertyFunctionData(StateTree tree, int nodeIndex) {
+        for (int s = evaluationScopes.size() - 1; s >= 0; s--) {
+            EvaluationScope scope = evaluationScopes.get(s);
+            if (scope.tree == tree && nodeIndex >= scope.begin && nodeIndex < scope.end) {
+                return scope.data[nodeIndex - scope.begin];
+            }
+        }
+        return null;
     }
 
     /** A node's output bindings out of its data. */
@@ -2934,6 +3019,10 @@ public class StateTreeExecutionContext {
      * is not active, an event not being tested — and says so; the copies before it stay done.
      */
     private boolean copyBatchWithValidation(StateTree tree, int batchIndex, Object target) {
+        return copyBatch(tree, batchIndex, target, true);
+    }
+
+    private boolean copyCopiesWithValidation(StateTree tree, int batchIndex, Object target) {
         StateTreePropertyBindings bindings = tree.bindings;
         boolean ok = true;
         for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(batchIndex)) {
@@ -2983,7 +3072,7 @@ public class StateTreeExecutionContext {
                 if (global == null || global.globalInstances == null) {
                     return null;
                 }
-                return global.globalInstances[handle.index() - global.tree.evaluatorsBegin];
+                return global.globalInstances[global.tree.globalInstanceIndex(handle.index())];
             }
             case TASK -> {
                 if (frame == null) {
@@ -3016,6 +3105,9 @@ public class StateTreeExecutionContext {
             }
             case TRANSITION_EVENT -> {
                 return currentTransitionEvent != null ? currentTransitionEvent.get() : null;
+            }
+            case PROPERTY_FUNCTION -> {
+                return propertyFunctionData(rootTreeOf(frame), handle.index());
             }
             default -> {
                 return null;

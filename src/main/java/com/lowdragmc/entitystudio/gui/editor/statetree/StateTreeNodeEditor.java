@@ -192,6 +192,25 @@ final class StateTreeNodeEditor {
         this.owner = owner;
         this.requestRebuild = requestRebuild;
         this.bindings = new StateTreeBindingRows(host, owner, requestRebuild);
+        this.bindings.setFunctionRows((into, function) -> addFields(into, function.instanceData(), function.id, true));
+    }
+
+    /**
+     * A property function's input rows for another editor's rows (a state's parameters): its data's rows as a node's are,
+     * each with its binding column from {@code bindings}, its Outputs not shown.
+     */
+    static StateTreeBindingRows.FunctionRows functionRows(StateTreeEditorView host, UIElement owner, Runnable rebuild,
+                                                          StateTreeBindingRows bindings) {
+        StateTreeNodeEditor rows = new StateTreeNodeEditor(host, owner, rebuild, bindings);
+        return (into, function) -> rows.addFields(into, function.instanceData(), function.id, true);
+    }
+
+    private StateTreeNodeEditor(StateTreeEditorView host, UIElement owner, Runnable requestRebuild,
+                                StateTreeBindingRows bindings) {
+        this.host = host;
+        this.owner = owner;
+        this.requestRebuild = requestRebuild;
+        this.bindings = bindings;
     }
 
     private StateTreeEditorData data() {
@@ -582,9 +601,20 @@ final class StateTreeNodeEditor {
      * ({@link StateTreeBindingRows}), a Parameter's rows under it too (Unreal binds those at any depth).
      */
     private void addFields(ConfiguratorGroup group, Object holder, @Nullable UUID dataId) {
+        addFields(group, holder, dataId, false);
+    }
+
+    /**
+     * {@link #addFields(ConfiguratorGroup, Object, UUID)}; {@code function}: a property function's data, whose Outputs are not
+     * shown — Unreal hides them, the binding being what they are for ({@code StateTreeEditorNodeDetails.cpp:145-150}).
+     */
+    private void addFields(ConfiguratorGroup group, Object holder, @Nullable UUID dataId, boolean function) {
         for (Field field : StateTreeStructs.fields(holder.getClass())) {
             StateTreeProperty property = field.getAnnotation(StateTreeProperty.class);
             StateTreeProperty.Usage usage = property == null ? StateTreeProperty.Usage.PARAMETER : property.value();
+            if (function && usage == StateTreeProperty.Usage.OUTPUT) {
+                continue;
+            }
             PropertyBindingPath path = dataId == null ? null
                     : new PropertyBindingPath(dataId, List.of(new PropertyBindingPath.Segment(field.getName(), -1)));
             if (dataId != null && usage != StateTreeProperty.Usage.PARAMETER) {
@@ -982,6 +1012,7 @@ final class StateTreeNodeEditor {
             case CONDITION -> "condition";
             case EVALUATOR -> "evaluator";
             case CONSIDERATION -> "consideration";
+            case PROPERTY_FUNCTION -> "property_function";
         };
     }
 

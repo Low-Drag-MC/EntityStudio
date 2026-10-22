@@ -252,11 +252,75 @@ public final class StateTreeEditorOps {
         Set<UUID> ids = new java.util.HashSet<>();
         for (StateTreeEditorState state : states) {
             forEachIn(state, s -> {
-                for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(s)) {
+                for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(data, s)) {
                     ids.add(struct.id());
                 }
             });
         }
+        return bindingsIntoIds(data, ids);
+    }
+
+    /** The bindings into a property function's inputs, and into its own functions', however deep — in order. */
+    public static List<StateTreeEditorPropertyBinding> bindingsIntoFunction(StateTreeEditorData data,
+                                                                            StateTreeEditorNode<?> function) {
+        Set<UUID> ids = new java.util.HashSet<>();
+        ids.add(function.id);
+        ids.add(function.nodeId());
+        return bindingsIntoIds(data, ids);
+    }
+
+    /**
+     * A copied function binding and the bindings into its functions' inputs ({@code chain}, the first the function binding)
+     * as pasted onto {@code target} — Unreal's Paste Binding ({@code StateTreeBindingExtension.cpp:1236-1258}) of a clipboard
+     * whose function nodes got new ids ({@code StateTreeEditorDataClipboardHelpers.cpp:99-181}): each function a copy of its
+     * own, its inputs as they were set, the bindings into it moved onto the copy; what they read is left as it was.
+     */
+    public static List<StateTreeEditorPropertyBinding> pastedFunctionBindings(List<StateTreeEditorPropertyBinding> chain,
+                                                                              PropertyBindingPath target) {
+        Map<UUID, UUID> map = new HashMap<>();
+        List<StateTreeEditorNode<?>> functions = new ArrayList<>(chain.size());
+        for (StateTreeEditorPropertyBinding binding : chain) {
+            StateTreeEditorNode<?> function = null;
+            if (binding.function() != null) {
+                function = copyNode(binding.function());
+                UUID oldStruct = function.nodeId();
+                function.id = remap(map, function.id);
+                map.put(oldStruct, function.nodeId());
+            }
+            functions.add(function);
+        }
+        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        for (int i = 0; i < chain.size(); i++) {
+            StateTreeEditorPropertyBinding binding = chain.get(i);
+            UUID source = binding.sourcePath().structId();
+            PropertyBindingPath sourcePath = source != null && map.containsKey(source)
+                    ? binding.sourcePath().withStructId(map.get(source)) : binding.sourcePath();
+            UUID into = binding.targetPath().structId();
+            PropertyBindingPath targetPath = i == 0 ? target : binding.targetPath().withStructId(map.get(into));
+            if (i > 0 && (into == null || !map.containsKey(into))) {
+                continue;
+            }
+            out.add(new StateTreeEditorPropertyBinding(sourcePath, targetPath, false, functions.get(i)));
+        }
+        return out;
+    }
+
+    /**
+     * The bindings into {@code ids}, in order — and into the functions bound into them, however deep, as Unreal's clipboard
+     * takes a copied node's functions' bindings along ({@code StateTreeEditorDataClipboardHelpers.cpp:215-233}).
+     */
+    private static List<StateTreeEditorPropertyBinding> bindingsIntoIds(StateTreeEditorData data, Set<UUID> ids) {
+        boolean grew;
+        do {
+            grew = false;
+            for (StateTreeEditorPropertyBinding binding : data.bindings) {
+                StateTreeEditorNode<?> function = binding.function();
+                if (function != null && ids.contains(binding.targetPath().structId()) && ids.add(function.id)) {
+                    ids.add(function.nodeId());
+                    grew = true;
+                }
+            }
+        } while (grew);
         List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
         for (StateTreeEditorPropertyBinding binding : data.bindings) {
             if (binding.targetPath().structId() != null && ids.contains(binding.targetPath().structId())) {
@@ -326,19 +390,31 @@ public final class StateTreeEditorOps {
                 }
             }
         }
-        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
-        for (StateTreeEditorPropertyBinding binding : data.bindings) {
-            if (binding.targetPath().structId() != null && ids.contains(binding.targetPath().structId())) {
-                out.add(binding);
-            }
-        }
-        return out;
+        return bindingsIntoIds(data, ids);
     }
 
+    /**
+     * The bindings into the copies, moved onto them ({@link #reidentify}, {@link #reidentifyNodes}): each function bound in
+     * them a copy of its own first, with new ids — Unreal's {@code FScopedEditorDataFixer} fixes a binding's function node as
+     * it does a copied node ({@code StateTreeEditorDataClipboardHelpers.cpp:171-178}) — so the bindings into its inputs
+     * move onto the copy as well, and the original keeps its own.
+     */
     private static List<StateTreeEditorPropertyBinding> remapBindings(Map<UUID, UUID> map,
                                                                       List<StateTreeEditorPropertyBinding> bindings) {
-        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        List<StateTreeEditorNode<?>> functions = new ArrayList<>(bindings.size());
         for (StateTreeEditorPropertyBinding binding : bindings) {
+            StateTreeEditorNode<?> function = null;
+            if (binding.function() != null) {
+                function = copyNode(binding.function());
+                UUID oldStruct = function.nodeId();
+                function.id = remap(map, function.id);
+                map.put(oldStruct, function.nodeId());
+            }
+            functions.add(function);
+        }
+        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        for (int i = 0; i < bindings.size(); i++) {
+            StateTreeEditorPropertyBinding binding = bindings.get(i);
             UUID target = binding.targetPath().structId();
             if (target == null || !map.containsKey(target)) {
                 continue;
@@ -347,7 +423,7 @@ public final class StateTreeEditorOps {
             PropertyBindingPath sourcePath = source != null && map.containsKey(source)
                     ? binding.sourcePath().withStructId(map.get(source)) : binding.sourcePath();
             out.add(new StateTreeEditorPropertyBinding(sourcePath, binding.targetPath().withStructId(map.get(target)),
-                    binding.output()));
+                    binding.output(), functions.get(i)));
         }
         return out;
     }
@@ -483,13 +559,7 @@ public final class StateTreeEditorOps {
                 ids.add(node.nodeId());
             }
         }
-        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
-        for (StateTreeEditorPropertyBinding binding : data.bindings) {
-            if (binding.targetPath().structId() != null && ids.contains(binding.targetPath().structId())) {
-                out.add(binding);
-            }
-        }
-        return out;
+        return bindingsIntoIds(data, ids);
     }
 
     /**
@@ -729,7 +799,7 @@ public final class StateTreeEditorOps {
             case CONDITION -> state.enterConditions;
             case CONSIDERATION -> state.considerations;
             case TASK -> state.tasks;
-            case EVALUATOR -> null;
+            case EVALUATOR, PROPERTY_FUNCTION -> null;
         };
     }
 
@@ -938,7 +1008,7 @@ public final class StateTreeEditorOps {
             PropertyBindingPath source = renamedHead(binding.sourcePath(), bagId, oldName, name);
             PropertyBindingPath target = renamedHead(binding.targetPath(), bagId, oldName, name);
             if (source != binding.sourcePath() || target != binding.targetPath()) {
-                data.bindings.set(i, new StateTreeEditorPropertyBinding(source, target, binding.output()));
+                data.bindings.set(i, binding.withPaths(source, target));
             }
         }
         return true;

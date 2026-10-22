@@ -5,8 +5,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeGameplayTagConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -26,7 +30,8 @@ import net.minecraft.world.level.Level;
  * an unknown node and the tree would not compile.
  *
  * <ul>
- *   <li>The schema of a {@code state_tree} component, and Unreal's built-in nodes, in the order a menu offers them.</li>
+ *   <li>The schema of a {@code state_tree} component, and Unreal's built-in nodes — its property functions too — in the order
+ *       a menu offers them.</li>
  *   <li>The object types: what a binding treats as a reference to something living on its own (Unreal's object
  *       pointers) — nulled when the way to it is gone, never copied, never saved in a file.</li>
  *   <li>Copies of mutable game values, so two runs of a tree never share one (Unreal copies every struct).</li>
@@ -41,6 +46,9 @@ public final class StateTreeBuiltins {
     public static final String CATEGORY_AI_ACTION = "es.state_tree.category.ai|es.state_tree.category.action";
     public static final String CATEGORY_GAMEPLAY_TAGS = "es.state_tree.category.gameplay_tags";
     public static final String CATEGORY_OBJECT = "es.state_tree.category.object";
+    public static final String CATEGORY_LOGIC = "es.state_tree.category.logic";
+    public static final String CATEGORY_MATH_FLOAT = "es.state_tree.category.math|es.state_tree.category.float";
+    public static final String CATEGORY_MATH_INTEGER = "es.state_tree.category.math|es.state_tree.category.integer";
 
     /** The node types of graphs ({@link StateTreeGraphNodes}). */
     public static final String GRAPH_TASK = "es:graph_task";
@@ -98,6 +106,52 @@ public final class StateTreeBuiltins {
         // considerations
         StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
                 StateTreeCommonConsiderations.Constant::new);
+        // property functions — Unreal's StateTreeModule ones, then GameplayStateTree's; their icon the colour of the pin of
+        // what they work out
+        StateTreePropertyFunctionBase.setTypeColors(type -> {
+            TypeHandle handle = EsVarTypes.handleFor(type);
+            return handle == null ? null : handle.getTypeColor();
+        });
+        StateTreeNodeTypes.register("es:bool_and", StateTreePropertyFunctions.And.class, StateTreePropertyFunctions.And::new,
+                CATEGORY_LOGIC);
+        StateTreeNodeTypes.register("es:bool_or", StateTreePropertyFunctions.Or.class, StateTreePropertyFunctions.Or::new,
+                CATEGORY_LOGIC);
+        StateTreeNodeTypes.register("es:bool_xor", StateTreePropertyFunctions.XOr.class, StateTreePropertyFunctions.XOr::new,
+                CATEGORY_LOGIC);
+        StateTreeNodeTypes.register("es:bool_not", StateTreePropertyFunctions.Not.class, StateTreePropertyFunctions.Not::new,
+                CATEGORY_LOGIC);
+        StateTreeNodeTypes.register("es:add_float", StateTreePropertyFunctions.AddFloat.class,
+                StateTreePropertyFunctions.AddFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:subtract_float", StateTreePropertyFunctions.SubtractFloat.class,
+                StateTreePropertyFunctions.SubtractFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:multiply_float", StateTreePropertyFunctions.MultiplyFloat.class,
+                StateTreePropertyFunctions.MultiplyFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:divide_float", StateTreePropertyFunctions.DivideFloat.class,
+                StateTreePropertyFunctions.DivideFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:invert_float", StateTreePropertyFunctions.InvertFloat.class,
+                StateTreePropertyFunctions.InvertFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:absolute_float", StateTreePropertyFunctions.AbsoluteFloat.class,
+                StateTreePropertyFunctions.AbsoluteFloat::new, CATEGORY_MATH_FLOAT);
+        StateTreeNodeTypes.register("es:add_int", StateTreePropertyFunctions.AddInt.class,
+                StateTreePropertyFunctions.AddInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:subtract_int", StateTreePropertyFunctions.SubtractInt.class,
+                StateTreePropertyFunctions.SubtractInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:multiply_int", StateTreePropertyFunctions.MultiplyInt.class,
+                StateTreePropertyFunctions.MultiplyInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:divide_int", StateTreePropertyFunctions.DivideInt.class,
+                StateTreePropertyFunctions.DivideInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:invert_int", StateTreePropertyFunctions.InvertInt.class,
+                StateTreePropertyFunctions.InvertInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:absolute_int", StateTreePropertyFunctions.AbsoluteInt.class,
+                StateTreePropertyFunctions.AbsoluteInt::new, CATEGORY_MATH_INTEGER);
+        StateTreeNodeTypes.register("es:make_interval", StateTreePropertyFunctions.MakeInterval.class,
+                StateTreePropertyFunctions.MakeInterval::new);
+        StateTreeNodeTypes.register("es:make_transform", StateTreePropertyFunctions.MakeTransform.class,
+                StateTreePropertyFunctions.MakeTransform::new);
+        StateTreeNodeTypes.register("es:break_transform", StateTreePropertyFunctions.BreakTransform.class,
+                StateTreePropertyFunctions.BreakTransform::new);
+        StateTreeNodeTypes.register("es:get_actor_location", StateTreeActorPropertyFunctions.GetActorLocation.class,
+                StateTreeActorPropertyFunctions.GetActorLocation::new);
         // nodes written as graphs (doc 52 §4.1): one hidden type each — Unreal's Blueprint wrappers, which its picker never
         // lists; their graphs become its entries (doc 52 §4.5 #5)
         StateTreeNodeTypes.register(GRAPH_TASK, StateTreeGraphTask.class, StateTreeGraphTask::new, "", true);

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
 
 /**
  * <b>A state tree node graph's class defaults</b> — what Unreal keeps on a Blueprint StateTree node's class and its Class
@@ -13,8 +14,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
  */
 public class StateTreeNodeGraphSettings {
 
-    /** Which node base the graph is — Unreal's parent class. */
+    /** Which node base the graph is — Unreal's parent class: one of {@link StateTreeNodeTypes.Kind#GRAPH_KINDS}. */
     @Configurable(name = "es.state_tree_node.settings.base", tips = "es.state_tree_node.settings.base.tips")
+    @ConfigSelector(candidate = {"TASK", "CONDITION", "EVALUATOR", "CONSIDERATION"})
     public StateTreeNodeTypes.Kind base = StateTreeNodeTypes.Kind.TASK;
 
     /** The picker's name for it, blank for the asset's — Unreal's "Blueprint Display Name". */
