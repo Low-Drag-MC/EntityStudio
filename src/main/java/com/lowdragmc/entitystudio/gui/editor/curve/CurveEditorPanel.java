@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
+import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -24,6 +25,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
@@ -56,6 +59,10 @@ public class CurveEditorPanel extends UIElement {
     /** What each key field was last given to show. */
     private String shownTime = "";
     private String shownValue = "";
+    /** A time or a value being typed, its change open until the typing ends, and where its keys were when it began. */
+    private boolean typing;
+    private final List<RichCurveKey> typingKeys = new ArrayList<>();
+    private final List<float[]> typingFrom = new ArrayList<>();
     @Nullable
     private CurveEditorFilterDialog filterDialog;
 
@@ -81,7 +88,11 @@ public class CurveEditorPanel extends UIElement {
             editor.cleanseSelection();
             updateKeyFields();
         });
-        addEventListener(UIEvents.REMOVED, e -> closeFilterDialog());
+        addEventListener(UIEvents.REMOVED, e -> {
+            // a typing under way ends as it stands: LDLib2 takes the keyboard from nothing it removes
+            finishKeyField(timeField.isFocused());
+            closeFilterDialog();
+        });
     }
 
     /** "Fit" (F): the selected keys, else the whole curve, both ways. */
@@ -274,23 +285,29 @@ public class CurveEditorPanel extends UIElement {
 
     /**
      * Unreal's key detail fields ({@code SCurveKeyDetailPanel.cpp:179-213}): the selected keys' time or value, shared or
-     * "Multiple Values"; typing one sets it on every selected key.
+     * "Multiple Values"; what is typed is set on every selected key as it is typed, the typing one undo step — "Edit Time" or
+     * "Edit Value" — when it ends, on Enter or leaving the field.
      */
     private UIElement keyField(TextField field, String id, String tipsKey, boolean time) {
         field.setId(id);
         field.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
-        field.layout(layout -> layout.width(60).height(12));
+        field.layout(layout -> layout.width(60).height(14));
         field.style(style -> style.tooltips(Component.translatable(tipsKey)));
+        field.setTextResponder(text -> typeKeyField(time));
         field.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                commitKeyField(time);
+                finishKeyField(time);
             }
         });
-        field.addEventListener(UIEvents.BLUR, e -> commitKeyField(time));
+        field.addEventListener(UIEvents.BLUR, e -> finishKeyField(time));
         return field;
     }
 
     private void updateKeyFields() {
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked at
+        if (typing && ((timeField.isFocused() && timeField.isError()) || (valueField.isFocused() && valueField.isError()))) {
+            editor.model.setKeyPositions(typingKeys, typingFrom);
+        }
         boolean any = !editor.selection.isEmpty() && editor.editable();
         updateKeyField(timeField, any, true);
         updateKeyField(valueField, any, false);
@@ -319,23 +336,82 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /**
-     * The typed number set on the selected keys — not what the field was showing, left as it was: the shown number is
-     * rounded, and setting it would move the keys (Unreal makes no change of a value that reads the same,
-     * {@code PropertyHandleImpl.cpp:543-545}).
+     * The number typed so far set on the selected keys. What the field was showing is not a number to set — it is rounded, and
+     * setting it would move the keys (Unreal makes no change of a value that reads the same, {@code PropertyHandleImpl.cpp:543-545})
+     * — so the field read as it was, or no number at all ("-" on the way to one), puts the keys back where they were when the
+     * typing began. The first number that moves a key opens the typing's change; the rest go into it.
      */
-    private void commitKeyField(boolean time) {
+    private void typeKeyField(boolean time) {
+        TextField field = time ? timeField : valueField;
+        if (!field.isFocused()) {
+            return;
+        }
+        Float number = typedNumber(time);
+        if (!typing) {
+            List<RichCurveKey> keys = editor.selectedKeys();
+            if (number == null || keys.isEmpty() || !editor.editable() || !moves(keys, time, number)) {
+                return;
+            }
+            typing = true;
+            typingKeys.addAll(keys);
+            for (RichCurveKey key : keys) {
+                typingFrom.add(new float[]{key.time, key.value});
+            }
+            editor.beginChange();
+        }
+        applyKeyField(time, number);
+    }
+
+    /** The number the field holds to set — none when it reads as it was shown, or holds no number. */
+    @Nullable
+    private Float typedNumber(boolean time) {
         TextField field = time ? timeField : valueField;
         String typed = field.getValue();
-        if (typed.equals(time ? shownTime : shownValue)) {
-            return;
+        if (field.isError() || typed.equals(time ? shownTime : shownValue)) {
+            return null;
         }
         try {
-            editor.setSelectedKeys(time, Float.parseFloat(typed));
+            return Float.parseFloat(typed);
         } catch (NumberFormatException ignored) {
             // nothing typed, or "-" on the way to a number
+            return null;
+        }
+    }
+
+    /** {@code number} set on the selected keys, or with none the keys back where the typing found them. */
+    private void applyKeyField(boolean time, @Nullable Float number) {
+        if (number == null) {
+            editor.model.setKeyPositions(typingKeys, typingFrom);
+        } else {
+            editor.setSelectedKeys(time, number);
+        }
+    }
+
+    private static boolean moves(List<RichCurveKey> keys, boolean time, float number) {
+        for (RichCurveKey key : keys) {
+            if ((time ? key.time : key.value) != number) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The typing done — Enter, the field left, or the panel taken away: its change closed, one undo step, none if the keys are
+     * back where they were; the field keeps what was typed, so typing the old one back sets it.
+     */
+    private void finishKeyField(boolean time) {
+        if (!typing) {
             return;
         }
-        // Enter keeps the field: the number set is what it shows now, so typing the old one back sets that
+        // ended on what the field holds — no number, or as it was shown: where the keys were; LDLib2 tells no one of a
+        // number typed back after no number, being its last, so it is set again here
+        applyKeyField(time, typedNumber(time));
+        typing = false;
+        typingKeys.clear();
+        typingFrom.clear();
+        editor.endChange(Component.translatable(time ? "es.curve_editor.undo.edit_time" : "es.curve_editor.undo.edit_value"));
+        String typed = (time ? timeField : valueField).getValue();
         if (time) {
             shownTime = typed;
         } else {
@@ -555,6 +631,22 @@ public class CurveEditorPanel extends UIElement {
 
     private static void openMenuUnder(UIElement anchor, TreeBuilder.Menu menu) {
         openMenuUnder(anchor, menu, "es_curve_toolbar_menu");
+    }
+
+    /**
+     * A window's close button at the far right of its title bar, as LDLib2's own windows have theirs: a white glyph themes
+     * re-tint ({@code __white_icon__}), so that it shows on a light title bar too.
+     */
+    static Button addCloseButton(Dialog window, Runnable close) {
+        UIElement spacer = new UIElement();
+        spacer.layout(layout -> layout.flex(1));
+        Button button = new Button();
+        button.setOnClick(e -> close.run());
+        button.noText().addPreIcon(Icons.WINDOW_CLOSE);
+        button.addClass("__white_icon__");
+        button.layout(layout -> layout.height(12).setAspectRatio(1f));
+        window.titleBar.addChildren(spacer, button);
+        return button;
     }
 
     /** {@code menu} opened under {@code anchor}, its root element named {@code id}. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.CurvePresets;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveDrawing;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
@@ -11,7 +12,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
-import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -160,7 +160,7 @@ public final class BlendOptionSelector {
                 value = value < 0f ? 0f : value > 1f ? 1f : value;
                 points.add(new Vector2f(left + alpha * w, top + (1f - value) * h));
             }
-            DrawerHelper.drawLines(graphics, points, PREVIEW_COLOR, PREVIEW_COLOR, 1f);
+            CurveDrawing.polyline(graphics, CurveDrawing.pixel(graphics), points, PREVIEW_COLOR, 1f);
         }
     }
 }

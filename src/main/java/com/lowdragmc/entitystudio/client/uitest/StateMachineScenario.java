@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -161,7 +162,12 @@ public class StateMachineScenario implements UIScenario {
                                 if (fx < 0.5f && fy < 0.5f) {
                                     continue;   // the zoom buttons' corner
                                 }
-                                if (mui.hitTestAtScreen(x, y) != p) {
+                                // the plot, or a key of it there — the line's ends sit in two of the corners — but
+                                // not one of the plot's buttons or fields drawn over it
+                                var hit = mui.hitTestAtScreen(x, y);
+                                boolean control = hit instanceof Button || hit instanceof TextField
+                                        || (hit != null && hit.getParent() instanceof TextField);
+                                if (hit != p && (!p.isAncestorOf(hit) || control)) {
                                     ctx.log("something else owns " + fx + "," + fy);
                                     return false;
                                 }

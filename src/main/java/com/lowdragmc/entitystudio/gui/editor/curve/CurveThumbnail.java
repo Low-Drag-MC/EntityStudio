@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import net.minecraft.client.gui.GuiGraphics;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -62,6 +61,6 @@ public final class CurveThumbnail implements IGuiTexture {
                 points.add(new Vector2f(left + w * i / SEGMENTS, top + h * (1 - fraction)));
             }
         }
-        DrawerHelper.drawLines(graphics, points, LINE_COLOR, LINE_COLOR, 1f);
+        CurveDrawing.polyline(graphics, CurveDrawing.pixel(graphics), points, LINE_COLOR, 1f);
     }
 }

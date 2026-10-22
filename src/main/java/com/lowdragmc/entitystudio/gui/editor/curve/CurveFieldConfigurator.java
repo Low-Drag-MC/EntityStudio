@@ -109,7 +109,11 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
             saveButton.setActive(held() != null && isActiveInHierarchy());
             editorButton.setActive(held() != null && isActiveInHierarchy());
         });
-        addEventListener(UIEvents.REMOVED, e -> closeWindow());
+        addEventListener(UIEvents.REMOVED, e -> {
+            // a typing under way in the plot ends as it stands: LDLib2 takes the keyboard from nothing it removes
+            curveEditor.endTyping();
+            closeWindow();
+        });
         // ⚠️ capturing: LDLib2 sends a drag's enter and leave to the hovered element alone, with no bubbling — a listener on
         // the row itself would hear only its few pixels of padding, never the plot or the name
         addEventListener(UIEvents.DRAG_ENTER, this::onDragEnter, true);
@@ -343,6 +347,10 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
             return;
         }
         CurveEditorPanel panel = new CurveEditorPanel(held, new CurveEditor.Host() {
+            /** The curve as it was when the change began: a change that leaves it so is no step. */
+            @Nullable
+            private RichCurve before;
+
             @Override
             public String curveName() {
                 return displayName;
@@ -356,11 +364,17 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
             @Override
             public void beginChange() {
                 gesture++;
+                RichCurve now = held();
+                before = now == null ? null : now.copy();
             }
 
             @Override
             public void endChange(Component name) {
-                written();
+                RichCurve now = held();
+                if (now == null || !now.equals(before)) {
+                    written();
+                }
+                before = null;
             }
         });
         panel.setId("es_curve_field_panel");
@@ -368,11 +382,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         Dialog dialog = new Dialog();
         dialog.setId("es_curve_field_window");
         dialog.setTitle(Component.translatable("es.curve.editor_window", displayName).getString());
-        Button close = new Button();
-        close.noText().buttonStyle(style -> style.baseTexture(Icons.WINDOW_CLOSE));
-        close.layout(layout -> layout.width(10).height(10));
-        close.setOnClick(e -> dialog.close());
-        dialog.titleBar.addChild(close);
+        CurveEditorPanel.addCloseButton(dialog, dialog::close).setId("es_curve_field_window_close");
         dialog.setAutoClose(false);
         dialog.allowInteraction();
         dialog.windowMode(x, y, WINDOW_WIDTH, WINDOW_HEIGHT);

@@ -39,6 +39,7 @@ public class CurveAssetEditorScenario implements UIScenario {
 
     private static final String NAME = "ScenarioCurveAsset";
     private static final String PATH = "curve_asset_scenario_path";
+    private static final String STEP = "curve_asset_scenario_step";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -138,15 +139,33 @@ public class CurveAssetEditorScenario implements UIScenario {
                     .waitForTextContains("#es_curve_tangent_mode", "Cubic (flat)");
         });
 
-        s.group("a marquee around two keys selects them; a value typed sets both", g -> {
+        s.group("a marquee around two keys selects them; a value typed sets both as it is typed, the typing one undo step",
+                g -> {
             EsUiTest.drag(g, "marquee from the view's top left corner to below the second key",
                     ctx -> viewPoint(ctx, 0.03, 0.06), ctx -> new float[]{point(ctx, 1.2, 0)[0], viewPoint(ctx, 0, 0.97)[1]});
             g.waitUntil("the two keys selected", ctx -> panel(ctx).editor.selectedKeys().equals(
                             List.of(curve(ctx).key(0), curve(ctx).key(1))))
                     .waitUntil("Time shows nothing for two times", ctx -> panel(ctx).timeField.getValue().isEmpty())
-                    .typeInto("#es_curve_key_value", "0.25\n")
-                    .waitUntil("both at 0.25", ctx -> curve(ctx).key(0).value == 0.25f && curve(ctx).key(1).value == 0.25f)
-                    .screenshot("curve_asset_03_marquee");
+                    .step("remember the last undo step", ctx -> ctx.put(STEP, CurveEditorScenario.lastStep(ctx)))
+                    .typeInto("#es_curve_key_value", "0.25")
+                    .waitUntil("both at 0.25 as it is typed, the field still taken", ctx -> panel(ctx).valueField.isFocused()
+                            && curve(ctx).key(0).value == 0.25f && curve(ctx).key(1).value == 0.25f)
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("the typing one step, on top of the one before it",
+                            ctx -> CurveEditorScenario.oneStepOver(ctx, ctx.get(STEP)))
+                    .screenshot("curve_asset_03_marquee")
+                    // what the field shows is no number to set: typed back to it, the keys go back where they were
+                    .step("remember the last undo step", ctx -> ctx.put(STEP, CurveEditorScenario.lastStep(ctx)))
+                    .type("1")
+                    .waitUntil("both at 0.251 as it is typed", ctx -> curve(ctx).key(0).value == 0.251f
+                            && curve(ctx).key(1).value == 0.251f)
+                    .key(Keys.BACKSPACE)
+                    .waitUntil("typed back to what it showed: both at 0.25 again", ctx -> curve(ctx).key(0).value == 0.25f
+                            && curve(ctx).key(1).value == 0.25f)
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .frames(3)
+                    .check("and no step for a typing that moved nothing",
+                            ctx -> CurveEditorScenario.lastStep(ctx) == ctx.get(STEP));
         });
 
         s.group("a selected key's leaving handle dragged up turns both its tangents (User, not Break)", g -> {

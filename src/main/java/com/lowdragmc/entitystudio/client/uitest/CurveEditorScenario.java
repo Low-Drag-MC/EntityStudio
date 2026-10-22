@@ -32,6 +32,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -59,6 +60,8 @@ public class CurveEditorScenario implements UIScenario {
     private static final String PATH = "curve_scenario_path";
     private static final String DROPPED = "curve_scenario_dropped";
     private static final String TANGENT = "curve_scenario_tangent";
+    private static final String STEP = "curve_scenario_step";
+    private static final String VALUE = "curve_scenario_value";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -189,6 +192,43 @@ public class CurveEditorScenario implements UIScenario {
                     .waitUntil("back", ctx -> drawn(ctx).numKeys() == 3)
                     .check("where the drag left it: one undo takes back the delete alone, each gesture its own step",
                             ctx -> near(drawn(ctx).key(2), 1.5f, 1.0f));
+        });
+
+        s.group("a key is an element of its own: what is under the mouse there is the key, a press beside its centre takes "
+                + "it, and a double-click on it is two clicks on it, not the plot's — no editor window; a value typed moves the "
+                + "key as it is typed, back where it was while the field holds no number, the typing one undo step", g -> {
+            EsUiTest.hoverPoint(g, "the mouse just beside the middle key's centre", ctx -> beside(keyPoint(ctx, 1)));
+            g.check("under the mouse: an element of the plot, not the plot", ctx -> {
+                float[] at = beside(keyPoint(ctx, 1));
+                UIElement hit = ctx.requireUI().hitTestAtScreen(at[0], at[1]);
+                return hit != null && hit != curveEditor(ctx) && curveEditor(ctx).isAncestorOf(hit);
+            });
+            EsUiTest.clickPoint(g, "click there", ctx -> beside(keyPoint(ctx, 1)));
+            g.waitUntil("the middle key alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
+                    java.util.List.of(drawn(ctx).key(1))));
+            EsUiTest.doubleClick(g, "double-click the middle key", ctx -> keyPoint(ctx, 1));
+            g.frames(5).checkNotExists("#es_curve_field_window")
+                    .waitUntil("it alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
+                            java.util.List.of(drawn(ctx).key(1))))
+                    .waitUntil("its Value field shown", ctx -> ctx.el("#es_curve_value").element().isDisplayed())
+                    .step("remember its value and the last undo step", ctx -> {
+                        ctx.put(VALUE, drawn(ctx).key(1).value);
+                        ctx.put(STEP, lastStep(ctx));
+                    })
+                    .typeInto("#es_curve_value", "0.8")
+                    .waitUntil("at 0.8 as it is typed, the field still taken", ctx -> valueField(ctx).isFocused()
+                            && drawn(ctx).key(1).value == 0.8f)
+                    .key(Keys.BACKSPACE).key(Keys.BACKSPACE).key(Keys.BACKSPACE)
+                    .waitUntil("the field emptied: back where it was", ctx ->
+                            drawn(ctx).key(1).value == (float) ctx.get(VALUE))
+                    .type("0.8")
+                    .waitUntil("at 0.8 again", ctx -> drawn(ctx).key(1).value == 0.8f)
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("the typing one step, on top of the one before it", ctx -> oneStepOver(ctx, ctx.get(STEP)));
+            EsUiTest.clickPoint(g, "click an empty spot", ctx -> viewFraction(ctx, curveEditor(ctx), 0.95f, 0.05f));
+            g.waitUntil("the field let go", ctx -> !valueField(ctx).isFocused())
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo puts it back", ctx -> drawn(ctx).key(1).value == (float) ctx.get(VALUE));
         });
 
         s.group("a double-click on a Fit button is two presses of it, as Unreal's button takes one: no editor window", g -> {
@@ -353,6 +393,25 @@ public class CurveEditorScenario implements UIScenario {
         return (InlineCurveEditor) ctx.el("#es_curve_field_editor").element();
     }
 
+    private static TextField valueField(TestContext ctx) {
+        return (TextField) ctx.el("#es_curve_value").element();
+    }
+
+    /** The editor's last undo step, or null for none. */
+    static Object lastStep(TestContext ctx) {
+        var steps = EsUiTest.editor(ctx).historyView.getUndoStack();
+        return steps.isEmpty() ? null : steps.peek();
+    }
+
+    /** Whether exactly one undo step has been made since {@code before} was the last: a new one, and {@code before} under it. */
+    static boolean oneStepOver(TestContext ctx, Object before) {
+        var steps = EsUiTest.editor(ctx).historyView.getUndoStack();
+        if (steps.isEmpty() || steps.peek() == before) {
+            return false;
+        }
+        return before == null ? steps.size() == 1 : steps.size() >= 2 && steps.get(steps.size() - 2) == before;
+    }
+
     /** The curve editor window's panel. */
     private static CurveEditorPanel panel(TestContext ctx) {
         return (CurveEditorPanel) ctx.el("#es_curve_field_panel").element();
@@ -422,6 +481,11 @@ public class CurveEditorScenario implements UIScenario {
     private static float[] keyPoint(TestContext ctx, int index) {
         RichCurveKey key = drawn(ctx).key(index);
         return point(ctx, key.time, key.value);
+    }
+
+    /** Three pixels right of {@code at}: on the key still, not on its centre. */
+    private static float[] beside(float[] at) {
+        return new float[]{at[0] + 3, at[1]};
     }
 
     /** Within a couple of pixels' worth of the view: a key put where the mouse was. */

@@ -19,7 +19,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import com.mojang.math.Axis;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -58,8 +57,13 @@ import java.util.Map;
  *
  * <p>Drawn as Unreal draws it: before the first key and after the last a flat line whatever the extrapolation, a curve with
  * fewer than two keys flat at its value at 0, Cubic sampled a pixel at a time, a None segment not at all; the tangent handles
- * 60 pixels out along each tangent, for selected keys whose segment on either side is cubic. A curve that cannot be edited —
- * in a document that is not writable — is faded and takes no edit, only pan, zoom and fit.
+ * 60 pixels out along each tangent, for selected keys whose segment on either side is cubic; lines and shapes with soft edges
+ * ({@link CurveDrawing}). The keys and handles are elements of their own ({@link CurvePoints}): what the mouse is over — ringed
+ * — and what a press is on are LDLib2's to find. A curve that cannot be edited — in a document that is not writable — is faded
+ * and takes no edit, only pan, zoom and fit.
+ *
+ * <p>A time or a value typed into the key fields moves the keys as it is typed — back where they were while it is no number
+ * they can take — and is one edit when the typing ends, none if it moved nothing.
  *
  * <p>No snapping (Unreal's is off and nothing here turns it on), one curve (no curve list, no colour curves).
  */
@@ -91,6 +95,10 @@ public class InlineCurveEditor extends UIElement {
     private static final float KEY_SIZE = 11f;
     private static final float TANGENT_SIZE = 7f;
     private static final float CURVE_SIZE = 12f;
+    /** How far past a key's or a handle's shape it can still be grabbed, each side. */
+    private static final float HIT_PADDING = 2f;
+    private static final float CURVE_THICKNESS = 1f;
+    private static final float KEY_OUTLINE_WIDTH = 1f;
     private static final float FIT_MARGIN = 0.05f;
     private static final float MIN_VIEW_RANGE = 0.01f;
     private static final float DEFAULT_ZOOM_RANGE = 1.0f;
@@ -120,6 +128,8 @@ public class InlineCurveEditor extends UIElement {
     private static final int TANGENT_COLOR = 0xFF00D6DB;
     /** {@code CurveEd.TangentColorSelected} (1, 1, 0). */
     private static final int TANGENT_SELECTED_COLOR = 0xFFFFFF00;
+    /** The ring round the key or handle the mouse is over — what a press there takes. */
+    private static final int HOVER_COLOR = 0xCCFFFFFF;
     private static final int MARQUEE_FILL = 0x26FFFFFF;
     private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
@@ -170,6 +180,23 @@ public class InlineCurveEditor extends UIElement {
     private final Map<RichCurveKey, float[]> preDragKeyLocations = new IdentityHashMap<>();
     private final Map<RichCurveKey, float[]> preDragTangents = new IdentityHashMap<>();
 
+    /** The keys and handles as elements — what the mouse is over — and the key and part the press being followed began on. */
+    private final CurvePoints points = new CurvePoints(this);
+    @Nullable
+    private RichCurveKey pressedKey;
+    private int pressedType;
+
+    /**
+     * A time or a value being typed: the keys follow what is typed — back where they were when it is no number they can take
+     * — and the owner is told once, when the typing ends, if it moved anything.
+     */
+    private boolean typing;
+    private boolean typed;
+    private final Map<RichCurveKey, float[]> typingFrom = new IdentityHashMap<>();
+    /** The time last said to be another key's, so that Enter and then leaving the field say it once. */
+    @Nullable
+    private Float collisionWarned;
+
     /** The curve last shown: another one (an undo, the asset named instead) is Unreal's {@code SetCurveOwner} again. */
     @Nullable
     private RichCurve shownCurve;
@@ -209,6 +236,7 @@ public class InlineCurveEditor extends UIElement {
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
         addEventListener(UIEvents.HOVER_TOOLTIPS, this::onHoverTooltips);
         addEventListener(UIEvents.TICK, e -> followOwner());
+        addEventListener(UIEvents.REMOVED, e -> endTyping());
     }
 
     // ------------------------------------------------------------------------------------------------------------ the owner
@@ -492,23 +520,23 @@ public class InlineCurveEditor extends UIElement {
 
     // ------------------------------------------------------------------------------------------------------------ hit tests
 
-    /** Unreal's {@code HitTestKeys}: within the key's 11-pixel box, the first key in the curve's order. */
+    /**
+     * The key the press began on — Unreal's {@code HitTestKeys} at the press, the point under the mouse being LDLib2's to find
+     * ({@link CurvePoints}): the one drawn on top, a selected key over the rest, a key over a handle.
+     */
     @Nullable
-    private RichCurveKey hitTestKeys(float localX, float localY) {
+    private RichCurveKey pressedKey() {
         RichCurve curve = curve();
-        if (curve == null || !editable()) {
-            return null;
-        }
-        CurveScaleInfo scale = scaleInfo();
-        for (RichCurveKey key : curve.keys()) {
-            float keyScreenX = scale.inputToLocalX(key.time);
-            float keyScreenY = scale.outputToLocalY(key.value);
-            if (localX > keyScreenX - 0.5f * KEY_SIZE && localX < keyScreenX + 0.5f * KEY_SIZE
-                    && localY > keyScreenY - 0.5f * KEY_SIZE && localY < keyScreenY + 0.5f * KEY_SIZE) {
-                return key;
-            }
-        }
-        return null;
+        return pressedKey != null && pressedType == CurveEditorSelection.KEY && curve != null && curve.contains(pressedKey)
+                ? pressedKey : null;
+    }
+
+    /** The handle the press began on — Unreal's {@code HitTestCubicTangents} at the press. */
+    @Nullable
+    private SelectedTangent pressedTangent() {
+        RichCurve curve = curve();
+        return pressedKey != null && pressedType != CurveEditorSelection.KEY && curve != null && curve.contains(pressedKey)
+                ? new SelectedTangent(pressedKey, pressedType == CurveEditorSelection.ARRIVE) : null;
     }
 
     /** Unreal's {@code HitTestCurves}: within six pixels above or below the curve at the mouse's time. */
@@ -521,31 +549,6 @@ public class InlineCurveEditor extends UIElement {
         float time = scale.localXToInput(localX);
         float keyScreenY = scale.outputToLocalY(curve.eval(time));
         return localY > keyScreenY - 0.5f * CURVE_SIZE && localY < keyScreenY + 0.5f * CURVE_SIZE;
-    }
-
-    /** Unreal's {@code HitTestCubicTangents}: a visible handle within 3.5 pixels across and 6 up and down. */
-    @Nullable
-    private SelectedTangent hitTestCubicTangents(float localX, float localY) {
-        RichCurve curve = curve();
-        if (curve == null || !editable()) {
-            return null;
-        }
-        CurveScaleInfo scale = scaleInfo();
-        for (RichCurveKey key : curve.keys()) {
-            if (!isTangentVisible(key)) {
-                continue;
-            }
-            float[] points = tangentPoints(scale, key);
-            if (localY > points[1] - 0.5f * CURVE_SIZE && localY < points[1] + 0.5f * CURVE_SIZE
-                    && localX > points[0] - 0.5f * TANGENT_SIZE && localX < points[0] + 0.5f * TANGENT_SIZE) {
-                return new SelectedTangent(key, true);
-            }
-            if (localY > points[3] - 0.5f * CURVE_SIZE && localY < points[3] + 0.5f * CURVE_SIZE
-                    && localX > points[2] - 0.5f * TANGENT_SIZE && localX < points[2] + 0.5f * TANGENT_SIZE) {
-                return new SelectedTangent(key, false);
-            }
-        }
-        return null;
     }
 
     /**
@@ -605,6 +608,10 @@ public class InlineCurveEditor extends UIElement {
         mouseButton = event.button;
         dragState = DragState.PRE_DRAG;
         axisLock = AxisLock.NONE;
+        // what is pressed is taken now: by the time the press turns into a drag or a click the view may have moved
+        CurvePoints.Point point = editable() ? points.pressed(event.target, localX(event.x), localY(event.y)) : null;
+        pressedKey = point == null ? null : point.key();
+        pressedType = point == null ? 0 : point.type();
         mouseDownX = localX(event.x);
         mouseDownY = localY(event.y);
         mouseMoveX = mouseDownX;
@@ -649,6 +656,7 @@ public class InlineCurveEditor extends UIElement {
         dragState = DragState.NONE;
         axisLock = AxisLock.NONE;
         mouseButton = -1;
+        pressedKey = null;
         if (dragChanged) {
             dragChanged = false;
             owner.curveChanged();
@@ -668,7 +676,7 @@ public class InlineCurveEditor extends UIElement {
             axisLock = Math.abs(x - mouseDownX) > Math.abs(y - mouseDownY) ? AxisLock.HORIZONTAL : AxisLock.VERTICAL;
         }
         if (mouseButton == 0) {
-            RichCurveKey hitKey = hitTestKeys(mouseDownX, mouseDownY);
+            RichCurveKey hitKey = pressedKey();
             if (hitKey != null) {
                 selectedTangents.clear();
                 if (!selectedKeys.contains(hitKey)) {
@@ -684,7 +692,7 @@ public class InlineCurveEditor extends UIElement {
                     preDragKeyLocations.put(key, new float[]{key.time, key.value});
                 }
             } else {
-                SelectedTangent tangent = hitTestCubicTangents(mouseDownX, mouseDownY);
+                SelectedTangent tangent = pressedTangent();
                 if (tangent != null) {
                     selectedKeys.clear();
                     if (!isTangentSelected(tangent.key(), tangent.arrival())) {
@@ -919,8 +927,8 @@ public class InlineCurveEditor extends UIElement {
     private void processClick(float x, float y, float screenX, float screenY) {
         boolean control = isCtrlDown();
         boolean shift = isShiftDown();
-        RichCurveKey hitKey = hitTestKeys(x, y);
-        SelectedTangent hitTangent = hitTestCubicTangents(x, y);
+        RichCurveKey hitKey = pressedKey();
+        SelectedTangent hitTangent = pressedTangent();
         if (mouseButton == 0) {
             if (hitKey != null) {
                 selectedTangents.clear();
@@ -1181,11 +1189,13 @@ public class InlineCurveEditor extends UIElement {
     /** Unreal's {@code UpdateCurveToolTip}: over the curve, its name, the time and the value there, two decimals at most. */
     private void onHoverTooltips(UIEvent event) {
         RichCurve curve = curve();
-        if (curve == null || isOverlayEvent(event)) {
+        var mui = getModularUI();
+        if (curve == null || mui == null || isOverlayEvent(event)) {
             return;
         }
-        float x = localX(event.x);
-        float y = localY(event.y);
+        // where the mouse is: LDLib2 asks for hover text with no position in the event
+        float x = localX(mui.getLastMouseX());
+        float y = localY(mui.getLastMouseY());
         if (!hitTestCurve(x, y)) {
             return;
         }
@@ -1242,35 +1252,43 @@ public class InlineCurveEditor extends UIElement {
         timeLabel.setText(Component.literal(inputAxisName));
         // ⚠️ as wide as the name: a label is otherwise as wide as its slot gives it, which here was one letter
         timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
+        // a name is not a control: a key under it is the key's (in a narrow plot the two lines cover much of it)
+        timeLabel.setAllowHitTest(false);
+        valueLabel.setAllowHitTest(false);
         // nothing shrinks, and the fields are narrower than Unreal's 60, for the row to fit a Details row's plot
         timeLabel.layout(layout -> layout.marginLeft(6).marginRight(3).flexShrink(0));
         timeField.setId("es_curve_time");
         timeField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
-        timeField.layout(layout -> layout.width(48).flexShrink(0).height(12));
+        timeField.layout(layout -> layout.width(48).flexShrink(0).height(14));
+        // what is typed moves the key as it is typed; the typing told once, when it ends
+        timeField.setTextResponder(text -> typeTime());
         timeField.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                commitTime();
+                finishTyping(true);
             }
         });
-        timeField.addEventListener(UIEvents.BLUR, e -> commitTime());
+        timeField.addEventListener(UIEvents.BLUR, e -> finishTyping(true));
 
         valueLabel.setText(Component.literal(outputAxisName));
         valueLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
         valueLabel.layout(layout -> layout.marginLeft(3).marginRight(3).flexShrink(0));
         valueField.setId("es_curve_value");
         valueField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
-        valueField.layout(layout -> layout.width(48).flexShrink(0).height(12));
+        valueField.layout(layout -> layout.width(48).flexShrink(0).height(14));
+        valueField.setTextResponder(text -> typeValue());
         valueField.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                commitValue();
+                finishTyping(false);
             }
         });
-        valueField.addEventListener(UIEvents.BLUR, e -> commitValue());
+        valueField.addEventListener(UIEvents.BLUR, e -> finishTyping(false));
 
         // a name and its field wrap together
         UIElement time = fieldWithName(timeLabel, timeField);
         UIElement value = fieldWithName(valueLabel, valueField);
         overlay.addChildren(fitHorizontal, fitVertical, time, value);
+        // above the keys and handles (CurvePoints): a key under a field is the field's
+        overlay.style(style -> style.zIndex(1));
         addChild(overlay);
         addEventListener(UIEvents.TICK, e -> updateOverlay());
     }
@@ -1285,6 +1303,10 @@ public class InlineCurveEditor extends UIElement {
 
     /** What the fields show: the selected keys' time and value when they all share it, else nothing ("Multiple Values"). */
     private void updateOverlay() {
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked at
+        if (typing && ((timeField.isFocused() && timeField.isError()) || (valueField.isFocused() && valueField.isError()))) {
+            restoreTyped();
+        }
         boolean hovered = isSelfOrChildHover();
         boolean showUI = hovered || !hideUI;
         boolean showFields = showUI && !selectedKeys.isEmpty();
@@ -1346,52 +1368,142 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Unreal's {@code OnTimeComitted} → {@code UpdateCurveTimeSingleKey}: moved with {@code SetKeyTime} alone (no tangent worked
-     * out) unless another key is within a ten-thousandth of that time — then it stays, and a notification says so.
+     * Unreal's {@code OnTimeComitted} → {@code UpdateCurveTimeSingleKey}, as it is typed: moved with {@code SetKeyTime} alone
+     * (no tangent worked out) to the time typed — or, while that is no number or another key is within a ten-thousandth of it,
+     * back where it was when the typing began, as Unreal leaves it; a typing ending on such a time says so
+     * ({@link #finishTyping}).
      */
-    private void commitTime() {
-        Float time = parse(timeField);
+    private void typeTime() {
+        if (timeField.isFocused()) {
+            collisionWarned = null;
+            applyTyped(true);
+        }
+    }
+
+    /**
+     * Unreal's {@code OnValueComitted}, as it is typed: every selected key, {@code SetKeyValue} working the tangents out — back
+     * to what it was when the typing began while what is typed is no number.
+     */
+    private void typeValue() {
+        if (valueField.isFocused()) {
+            applyTyped(false);
+        }
+    }
+
+    /** What the time (or value) field holds, set on the selected keys as {@link #typeTime} (or {@link #typeValue}) says. */
+    private void applyTyped(boolean time) {
         RichCurve curve = curve();
-        if (time == null || curve == null || !editable() || selectedKeys.size() != 1) {
+        if (curve == null || !editable() || selectedKeys.isEmpty() || (time && selectedKeys.size() != 1)) {
             return;
         }
-        RichCurveKey key = selectedKeys.getFirst();
-        if (key.time == time) {
+        startTyping();
+        Float number = parse(time ? timeField : valueField);
+        if (time) {
+            RichCurveKey key = selectedKeys.getFirst();
+            float target = number == null || isAnotherKeys(curve, key, number) ? typedFrom(key)[0] : number;
+            if (key.time != target) {
+                curve.setKeyTime(key, target);
+                typed = true;
+            }
             return;
         }
-        if (!curve.keyExistsAtTime(time)) {
+        for (RichCurveKey key : selectedKeys) {
+            float target = number == null ? typedFrom(key)[1] : number;
+            if (key.value != target) {
+                curve.setKeyValue(key, target);
+                typed = true;
+            }
+        }
+    }
+
+    private static boolean isAnotherKeys(RichCurve curve, RichCurveKey key, float time) {
+        return curve.keyExistsAtTime(time) && curve.findKey(time) != key;
+    }
+
+    /** Where {@code key} was when the typing began: {time, value}. */
+    private float[] typedFrom(RichCurveKey key) {
+        return typingFrom.computeIfAbsent(key, k -> new float[]{k.time, k.value});
+    }
+
+    /** The keys back where the typing found them. */
+    private void restoreTyped() {
+        RichCurve curve = curve();
+        if (curve == null) {
+            return;
+        }
+        for (Map.Entry<RichCurveKey, float[]> entry : typingFrom.entrySet()) {
+            RichCurveKey key = entry.getKey();
+            if (!curve.contains(key)) {
+                continue;
+            }
+            if (key.time != entry.getValue()[0]) {
+                curve.setKeyTime(key, entry.getValue()[0]);
+            }
+            if (key.value != entry.getValue()[1]) {
+                curve.setKeyValue(key, entry.getValue()[1]);
+            }
+        }
+    }
+
+    private void startTyping() {
+        if (!typing) {
+            typing = true;
+            typingFrom.clear();
+            for (RichCurveKey key : selectedKeys) {
+                typingFrom.put(key, new float[]{key.time, key.value});
+            }
             owner.gestureStarted();
-            curve.setKeyTime(key, time);
-            changed();
-        } else if (curve.findKey(time) != key) {
-            // Unreal's LogAndToastCurveTimeWarning: a toast for five seconds, and the log
+        }
+    }
+
+    /**
+     * The typing done — Enter, the field left, or the plot taken away: the owner told once, the whole typing one edit (as a
+     * drag's moves are), and not at all when the keys are where they were; a time typed onto another key's said so (Unreal's
+     * {@code LogAndToastCurveTimeWarning}, a toast for five seconds and the log); the fields showing the keys again.
+     */
+    private void finishTyping(boolean time) {
+        RichCurve curve = curve();
+        if ((time ? timeField : valueField).isError()) {
+            // ended on no number: where the keys were
+            restoreTyped();
+        } else if (typing) {
+            // ended on a number: that one — LDLib2 tells no one of a number typed back after no number, being its last
+            applyTyped(time);
+        }
+        Float typedTime = time && !timeField.isError() ? parse(timeField) : null;
+        // once per time typed: Enter and then leaving the field are one ending
+        if (typedTime != null && !typedTime.equals(collisionWarned) && curve != null && editable()
+                && selectedKeys.size() == 1 && isAnotherKeys(curve, selectedKeys.getFirst(), typedTime)) {
+            collisionWarned = typedTime;
             String error = Component.translatable("es.curve_editor.key_time_collision", owner.curveName()).getString();
             com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(error, 5.0f).show(getModularUI());
             com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] curve editor: {}", error);
         }
-    }
-
-    /** Unreal's {@code OnValueComitted}: every selected key, {@code SetKeyValue} working the tangents out. */
-    private void commitValue() {
-        Float value = parse(valueField);
-        RichCurve curve = curve();
-        if (value == null || curve == null || !editable() || selectedKeys.isEmpty()) {
-            return;
+        boolean moved = false;
+        for (Map.Entry<RichCurveKey, float[]> entry : typingFrom.entrySet()) {
+            RichCurveKey key = entry.getKey();
+            moved |= curve != null && curve.contains(key)
+                    && (key.time != entry.getValue()[0] || key.value != entry.getValue()[1]);
         }
-        boolean any = false;
-        for (RichCurveKey key : selectedKeys) {
-            if (key.value != value) {
-                any = true;
+        typingFrom.clear();
+        typing = false;
+        if (typed) {
+            typed = false;
+            if (moved) {
+                owner.curveChanged();
             }
         }
-        if (!any) {
-            return;
+        if (!selectedKeys.isEmpty()) {
+            setFieldText(timeField, shared(true));
+            setFieldText(valueField, shared(false));
         }
-        owner.gestureStarted();
-        for (RichCurveKey key : selectedKeys) {
-            curve.setKeyValue(key, value);
+    }
+
+    /** A typing under way ended as it stands — the plot is being taken away, with the field still holding the keyboard. */
+    void endTyping() {
+        if (typing) {
+            finishTyping(timeField.isFocused());
         }
-        changed();
     }
 
     // ------------------------------------------------------------------------------------------------------------ drawing
@@ -1407,17 +1519,20 @@ public class InlineCurveEditor extends UIElement {
         DrawerHelper.drawSolidRect(graphics, left, top, width, height, BACKGROUND);
         RichCurve curve = curve();
         if (curve == null || isNearlyEqual(viewMinInput, viewMaxInput) || isNearlyEqual(viewMinOutput, viewMaxOutput)) {
+            // nothing drawn, nothing to grab
+            points.clear();
             return;
         }
         CurveScaleInfo scale = scaleInfo();
+        float pixel = CurveDrawing.pixel(guiContext);
         float zeroInputX = scale.inputToLocalX(0.f);
         float zeroOutputY = scale.outputToLocalY(0.f);
         paintGridLines(graphics, scale, left, top);
-        // time = 0, value = 0
-        line(graphics, left + zeroInputX, top, left + zeroInputX, top + height, ZERO_LINE_COLOR);
-        DrawerHelper.drawSolidRect(graphics, left, top + zeroOutputY, width, 1, ZERO_LINE_COLOR);
-        paintCurve(graphics, scale, curve, left, top);
-        paintKeys(graphics, scale, curve, left, top);
+        // time = 0, value = 0 — centred on the line, as the keys on it are
+        DrawerHelper.drawSolidRect(graphics, left + zeroInputX - 0.5f, top, 1, height, ZERO_LINE_COLOR);
+        DrawerHelper.drawSolidRect(graphics, left, top + zeroOutputY - 0.5f, width, 1, ZERO_LINE_COLOR);
+        paintCurve(graphics, pixel, scale, curve, left, top);
+        paintKeys(graphics, pixel, scale, curve, left, top, localX(guiContext.mouseX), localY(guiContext.mouseY));
         if (dragState == DragState.MARQUEE_SELECT) {
             float x = Math.min(mouseDownX, mouseMoveX);
             float y = Math.min(mouseDownY, mouseMoveY);
@@ -1456,7 +1571,7 @@ public class InlineCurveEditor extends UIElement {
             float time = scale.localXToInput(startOffset);
             for (float x = startOffset; x < scale.width; x += screenStepTime, time += timeStep) {
                 if (SMALL_NUMBER < Math.abs(x)) {
-                    line(graphics, left + x, top, left + x, top + scale.height, GRID_COLOR);
+                    DrawerHelper.drawSolidRect(graphics, left + x - 0.5f, top, 1, scale.height, GRID_COLOR);
                     // kept inside the plot, where Unreal's runs off its right edge and is cut in half
                     String timeText = String.format(Locale.ROOT, "%.2f", time);
                     text(graphics, timeText, Math.min(left + x, left + scale.width - textWidth(timeText)), top);
@@ -1473,7 +1588,7 @@ public class InlineCurveEditor extends UIElement {
             float value = scale.localYToOutput(startOffset);
             for (float y = startOffset; y < scale.height; y += screenStepValue, value -= valueStep) {
                 if (SMALL_NUMBER < Math.abs(y)) {
-                    line(graphics, left, top + y, left + scale.width, top + y, GRID_COLOR);
+                    DrawerHelper.drawSolidRect(graphics, left, top + y - 0.5f, scale.width, 1, GRID_COLOR);
                     String valueText = String.format(Locale.ROOT, "%.2f", value);
                     text(graphics, valueText, left, top + y);
                     text(graphics, valueText, left + scale.width - textWidth(valueText), top + y);
@@ -1490,9 +1605,11 @@ public class InlineCurveEditor extends UIElement {
     /**
      * Unreal's {@code PaintCurve} ({@code SCurveEditor.cpp:858-938}): flat lines before the first key and after the last
      * whatever the extrapolation; with fewer than two keys one flat line at the value at 0; each segment by its first key's
-     * interpolation.
+     * interpolation ({@code CreateLinesForSegment}: Constant a step, Linear a line, Cubic the curve a pixel at a time, None
+     * nothing). One line through all of it, so that it bends at its keys rather than being segments laid end to end.
      */
-    private void paintCurve(GuiGraphics graphics, CurveScaleInfo scale, RichCurve curve, float left, float top) {
+    private void paintCurve(GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left,
+                            float top) {
         int color = CURVE_COLOR;
         if (!owner.canEdit()) {
             // a locked curve, faded to 0.35
@@ -1500,113 +1617,111 @@ public class InlineCurveEditor extends UIElement {
         }
         int numKeys = curve.numKeys();
         if (numKeys < 2) {
-            float y = scale.outputToLocalY(curve.eval(0.0f));
-            line(graphics, left, top + y, left + scale.width, top + y, color);
+            float y = top + scale.outputToLocalY(curve.eval(0.0f));
+            CurveDrawing.line(graphics, pixel, left, y, left + scale.width, y, color, CURVE_THICKNESS);
             return;
         }
         RichCurveKey first = curve.firstKey();
-        RichCurveKey last = curve.lastKey();
-        float arriveX = scale.inputToLocalX(first.time);
-        float arriveY = scale.outputToLocalY(first.value);
-        float leaveX = scale.inputToLocalX(last.time);
-        float leaveY = scale.outputToLocalY(last.value);
-        line(graphics, left, top + arriveY, left + arriveX, top + arriveY, color);
-        line(graphics, left + scale.width, top + leaveY, left + leaveX, top + leaveY, color);
+        float firstX = scale.inputToLocalX(first.time);
+        float firstY = top + scale.outputToLocalY(first.value);
+        List<Vector2f> line = new ArrayList<>();
+        line.add(new Vector2f(left + Math.min(0, firstX), firstY));
+        line.add(new Vector2f(left + firstX, firstY));
         for (int i = 0; i < numKeys - 1; i++) {
-            List<Vector2f> points = linesForSegment(curve, curve.key(i).interpMode, curve.key(i), curve.key(i + 1), scale);
-            if (points.size() >= 2) {
-                for (Vector2f point : points) {
-                    point.add(left, top);
+            RichCurveKey key1 = curve.key(i);
+            RichCurveKey key2 = curve.key(i + 1);
+            float x2 = left + scale.inputToLocalX(key2.time);
+            float y2 = top + scale.outputToLocalY(key2.value);
+            switch (key1.interpMode) {
+                case CONSTANT -> {
+                    line.add(new Vector2f(x2, top + scale.outputToLocalY(key1.value)));
+                    line.add(new Vector2f(x2, y2));
                 }
-                DrawerHelper.drawLines(graphics, points, color, color, 1f);
-            }
-        }
-    }
-
-    /** Unreal's {@code CreateLinesForSegment}: Constant a step, Linear a line, Cubic the curve a pixel at a time; None nothing. */
-    private static List<Vector2f> linesForSegment(RichCurve curve, RichCurveInterpMode interpMode, RichCurveKey key1,
-                                                  RichCurveKey key2, CurveScaleInfo scale) {
-        List<Vector2f> points = new ArrayList<>();
-        switch (interpMode) {
-            case CONSTANT -> {
-                points.add(new Vector2f(key1.time, key1.value));
-                points.add(new Vector2f(key2.time, key1.value));
-                points.add(new Vector2f(key2.time, key1.value));
-                points.add(new Vector2f(key2.time, key2.value));
-                points.add(new Vector2f(key2.time, key1.value));
-            }
-            case LINEAR -> {
-                points.add(new Vector2f(key1.time, key1.value));
-                points.add(new Vector2f(key2.time, key2.value));
-            }
-            case CUBIC -> {
-                float startX = Math.max(scale.inputToLocalX(key1.time), 0.0f);
-                float endX = Math.min(scale.inputToLocalX(key2.time), scale.width);
-                for (; startX < endX; startX += 1.0f) {
-                    float curveIn = scale.localXToInput(Math.min(startX, endX));
-                    points.add(new Vector2f(curveIn, curve.eval(curveIn)));
+                case LINEAR -> line.add(new Vector2f(x2, y2));
+                case CUBIC -> {
+                    float startX = Math.max(scale.inputToLocalX(key1.time), 0.0f);
+                    float endX = Math.min(scale.inputToLocalX(key2.time), scale.width);
+                    for (float x = startX; x < endX; x += 1.0f) {
+                        line.add(new Vector2f(left + x, top + scale.outputToLocalY(curve.eval(scale.localXToInput(x)))));
+                    }
+                    line.add(new Vector2f(x2, y2));
                 }
-                points.add(new Vector2f(key2.time, key2.value));
-            }
-            default -> {
-                // Unreal draws a None segment not at all
+                default -> {
+                    // Unreal draws a None segment not at all: the line ends here and starts again at the next key
+                    CurveDrawing.polyline(graphics, pixel, line, color, CURVE_THICKNESS);
+                    line = new ArrayList<>();
+                    line.add(new Vector2f(x2, y2));
+                }
             }
         }
-        for (Vector2f point : points) {
-            point.set(scale.inputToLocalX(point.x), scale.outputToLocalY(point.y));
-        }
-        return points;
+        RichCurveKey last = curve.lastKey();
+        float lastX = scale.inputToLocalX(last.time);
+        line.add(new Vector2f(left + Math.max(scale.width, lastX), top + scale.outputToLocalY(last.value)));
+        CurveDrawing.polyline(graphics, pixel, line, color, CURVE_THICKNESS);
     }
 
     /**
      * Unreal's {@code PaintKeys} / {@code PaintTangent}: an 11-pixel key, and for a key whose handles are visible and whose
-     * segment on either side is cubic, its two handles 60 pixels out.
+     * segment on either side is cubic, its two 7-pixel handles 60 pixels out; the keys over the handles, the selected keys over
+     * the rest. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}); the one the mouse is over ringed.
      */
-    private void paintKeys(GuiGraphics graphics, CurveScaleInfo scale, RichCurve curve, float left, float top) {
+    private void paintKeys(GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left, float top,
+                           float mouseX, float mouseY) {
         boolean locked = !owner.canEdit();
+        boolean interactive = editable();
+        // what a press now would take: nothing while a press is being followed
+        CurvePoints.Point hovered = dragState == DragState.NONE ? points.hovered(mouseX, mouseY) : null;
+        float[] ring = null;
+        points.begin();
         RichCurveInterpMode lastInterpMode = RichCurveInterpMode.LINEAR;
         for (RichCurveKey key : curve.keys()) {
-            float keyX = left + scale.inputToLocalX(key.time);
-            float keyY = top + scale.outputToLocalY(key.value);
-            boolean selected = selectedKeys.contains(key);
             if (!locked && isTangentVisible(key)
                     && (key.interpMode == RichCurveInterpMode.CUBIC || lastInterpMode == RichCurveInterpMode.CUBIC)) {
-                float[] points = tangentPoints(scale, key);
-                boolean arriveSelected = isTangentSelected(key, true);
-                boolean leaveSelected = isTangentSelected(key, false);
-                line(graphics, keyX, keyY, left + points[0], top + points[1],
-                        arriveSelected ? TANGENT_SELECTED_COLOR : TANGENT_COLOR);
-                line(graphics, keyX, keyY, left + points[2], top + points[3],
-                        leaveSelected ? TANGENT_SELECTED_COLOR : TANGENT_COLOR);
-                square(graphics, left + points[0], top + points[1], TANGENT_SIZE,
-                        arriveSelected ? TANGENT_SELECTED_COLOR : TANGENT_COLOR);
-                square(graphics, left + points[2], top + points[3], TANGENT_SIZE,
-                        leaveSelected ? TANGENT_SELECTED_COLOR : TANGENT_COLOR);
+                float keyX = scale.inputToLocalX(key.time);
+                float keyY = scale.outputToLocalY(key.value);
+                float[] tangent = tangentPoints(scale, key);
+                for (int side = 0; side < 2; side++) {
+                    boolean arrival = side == 0;
+                    float x = tangent[side * 2];
+                    float y = tangent[side * 2 + 1];
+                    int color = isTangentSelected(key, arrival) ? TANGENT_SELECTED_COLOR : TANGENT_COLOR;
+                    CurveDrawing.line(graphics, pixel, left + keyX, top + keyY, left + x, top + y, color, 1f);
+                    CurveDrawing.circle(graphics, pixel, left + x, top + y, TANGENT_SIZE / 2, color, KEY_OUTLINE,
+                            KEY_OUTLINE_WIDTH);
+                    int type = arrival ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
+                    if (interactive) {
+                        points.add(key, type, x, y, TANGENT_SIZE + 2 * HIT_PADDING);
+                    }
+                    if (hovered != null && hovered.key() == key && hovered.type() == type) {
+                        ring = new float[]{left + x, top + y, TANGENT_SIZE / 2 + 1.5f};
+                    }
+                }
             }
-            diamond(graphics, keyX, keyY, KEY_SIZE, locked ? LOCKED_KEY_COLOR : selected ? KEY_SELECTED_COLOR : KEY_COLOR);
             lastInterpMode = key.interpMode;
         }
-    }
-
-    private static void line(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color) {
-        DrawerHelper.drawLines(graphics, List.of(new Vector2f(x1, y1), new Vector2f(x2, y2)), color, color, 1f);
-    }
-
-    /** A key: Unreal's {@code Common/Key} — a diamond, outlined. */
-    private static void diamond(GuiGraphics graphics, float centerX, float centerY, float size, int color) {
-        float side = size / (float) Math.sqrt(2.0);
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX, centerY, 0);
-        graphics.pose().mulPose(Axis.ZP.rotationDegrees(45));
-        DrawerHelper.drawSolidRect(graphics, -side / 2, -side / 2, side, side, KEY_OUTLINE);
-        DrawerHelper.drawSolidRect(graphics, -side / 2 + 1, -side / 2 + 1, side - 2, side - 2, color);
-        graphics.pose().popPose();
-    }
-
-    /** A handle: Unreal's {@code Common/Tangent} — a square, outlined. */
-    private static void square(GuiGraphics graphics, float centerX, float centerY, float size, int color) {
-        DrawerHelper.drawSolidRect(graphics, centerX - size / 2, centerY - size / 2, size, size, KEY_OUTLINE);
-        DrawerHelper.drawSolidRect(graphics, centerX - size / 2 + 1, centerY - size / 2 + 1, size - 2, size - 2, color);
+        for (int pass = 0; pass < 2; pass++) {
+            for (RichCurveKey key : curve.keys()) {
+                boolean selected = selectedKeys.contains(key);
+                if (selected != (pass == 1)) {
+                    continue;
+                }
+                float keyX = scale.inputToLocalX(key.time);
+                float keyY = scale.outputToLocalY(key.value);
+                int fill = locked ? LOCKED_KEY_COLOR : selected ? KEY_SELECTED_COLOR : KEY_COLOR;
+                CurveDrawing.diamond(graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE,
+                        KEY_OUTLINE_WIDTH);
+                if (interactive) {
+                    points.add(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE + 2 * HIT_PADDING);
+                }
+                if (hovered != null && hovered.key() == key && hovered.isKey()) {
+                    ring = new float[]{left + keyX, top + keyY, KEY_SIZE / 2 + 1.5f};
+                }
+            }
+        }
+        points.end();
+        if (ring != null) {
+            CurveDrawing.ring(graphics, pixel, ring[0], ring[1], ring[2], HOVER_COLOR, 1f);
+        }
     }
 
     private static void text(GuiGraphics graphics, String text, float x, float y) {
