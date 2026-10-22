@@ -128,8 +128,9 @@ public class InlineCurveEditor extends UIElement {
     private static final int TANGENT_COLOR = 0xFF00D6DB;
     /** {@code CurveEd.TangentColorSelected} (1, 1, 0). */
     private static final int TANGENT_SELECTED_COLOR = 0xFFFFFF00;
-    /** The ring round the key or handle the mouse is over — what a press there takes. */
+    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, this far out. */
     private static final int HOVER_COLOR = 0xCCFFFFFF;
+    private static final float HOVER_GAP = 1.5f;
     private static final int MARQUEE_FILL = 0x26FFFFFF;
     private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
@@ -1663,7 +1664,8 @@ public class InlineCurveEditor extends UIElement {
     /**
      * Unreal's {@code PaintKeys} / {@code PaintTangent}: an 11-pixel key, and for a key whose handles are visible and whose
      * segment on either side is cubic, its two 7-pixel handles 60 pixels out; the keys over the handles, the selected keys over
-     * the rest. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}); the one the mouse is over ringed.
+     * the rest. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}); the one the mouse is over marked
+     * round in its own shape.
      */
     private void paintKeys(GuiGraphics graphics, float pixel, CurveScaleInfo scale, RichCurve curve, float left, float top,
                            float mouseX, float mouseY) {
@@ -1671,7 +1673,10 @@ public class InlineCurveEditor extends UIElement {
         boolean interactive = editable();
         // what a press now would take: nothing while a press is being followed
         CurvePoints.Point hovered = dragState == DragState.NONE ? points.hovered(mouseX, mouseY) : null;
-        float[] ring = null;
+        CurveDrawing.Shape markShape = null;
+        float markX = 0;
+        float markY = 0;
+        float markSize = 0;
         points.begin();
         RichCurveInterpMode lastInterpMode = RichCurveInterpMode.LINEAR;
         for (RichCurveKey key : curve.keys()) {
@@ -1686,14 +1691,17 @@ public class InlineCurveEditor extends UIElement {
                     float y = tangent[side * 2 + 1];
                     int color = isTangentSelected(key, arrival) ? TANGENT_SELECTED_COLOR : TANGENT_COLOR;
                     CurveDrawing.line(graphics, pixel, left + keyX, top + keyY, left + x, top + y, color, 1f);
-                    CurveDrawing.circle(graphics, pixel, left + x, top + y, TANGENT_SIZE / 2, color, KEY_OUTLINE,
+                    CurveDrawing.Shape.CIRCLE.fill(graphics, pixel, left + x, top + y, TANGENT_SIZE, color, KEY_OUTLINE,
                             KEY_OUTLINE_WIDTH);
                     int type = arrival ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
                     if (interactive) {
                         points.add(key, type, x, y, TANGENT_SIZE + 2 * HIT_PADDING);
                     }
                     if (hovered != null && hovered.key() == key && hovered.type() == type) {
-                        ring = new float[]{left + x, top + y, TANGENT_SIZE / 2 + 1.5f};
+                        markShape = CurveDrawing.Shape.CIRCLE;
+                        markX = left + x;
+                        markY = top + y;
+                        markSize = TANGENT_SIZE;
                     }
                 }
             }
@@ -1708,19 +1716,22 @@ public class InlineCurveEditor extends UIElement {
                 float keyX = scale.inputToLocalX(key.time);
                 float keyY = scale.outputToLocalY(key.value);
                 int fill = locked ? LOCKED_KEY_COLOR : selected ? KEY_SELECTED_COLOR : KEY_COLOR;
-                CurveDrawing.diamond(graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE,
+                CurveDrawing.Shape.DIAMOND.fill(graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE,
                         KEY_OUTLINE_WIDTH);
                 if (interactive) {
                     points.add(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE + 2 * HIT_PADDING);
                 }
                 if (hovered != null && hovered.key() == key && hovered.isKey()) {
-                    ring = new float[]{left + keyX, top + keyY, KEY_SIZE / 2 + 1.5f};
+                    markShape = CurveDrawing.Shape.DIAMOND;
+                    markX = left + keyX;
+                    markY = top + keyY;
+                    markSize = KEY_SIZE;
                 }
             }
         }
         points.end();
-        if (ring != null) {
-            CurveDrawing.ring(graphics, pixel, ring[0], ring[1], ring[2], HOVER_COLOR, 1f);
+        if (markShape != null) {
+            markShape.around(graphics, pixel, markX, markY, markSize, HOVER_GAP, HOVER_COLOR, 1f);
         }
     }
 

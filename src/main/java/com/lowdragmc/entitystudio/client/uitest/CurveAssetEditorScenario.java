@@ -212,6 +212,18 @@ public class CurveAssetEditorScenario implements UIScenario {
                     .screenshot("curve_asset_05_oscillate");
         });
 
+        s.group("the mark round the point the mouse is over is the point's own shape: a Linear key's triangle, a Constant "
+                + "key's square", g -> {
+            g.step("a Linear first key and a Constant last key", ctx -> {
+                curve(ctx).key(0).interpMode = RichCurveInterpMode.LINEAR;
+                curve(ctx).key(2).interpMode = RichCurveInterpMode.CONSTANT;
+            });
+            EsUiTest.hoverPoint(g, "over the Linear key", ctx -> keyPoint(ctx, 0));
+            g.frames(3).screenshot("curve_asset_07_mark_triangle");
+            EsUiTest.hoverPoint(g, "over the Constant key", ctx -> keyPoint(ctx, 2));
+            g.frames(3).screenshot("curve_asset_08_mark_square");
+        });
+
         s.group("Filter... Bake on three Linear keys from 0 to 1: a key every 0.1 s, the ends kept", g -> {
             g.step("three Linear keys, nothing selected", ctx -> {
                 CurveFloat triangle = new CurveFloat();

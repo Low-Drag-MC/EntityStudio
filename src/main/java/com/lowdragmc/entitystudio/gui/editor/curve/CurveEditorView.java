@@ -73,8 +73,9 @@ public class CurveEditorView extends UIElement {
     private static final int VALUE_INDICATOR = 0x99CBCBCB;
     /** {@code UCurveEditorSettings::SelectionColor}. */
     private static final int SELECTION_COLOR = 0xFFFFFFFF;
-    /** The ring round the key or handle the mouse is over — what a press there takes. */
+    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, this far out. */
     private static final int HOVER_COLOR = 0xCCFFFFFF;
+    private static final float HOVER_GAP = 2f;
     private static final int MARQUEE_FILL = 0x26FFFFFF;
     private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
@@ -982,7 +983,7 @@ public class CurveEditorView extends UIElement {
         boolean interactive = editor.editable();
         // what a press now would take: nothing while a press is being followed
         CurvePoints.Point hovered = gesture == Gesture.NONE ? points.hovered(mouseX, mouseY) : null;
-        Point ringed = null;
+        Point marked = null;
         points.begin();
         // handles, then keys; unselected under selected
         for (int pass = 0; pass < 4; pass++) {
@@ -996,33 +997,44 @@ public class CurveEditorView extends UIElement {
                 }
                 float x = (float) (left + point.x());
                 float y = (float) (top + point.y());
-                float size = (float) point.size();
                 int tint = selected ? SELECTION_COLOR : brightened;
                 if (!isKey) {
                     // Unreal's TangentHandle: a hollow ring
-                    CurveDrawing.ring(graphics, pixel, x, y, size / 2 - 0.5f, tint, 1.5f);
+                    CurveDrawing.ring(graphics, pixel, x, y, (float) point.size() / 2 - 0.5f, tint, 1.5f);
                 } else {
-                    // Unreal's Square_Filled (9 within the 11), Triangle_Filled and Diamond_Filled
-                    switch (point.key().interpMode) {
-                        case CONSTANT -> CurveDrawing.square(graphics, pixel, x, y, 9, tint, tint, 0);
-                        case LINEAR -> CurveDrawing.triangle(graphics, pixel, x, y, size, tint, tint, 0);
-                        default -> CurveDrawing.diamond(graphics, pixel, x, y, size, tint, tint, 0);
-                    }
+                    shape(point).fill(graphics, pixel, x, y, drawnSize(point), tint, tint, 0);
                 }
                 if (interactive) {
                     points.add(point.key(), point.type(), (float) point.x(), (float) point.y(),
                             (float) (point.size() + CurveViewGeometry.HIT_PADDING));
                 }
                 if (hovered != null && hovered.key() == point.key() && hovered.type() == point.type()) {
-                    ringed = point;
+                    marked = point;
                 }
             }
         }
         points.end();
-        if (ringed != null) {
-            CurveDrawing.ring(graphics, pixel, (float) (left + ringed.x()), (float) (top + ringed.y()),
-                    (float) ringed.size() / 2 + 2f, HOVER_COLOR, 1f);
+        if (marked != null) {
+            shape(marked).around(graphics, pixel, (float) (left + marked.x()), (float) (top + marked.y()),
+                    drawnSize(marked), HOVER_GAP, HOVER_COLOR, 1f);
         }
+    }
+
+    /** A handle's circle; a key's by its interpolation — Unreal's Square_Filled, Triangle_Filled, Diamond_Filled. */
+    private static CurveDrawing.Shape shape(Point point) {
+        if (point.type() != CurveEditorSelection.KEY) {
+            return CurveDrawing.Shape.CIRCLE;
+        }
+        return switch (point.key().interpMode) {
+            case CONSTANT -> CurveDrawing.Shape.SQUARE;
+            case LINEAR -> CurveDrawing.Shape.TRIANGLE;
+            default -> CurveDrawing.Shape.DIAMOND;
+        };
+    }
+
+    /** How big a point is drawn: a Constant key's square 9 within its 11. */
+    private static float drawnSize(Point point) {
+        return shape(point) == CurveDrawing.Shape.SQUARE ? 9 : (float) point.size();
     }
 
     /** Unreal's caption ({@code SCurveEditorViewAbsolute.cpp:19-33}): the curve's name at the top right, in its colour. */

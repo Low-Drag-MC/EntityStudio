@@ -205,42 +205,66 @@ public final class CurveDrawing {
         polygon(graphics, pixel, inside[0], inside[1], fill);
     }
 
-    /** A key's diamond, {@code size} from corner to corner. */
-    public static void diamond(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, int fill,
-                               int outline, float stroke) {
-        float half = size / 2;
-        polygon(graphics, pixel, new float[]{centerX, centerX + half, centerX, centerX - half},
-                new float[]{centerY - half, centerY, centerY + half, centerY}, fill, outline, stroke);
-    }
+    /**
+     * <b>A key's or a handle's shape</b>, {@code size} across, centred on its point: drawn filled, and drawn round — the mark of
+     * the one the mouse is over, which follows the shape it marks.
+     */
+    public enum Shape {
+        /** A key: corner to corner. */
+        DIAMOND,
+        /** A Constant key in the curve asset editor. */
+        SQUARE,
+        /** A Linear key in the curve asset editor: as wide as high, apex up. */
+        TRIANGLE,
+        /** A tangent handle. */
+        CIRCLE;
 
-    /** A square {@code size} wide. */
-    public static void square(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, int fill,
-                              int outline, float stroke) {
-        float half = size / 2;
-        polygon(graphics, pixel, new float[]{centerX - half, centerX + half, centerX + half, centerX - half},
-                new float[]{centerY - half, centerY - half, centerY + half, centerY + half}, fill, outline, stroke);
-    }
-
-    /** A triangle {@code size} wide and high, apex up. */
-    public static void triangle(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, int fill,
-                                int outline, float stroke) {
-        float half = size / 2;
-        polygon(graphics, pixel, new float[]{centerX, centerX + half, centerX - half},
-                new float[]{centerY - half, centerY + half, centerY + half}, fill, outline, stroke);
-    }
-
-    /** A disc of {@code radius}, inside an edge {@code stroke} wide in {@code outline} (none for 0). */
-    public static void circle(GuiGraphics graphics, float pixel, float centerX, float centerY, float radius, int fill,
-                              int outline, float stroke) {
-        int sides = sides(radius, pixel);
-        float[] cx = new float[sides];
-        float[] cy = new float[sides];
-        for (int i = 0; i < sides; i++) {
-            double angle = Math.PI * 2 * i / sides;
-            cx[i] = centerX + (float) Math.cos(angle) * radius;
-            cy[i] = centerY + (float) Math.sin(angle) * radius;
+        /** Filled in {@code fill}, inside an edge {@code stroke} wide in {@code outline} (none for 0). */
+        public void fill(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, int fill, int outline,
+                         float stroke) {
+            float[][] corners = corners(pixel, centerX, centerY, size);
+            polygon(graphics, pixel, corners[0], corners[1], fill, outline, stroke);
         }
-        polygon(graphics, pixel, cx, cy, fill, outline, stroke);
+
+        /** A line {@code stroke} wide running round the shape {@code gap} out from it, the same shape. */
+        public void around(GuiGraphics graphics, float pixel, float centerX, float centerY, float size, float gap, int color,
+                           float stroke) {
+            if (this == CIRCLE) {
+                ring(graphics, pixel, centerX, centerY, size / 2 + gap + stroke, color, stroke);
+                return;
+            }
+            float[][] corners = corners(pixel, centerX, centerY, size);
+            float[][] round = offset(corners[0], corners[1], gap + stroke / 2);
+            int n = round[0].length;
+            ensure(n);
+            int count = 0;
+            for (int i = 0; i < n; i++) {
+                count = append(count, round[0][i], round[1][i]);
+            }
+            stroke(graphics, pixel, count, true, color, stroke);
+        }
+
+        private float[][] corners(float pixel, float centerX, float centerY, float size) {
+            float half = size / 2;
+            return switch (this) {
+                case DIAMOND -> new float[][]{{centerX, centerX + half, centerX, centerX - half},
+                        {centerY - half, centerY, centerY + half, centerY}};
+                case SQUARE -> new float[][]{{centerX - half, centerX + half, centerX + half, centerX - half},
+                        {centerY - half, centerY - half, centerY + half, centerY + half}};
+                case TRIANGLE -> new float[][]{{centerX, centerX + half, centerX - half},
+                        {centerY - half, centerY + half, centerY + half}};
+                case CIRCLE -> {
+                    int sides = sides(half, pixel);
+                    float[][] circle = new float[2][sides];
+                    for (int i = 0; i < sides; i++) {
+                        double angle = Math.PI * 2 * i / sides;
+                        circle[0][i] = centerX + (float) Math.cos(angle) * half;
+                        circle[1][i] = centerY + (float) Math.sin(angle) * half;
+                    }
+                    yield circle;
+                }
+            };
+        }
     }
 
     /** Enough sides that a circle's are shorter than two pixels: round however close it is looked at. */
