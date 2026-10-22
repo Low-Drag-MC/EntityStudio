@@ -73,9 +73,8 @@ public class CurveEditorView extends UIElement {
     private static final int VALUE_INDICATOR = 0x99CBCBCB;
     /** {@code UCurveEditorSettings::SelectionColor}. */
     private static final int SELECTION_COLOR = 0xFFFFFFFF;
-    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, this far out. */
+    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, a screen pixel out. */
     private static final int HOVER_COLOR = 0xCCFFFFFF;
-    private static final float HOVER_GAP = 2f;
     private static final int MARQUEE_FILL = 0x26FFFFFF;
     private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
@@ -1016,7 +1015,7 @@ public class CurveEditorView extends UIElement {
         points.end();
         if (marked != null) {
             shape(marked).around(graphics, pixel, (float) (left + marked.x()), (float) (top + marked.y()),
-                    drawnSize(marked), HOVER_GAP, HOVER_COLOR, 1f);
+                    drawnSize(marked), pixel, HOVER_COLOR, 1f);
         }
     }
 

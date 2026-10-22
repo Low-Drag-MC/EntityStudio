@@ -128,9 +128,8 @@ public class InlineCurveEditor extends UIElement {
     private static final int TANGENT_COLOR = 0xFF00D6DB;
     /** {@code CurveEd.TangentColorSelected} (1, 1, 0). */
     private static final int TANGENT_SELECTED_COLOR = 0xFFFFFF00;
-    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, this far out. */
+    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, a screen pixel out. */
     private static final int HOVER_COLOR = 0xCCFFFFFF;
-    private static final float HOVER_GAP = 1.5f;
     private static final int MARQUEE_FILL = 0x26FFFFFF;
     private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
@@ -1731,7 +1730,7 @@ public class InlineCurveEditor extends UIElement {
         }
         points.end();
         if (markShape != null) {
-            markShape.around(graphics, pixel, markX, markY, markSize, HOVER_GAP, HOVER_COLOR, 1f);
+            markShape.around(graphics, pixel, markX, markY, markSize, pixel, HOVER_COLOR, 1f);
         }
     }
 
