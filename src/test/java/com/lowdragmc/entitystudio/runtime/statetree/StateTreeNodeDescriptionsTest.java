@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeFloatInterval;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeGameplayTagConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
@@ -332,6 +333,35 @@ class StateTreeNodeDescriptionsTest {
         assertEquals("0.33", title(data, constant));
     }
 
+    /** Unreal's {@code "{Input} in {Interval}"}: each where it is bound from, else the input and {@code [Min, Max]}. */
+    @Test
+    void aFloatInputSaysItsInputInItsRange() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeFloatInputConsideration> input = a(data).addConsideration(
+                new StateTreeFloatInputConsideration());
+        assertEquals("0.0 in [0.0, 1.0]", title(data, input), "one or two fraction digits");
+        StateTreeFloatInputConsideration.Data d = input.getInstanceData();
+        d.input = 1f / 3f;
+        d.interval = new StateTreeFloatInterval(0.25f, 2.0f);
+        assertEquals("0.33 in [0.25, 2.0]", title(data, input));
+        bind(data, "Value", input, "input");
+        assertEquals("Parameters.Value in [0.25, 2.0]", title(data, input));
+        assertEquals(StateTreeText.Style.SUBDUED, findKeyStyle(StateTreeEditorDescriptions.title(data, input),
+                "es.state_tree.desc.in"), "\"in\" subdued");
+    }
+
+    /** Unreal's {@code "{Input}"}: where the input is bound from, else nothing — the type's name shows. */
+    @Test
+    void anEnumInputSaysWhereItsInputIsFrom() {
+        StateTreeEditorData data = tree();
+        data.rootParameters.add("Mode", DayOfWeek.class);
+        StateTreeEditorNode<StateTreeCommonConsiderations.EnumInput> input = a(data).addConsideration(
+                new StateTreeCommonConsiderations.EnumInput());
+        assertNull(title(data, input));
+        bind(data, "Mode", input, "input");
+        assertEquals("Parameters.Mode", title(data, input));
+    }
+
     // ---- the title ----
 
     /** A task that says nothing — the editor shows its type's name. */
@@ -419,6 +449,8 @@ class StateTreeNodeDescriptionsTest {
         assertIcon(new StateTreeCommonConditions.CompareInt(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeObjectConditions.IsValid(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeCommonConsiderations.Constant(), "", StateTreeNodeBase.DARK_GREY);
+        assertIcon(new StateTreeFloatInputConsideration(), "", StateTreeNodeBase.DARK_GREY);
+        assertIcon(new StateTreeCommonConsiderations.EnumInput(), "", StateTreeNodeBase.DARK_GREY);
     }
 
     private static void assertIcon(StateTreeNodeBase node, String icon, int color) {
@@ -443,7 +475,7 @@ class StateTreeNodeDescriptionsTest {
                 assertTrue(english.has(level) && chinese.has(level), "category " + level);
             }
         }
-        assertEquals(42, builtIns, "Unreal's eighteen nodes, its twenty property functions and the four nodes written as "
+        assertEquals(44, builtIns, "Unreal's twenty nodes, its twenty property functions and the four nodes written as "
                 + "graphs");
     }
 

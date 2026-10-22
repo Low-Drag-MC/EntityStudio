@@ -173,9 +173,8 @@ final class StateTreeDetailsPanel extends UIElement {
         }
         List<UUID> ids = states.stream().map(s -> s.id).toList();
         // a row LDLib2 built from a node's fields writes the field itself: recorded as it happens, a run of it one step
-        inspector.inspect(new Details(ids),
-                configurator -> host.recordChange("es.state_tree.editor.undo.set_property", configurator), () -> {
-                });
+        inspector.inspect(new Details(ids), host::recordRowChange, () -> {
+        });
     }
 
     private StateTreeDocument document() {

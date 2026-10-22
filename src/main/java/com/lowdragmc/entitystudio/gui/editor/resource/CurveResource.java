@@ -1,0 +1,51 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveAssetContainer;
+import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
+import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+
+/**
+ * The Curve asset — Unreal's {@code UCurveFloat}, as a browsable library resource (doc 52 §4.18.6): one float curve, which
+ * anything holding a curve may name instead of drawing its own.
+ */
+public class CurveResource extends Resource<CurveFloat> {
+
+    public static final CurveResource INSTANCE = new CurveResource();
+
+    protected CurveResource() {
+    }
+
+    @Override
+    public IGuiTexture getIcon() {
+        return Icons.CURVE;
+    }
+
+    @Override
+    public String getName() {
+        return CurveCodec.TYPE;
+    }
+
+    /** Double-click opens the curve in its own tab — see {@link CurveAssetContainer}. */
+    @Override
+    public ResourceProviderContainer<CurveFloat> createResourceProviderContainer(IResourceProvider<CurveFloat> provider) {
+        return new CurveAssetContainer(provider);
+    }
+
+    @Override
+    public Tag serializeResource(CurveFloat value, HolderLookup.Provider provider) {
+        return CurveCodec.write(value);
+    }
+
+    @Override
+    public CurveFloat deserializeResource(Tag nbt, HolderLookup.Provider provider) {
+        return nbt instanceof CompoundTag tag ? CurveCodec.read(tag) : new CurveFloat();
+    }
+}

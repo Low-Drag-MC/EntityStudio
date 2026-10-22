@@ -179,6 +179,29 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
         assertEquals(null, any.value, "no enum: nothing — Unreal's null enum");
     }
 
+    /**
+     * A file's constant this build has not got, of an enum it has: none, but still of that enum — Unreal keeps the enum
+     * beside the number — and written back as it was. Of an enum it has not got: of no enum.
+     */
+    @Test
+    void anAnyEnumOfAConstantGoneKeepsItsEnum() {
+        String gone = Mode.class.getName() + "#GONE";
+        StateTreeAnyEnum any = StateTreeAnyEnum.parse(gone);
+        assertEquals(null, any.value);
+        assertEquals(Mode.class, any.enumType());
+        assertEquals(gone, any.write());
+        assertEquals(gone, any.copy().write(), "a copy keeps what could not be read");
+        assertEquals(Mode.class, any.copy().enumType());
+        any.set(Other.FIRST);
+        assertEquals(Other.class, any.enumType(), "set: the new constant's");
+        any.set(null);
+        assertEquals(null, any.enumType(), "set to none: of no enum");
+
+        StateTreeAnyEnum missing = StateTreeAnyEnum.parse("no.such.Enum#FIRST");
+        assertEquals(null, missing.enumType());
+        assertEquals("no.such.Enum#FIRST", missing.write());
+    }
+
     @Test
     void aDistanceCompareComparesTheDistanceSquared() {
         Vec3 origin = new Vec3(10_000_000.5, 64, -3);

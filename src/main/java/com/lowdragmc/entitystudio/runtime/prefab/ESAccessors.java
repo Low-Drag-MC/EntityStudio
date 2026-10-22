@@ -25,6 +25,24 @@ public final class ESAccessors {
             ByteBufCodecs.DOUBLE, v -> v.x, ByteBufCodecs.DOUBLE, v -> v.y, ByteBufCodecs.DOUBLE, v -> v.z,
             net.minecraft.world.phys.Vec3::new);
 
+    /** An Enum Input's pair: its constant as {@code StateTreeAnyEnum} writes one, and its score. */
+    private static final com.mojang.serialization.Codec<
+            com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair> ENUM_SCORE_PAIR =
+            com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
+                    com.mojang.serialization.Codec.STRING.optionalFieldOf("value", "")
+                            .forGetter(pair -> pair.enumValue.write()),
+                    com.mojang.serialization.Codec.FLOAT.optionalFieldOf("score", 0.0f).forGetter(pair -> pair.score)
+            ).apply(instance, (value, score) -> new com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair(
+                    com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.parse(value), score)));
+    /** An Enum Input's scores: the enum's class name and the pairs in order. */
+    private static final com.mojang.serialization.Codec<
+            com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs> ENUM_SCORE_PAIRS =
+            com.mojang.serialization.codecs.RecordCodecBuilder.create(instance -> instance.group(
+                    com.mojang.serialization.Codec.STRING.optionalFieldOf("enum", "")
+                            .forGetter(com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs::enumName),
+                    ENUM_SCORE_PAIR.listOf().optionalFieldOf("data", java.util.List.of()).forGetter(pairs -> pairs.data)
+            ).apply(instance, com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs::of));
+
     private static boolean registered;
 
     private ESAccessors() {
@@ -234,7 +252,7 @@ public final class ESAccessors {
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(
                         com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::parse,
                         com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::write))
-                .copyMark(any -> com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.of(any.value))
+                .copyMark(com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::copy)
                 .build(), 100);
 
         // A state tree's range of numbers and its transform (doc 52 §4.18, Unreal's FFloatInterval and FTransform): what a
@@ -271,6 +289,28 @@ public final class ESAccessors {
         // A Java class — a state tree's Object Class Is (doc 52, Unreal's TSubclassOf): its full name on disk; a class this
         // build does not have reads as nothing. Immutable.
         AccessorRegistries.registerAccessor(classAccessor(), 100);
+
+        // A curve held in place or an asset named (doc 52 §4.18.6, Unreal's FRuntimeFloatCurve): its keys and its asset's
+        // reference (CurveCodec). Mutable — the curve editor moves its keys in place — so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.runtime.curve.RuntimeFloatCurve.class)
+                .codec(CompoundTag.CODEC.xmap(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readRuntime,
+                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeRuntime))
+                .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readRuntime,
+                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeRuntime))
+                .copyMark(curve -> curve == null ? null : curve.copy())
+                .build(), 100);
+
+        // An Enum Input's scores (doc 52 §4.18.6, Unreal's FStateTreeEnumValueScorePairs): the enum's class name and each
+        // pair's constant (StateTreeAnyEnum's form) and score; an enum or constant this build has not got is kept as written.
+        // Mutable — rows are added and scored in place — so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.class)
+                .codec(ENUM_SCORE_PAIRS)
+                .streamCodec(ByteBufCodecs.fromCodec(ENUM_SCORE_PAIRS))
+                .copyMark(pairs -> pairs == null ? null
+                        : com.lowdragmc.entitystudio.core.statetree.StateTreeStructs.copy(pairs))
+                .build(), 100);
 
         // A sense's config — registered for the BASE type, as a turn generator's is, so an ai_perception's
         // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. ⚠️ Mutable — the

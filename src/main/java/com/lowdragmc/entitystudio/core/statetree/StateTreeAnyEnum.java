@@ -18,6 +18,13 @@ public final class StateTreeAnyEnum {
     @Nullable
     public Enum<?> value;
     /**
+     * The enum while {@link #value} is null but the enum is known — a file's constant this build has not got, or an enum
+     * without constants: still a value of that enum, as Unreal's is (it keeps the enum beside the number). Not bound:
+     * bindings copy {@link #value}, as Unreal's copy the number.
+     */
+    @Nullable
+    private Class<?> typeWithoutValue;
+    /**
      * What a file said that this build cannot read (an enum or constant it does not have; {@link #value} is null), written
      * back as it was so a save without the mod that has it keeps the value.
      */
@@ -33,22 +40,34 @@ public final class StateTreeAnyEnum {
         return any;
     }
 
+    /** A new one with all this one holds, what a file said that could not be read too. */
+    public StateTreeAnyEnum copy() {
+        StateTreeAnyEnum copy = of(value);
+        copy.typeWithoutValue = typeWithoutValue;
+        copy.unresolved = unresolved;
+        return copy;
+    }
+
     /** Sets the constant — nothing for none — and forgets what a file said that could not be read. */
     public void set(@Nullable Enum<?> value) {
         this.value = value;
+        this.typeWithoutValue = null;
         this.unresolved = null;
     }
 
-    /** Unreal's {@code Initialize}: the enum's first constant, or nothing for no enum. */
+    /** Unreal's {@code Initialize}: of that enum, its first constant — or nothing for no enum. */
     public void initialize(@Nullable Class<? extends Enum<?>> type) {
         Enum<?>[] constants = type == null ? null : type.getEnumConstants();
         set(constants == null || constants.length == 0 ? null : constants[0]);
+        if (value == null) {
+            typeWithoutValue = type;
+        }
     }
 
     /** The enum this is a value of, or null. */
     @Nullable
     public Class<?> enumType() {
-        return value == null ? null : value.getDeclaringClass();
+        return value != null ? value.getDeclaringClass() : typeWithoutValue;
     }
 
     /** As saved: {@code the.enum.Class#CONSTANT}, or empty for nothing — or what was read and could not be. */
@@ -59,7 +78,10 @@ public final class StateTreeAnyEnum {
         return unresolved == null ? "" : unresolved;
     }
 
-    /** {@link #write} back; nothing for an enum or a constant this build does not have — kept to be written back. */
+    /**
+     * {@link #write} back; nothing for an enum or a constant this build does not have — kept to be written back, and a
+     * constant it does not have of an enum it has still of that enum.
+     */
     public static StateTreeAnyEnum parse(@Nullable String text) {
         StateTreeAnyEnum any = new StateTreeAnyEnum();
         int hash = text == null ? -1 : text.indexOf('#');
@@ -71,6 +93,9 @@ public final class StateTreeAnyEnum {
                         if (((Enum<?>) constant).name().equals(text.substring(hash + 1))) {
                             any.value = (Enum<?>) constant;
                         }
+                    }
+                    if (any.value == null) {
+                        any.typeWithoutValue = type;
                     }
                 }
             } catch (ClassNotFoundException | LinkageError ignored) {

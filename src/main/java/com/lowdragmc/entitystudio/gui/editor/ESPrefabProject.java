@@ -117,6 +117,7 @@ public class ESPrefabProject implements IProject {
                 com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource.INSTANCE,
                 TargetingPresetResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.CurveResource.INSTANCE,
                 GameplayCueResource.INSTANCE,
                 // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
                 // already browsable, serialisable and network-coded, and LDLib2 ships the designer that

@@ -130,9 +130,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         builtSchema = schemaShape(host.document().data().schema);
         builtIds = StateTreeEditorSettings.displayIds();
         // a change to a row built from the schema's own fields is recorded as it happens — the row's run of changes one step
-        inspector.inspect(new AssetDetails(),
-                configurator -> host.recordChange("es.state_tree.editor.undo.set_property", configurator), () -> {
-                });
+        inspector.inspect(new AssetDetails(), host::recordRowChange, () -> {
+        });
     }
 
     private final class AssetDetails implements IConfigurable {

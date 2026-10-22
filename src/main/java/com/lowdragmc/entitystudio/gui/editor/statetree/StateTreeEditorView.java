@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.configurator.StepwiseEdits;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourcePages;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -623,6 +625,14 @@ public class StateTreeEditorView extends View {
         if (before != null && !before.equals(after)) {
             record(Component.translatable(nameKey), before, after, source);
         }
+    }
+
+    /**
+     * {@link #recordChange} for a Details row that wrote a field: "Set Property", the row's run of changes one step — or, for
+     * a row that is an editor of its own ({@link StepwiseEdits}, a curve drawn in place), each of its gestures one step.
+     */
+    public void recordRowChange(Configurator row) {
+        recordChange("es.state_tree.editor.undo.set_property", row instanceof StepwiseEdits stepwise ? stepwise.editStep() : row);
     }
 
     // ------------------------------------------------------------------ closing

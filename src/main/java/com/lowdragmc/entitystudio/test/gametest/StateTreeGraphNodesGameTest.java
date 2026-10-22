@@ -76,6 +76,7 @@ import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeActorPropertyFunctions;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeFloatInputConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphEvaluator;
@@ -3982,6 +3983,121 @@ public final class StateTreeGraphNodesGameTest {
                     "the body at the place: " + heard(atThePlace.hostEntity()));
             helper.assertTrue(heard(offIt.hostEntity()).equals(List.of("Far 0")),
                     "the body six blocks off: " + heard(offIt.hostEntity()));
+        });
+    }
+
+    /**
+     * Root picks the child of highest utility: "Curved" — a Float Input of the parameter In (0.3) read through the curve
+     * asset {@code curveRef} — or "Plain", a constant 0.5. Curved is first, so it wins a tie.
+     */
+    private static StateTreeEditorData scoredByCurve(String curveRef) {
+        StateTreeEditorData data = tree();
+        data.rootParameters.add("In", float.class);
+        data.rootParameters.set("In", 0.3f);
+        StateTreeEditorState root = data.addSubTree("Root");
+        root.selectionBehavior = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior
+                .TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
+        StateTreeEditorState curved = root.addChildState("Curved");
+        curved.addTask(new FloatProbe("Curved"));
+        StateTreeEditorNode<StateTreeFloatInputConsideration> input = curved.addConsideration(
+                new StateTreeFloatInputConsideration());
+        // the drawn curve says 0.1: only the asset's can make Curved win
+        input.getNode().responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.1f);
+        input.getNode().responseCurve.curveInfo.externalCurve = AssetRef.of(curveRef);
+        data.addPropertyBinding(data.rootParametersId, "In", input.id, "input");
+        StateTreeEditorState plain = root.addChildState("Plain");
+        plain.addTask(new FloatProbe("Plain"));
+        plain.addConsideration(new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant())
+                .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant.Data>getInstanceData()
+                .constant = 0.5f;
+        return data;
+    }
+
+    /** A curve asset of one key: {@code value} everywhere. */
+    private static com.lowdragmc.entitystudio.runtime.curve.CurveFloat flatCurve(float value) {
+        com.lowdragmc.entitystudio.runtime.curve.CurveFloat curve = new com.lowdragmc.entitystudio.runtime.curve.CurveFloat();
+        curve.floatCurve.addKey(0.0f, value);
+        return curve;
+    }
+
+    /**
+     * The curve asset kind (doc 52 §4.18.6, Unreal's {@code UCurveFloat}) is a server's as well as a client's — a state tree
+     * scores on the server — and reads back what its file form writes; a Float Input on a body reads the asset its library
+     * holds under the name: 0.8 beats the constant 0.5, 0.2 does not, though the drawn curve says 0.1 for both.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aFloatInputReadsTheCurveAssetItNamesOnTheServer(GameTestHelper helper) {
+        helper.assertTrue(ESAssetKinds.byId(ESAssetKinds.CURVE_ID) == ESAssetKinds.CURVE, "the kind is named by its id");
+        helper.assertTrue(!ESAssetKinds.CURVE.isClientOnly(), "a server loads it");
+        com.lowdragmc.entitystudio.runtime.curve.CurveFloat read = ESAssetKinds.CURVE.decode("estest:read",
+                com.lowdragmc.entitystudio.runtime.curve.CurveCodec.write(flatCurve(0.7f)));
+        helper.assertTrue(read != null && read.floatCurve.numKeys() == 1 && read.floatCurve.eval(5f) == 0.7f,
+                "its file form reads back");
+        String curveRef = "estest:response";
+        StateTreeEditorData data = scoredByCurve(curveRef);
+        CompoundTag asset = StateTreeCodec.write(data);
+        ESAssets high = ESAssets.builder().server().put(ESAssetKinds.CURVE, curveRef, flatCurve(0.8f))
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
+        ESAssets low = ESAssets.builder().server().put(ESAssetKinds.CURVE, curveRef, flatCurve(0.2f))
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
+        StateTreeComponent curved = body(helper, 2, high, root -> {
+        });
+        StateTreeComponent plain = body(helper, 6, low, root -> {
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(heard(curved.hostEntity()).equals(List.of("Curved 0")),
+                    "the asset's 0.8: " + heard(curved.hostEntity()));
+            helper.assertTrue(heard(plain.hostEntity()).equals(List.of("Plain 0")),
+                    "the asset's 0.2: " + heard(plain.hostEntity()));
+        });
+    }
+
+    /**
+     * Root picks the child of highest utility: "Scored" by an Enum Input of the parameter Day — Tuesday 0.9, Monday 0.1 — or
+     * "Plain", a constant 0.5. The body whose Day is Tuesday is Scored; Monday's, Plain; Friday's, which no pair holds, scores
+     * 0 and is Plain too.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anEnumInputScoresByTheValueItIsBoundTo(GameTestHelper helper) {
+        java.util.function.Function<java.time.DayOfWeek, StateTreeEditorData> scored = day -> {
+            StateTreeEditorData data = tree();
+            data.rootParameters.add("Day", java.time.DayOfWeek.class);
+            data.rootParameters.set("Day", day);
+            StateTreeEditorState root = data.addSubTree("Root");
+            root.selectionBehavior = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior
+                    .TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
+            StateTreeEditorState scoredState = root.addChildState("Scored");
+            scoredState.addTask(new FloatProbe("Scored"));
+            StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput> input =
+                    scoredState.addConsideration(
+                            new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput());
+            com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings.bind(data,
+                    com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(data.rootParametersId, "Day"),
+                    com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath.parse(input.id, "input"));
+            var pairs = input.getNode().enumValueScorePairs;
+            pairs.data.add(com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair.of(
+                    java.time.DayOfWeek.TUESDAY, 0.9f));
+            pairs.data.add(com.lowdragmc.entitystudio.core.statetree.StateTreeEnumValueScorePairs.Pair.of(
+                    java.time.DayOfWeek.MONDAY, 0.1f));
+            StateTreeEditorState plain = root.addChildState("Plain");
+            plain.addTask(new FloatProbe("Plain"));
+            plain.addConsideration(new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant())
+                    .<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.Constant.Data>getInstanceData()
+                    .constant = 0.5f;
+            return data;
+        };
+        StateTreeComponent tuesday = body(helper, 2, scored.apply(java.time.DayOfWeek.TUESDAY));
+        StateTreeComponent monday = body(helper, 5, scored.apply(java.time.DayOfWeek.MONDAY));
+        StateTreeComponent friday = body(helper, 8, scored.apply(java.time.DayOfWeek.FRIDAY));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(heard(tuesday.hostEntity()).equals(List.of("Scored 0")),
+                    "Tuesday, 0.9: " + heard(tuesday.hostEntity()));
+            helper.assertTrue(heard(monday.hostEntity()).equals(List.of("Plain 0")),
+                    "Monday, 0.1: " + heard(monday.hostEntity()));
+            helper.assertTrue(heard(friday.hostEntity()).equals(List.of("Plain 0")),
+                    "Friday, held by no pair: " + heard(friday.hostEntity()));
         });
     }
 
