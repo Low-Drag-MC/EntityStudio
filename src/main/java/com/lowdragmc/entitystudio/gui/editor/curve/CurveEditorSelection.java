@@ -116,13 +116,6 @@ public final class CurveEditorSelection {
         flags.clear();
     }
 
-    /** Takes the given parts off every key — what a Shift marquee does before it adds. */
-    public void removeEverywhere(int parts) {
-        for (RichCurveKey key : List.copyOf(keys)) {
-            remove(key, parts);
-        }
-    }
-
     /** Unreal's {@code FSelectionCleanser}: keys no longer in the curve dropped. */
     public void retainKeysOf(RichCurve curve) {
         for (int i = keys.size() - 1; i >= 0; i--) {

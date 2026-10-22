@@ -276,7 +276,7 @@ public final class ESAccessors {
         // build does not have reads as nothing. Immutable.
         AccessorRegistries.registerAccessor(classAccessor(), 100);
 
-        // A curve, held where it is used (doc 53, Unreal's FRichCurve): its packed keys (CurveCodec). Mutable — the curve
+        // A curve, held where it is used (doc 53, Unreal's FRichCurve): its packed keys (RichCurveCodec). Mutable — the curve
         // editor moves its keys in place — so a copy has to be a new one.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.curve.RichCurve.class)
                 .codec(CompoundTag.CODEC.xmap(com.lowdragmc.entitystudio.core.curve.RichCurveCodec::readCurve,

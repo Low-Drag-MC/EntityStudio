@@ -56,7 +56,7 @@ public final class CurvePresets {
     private CurvePresets() {
     }
 
-    /** A new Linear: (0, 0) to (1, 1) — what a blend's curve starts as when it is picked to be drawn. */
+    /** A new Linear: (0, 0) to (1, 1) — what a blend's curve of no keys is shown as, the line it plays. */
     public static RichCurve linear() {
         return line(0, 1);
     }

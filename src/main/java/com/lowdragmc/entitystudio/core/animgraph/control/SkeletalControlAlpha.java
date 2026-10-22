@@ -37,18 +37,4 @@ public final class SkeletalControlAlpha extends AlphaSettings {
     @Configurable(name = "es.skeletal_control.lod_threshold", tips = "es.skeletal_control.lod_threshold.tips")
     @ConfigNumber(range = {-1, 8}, wheel = 1)
     public int lodThreshold = -1;
-
-    @Override
-    public void copyInto(AlphaSettings into) {
-        super.copyInto(into);
-        if (into instanceof SkeletalControlAlpha control) {
-            control.lodThreshold = lodThreshold;
-        }
-    }
-
-    public SkeletalControlAlpha copy() {
-        SkeletalControlAlpha copy = new SkeletalControlAlpha();
-        copyInto(copy);
-        return copy;
-    }
 }

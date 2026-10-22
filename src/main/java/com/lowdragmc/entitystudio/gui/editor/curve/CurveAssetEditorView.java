@@ -149,17 +149,8 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
 
     // ---- the document ----
 
-    /** The copy being edited. */
-    public CurveFloat working() {
-        return working;
-    }
-
     public boolean isDirty() {
         return version != savedVersion;
-    }
-
-    public boolean isWritable() {
-        return writable;
     }
 
     /** The library path it was opened from; the tab's title. */

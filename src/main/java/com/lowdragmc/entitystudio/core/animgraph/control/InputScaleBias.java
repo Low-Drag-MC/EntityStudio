@@ -26,9 +26,4 @@ public final class InputScaleBias {
         float result = value * scale + bias;
         return result < 0f ? 0f : result > 1f ? 1f : result;
     }
-
-    public void copyInto(InputScaleBias into) {
-        into.scale = scale;
-        into.bias = bias;
-    }
 }

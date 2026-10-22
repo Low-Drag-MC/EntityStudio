@@ -719,8 +719,14 @@ public final class CurveEditor {
     /** The selected keys' time or value when they all share it, else null — Unreal's "Multiple Values". */
     @Nullable
     public Float sharedKeyValue(boolean time) {
+        return shared(selectedKeys(), time);
+    }
+
+    /** {@code keys}' time or value when they all share it, else null; null for none. */
+    @Nullable
+    static Float shared(Iterable<RichCurveKey> keys, boolean time) {
         Float shared = null;
-        for (RichCurveKey key : selectedKeys()) {
+        for (RichCurveKey key : keys) {
             float value = time ? key.time : key.value;
             if (shared == null) {
                 shared = value;

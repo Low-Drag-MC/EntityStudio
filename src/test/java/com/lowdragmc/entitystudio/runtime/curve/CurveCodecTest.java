@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Curves on disk</b> ({@link CurveCodec}) — a library curve and a curve held where it is used, every field of every key,
- * packed, and what a broken file reads as.
+ * <b>Curves on disk</b> ({@link CurveCodec}, {@link RichCurveCodec}) — a library curve and a curve held where it is used,
+ * every field of every key, packed, and what a broken file reads as.
  */
 class CurveCodecTest {
 
@@ -142,7 +142,7 @@ class CurveCodecTest {
         assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(read.key(1).arriveTangentWeight));
     }
 
-    /** No more keys than {@link CurveCodec#MAX_KEYS} are read, whatever a file says. */
+    /** No more keys than {@link RichCurveCodec#MAX_KEYS} are read, whatever a file says. */
     @Test
     void aFileOfTooManyKeysIsReadUpToTheCap() {
         int[] bits = new int[RichCurveCodec.MAX_KEYS + 5];

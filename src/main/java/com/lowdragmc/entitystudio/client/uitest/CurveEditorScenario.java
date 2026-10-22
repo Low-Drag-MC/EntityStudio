@@ -48,9 +48,10 @@ import java.time.DayOfWeek;
 import java.util.function.Function;
 
 /**
- * <b>The curve editors and the score table</b> (doc 52 §4.18.6): a Float Input's Response Curve drawn in Details — Unreal's
- * legacy {@code SCurveEditor} gestures, its pop-out window over the same curve, a curve asset named in its place (read-only,
- * converted back), one created from it — and an Enum Input's score per value. Each group's name says what it proves.
+ * <b>The curve row and the score table</b> (doc 52 §4.18.6, doc 53): a Float Input's Response Curve drawn in Details — Unreal's
+ * legacy {@code SCurveEditor} gestures, its keys as elements, the key fields typed into, the pop-out window over the same curve,
+ * the library's presets loaded, a copy saved, a library curve dropped on — and an Enum Input's score per value. Each group's
+ * name says what it proves.
  */
 @LDLRegisterClient(name = "es_curve_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -229,6 +230,29 @@ public class CurveEditorScenario implements UIScenario {
             g.waitUntil("the field let go", ctx -> !valueField(ctx).isFocused())
                     .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .waitUntil("one undo puts it back", ctx -> drawn(ctx).key(1).value == (float) ctx.get(VALUE));
+        });
+
+        s.group("of two keys a press is on both of, it takes the one nearer the mouse, though the other is selected and drawn "
+                + "over it", g -> {
+            // past the double-click time since the last click on the plot, which would open the editor window
+            g.waitMs(300).keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+            EsUiTest.clickPoint(g, "Shift+click on the line 10 px right of the first key", ctx -> rightOf(keyPoint(ctx, 0), 10));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.waitUntil("four keys, the new one alone selected", ctx -> drawn(ctx).numKeys() == 4
+                            && curveEditor(ctx).selectedKeys().equals(java.util.List.of(drawn(ctx).key(1))))
+                    .check("4 px right of the first key is on the new key too: within half its grab square of both", ctx -> {
+                        float[] press = rightOf(keyPoint(ctx, 0), 4);
+                        float[] first = keyPoint(ctx, 0);
+                        float[] second = keyPoint(ctx, 1);
+                        float half = (11 + 4) / 2f;
+                        return Math.abs(press[0] - first[0]) <= half && Math.abs(press[1] - first[1]) <= half
+                                && Math.abs(press[0] - second[0]) <= half && Math.abs(press[1] - second[1]) <= half;
+                    });
+            EsUiTest.clickPoint(g, "click 4 px right of the first key", ctx -> rightOf(keyPoint(ctx, 0), 4));
+            g.waitUntil("the first key alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
+                            java.util.List.of(drawn(ctx).key(0))))
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("undone: the three keys", ctx -> drawn(ctx).numKeys() == 3);
         });
 
         s.group("a double-click on a Fit button is two presses of it, as Unreal's button takes one: no editor window", g -> {
@@ -485,7 +509,11 @@ public class CurveEditorScenario implements UIScenario {
 
     /** Three pixels right of {@code at}: on the key still, not on its centre. */
     private static float[] beside(float[] at) {
-        return new float[]{at[0] + 3, at[1]};
+        return rightOf(at, 3);
+    }
+
+    private static float[] rightOf(float[] at, float pixels) {
+        return new float[]{at[0] + pixels, at[1]};
     }
 
     /** Within a couple of pixels' worth of the view: a key put where the mouse was. */

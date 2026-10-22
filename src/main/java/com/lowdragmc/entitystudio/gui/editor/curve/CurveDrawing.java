@@ -24,6 +24,12 @@ import java.util.List;
  */
 public final class CurveDrawing {
 
+    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, a screen pixel out. */
+    static final int HOVER_COLOR = 0xCCFFFFFF;
+    /** A marquee's inside and its edge. */
+    static final int MARQUEE_FILL = 0x26FFFFFF;
+    static final int MARQUEE_BORDER = 0xB3FFFFFF;
+
     /** A mitre longer than this, in widths, is cut: the two segments end square there instead. */
     private static final float MITER_LIMIT = 4f;
     private static final float EPSILON = 1e-4f;
@@ -269,7 +275,7 @@ public final class CurveDrawing {
 
     /** Enough sides that a circle's are shorter than two pixels: round however close it is looked at. */
     private static int sides(float radius, float pixel) {
-        return Math.max(12, Math.min(96, (int) Math.ceil(Math.PI * radius / pixel)));
+        return Math.clamp((long) Math.ceil(Math.PI * radius / pixel), 12, 96);
     }
 
     /**

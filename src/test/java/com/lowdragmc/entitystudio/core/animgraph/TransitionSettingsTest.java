@@ -195,12 +195,12 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ Custom with no curve, or with the straight line picking Custom starts it as, is <b>exactly
-     * linear</b> — Unreal's Custom with no curve falls through to linear — so switching the mode alone
-     * cannot change a blend.
+     * ⚠️ Custom with no curve — shown as the Linear it plays — or with the Linear preset loaded into
+     * it is <b>exactly linear</b> — Unreal's Custom with no curve falls through to linear — so
+     * switching the mode alone cannot change a blend.
      */
     @Test
-    void customWithNoCurveOrTheStartingLineIsExactlyLinear() {
+    void customWithNoCurveOrTheLinearPresetIsExactlyLinear() {
         AnimGraphInstance instance = machine(Map.of("blendMode", AlphaBlendOption.CUSTOM.name()));
         fire(instance);
         instance.update(0.4f);
@@ -271,15 +271,15 @@ class TransitionSettingsTest {
     }
 
     /**
-     * Custom with no curve, or still the straight line it starts as, is legal and plays linearly,
-     * but it is almost certainly an author who picked the mode and never dragged anything, so the
-     * compile says so — and says nothing of a curve that was drawn.
+     * Custom with no curve is legal and plays linearly, but it is almost certainly an author who
+     * picked the mode and never drew anything, so the compile says so — and says nothing of a curve
+     * someone put there, even the Linear preset: picking Custom keeps the curve as no keys.
      */
     @Test
     void customWithAnUndrawnCurveIsWarnedAbout() {
         assertTrue(neverDrawnWarned(Map.of()), "no curve");
-        assertTrue(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear()))),
-                "the line it starts as");
+        assertFalse(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear()))),
+                "the Linear preset, loaded");
         assertFalse(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(DRAWN))), "a drawn one");
     }
 

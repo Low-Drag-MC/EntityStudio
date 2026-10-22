@@ -76,12 +76,4 @@ public class AlphaSettings {
     public boolean readsCurve() {
         return alphaInputType == AlphaInputType.Curve && !alphaCurveName.isEmpty();
     }
-
-    public void copyInto(AlphaSettings into) {
-        into.alphaInputType = alphaInputType;
-        alphaScaleBias.copyInto(into.alphaScaleBias);
-        alphaBoolBlend.copyInto(into.alphaBoolBlend);
-        into.alphaCurveName = alphaCurveName;
-        alphaScaleBiasClamp.copyInto(into.alphaScaleBiasClamp);
-    }
 }

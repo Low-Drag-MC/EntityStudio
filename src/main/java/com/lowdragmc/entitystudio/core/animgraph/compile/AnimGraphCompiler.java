@@ -30,7 +30,6 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.curve.CurvePresets;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
@@ -879,18 +878,12 @@ public final class AnimGraphCompiler {
     private com.lowdragmc.entitystudio.core.animgraph.BlendListSettings blendListSettings(IRNode node) {
         var settings = new com.lowdragmc.entitystudio.core.animgraph.BlendListSettings();
         SettingsOptions.read(node, "", settings);
-        if (settings.blendType == AlphaBlendOption.CUSTOM && neverDrawn(settings.customBlendCurve)) {
+        // a Custom curve of no keys — the Linear it is shown as, never edited — is legal and linear, but almost certainly
+        // an author who picked the mode and never drew anything
+        if (settings.blendType == AlphaBlendOption.CUSTOM && settings.customBlendCurve.isEmpty()) {
             report.warning(node.id(), "blend type is Custom but its curve was never drawn, so the blend is linear");
         }
         return settings;
-    }
-
-    /**
-     * A Custom curve nobody drew: no keys, or still the straight line picking Custom starts it as — legal, and linear, but
-     * almost certainly an author who picked the mode and never dragged anything.
-     */
-    private static boolean neverDrawn(RichCurve curve) {
-        return curve.isEmpty() || curve.equals(CurvePresets.linear());
     }
 
     /** A blend list's blend profile slot, or −1 for none: a slot is registered only when one is named. */
@@ -1115,7 +1108,7 @@ public final class AnimGraphCompiler {
         // from a newer build, a truncated line — reads as no keys, linear, rather than failing a
         // compile: a blend shape is a look.
         RichCurve blendCurve = RichCurveCodec.fromText(wire.stringAttr("curve", ""));
-        if (blendMode == AlphaBlendOption.CUSTOM && neverDrawn(blendCurve)) {
+        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isEmpty()) {
             report.warning(wire.fromNode(), "transition blend mode is Custom but its curve was"
                     + " never drawn, so the blend is linear");
         }

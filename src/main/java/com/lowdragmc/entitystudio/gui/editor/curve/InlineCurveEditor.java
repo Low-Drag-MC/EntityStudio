@@ -6,12 +6,10 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -58,9 +56,9 @@ import java.util.Map;
  * <p>Drawn as Unreal draws it: before the first key and after the last a flat line whatever the extrapolation, a curve with
  * fewer than two keys flat at its value at 0, Cubic sampled a pixel at a time, a None segment not at all; the tangent handles
  * 60 pixels out along each tangent, for selected keys whose segment on either side is cubic; lines and shapes with soft edges
- * ({@link CurveDrawing}). The keys and handles are elements of their own ({@link CurvePoints}): what the mouse is over — ringed
- * — and what a press is on are LDLib2's to find. A curve that cannot be edited — in a document that is not writable — is faded
- * and takes no edit, only pan, zoom and fit.
+ * ({@link CurveDrawing}). The keys and handles are elements of their own ({@link CurvePoints}): what the mouse is over — marked
+ * in its own shape — and what a press is on are LDLib2's to find. A curve that cannot be edited — in a document that is not
+ * writable — is faded and takes no edit, only pan, zoom and fit.
  *
  * <p>A time or a value typed into the key fields moves the keys as it is typed — back where they were while it is no number
  * they can take — and is one edit when the typing ends, none if it moved nothing.
@@ -95,8 +93,8 @@ public class InlineCurveEditor extends UIElement {
     private static final float KEY_SIZE = 11f;
     private static final float TANGENT_SIZE = 7f;
     private static final float CURVE_SIZE = 12f;
-    /** How far past a key's or a handle's shape it can still be grabbed, each side. */
-    private static final float HIT_PADDING = 2f;
+    /** How much wider than a key's or a handle's shape it can still be grabbed across, half each side. */
+    private static final float HIT_PADDING = 4f;
     private static final float CURVE_THICKNESS = 1f;
     private static final float KEY_OUTLINE_WIDTH = 1f;
     private static final float FIT_MARGIN = 0.05f;
@@ -128,10 +126,6 @@ public class InlineCurveEditor extends UIElement {
     private static final int TANGENT_COLOR = 0xFF00D6DB;
     /** {@code CurveEd.TangentColorSelected} (1, 1, 0). */
     private static final int TANGENT_SELECTED_COLOR = 0xFFFFFF00;
-    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, a screen pixel out. */
-    private static final int HOVER_COLOR = 0xCCFFFFFF;
-    private static final int MARQUEE_FILL = 0x26FFFFFF;
-    private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
     /** Unreal's {@code EDragState}. */
     private enum DragState {
@@ -197,7 +191,7 @@ public class InlineCurveEditor extends UIElement {
     @Nullable
     private Float collisionWarned;
 
-    /** The curve last shown: another one (an undo, the asset named instead) is Unreal's {@code SetCurveOwner} again. */
+    /** The curve last shown: another one (an undo makes it anew) is Unreal's {@code SetCurveOwner} again. */
     @Nullable
     private RichCurve shownCurve;
     private boolean shownEditable;
@@ -252,8 +246,8 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Follows the owner — Unreal's {@code SetCurveOwner} when the curve is another one (an undo makes it anew, an asset named
-     * takes its place): the selection kept only where its keys still are, and the view framed again (auto-frame is on).
+     * Follows the owner — Unreal's {@code SetCurveOwner} when the curve is another one (an undo makes it anew): the selection
+     * kept only where its keys still are, and the view framed again (auto-frame is on).
      */
     private void followOwner() {
         RichCurve curve = curve();
@@ -477,10 +471,6 @@ public class InlineCurveEditor extends UIElement {
         return List.copyOf(selectedKeys);
     }
 
-    List<SelectedTangent> selectedTangents() {
-        return List.copyOf(selectedTangents);
-    }
-
     private void emptyAllSelection() {
         selectedKeys.clear();
         selectedTangents.clear();
@@ -522,7 +512,8 @@ public class InlineCurveEditor extends UIElement {
 
     /**
      * The key the press began on — Unreal's {@code HitTestKeys} at the press, the point under the mouse being LDLib2's to find
-     * ({@link CurvePoints}): the one drawn on top, a selected key over the rest, a key over a handle.
+     * ({@link CurvePoints}): the nearest centre, the later drawn of two as near — a selected key over the rest, a key over a
+     * handle.
      */
     @Nullable
     private RichCurveKey pressedKey() {
@@ -1168,20 +1159,7 @@ public class InlineCurveEditor extends UIElement {
     }
 
     private void openMenu(TreeBuilder.Menu menu, float screenX, float screenY) {
-        var mui = getModularUI();
-        if (mui == null) {
-            return;
-        }
-        var offset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(screenX, screenY));
-        var contextMenu = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
-                .setOnNodeClicked(node -> {
-                    owner.gestureStarted();
-                    TreeBuilder.Menu.handle(node);
-                });
-        contextMenu.addClass("__node-graph-view_context-menu__");
-        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
-        mui.ui.rootElement.addChild(contextMenu);
+        CurveEditorPanel.openContextMenu(this, menu, screenX, screenY, owner::gestureStarted);
     }
 
     // ------------------------------------------------------------------------------------------------------------ hover text
@@ -1346,16 +1324,7 @@ public class InlineCurveEditor extends UIElement {
 
     @Nullable
     private Float shared(boolean time) {
-        Float shared = null;
-        for (RichCurveKey key : selectedKeys) {
-            float value = time ? key.time : key.value;
-            if (shared == null) {
-                shared = value;
-            } else if (shared != value) {
-                return null;
-            }
-        }
-        return shared;
+        return CurveEditor.shared(selectedKeys, time);
     }
 
     @Nullable
@@ -1538,8 +1507,8 @@ public class InlineCurveEditor extends UIElement {
             float y = Math.min(mouseDownY, mouseMoveY);
             float w = Math.abs(mouseMoveX - mouseDownX);
             float h = Math.abs(mouseMoveY - mouseDownY);
-            DrawerHelper.drawSolidRect(graphics, left + x, top + y, w, h, MARQUEE_FILL);
-            DrawerHelper.drawBorder(graphics, left + x, top + y, w, h, MARQUEE_BORDER, 1);
+            DrawerHelper.drawSolidRect(graphics, left + x, top + y, w, h, CurveDrawing.MARQUEE_FILL);
+            DrawerHelper.drawBorder(graphics, left + x, top + y, w, h, CurveDrawing.MARQUEE_BORDER, 1);
         }
     }
 
@@ -1694,7 +1663,7 @@ public class InlineCurveEditor extends UIElement {
                             KEY_OUTLINE_WIDTH);
                     int type = arrival ? CurveEditorSelection.ARRIVE : CurveEditorSelection.LEAVE;
                     if (interactive) {
-                        points.add(key, type, x, y, TANGENT_SIZE + 2 * HIT_PADDING);
+                        points.add(key, type, x, y, TANGENT_SIZE + HIT_PADDING);
                     }
                     if (hovered != null && hovered.key() == key && hovered.type() == type) {
                         markShape = CurveDrawing.Shape.CIRCLE;
@@ -1718,7 +1687,7 @@ public class InlineCurveEditor extends UIElement {
                 CurveDrawing.Shape.DIAMOND.fill(graphics, pixel, left + keyX, top + keyY, KEY_SIZE, fill, KEY_OUTLINE,
                         KEY_OUTLINE_WIDTH);
                 if (interactive) {
-                    points.add(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE + 2 * HIT_PADDING);
+                    points.add(key, CurveEditorSelection.KEY, keyX, keyY, KEY_SIZE + HIT_PADDING);
                 }
                 if (hovered != null && hovered.key() == key && hovered.isKey()) {
                     markShape = CurveDrawing.Shape.DIAMOND;
@@ -1730,7 +1699,7 @@ public class InlineCurveEditor extends UIElement {
         }
         points.end();
         if (markShape != null) {
-            markShape.around(graphics, pixel, markX, markY, markSize, pixel, HOVER_COLOR, 1f);
+            markShape.around(graphics, pixel, markX, markY, markSize, pixel, CurveDrawing.HOVER_COLOR, 1f);
         }
     }
 

@@ -19,13 +19,4 @@ public final class TwoWayBlendSettings extends AlphaSettings {
     @Configurable(name = "es.blend.always_update_children", tips = "es.blend.always_update_children.tips")
     @PinHiddenByDefault
     public boolean alwaysUpdateChildren = false;
-
-    @Override
-    public void copyInto(AlphaSettings into) {
-        super.copyInto(into);
-        if (into instanceof TwoWayBlendSettings blend) {
-            blend.resetChildOnActivation = resetChildOnActivation;
-            blend.alwaysUpdateChildren = alwaysUpdateChildren;
-        }
-    }
 }

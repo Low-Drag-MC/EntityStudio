@@ -122,20 +122,4 @@ public final class InputScaleBiasClamp {
     static float interpTo(float current, float target, float deltaSeconds, float speed) {
         return com.lowdragmc.entitystudio.core.ik.IkMath.interpTo(current, target, deltaSeconds, speed);
     }
-
-    public void copyInto(InputScaleBiasClamp into) {
-        into.mapRange = mapRange;
-        into.inRangeMin = inRangeMin;
-        into.inRangeMax = inRangeMax;
-        into.outRangeMin = outRangeMin;
-        into.outRangeMax = outRangeMax;
-        into.scale = scale;
-        into.bias = bias;
-        into.clampResult = clampResult;
-        into.clampMin = clampMin;
-        into.clampMax = clampMax;
-        into.interpResult = interpResult;
-        into.interpSpeedIncreasing = interpSpeedIncreasing;
-        into.interpSpeedDecreasing = interpSpeedDecreasing;
-    }
 }

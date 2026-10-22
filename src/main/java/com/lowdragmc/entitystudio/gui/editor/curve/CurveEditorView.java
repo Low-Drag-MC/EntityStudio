@@ -8,9 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.curve.CurveViewGeometry.DrawParams;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveViewGeometry.Point;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveViewGeometry.Space;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveViewGeometry.TangentSolver;
-import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -48,8 +46,8 @@ import java.util.List;
  * by their interpolation (square Constant, triangle Linear, diamond Cubic); handles 60 pixels out, or at the true control point
  * for a weighted side; the time grid from the snapping rate, the value grid automatic or at the chosen spacing; the curve's name
  * in the corner; lines and shapes with soft edges ({@link CurveDrawing}). The keys and handles are elements of their own
- * ({@link CurvePoints}): what the mouse is over — ringed — and what a press is on are LDLib2's to find. A curve that takes no
- * edit is faded and nothing on it can be selected.
+ * ({@link CurvePoints}): what the mouse is over — marked in its own shape — and what a press is on are LDLib2's to find. A curve
+ * that takes no edit is faded and nothing on it can be selected.
  */
 public class CurveEditorView extends UIElement {
 
@@ -73,10 +71,6 @@ public class CurveEditorView extends UIElement {
     private static final int VALUE_INDICATOR = 0x99CBCBCB;
     /** {@code UCurveEditorSettings::SelectionColor}. */
     private static final int SELECTION_COLOR = 0xFFFFFFFF;
-    /** The mark round the key or handle the mouse is over — what a press there takes — in its shape, a screen pixel out. */
-    private static final int HOVER_COLOR = 0xCCFFFFFF;
-    private static final int MARQUEE_FILL = 0x26FFFFFF;
-    private static final int MARQUEE_BORDER = 0xB3FFFFFF;
 
     /** What a press is doing — Unreal's drag operations. */
     private enum Gesture {
@@ -341,11 +335,6 @@ public class CurveEditorView extends UIElement {
         }
     }
 
-    /** Whether the curve is hovered — Unreal's {@code GetHoveredCurve}, for one curve. */
-    public boolean isCurveHovered() {
-        return curveHovered;
-    }
-
     private void onHoverTooltips(UIEvent event) {
         if (cachedToolTip != null && CurveEditorSettings.toolTips() && gesture == Gesture.NONE) {
             event.hoverTooltips = new HoverTooltips(cachedToolTip, null, null, null);
@@ -383,7 +372,7 @@ public class CurveEditorView extends UIElement {
         cardinalKey = null;
         changeName = null;
         changeOpen = false;
-        // the point pressed — Unreal's HitPoint, the nearest of those under the mouse (CurvePoints), the one ringed — taken now
+        // the point pressed — Unreal's HitPoint, the nearest of those under the mouse (CurvePoints), the one marked — taken now
         CurvePoints.Point point = editor.editable() ? points.pressed(event.target, (float) x, (float) y) : null;
         pressedKey = point == null ? null : point.key();
         pressedType = point == null ? 0 : point.type();
@@ -613,7 +602,6 @@ public class CurveEditorView extends UIElement {
             return;
         }
         double x = localX(event.x);
-        double y = localY(event.y);
         try {
             if (cancelled) {
                 return;
@@ -621,7 +609,7 @@ public class CurveEditorView extends UIElement {
             if (dragging) {
                 endDrag();
             } else {
-                click(x, y, event.x, event.y);
+                click(x, event.x, event.y);
             }
         } finally {
             if (changeOpen) {
@@ -672,7 +660,7 @@ public class CurveEditorView extends UIElement {
      * the container's: left on the curve but no point selects all its keys; left on nothing with no modifier clears the
      * selection; right selects the point under it as a left press would and opens the menu.
      */
-    private void click(double x, double y, float screenX, float screenY) {
+    private void click(double x, float screenX, float screenY) {
         boolean shift = isShiftDown();
         boolean alt = isAltDown();
         boolean control = isCtrlDown();
@@ -788,7 +776,7 @@ public class CurveEditorView extends UIElement {
         menu.leaf("es.curve_editor.select_all_keys", editor::selectAllKeys);
         menu.leaf("es.curve_editor.filter", panel::openFilterDialog);
         menu.leaf("es.curve_editor.fit", panel::zoomToFit);
-        openMenu(menu, screenX, screenY);
+        CurveEditorPanel.openContextMenu(this, menu, screenX, screenY, () -> {});
     }
 
     /** The context menu's order: Cycle, Cycle with Offset, Oscillate, Linear, Constant. */
@@ -798,21 +786,6 @@ public class CurveEditorView extends UIElement {
                 RichCurveExtrapolation.CONSTANT}) {
             panel.extrapolationEntry(menu, mode, pre);
         }
-    }
-
-    private void openMenu(TreeBuilder.Menu menu, float screenX, float screenY) {
-        var mui = getModularUI();
-        if (mui == null) {
-            return;
-        }
-        var offset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(screenX, screenY));
-        var contextMenu = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
-                .setOnNodeClicked(TreeBuilder.Menu::handle);
-        contextMenu.setId("es_curve_context_menu");
-        contextMenu.addClass("__node-graph-view_context-menu__");
-        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
-        mui.ui.rootElement.addChild(contextMenu);
     }
 
     // ------------------------------------------------------------------------------------------------------------ drawing
@@ -848,8 +821,10 @@ public class CurveEditorView extends UIElement {
             double y = Math.min(marqueeStartY, currentY);
             double w = Math.abs(currentX - marqueeStartX);
             double h = Math.abs(currentY - marqueeStartY);
-            DrawerHelper.drawSolidRect(graphics, (float) (left + x), (float) (top + y), (float) w, (float) h, MARQUEE_FILL);
-            DrawerHelper.drawBorder(graphics, (float) (left + x), (float) (top + y), (float) w, (float) h, MARQUEE_BORDER, 1);
+            DrawerHelper.drawSolidRect(graphics, (float) (left + x), (float) (top + y), (float) w, (float) h,
+                    CurveDrawing.MARQUEE_FILL);
+            DrawerHelper.drawBorder(graphics, (float) (left + x), (float) (top + y), (float) w, (float) h,
+                    CurveDrawing.MARQUEE_BORDER, 1);
         }
     }
 
@@ -964,7 +939,7 @@ public class CurveEditorView extends UIElement {
      * Unreal's {@code DrawCurves} points ({@code SInteractiveCurveEditorView.cpp:850-898}): each handle's line from its rim to
      * its key, under everything; the handles; then the keys, the selected ones on top — white when selected, else the curve's
      * colour brightened. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}), placed in the order drawn
-     * so that the one on top is the one taken; the one the mouse is over ringed.
+     * so that of two as near the mouse the one on top is the one taken; the one the mouse is over marked in its own shape.
      */
     private void drawPoints(GuiGraphics graphics, float pixel, DrawParams params, float left, float top, int brightened,
                             float mouseX, float mouseY) {
@@ -1015,7 +990,7 @@ public class CurveEditorView extends UIElement {
         points.end();
         if (marked != null) {
             shape(marked).around(graphics, pixel, (float) (left + marked.x()), (float) (top + marked.y()),
-                    drawnSize(marked), pixel, HOVER_COLOR, 1f);
+                    drawnSize(marked), pixel, CurveDrawing.HOVER_COLOR, 1f);
         }
     }
 
@@ -1031,9 +1006,13 @@ public class CurveEditorView extends UIElement {
         };
     }
 
-    /** How big a point is drawn: a Constant key's square 9 within its 11. */
+    /** How big a point is drawn: a Constant key's square 9 within its 11, a handle's ring a unit inside its size. */
     private static float drawnSize(Point point) {
-        return shape(point) == CurveDrawing.Shape.SQUARE ? 9 : (float) point.size();
+        return switch (shape(point)) {
+            case SQUARE -> 9;
+            case CIRCLE -> (float) point.size() - 1;
+            default -> (float) point.size();
+        };
     }
 
     /** Unreal's caption ({@code SCurveEditorViewAbsolute.cpp:19-33}): the curve's name at the top right, in its colour. */
@@ -1043,17 +1022,19 @@ public class CurveEditorView extends UIElement {
         text(graphics, name, left + (float) space.width - 15 - width, top + 10, color);
     }
 
+    // grid lines a unit wide, centred on where they are, as the keys on them are
+
     private static void vertical(GuiGraphics graphics, float x, float y1, float y2, int color) {
-        DrawerHelper.drawSolidRect(graphics, x, y1, 1, y2 - y1, color);
+        DrawerHelper.drawSolidRect(graphics, x - 0.5f, y1, 1, y2 - y1, color);
     }
 
     private static void horizontal(GuiGraphics graphics, float x1, float x2, float y, int color) {
-        DrawerHelper.drawSolidRect(graphics, x1, y, x2 - x1, 1, color);
+        DrawerHelper.drawSolidRect(graphics, x1, y - 0.5f, x2 - x1, 1, color);
     }
 
     private static void dashed(GuiGraphics graphics, float x1, float x2, float y) {
         for (float x = x1; x < x2; x += 10) {
-            DrawerHelper.drawSolidRect(graphics, x, y, Math.min(5, x2 - x), 1, VALUE_INDICATOR);
+            DrawerHelper.drawSolidRect(graphics, x, y - 0.5f, Math.min(5, x2 - x), 1, VALUE_INDICATOR);
         }
     }
 

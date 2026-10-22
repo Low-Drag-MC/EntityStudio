@@ -494,7 +494,7 @@ final class CurveViewGeometry {
 
         private void solveConstantWeight(double pixelDeltaX, double pixelDeltaY, float displayRatio, boolean arrive,
                                          float initialTangent) {
-            final float pixelLength = arrive ? -60.0f : 60.f;
+            final float pixelLength = (float) (arrive ? -TANGENT_LENGTH_PX : TANGENT_LENGTH_PX);
             final float slope = initialTangent * -displayRatio;
             double[] offset = vectorFromSlopeAndLength(slope, pixelLength);
             double newX = mendNearlyZeroX(arrive, offset[0] + pixelDeltaX);

@@ -61,11 +61,4 @@ public final class InputAlphaBoolBlend {
         blend.update(deltaSeconds);
         return blend.blendedValue();
     }
-
-    public void copyInto(InputAlphaBoolBlend into) {
-        into.blendInTime = blendInTime;
-        into.blendOutTime = blendOutTime;
-        into.blendOption = blendOption;
-        into.customCurve = customCurve;
-    }
 }

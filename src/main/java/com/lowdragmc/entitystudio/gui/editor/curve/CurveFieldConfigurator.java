@@ -50,15 +50,14 @@ import java.util.function.Supplier;
  * Nothing is linked: a curve copied in stays as it is when the library's changes, and the field needs no library curve to
  * exist (the user's ruling, doc 53 §2). Each gesture in the plot or the window, each load or drop, is one undo step.
  *
- * <p>Laid out below the name, the whole row wide, rather than in the value column beside it as in Unreal: a fixed-size plot in
- * this panel's value slot overflows it (see {@code BlendCurveConfigurator}).
+ * <p>Laid out below the name, the whole row wide, rather than in the value column beside it as in Unreal: a plot in this panel's
+ * value slot is too narrow to drag in, and a fixed-size one overflows it.
  */
 public class CurveFieldConfigurator extends Configurator implements StepwiseEdits {
 
     /** Unreal's {@code DEFAULT_WINDOW_SIZE}, the pop-out's. */
     private static final float WINDOW_WIDTH = 800;
     private static final float WINDOW_HEIGHT = 500;
-    private static final float THUMBNAIL_SIZE = 10;
 
     /** One gesture of this row's editors: its changes are one undo step. */
     private record EditStep(CurveFieldConfigurator row, int gesture) {
@@ -104,8 +103,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
 
         // ⚠️ from the row's tick: LDLib2 ticks no element that is not active, so a button could not turn itself back on
         addEventListener(UIEvents.TICK, e -> {
-            boolean editable = canEdit();
-            loadButton.setActive(editable);
+            loadButton.setActive(canEdit());
             saveButton.setActive(held() != null && isActiveInHierarchy());
             editorButton.setActive(held() != null && isActiveInHierarchy());
         });
@@ -125,8 +123,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         addEventListener(UIEvents.DRAG_PERFORM, this::onDragPerform);
     }
 
-    private static void iconButton(Button button, String id, IGuiTexture icon, String tipsKey,
-                                   java.util.function.Consumer<UIEvent> onClick) {
+    private static void iconButton(Button button, String id, IGuiTexture icon, String tipsKey, Consumer<UIEvent> onClick) {
         button.setId(id);
         button.noText().buttonStyle(style -> {
             style.baseTexture(icon);

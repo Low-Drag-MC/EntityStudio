@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -666,6 +667,26 @@ public class CurveEditorPanel extends UIElement {
             layout.left(at.x);
             layout.top(at.y);
         });
+        root.addChild(opened);
+    }
+
+    /** {@code menu} opened at the screen point {@code (screenX, screenY)}, {@code beforeEntry} run before an entry's action. */
+    static void openContextMenu(UIElement owner, TreeBuilder.Menu menu, float screenX, float screenY, Runnable beforeEntry) {
+        var mui = owner.getModularUI();
+        if (mui == null) {
+            return;
+        }
+        var root = mui.ui.rootElement;
+        var at = root.worldToLocalLayoutOffset(new Vector2f(screenX, screenY));
+        var opened = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
+                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                .setOnNodeClicked(node -> {
+                    beforeEntry.run();
+                    TreeBuilder.Menu.handle(node);
+                });
+        opened.setId("es_curve_context_menu");
+        opened.addClass("__node-graph-view_context-menu__");
+        Style.importantPipeline(opened.getLayout(), layout -> layout.left(at.x).top(at.y));
         root.addChild(opened);
     }
 }
