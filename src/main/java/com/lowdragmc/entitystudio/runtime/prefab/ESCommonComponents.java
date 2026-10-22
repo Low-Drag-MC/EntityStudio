@@ -272,6 +272,12 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
                 .category(ESComponentType.GAMEPLAY));
+        // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
+        // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.combat.BossBarComponent::new)
+                .category(ESComponentType.GAMEPLAY));
         // What makes a prefab a target actor's reticle (doc 41 §17.10): the class defaults of Unreal's
         // AGameplayAbilityWorldReticle. Both sides, though a reticle is only ever put up on the aiming
         // player's client: a prefab carrying one still loads on a server, and a type it does not know

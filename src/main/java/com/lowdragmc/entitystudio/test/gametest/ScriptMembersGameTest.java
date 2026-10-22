@@ -710,6 +710,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.class,
             com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,
             com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming.class,
+            com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.class,
             com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.class,
             com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class,

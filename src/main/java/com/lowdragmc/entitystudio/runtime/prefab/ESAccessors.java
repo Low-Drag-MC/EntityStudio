@@ -98,6 +98,17 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.collision.ChannelName::id))
                 .build(), 100);
 
+        // An attribute, the same way (Unreal's FGameplayAttribute): drawn as the attribute picker, a bare id on disk.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.class)
+                .codec(com.mojang.serialization.Codec.STRING.xmap(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef::of,
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef::id))
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef::of,
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef::id))
+                .build(), 100);
+
         // A collision profile's name, the same way: a dropdown of the registered profiles, a bare string on disk.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.collision.ProfileName.class)
