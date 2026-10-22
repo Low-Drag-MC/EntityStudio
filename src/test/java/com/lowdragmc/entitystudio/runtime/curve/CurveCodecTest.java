@@ -6,20 +6,16 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Curves on disk</b> ({@link CurveCodec}) — a curve asset and a curve held in place, every field of every key — and which
- * curve a {@link RuntimeFloatCurve} reads (Unreal's {@code GetRichCurveConst}).
+ * <b>Curves on disk</b> ({@link CurveCodec}) — a library curve and a curve held where it is used, every field of every key,
+ * packed, and what a broken file reads as.
  */
 class CurveCodecTest {
 
@@ -132,6 +128,33 @@ class CurveCodecTest {
     }
 
     /**
+     * What decides whether tangents and weights are written is their bits, not their value: a curve whose only tangent is a
+     * negative zero keeps it.
+     */
+    @Test
+    void aNegativeZeroTangentIsWrittenToo() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0f, 0f).leaveTangent = -0.0f;
+        curve.addKey(1f, 1f).arriveTangentWeight = -0.0f;
+        RichCurve read = CurveCodec.readCurve(CurveCodec.writeCurve(curve));
+        assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(read.key(0).leaveTangent));
+        assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(read.key(1).arriveTangentWeight));
+    }
+
+    /** No more keys than {@link CurveCodec#MAX_KEYS} are read, whatever a file says. */
+    @Test
+    void aFileOfTooManyKeysIsReadUpToTheCap() {
+        int[] bits = new int[CurveCodec.MAX_KEYS + 5];
+        for (int i = 0; i < bits.length; i++) {
+            bits[i] = Float.floatToRawIntBits(i);
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putIntArray("t", bits);
+        tag.putIntArray("v", bits);
+        assertEquals(CurveCodec.MAX_KEYS, CurveCodec.readCurve(tag).numKeys());
+    }
+
+    /**
      * A broken file reads what it can, the safe way: as many keys as both times and values give, modes, tangents and weights
      * missing read as Linear / Auto / 0, a number Unreal has not got as the default, keys put back in time order.
      */
@@ -159,42 +182,18 @@ class CurveCodecTest {
         assertEquals(RichCurveExtrapolation.CONSTANT, read.preInfinityExtrap, "42: none such");
     }
 
+    /** A curve held where it is used reads back field for field through the one-argument form; nothing written for none. */
     @Test
-    void aCurveHeldInPlaceComesBackWithItsKeysAndTheAssetItNames() {
-        RuntimeFloatCurve held = new RuntimeFloatCurve();
-        held.editorCurveData.addKey(0.0f, 1.0f).set(everyField());
-        held.externalCurve = AssetRef.of("estest:curve");
-        RuntimeFloatCurve read = CurveCodec.readRuntime(CurveCodec.writeRuntime(held));
-        assertSameKeys(held.editorCurveData, read.editorCurveData);
-        assertEquals("estest:curve", read.externalCurve.ref());
-        assertTrue(CurveCodec.writeRuntime(new RuntimeFloatCurve()).isEmpty(), "nothing held: nothing written");
-        assertTrue(CurveCodec.readRuntime(new CompoundTag()).externalCurve.isEmpty());
-    }
-
-    /** Unreal's {@code GetRichCurveConst}: the asset's curve when named and found, else the drawn one — never nothing. */
-    @Test
-    void theNamedAssetIsReadWhenFoundElseTheDrawnCurve() {
-        CurveFloat asset = new CurveFloat();
-        ESAssets assets = ESAssets.builder().put(ESAssetKinds.CURVE, "estest:curve", asset).build();
-        RuntimeFloatCurve held = new RuntimeFloatCurve();
-        assertSame(held.editorCurveData, held.getRichCurveConst(assets), "none named");
-        held.externalCurve = AssetRef.of("estest:curve");
-        assertSame(asset.floatCurve, held.getRichCurveConst(assets), "named and found: even with no keys");
-        assertSame(held.editorCurveData, held.getRichCurveConst(null), "no library");
-        held.externalCurve = AssetRef.of("estest:missing");
-        assertSame(held.editorCurveData, held.getRichCurveConst(assets), "not found");
+    void aCurveHeldInPlaceComesBackFieldForField() {
+        RichCurve held = new RichCurve();
+        held.addKey(0.0f, 1.0f).set(everyField());
+        assertEquals(held, CurveCodec.readCurve(CurveCodec.writeCurve(held)));
+        assertTrue(CurveCodec.writeCurve(new RichCurve()).isEmpty(), "nothing held: nothing written");
+        assertFalse(CurveCodec.readCurve(new CompoundTag()).hasAnyData());
     }
 
     @Test
     void aCopyHasCurvesOfItsOwn() {
-        RuntimeFloatCurve held = new RuntimeFloatCurve();
-        held.editorCurveData.addKey(0.0f, 1.0f);
-        held.externalCurve = AssetRef.of("estest:curve");
-        RuntimeFloatCurve copy = held.copy();
-        copy.editorCurveData.key(0).value = 2.0f;
-        assertEquals(1.0f, held.editorCurveData.key(0).value);
-        assertEquals(held.externalCurve, copy.externalCurve);
-
         CurveFloat asset = new CurveFloat();
         asset.floatCurve.addKey(0.0f, 1.0f);
         asset.isEventCurve = true;

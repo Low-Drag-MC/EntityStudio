@@ -1035,6 +1035,15 @@ public final class EsUiTest {
         ctx.log(label + " drag source armed with " + file);
     }
 
+    /**
+     * The same for any object, as a Resources panel tile's drag carries its resource itself
+     * ({@code ResourceProviderContainer}'s drag provider) — a library curve dragged onto a curve row.
+     */
+    public static void armObjectDrag(TestContext ctx, Object payload, String label) {
+        armDrag(ctx, payload, label);
+        ctx.log(label + " drag source armed with " + payload);
+    }
+
     private static void armDrag(TestContext ctx, Object payload, String label) {
         ModularUI ui = ctx.requireUI();
         var window = ctx.mc().getWindow();

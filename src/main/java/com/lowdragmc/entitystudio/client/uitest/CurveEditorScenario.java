@@ -1,28 +1,33 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.EnumInput;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorPanel;
+import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
-import com.lowdragmc.entitystudio.runtime.curve.RuntimeFloatCurve;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
-import com.lowdragmc.entitystudio.runtime.statetree.StateTreeFloatInputConsideration;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -33,6 +38,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
@@ -50,8 +57,7 @@ public class CurveEditorScenario implements UIScenario {
 
     private static final String NAME = "ScenarioCurves";
     private static final String PATH = "curve_scenario_path";
-    private static final String EXTERNAL = "curve_scenario_external";
-    private static final String CREATED = "curve_scenario_created";
+    private static final String DROPPED = "curve_scenario_dropped";
     private static final String TANGENT = "curve_scenario_tangent";
 
     @Override
@@ -69,8 +75,7 @@ public class CurveEditorScenario implements UIScenario {
         StateTreeEditorState root = data.addSubTree("Root");
         root.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
         StateTreeEditorState scored = root.addChildState("Scored");
-        StateTreeEditorNode<StateTreeFloatInputConsideration> input = scored.addConsideration(
-                new StateTreeFloatInputConsideration());
+        StateTreeEditorNode<FloatInput> input = scored.addConsideration(new FloatInput());
         data.addPropertyBinding(data.rootParametersId, "Health", input.id, "input");
         StateTreeEditorNode<EnumInput> day = scored.addConsideration(new EnumInput());
         StateTreeEditorBindings.bind(data, PropertyBindingPath.parse(data.rootParametersId, "Day"),
@@ -86,7 +91,7 @@ public class CurveEditorScenario implements UIScenario {
                 ctx.put(PATH, EsUiTest.addAndOpen(ctx, StateTreeResource.INSTANCE, NAME, StateTreeCodec.write(tree()))));
         s.waitUntil("open", ctx -> view(ctx) != null && ctx.exists("#es_st_row_" + scored(ctx).id));
         EsUiTest.clickPoint(s, "select Scored", ctx -> EsUiTest.at("#es_st_row_" + scored(ctx).id).apply(ctx));
-        s.waitUntil("its Details: the Response Curve's editor", ctx -> ctx.exists("#es_runtime_curve_editor"));
+        s.waitUntil("its Details: the Response Curve's editor", ctx -> ctx.exists("#es_curve_field_editor"));
         EsUiTest.clickPoint(s, "open the Response Curve group (closed to begin with, as Unreal's struct rows are)", ctx -> {
             for (UIElement at = curveEditor(ctx).getParent(); at != null; at = at.getParent()) {
                 if (at instanceof ConfiguratorGroup group && group.isCollapse()) {
@@ -186,69 +191,96 @@ public class CurveEditorScenario implements UIScenario {
                             ctx -> near(drawn(ctx).key(2), 1.5f, 1.0f));
         });
 
-        s.group("a double-click on a Fit button is two presses of it, as Unreal's button takes one: no pop-out", g -> {
+        s.group("a double-click on a Fit button is two presses of it, as Unreal's button takes one: no editor window", g -> {
             EsUiTest.doubleClick(g, "double-click Fit Horizontal", EsUiTest.at("#es_curve_fit_horizontal"));
-            g.frames(5).checkNotExists("#es_runtime_curve_popout");
+            g.frames(5).checkNotExists("#es_curve_field_window");
         });
 
-        s.group("a double-click opens the pop-out over the same curve: a key added there is the Details' curve's too", g -> {
+        s.group("a double-click opens the curve editor over the same curve: a key put in there is the field's and the "
+                + "window stays; Ctrl+S in it saves the tree; an undo takes the key out and closes the window with the "
+                + "Details built again, as Unreal's pop-out goes", g -> {
             // the undo before re-framed the plot on the curve put back: aim by the view, below the Time / Value fields
             EsUiTest.doubleClick(g, "double-click an empty spot", ctx -> viewFraction(ctx, curveEditor(ctx), 0.15f, 0.75f));
-            g.waitUntil("the pop-out", ctx -> ctx.exists("#es_runtime_curve_popout_editor"))
-                    .waitUntil("framed on the keys", ctx -> popOut(ctx).viewMaxInput() < 2.0f)
-                    .screenshot("curve_04_popout");
-            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            EsUiTest.clickPoint(g, "Shift+click in it, away from the curve", ctx -> viewFraction(ctx, popOut(ctx), 0.5f, 0.3f));
-            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
-            g.waitUntil("the Details' curve has it", ctx -> drawn(ctx).numKeys() == 4)
-                    .step("close the pop-out", ctx -> ((Dialog) ctx.el("#es_runtime_curve_popout").element()).close())
-                    .waitUntil("closed", ctx -> !ctx.exists("#es_runtime_curve_popout"));
-        });
-
-        s.group("an asset named in its place is shown and takes no edit; Convert copies its keys back and clears the name",
-                g -> {
-            g.step("a curve asset of two keys in the library, named", ctx -> {
-                var provider = EsUiTest.fileProvider(CurveResource.INSTANCE);
-                IResourcePath path = provider.createSubPath("ScenarioExternal");
-                CurveFloat asset = new CurveFloat();
-                asset.floatCurve.addKey(0.0f, 0.25f);
-                asset.floatCurve.addKey(2.0f, 0.75f);
-                provider.addResource(path, asset);
-                ctx.put(EXTERNAL, path);
-                view(ctx).edit("es.state_tree.editor.undo.set_property",
-                        () -> held(ctx).externalCurve = AssetRef.of(path.getPathWithType()));
+            g.waitUntil("the window", ctx -> ctx.exists("#es_curve_field_panel") && panel(ctx).view.getContentWidth() > 0)
+                    .waitUntil("framed on the keys", ctx -> panel(ctx).view.inputMax() < 3.0f)
+                    .screenshot("curve_04_editor_window");
+            g.step("middle click on the curve at 1.2 s", ctx -> {
+                float[] at = panelPoint(ctx, 1.2f, drawn(ctx).eval(1.2f));
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_MIDDLE);
+                ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_MIDDLE);
             });
-            g.waitUntil("the asset's curve shown", ctx -> curveEditor(ctx).viewMaxInput() > 2.0f
-                            && ctx.el("#es_runtime_curve_convert").element().isActive())
-                    .screenshot("curve_05_external");
-            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            EsUiTest.clickPoint(g, "Shift+click away from the asset's line", ctx -> viewFraction(ctx, curveEditor(ctx), 0.5f, 0.2f));
-            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
-            g.waitMs(200)
-                    .check("no key added to either", ctx -> held(ctx).editorCurveData.numKeys() == 4 && asset(ctx) != null
-                            && asset(ctx).floatCurve.numKeys() == 2)
-                    .check("Create External Curve off while one is named",
-                            ctx -> !ctx.el("#es_runtime_curve_create").element().isActive());
-            EsUiTest.clickPoint(g, "Convert to Internal Curve", EsUiTest.at("#es_runtime_curve_convert"));
-            g.waitUntil("the name cleared", ctx -> held(ctx).externalCurve.isEmpty())
-                    .check("the drawn keys now the asset's", ctx -> held(ctx).editorCurveData.numKeys() == 2
-                            && held(ctx).editorCurveData.key(0).value == 0.25f
-                            && held(ctx).editorCurveData.key(1).value == 0.75f);
+            g.waitUntil("the field's curve has it", ctx -> drawn(ctx).numKeys() == 4)
+                    .check("the tree has changes to save", ctx -> view(ctx).isDirty())
+                    .check("the window still open", ctx -> ctx.exists("#es_curve_field_window"));
+            // the keys go where the focus is: in the window's plot, below the curve
+            EsUiTest.clickPoint(g, "click into the window's plot", ctx -> windowFraction(ctx, 0.5f, 0.05f));
+            // a key the panel does not take is the tree's: its own save, not the project's
+            g.key(GLFW.GLFW_KEY_S, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("the tree saved", ctx -> !view(ctx).isDirty())
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("taken out", ctx -> drawn(ctx).numKeys() == 3)
+                    .waitUntil("the window gone with the row it was of", ctx -> !ctx.exists("#es_curve_field_window"));
         });
 
-        s.group("Create External Curve saves the drawn keys as an asset where the dialog says, and names it", g -> {
-            EsUiTest.clickPoint(g, "Create External Curve", EsUiTest.at("#es_runtime_curve_create"));
+        s.group("Load copies a preset in: every preset listed with its shape, Ease In's copied over the curve — a copy: a "
+                + "key changed in place after is not the library's", g -> {
+            EsUiTest.clickPoint(g, "Load", EsUiTest.at("#es_curve_field_load"));
+            g.waitUntil("the library's menu", ctx -> ctx.exists("#es_curve_field_menu"));
+            EsUiTest.hoverMenuBranch(g, "open Presets", Component.translatable("es.curve.presets").getString());
+            g.waitUntil("every preset, each once", ctx -> {
+                java.util.List<String> said = new java.util.ArrayList<>();
+                for (var leaf : ctx.query().select(".__menu_leaf-node__").list()) {
+                    said.add(EsUiTest.textOf(leaf.element()).trim());
+                }
+                return CurvePresets.ALL.stream().allMatch(p -> said.stream().filter(p.name()::equals).count() == 1);
+            }).screenshot("curve_05_presets");
+            EsUiTest.clickMenuLeaf(g, "Ease In", "Ease In");
+            g.waitUntil("the curve is Ease In's", ctx -> drawn(ctx).equals(preset("Ease In")))
+                    .step("change its last key in place", ctx -> drawn(ctx).lastKey().value = 0.5f)
+                    .check("the library's Ease In as it was", ctx -> builtIn("Ease In").equals(preset("Ease In")));
+        });
+
+        s.group("Save keeps a copy in the library — a key changed in place after is not the saved one's", g -> {
+            EsUiTest.clickPoint(g, "Save", EsUiTest.at("#es_curve_field_save"));
             g.waitUntil("asked where", ctx -> ctx.query().type(Dialog.class).count() > 0)
-                    .screenshot("curve_06_create_dialog");
+                    .screenshot("curve_06_save_dialog");
             EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
-            g.waitUntil("named", ctx -> !held(ctx).externalCurve.isEmpty())
-                    .check("a file of the drawn keys", ctx -> {
-                        IResourcePath path = IResourcePath.parse(held(ctx).externalCurve.ref());
-                        ctx.put(CREATED, path);
-                        CurveFloat created = asset(ctx);
-                        return path != null && created != null && created.floatCurve.numKeys() == 2
-                                && created.floatCurve.key(1).value == 0.75f;
-                    });
+            g.waitUntil("a library curve of it", ctx -> saved(ctx) != null)
+                    .check("the same shape", ctx -> saved(ctx).floatCurve.equals(drawn(ctx)))
+                    .step("change the field's first key in place", ctx -> drawn(ctx).firstKey().value = 0.25f)
+                    .check("the saved one's as it was", ctx -> saved(ctx).floatCurve.firstKey().value == 0f);
+        });
+
+        s.group("a library curve dragged over the row tints the plot and, dropped, is copied in as a step of its own: one "
+                + "undo takes the drop back alone", g -> {
+            float[] start = new float[2];
+            float[] end = new float[2];
+            g.step("arm a drag of a library curve: a line down", ctx -> {
+                CurveFloat dragged = new CurveFloat();
+                dragged.floatCurve.addKey(0.0f, 1.0f);
+                dragged.floatCurve.addKey(1.0f, 0.0f);
+                ctx.put(DROPPED, dragged);
+                EsUiTest.armObjectDrag(ctx, dragged, "a line down");
+            });
+            g.step("aim from it to the plot", ctx -> {
+                System.arraycopy(EsUiTest.at(EsUiTest.DRAG_SOURCE).apply(ctx), 0, start, 0, 2);
+                System.arraycopy(viewFraction(ctx, curveEditor(ctx), 0.5f, 0.5f), 0, end, 0, 2);
+                ctx.input().moveTo(start[0], start[1]);
+            });
+            g.step("press it", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
+            g.step("nudge it", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT));
+            g.step("carry it halfway", ctx -> ctx.input().dragTo((start[0] + end[0]) / 2, (start[1] + end[1]) / 2,
+                    Keys.MOUSE_LEFT));
+            g.step("over the plot", ctx -> ctx.input().dragTo(end[0], end[1], Keys.MOUSE_LEFT));
+            g.step("a little further over it", ctx -> ctx.input().dragTo(end[0] + 1, end[1], Keys.MOUSE_LEFT));
+            g.waitUntil("the plot tinted for the drop", ctx -> field(ctx).isDroppable())
+                    .step("drop it", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT))
+                    .waitUntil("copied in", ctx -> drawn(ctx).equals(((CurveFloat) ctx.get(DROPPED)).floatCurve))
+                    .check("the tint gone", ctx -> !field(ctx).isDroppable())
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    // the step before the drop is the load, as recorded: Ease In as it came in
+                    .waitUntil("the drop alone taken back", ctx -> drawn(ctx).equals(preset("Ease In")));
         });
 
         s.group("an Enum Input's +: a row of its enum's first value; a score typed is the table's", g -> {
@@ -272,16 +304,14 @@ public class CurveEditorScenario implements UIScenario {
                 trees.removeResource(ctx.get(PATH));
             }
             var curves = EsUiTest.fileProvider(CurveResource.INSTANCE);
-            for (String key : new String[]{EXTERNAL, CREATED}) {
-                IResourcePath path = ctx.get(key);
-                if (path != null) {
-                    if (curves != null && curves.hasResource(path)) {
-                        curves.removeResource(path);
-                    }
-                    File file = path instanceof com.lowdragmc.lowdraglib2.editor.resource.FilePath files ? files.file : null;
-                    if (file != null && file.isFile()) {
-                        file.delete();
-                    }
+            File file = savedFile();
+            if (file != null) {
+                IResourcePath path = new FilePath(file);
+                if (curves != null && curves.hasResource(path)) {
+                    curves.removeResource(path);
+                }
+                if (file.isFile()) {
+                    file.delete();
                 }
             }
         });
@@ -306,35 +336,75 @@ public class CurveEditorScenario implements UIScenario {
         return data(ctx).subTrees.getFirst().children.getFirst();
     }
 
-    private static StateTreeFloatInputConsideration floatInput(TestContext ctx) {
-        return (StateTreeFloatInputConsideration) scored(ctx).considerations.get(0).getNode();
+    private static FloatInput floatInput(TestContext ctx) {
+        return (FloatInput) scored(ctx).considerations.get(0).getNode();
     }
 
     private static EnumInput enumInput(TestContext ctx) {
         return (EnumInput) scored(ctx).considerations.get(1).getNode();
     }
 
-    private static RuntimeFloatCurve held(TestContext ctx) {
+    /** The field's curve, as the tree holds it now. */
+    private static RichCurve drawn(TestContext ctx) {
         return floatInput(ctx).responseCurve.curveInfo;
     }
 
-    /** The drawn curve, as the tree holds it now. */
-    private static RichCurve drawn(TestContext ctx) {
-        return held(ctx).editorCurveData;
-    }
-
-    private static CurveFloat asset(TestContext ctx) {
-        String ref = held(ctx).externalCurve.ref();
-        IResourcePath path = ref.isEmpty() ? ctx.get(EXTERNAL) : IResourcePath.parse(ref);
-        return path == null ? null : CurveResource.INSTANCE.getResourceInstance().getResource(path);
-    }
-
     private static InlineCurveEditor curveEditor(TestContext ctx) {
-        return (InlineCurveEditor) ctx.el("#es_runtime_curve_editor").element();
+        return (InlineCurveEditor) ctx.el("#es_curve_field_editor").element();
     }
 
-    private static InlineCurveEditor popOut(TestContext ctx) {
-        return (InlineCurveEditor) ctx.el("#es_runtime_curve_popout_editor").element();
+    /** The curve editor window's panel. */
+    private static CurveEditorPanel panel(TestContext ctx) {
+        return (CurveEditorPanel) ctx.el("#es_curve_field_panel").element();
+    }
+
+    private static float[] panelPoint(TestContext ctx, float time, float value) {
+        var at = panel(ctx).view.screenFor(time, value);
+        return new float[]{at.x, at.y};
+    }
+
+    /** A point at fractions of the window plot's time and value ranges, from its bottom left. */
+    private static float[] windowFraction(TestContext ctx, float time, float value) {
+        var view = panel(ctx).view;
+        return panelPoint(ctx, (float) (view.inputMin() + time * (view.inputMax() - view.inputMin())),
+                (float) (view.outputMin() + value * (view.outputMax() - view.outputMin())));
+    }
+
+    /** The Response Curve's row. */
+    private static CurveFieldConfigurator field(TestContext ctx) {
+        return (CurveFieldConfigurator) curveEditor(ctx).getParent();
+    }
+
+    /** A new curve of the built-in preset {@code name}. */
+    private static RichCurve preset(String name) {
+        return CurvePresets.ALL.stream().filter(p -> p.name().equals(name)).findFirst().orElseThrow().curve().get();
+    }
+
+    /** The library's own built-in curve {@code name} — what the menu copies from. */
+    private static RichCurve builtIn(String name) {
+        for (var entry : AssetLookup.listResourceEntries(CurveResource.INSTANCE)) {
+            if (entry.path() instanceof BuiltinPath && entry.getResourceName().equals(name)) {
+                return entry.getResource().floatCurve;
+            }
+        }
+        throw new IllegalStateException("no built-in curve " + name);
+    }
+
+    /** Where Save puts the field's curve to begin with: the curve library, under the field's name. */
+    private static File savedFile() {
+        var library = ResourceFolders.library(CurveResource.INSTANCE);
+        if (library == null) {
+            return null;
+        }
+        String name = Component.translatable("es.state_tree.property.curve").getString().replace(' ', '_');
+        return new File(library.resourceLocation, name + CurveResource.INSTANCE.getFileExtension());
+    }
+
+    /** The library curve Save wrote, or null. */
+    private static CurveFloat saved(TestContext ctx) {
+        File file = savedFile();
+        return file == null || !file.isFile() ? null
+                : CurveResource.INSTANCE.getResourceInstance().getResource(new FilePath(file));
     }
 
     private static float[] point(TestContext ctx, float time, float value) {

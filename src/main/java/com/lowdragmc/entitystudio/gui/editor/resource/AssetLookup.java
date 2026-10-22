@@ -170,6 +170,16 @@ public final class AssetLookup {
         return entries;
     }
 
+    /**
+     * All entries of the resource, refreshed first, each with the provider holding it — what a listing that says where an
+     * asset comes from (built-in or a library folder) and what the panel calls it ({@code getResourceName}) reads.
+     */
+    public static <T> java.util.List<com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance.ResourceEntry<T>>
+    listResourceEntries(Resource<T> resource) {
+        refresh(resource);
+        return resource.getResourceInstance().listAllResourceEntries();
+    }
+
     /** @deprecated legacy name-only lookup — use {@link #findByRef} (accepts both forms). */
     @Deprecated
     @Nullable

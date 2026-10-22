@@ -183,7 +183,6 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, ref -> Icons.LEFT_CLICK);
         AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE, ref -> Icons.WIDGET_SETTING);
         AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE, ref -> Icons.FILTER);
-        AssetPickers.register(ESAssetKinds.CURVE, CurveResource.INSTANCE, ref -> Icons.CURVE);
         AssetPickers.register(ESAssetKinds.GAMEPLAY_CUE, GameplayCueResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument.class,
                 (ref, document) -> document.toDef(), ref -> Icons.EYE);

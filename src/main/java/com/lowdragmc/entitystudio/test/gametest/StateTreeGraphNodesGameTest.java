@@ -76,7 +76,6 @@ import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeActorPropertyFunctions;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
-import com.lowdragmc.entitystudio.runtime.statetree.StateTreeFloatInputConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphEvaluator;
@@ -3987,23 +3986,21 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Root picks the child of highest utility: "Curved" — a Float Input of the parameter In (0.3) read through the curve
-     * asset {@code curveRef} — or "Plain", a constant 0.5. Curved is first, so it wins a tie.
+     * Root picks the child of highest utility: "Curved" — a Float Input of the parameter In ({@code in}) read through its
+     * curve, a single key of {@code value} — or "Plain", a constant 0.5. Curved is first, so it wins a tie.
      */
-    private static StateTreeEditorData scoredByCurve(String curveRef) {
+    private static StateTreeEditorData scoredByCurve(float in, float value) {
         StateTreeEditorData data = tree();
         data.rootParameters.add("In", float.class);
-        data.rootParameters.set("In", 0.3f);
+        data.rootParameters.set("In", in);
         StateTreeEditorState root = data.addSubTree("Root");
         root.selectionBehavior = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior
                 .TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
         StateTreeEditorState curved = root.addChildState("Curved");
         curved.addTask(new FloatProbe("Curved"));
-        StateTreeEditorNode<StateTreeFloatInputConsideration> input = curved.addConsideration(
-                new StateTreeFloatInputConsideration());
-        // the drawn curve says 0.1: only the asset's can make Curved win
-        input.getNode().responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.1f);
-        input.getNode().responseCurve.curveInfo.externalCurve = AssetRef.of(curveRef);
+        StateTreeEditorNode<com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput> input =
+                curved.addConsideration(new com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput());
+        input.getNode().responseCurve.curveInfo.addKey(0.0f, value);
         data.addPropertyBinding(data.rootParametersId, "In", input.id, "input");
         StateTreeEditorState plain = root.addChildState("Plain");
         plain.addTask(new FloatProbe("Plain"));
@@ -4013,43 +4010,29 @@ public final class StateTreeGraphNodesGameTest {
         return data;
     }
 
-    /** A curve asset of one key: {@code value} everywhere. */
-    private static com.lowdragmc.entitystudio.runtime.curve.CurveFloat flatCurve(float value) {
-        com.lowdragmc.entitystudio.runtime.curve.CurveFloat curve = new com.lowdragmc.entitystudio.runtime.curve.CurveFloat();
-        curve.floatCurve.addKey(0.0f, value);
-        return curve;
-    }
-
     /**
-     * The curve asset kind (doc 52 §4.18.6, Unreal's {@code UCurveFloat}) is a server's as well as a client's — a state tree
-     * scores on the server — and reads back what its file form writes; a Float Input on a body reads the asset its library
-     * holds under the name: 0.8 beats the constant 0.5, 0.2 does not, though the drawn curve says 0.1 for both.
+     * A Float Input's curve is held in the node (doc 53) and goes with the saved tree to the server: a body whose input is 0.3
+     * but whose curve says 0.8 beats the constant 0.5; one whose input is 0.6 but whose curve says 0.2 does not — each the
+     * other way round were the curve not read.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void aFloatInputReadsTheCurveAssetItNamesOnTheServer(GameTestHelper helper) {
-        helper.assertTrue(ESAssetKinds.byId(ESAssetKinds.CURVE_ID) == ESAssetKinds.CURVE, "the kind is named by its id");
-        helper.assertTrue(!ESAssetKinds.CURVE.isClientOnly(), "a server loads it");
-        com.lowdragmc.entitystudio.runtime.curve.CurveFloat read = ESAssetKinds.CURVE.decode("estest:read",
-                com.lowdragmc.entitystudio.runtime.curve.CurveCodec.write(flatCurve(0.7f)));
-        helper.assertTrue(read != null && read.floatCurve.numKeys() == 1 && read.floatCurve.eval(5f) == 0.7f,
-                "its file form reads back");
-        String curveRef = "estest:response";
-        StateTreeEditorData data = scoredByCurve(curveRef);
-        CompoundTag asset = StateTreeCodec.write(data);
-        ESAssets high = ESAssets.builder().server().put(ESAssetKinds.CURVE, curveRef, flatCurve(0.8f))
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
-        ESAssets low = ESAssets.builder().server().put(ESAssetKinds.CURVE, curveRef, flatCurve(0.2f))
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
+    public static void aFloatInputReadsItsCurveOnTheServer(GameTestHelper helper) {
+        CompoundTag highTree = StateTreeCodec.write(scoredByCurve(0.3f, 0.8f));
+        CompoundTag lowTree = StateTreeCodec.write(scoredByCurve(0.6f, 0.2f));
+        ESAssets high = ESAssets.builder().server()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? highTree : null)).build();
+        ESAssets low = ESAssets.builder().server()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? lowTree : null)).build();
         StateTreeComponent curved = body(helper, 2, high, root -> {
         });
         StateTreeComponent plain = body(helper, 6, low, root -> {
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(heard(curved.hostEntity()).equals(List.of("Curved 0")),
-                    "the asset's 0.8: " + heard(curved.hostEntity()));
+                    "its curve's 0.8: " + heard(curved.hostEntity()));
             helper.assertTrue(heard(plain.hostEntity()).equals(List.of("Plain 0")),
-                    "the asset's 0.2: " + heard(plain.hostEntity()));
+                    "its curve's 0.2: " + heard(plain.hostEntity()));
         });
     }
 

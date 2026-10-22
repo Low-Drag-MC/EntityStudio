@@ -42,8 +42,8 @@ import java.util.Map;
 
 /**
  * <b>A curve drawn where it is used</b> — Unreal's legacy {@code SCurveEditor} ({@code UnrealEd/Private/SCurveEditor.cpp}), for
- * one rich curve: what the Details row of a {@code FRuntimeFloatCurve} shows, and its pop-out window. Unreal's behaviour,
- * gesture for gesture (doc 52 research {@code ue-curves.md} §3.2):
+ * one rich curve: the plot of a curve field's row ({@link CurveFieldConfigurator}), as Unreal's {@code FRuntimeFloatCurve} row
+ * shows one. Unreal's behaviour, gesture for gesture (doc 52 research {@code ue-curves.md} §3.2):
  *
  * <ul>
  *   <li>Left click a key or a tangent handle selects it (Ctrl or Shift adds, Ctrl on a selected one takes it out); left drag
@@ -58,7 +58,7 @@ import java.util.Map;
  * <p>Drawn as Unreal draws it: before the first key and after the last a flat line whatever the extrapolation, a curve with
  * fewer than two keys flat at its value at 0, Cubic sampled a pixel at a time, a None segment not at all; the tangent handles
  * 60 pixels out along each tangent, for selected keys whose segment on either side is cubic. A curve that cannot be edited —
- * an asset's, named in place of the drawn one — is faded and takes no edit, only pan, zoom and fit.
+ * in a document that is not writable — is faded and takes no edit, only pan, zoom and fit.
  *
  * <p>No snapping (Unreal's is off and nothing here turns it on), one curve (no curve list, no colour curves).
  */
@@ -1234,11 +1234,13 @@ public class InlineCurveEditor extends UIElement {
         fitVertical.style(style -> style.tooltips(Component.translatable("es.curve_editor.fit_vertical")));
 
         timeLabel.setText(Component.literal(inputAxisName));
-        timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true));
-        timeLabel.layout(layout -> layout.marginLeft(6).marginRight(3));
+        // ⚠️ as wide as the name: a label is otherwise as wide as its slot gives it, which here was one letter
+        timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
+        // nothing shrinks, and the fields are narrower than Unreal's 60, for the row to fit a Details row's plot
+        timeLabel.layout(layout -> layout.marginLeft(6).marginRight(3).flexShrink(0));
         timeField.setId("es_curve_time");
         timeField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
-        timeField.layout(layout -> layout.width(60).height(12));
+        timeField.layout(layout -> layout.width(48).flexShrink(0).height(12));
         timeField.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 commitTime();
@@ -1247,11 +1249,11 @@ public class InlineCurveEditor extends UIElement {
         timeField.addEventListener(UIEvents.BLUR, e -> commitTime());
 
         valueLabel.setText(Component.literal(outputAxisName));
-        valueLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true));
-        valueLabel.layout(layout -> layout.marginLeft(3).marginRight(3));
+        valueLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
+        valueLabel.layout(layout -> layout.marginLeft(3).marginRight(3).flexShrink(0));
         valueField.setId("es_curve_value");
         valueField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
-        valueField.layout(layout -> layout.width(60).height(12));
+        valueField.layout(layout -> layout.width(48).flexShrink(0).height(12));
         valueField.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 commitValue();
@@ -1438,7 +1440,9 @@ public class InlineCurveEditor extends UIElement {
             for (float x = startOffset; x < scale.width; x += screenStepTime, time += timeStep) {
                 if (SMALL_NUMBER < Math.abs(x)) {
                     line(graphics, left + x, top, left + x, top + scale.height, GRID_COLOR);
-                    text(graphics, String.format(Locale.ROOT, "%.2f", time), left + x, top);
+                    // kept inside the plot, where Unreal's runs off its right edge and is cut in half
+                    String timeText = String.format(Locale.ROOT, "%.2f", time);
+                    text(graphics, timeText, Math.min(left + x, left + scale.width - textWidth(timeText)), top);
                 }
             }
         }

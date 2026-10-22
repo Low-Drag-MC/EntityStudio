@@ -554,6 +554,11 @@ public class CurveEditorPanel extends UIElement {
     }
 
     private static void openMenuUnder(UIElement anchor, TreeBuilder.Menu menu) {
+        openMenuUnder(anchor, menu, "es_curve_toolbar_menu");
+    }
+
+    /** {@code menu} opened under {@code anchor}, its root element named {@code id}. */
+    static void openMenuUnder(UIElement anchor, TreeBuilder.Menu menu, String id) {
         var mui = anchor.getModularUI();
         if (mui == null) {
             return;
@@ -564,7 +569,7 @@ public class CurveEditorPanel extends UIElement {
         var opened = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle);
-        opened.setId("es_curve_toolbar_menu");
+        opened.setId(id);
         opened.layout(layout -> {
             layout.left(at.x);
             layout.top(at.y);

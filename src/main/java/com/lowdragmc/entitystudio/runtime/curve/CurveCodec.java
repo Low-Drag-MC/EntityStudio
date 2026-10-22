@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentWeightMode;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
@@ -15,10 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Curves on disk</b> — a curve asset is {@code <name>.es_curve.nbt} ({@link #write(CurveFloat)}); a curve held in place
- * ({@link RuntimeFloatCurve}) is saved inside whatever holds it. A curve is the nine fields of each of Unreal's keys
- * ({@code RichCurve.cpp:163-183}) as packed arrays ({@link #writeCurve}), then its default value when set and its
- * extrapolation when not constant.
+ * <b>Curves on disk</b> — a library curve is {@code <name>.es_curve.nbt} ({@link #write(CurveFloat)}); a curve held where it is
+ * used is saved inside whatever holds it ({@link #writeCurve}). A curve is the nine fields of each of Unreal's keys
+ * ({@code RichCurve.cpp:163-183}) as packed arrays, then its default value when set and its extrapolation when not constant.
  */
 public final class CurveCodec {
 
@@ -51,33 +49,14 @@ public final class CurveCodec {
         return asset;
     }
 
-    // ---- a curve held in place ----
+    // ---- a curve ----
 
-    public static CompoundTag writeRuntime(@Nullable RuntimeFloatCurve curve) {
-        CompoundTag tag = new CompoundTag();
-        if (curve == null) {
-            return tag;
-        }
-        CompoundTag drawn = writeCurve(curve.editorCurveData);
-        if (!drawn.isEmpty()) {
-            tag.put("curve", drawn);
-        }
-        if (!curve.externalCurve.isEmpty()) {
-            tag.putString("external", curve.externalCurve.ref());
-        }
-        return tag;
-    }
-
-    public static RuntimeFloatCurve readRuntime(@Nullable CompoundTag tag) {
-        RuntimeFloatCurve curve = new RuntimeFloatCurve();
-        if (tag != null) {
-            readCurve(tag.getCompound("curve"), curve.editorCurveData);
-            curve.externalCurve = AssetRef.of(tag.getString("external"));
-        }
+    /** {@link #readCurve(CompoundTag, RichCurve)} into a new curve. */
+    public static RichCurve readCurve(@Nullable CompoundTag tag) {
+        RichCurve curve = new RichCurve();
+        readCurve(tag, curve);
         return curve;
     }
-
-    // ---- a curve ----
 
     /** More keys than this in a file is a broken or hostile file: what is read stops there. */
     public static final int MAX_KEYS = 1 << 16;

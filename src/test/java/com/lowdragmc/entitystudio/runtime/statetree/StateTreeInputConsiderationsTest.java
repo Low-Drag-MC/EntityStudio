@@ -22,9 +22,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations.FloatInput;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
-import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -34,8 +33,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +49,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StateTreeInputConsiderationsTest {
 
     private static final String TREE = "estest:scored";
-    private static final String CURVE = "estest:response";
 
     enum Stance {
         IDLE,
@@ -138,14 +134,14 @@ class StateTreeInputConsiderationsTest {
         }
     }
 
-    private static void floatScore(float expected, float in, Consumer<StateTreeFloatInputConsideration> setUp) {
-        assertScore(expected, new StateTreeFloatInputConsideration(), float.class, in, node -> setUp.accept(node.getNode()));
+    private static void floatScore(float expected, float in, Consumer<FloatInput> setUp) {
+        assertScore(expected, new FloatInput(), float.class, in, node -> setUp.accept(node.getNode()));
     }
 
     private static void floatScore(float expected, float in, StateTreeFloatInterval interval,
-                                   Consumer<StateTreeFloatInputConsideration> setUp) {
-        assertScore(expected, new StateTreeFloatInputConsideration(), float.class, in, node -> {
-            node.<StateTreeFloatInputConsideration.Data>getInstanceData().interval = interval;
+                                   Consumer<FloatInput> setUp) {
+        assertScore(expected, new FloatInput(), float.class, in, node -> {
+            node.<FloatInput.Data>getInstanceData().interval = interval;
             setUp.accept(node.getNode());
         });
     }
@@ -187,8 +183,8 @@ class StateTreeInputConsiderationsTest {
      */
     @Test
     void thePlacedInputIsClampedBeforeTheCurve() {
-        Consumer<StateTreeFloatInputConsideration> falling = curve -> {
-            var keys = curve.responseCurve.curveInfo.editorCurveData;
+        Consumer<FloatInput> falling = curve -> {
+            var keys = curve.responseCurve.curveInfo;
             keys.addKey(0.0f, 1.0f).interpMode = RichCurveInterpMode.LINEAR;
             keys.addKey(1.0f, 0.5f).interpMode = RichCurveInterpMode.LINEAR;
             keys.postInfinityExtrap = RichCurveExtrapolation.LINEAR;
@@ -208,61 +204,40 @@ class StateTreeInputConsiderationsTest {
     @Test
     void theCurveTurnsThePlacedInputIntoTheScore() {
         floatScore(0.75f, 0.25f, curve -> {
-            curve.responseCurve.curveInfo.editorCurveData.addKey(0.0f, 1.0f);
-            curve.responseCurve.curveInfo.editorCurveData.addKey(1.0f, 0.0f);
+            curve.responseCurve.curveInfo.addKey(0.0f, 1.0f);
+            curve.responseCurve.curveInfo.addKey(1.0f, 0.0f);
         });
         // one key: its value, whatever the input
-        floatScore(0.4f, 0.9f, curve -> curve.responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.4f));
+        floatScore(0.4f, 0.9f, curve -> curve.responseCurve.curveInfo.addKey(0.0f, 0.4f));
         // a curve past 1 is clamped by the consideration's base
-        floatScore(1.0f, 0.5f, curve -> curve.responseCurve.curveInfo.editorCurveData.addKey(0.0f, 2.0f));
+        floatScore(1.0f, 0.5f, curve -> curve.responseCurve.curveInfo.addKey(0.0f, 2.0f));
         // a step: Constant from (0, 0.2) to (0.5, 0.9) — 0.2 just before, 0.9 right at it
         floatScore(0.2f, 0.49f, curve -> {
-            curve.responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.2f).interpMode = RichCurveInterpMode.CONSTANT;
-            curve.responseCurve.curveInfo.editorCurveData.addKey(0.5f, 0.9f);
+            curve.responseCurve.curveInfo.addKey(0.0f, 0.2f).interpMode = RichCurveInterpMode.CONSTANT;
+            curve.responseCurve.curveInfo.addKey(0.5f, 0.9f);
         });
     }
 
     /** Only keys count: a default value on a curve with none leaves the input as the score. */
     @Test
     void aCurvesDefaultValueIsNeverRead() {
-        floatScore(0.3f, 0.3f, curve -> curve.responseCurve.curveInfo.editorCurveData.defaultValue = 0.9f);
+        floatScore(0.3f, 0.3f, curve -> curve.responseCurve.curveInfo.defaultValue = 0.9f);
     }
 
     /**
-     * The curve asset, named, is read instead of the drawn curve — from the library the tree was compiled from, as it is when
-     * the score is asked: saved over, the next pick reads the new one without the tree compiling again. With no keys the
-     * input is the score, even if the drawn curve has some; not found, the drawn curve is read. Against a rival of 0.5, the
-     * drawn 0.9 and the input 0.3 each pick otherwise than the reading that is right.
+     * The curve is the node's own (doc 53): saved with the tree and compiled from that in a library, the score is what its keys
+     * say — its 0.9 beats a rival of 0.5, where the input's 0.3 would not.
      */
     @Test
-    void aNamedCurveAssetIsReadAsItIsNow() {
-        Map<String, CurveFloat> curves = new ConcurrentHashMap<>();
-        CurveFloat low = new CurveFloat();
-        low.floatCurve.addKey(0.0f, 0.2f);
-        curves.put(CURVE, low);
-        StateTreeEditorData data = scoring(new StateTreeFloatInputConsideration(), float.class, 0.3f, 0.5f, node -> {
-            node.getNode().responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.9f);
-            node.getNode().responseCurve.curveInfo.externalCurve = AssetRef.of(CURVE);
-        });
+    void theCurveGoesWithTheSavedTree() {
+        StateTreeEditorData data = scoring(new FloatInput(), float.class, 0.3f, 0.5f,
+                node -> node.getNode().responseCurve.curveInfo.addKey(0.0f, 0.9f));
         CompoundTag asset = StateTreeCodec.write(data);
         ESAssets assets = ESAssets.builder()
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE.equals(ref) ? asset : null))
-                .source(AssetSource.of(ESAssetKinds.CURVE, curves::get)).build();
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE.equals(ref) ? asset : null)).build();
         StateTree tree = assets.get(ESAssetKinds.COMPILED_STATE_TREE, TREE);
         assertNotNull(tree, "compiled in the library");
-        assertEquals("Rival", picked(tree), "the asset's 0.2, not the drawn 0.9");
-
-        CurveFloat high = new CurveFloat();
-        high.floatCurve.addKey(0.0f, 0.8f);
-        curves.put(CURVE, high);
-        assertEquals("Scored", picked(tree), "saved over: its 0.8 now, not the 0.2 read before");
-
-        curves.put(CURVE, new CurveFloat());
-        assertEquals("Rival", picked(tree), "no keys: the input's 0.3, not the drawn 0.9");
-
-        curves.remove(CURVE);
-        assertEquals("Scored", picked(tree), "not found: the drawn curve's 0.9, not the input's 0.3");
-        assertTrue(assets.get(ESAssetKinds.COMPILED_STATE_TREE, TREE) == tree, "the same tree throughout");
+        assertEquals("Scored", picked(tree), "the curve's 0.9, not the input's 0.3");
     }
 
     // ------------------------------------------------------------------------------------------------------ Enum Input
@@ -363,35 +338,31 @@ class StateTreeInputConsiderationsTest {
         assertTrue(input.enumValueScorePairs.data.get(1).isSame(StateTreeEnumValueScorePairs.Pair.of(Stance.IDLE, 0.2f)));
     }
 
-    /** A Float Input's curve goes through a save: its keys, extrapolation and the asset it names. */
+    /** A Float Input's curve goes through a save: its keys and extrapolation. */
     @Test
     void theResponseCurveIsSavedWithTheNode() {
-        StateTreeEditorData data = scoring(new StateTreeFloatInputConsideration(), float.class, 0.0f, 0.0f, node -> {
+        StateTreeEditorData data = scoring(new FloatInput(), float.class, 0.0f, 0.0f, node -> {
             var curve = node.getNode().responseCurve.curveInfo;
-            curve.editorCurveData.addKey(0.0f, 0.2f).interpMode = RichCurveInterpMode.CUBIC;
-            curve.editorCurveData.addKey(1.0f, 0.9f);
-            curve.editorCurveData.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
-            curve.externalCurve = AssetRef.of(CURVE);
+            curve.addKey(0.0f, 0.2f).interpMode = RichCurveInterpMode.CUBIC;
+            curve.addKey(1.0f, 0.9f);
+            curve.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
         });
         StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
-        StateTreeFloatInputConsideration input = (StateTreeFloatInputConsideration) read.subTrees.getFirst().children
+        FloatInput input = (FloatInput) read.subTrees.getFirst().children
                 .getFirst().considerations.getFirst().getNode();
-        var curve = input.responseCurve.curveInfo;
-        assertEquals(2, curve.editorCurveData.numKeys());
-        assertEquals(RichCurveInterpMode.CUBIC, curve.editorCurveData.key(0).interpMode);
-        assertEquals(0.9f, curve.editorCurveData.key(1).value);
-        assertEquals(RichCurveExtrapolation.CYCLE, curve.editorCurveData.postInfinityExtrap);
-        assertEquals(CURVE, curve.externalCurve.ref());
+        FloatInput saved = (FloatInput) data.subTrees.getFirst().children.getFirst().considerations.getFirst().getNode();
+        assertEquals(saved.responseCurve.curveInfo, input.responseCurve.curveInfo, "field for field");
+        assertEquals(RichCurveExtrapolation.CYCLE, input.responseCurve.curveInfo.postInfinityExtrap);
     }
 
     /** A node copied — as a tree compiles one — has a curve of its own. */
     @Test
     void aCopiedNodeHasItsOwnCurve() {
-        StateTreeFloatInputConsideration node = new StateTreeFloatInputConsideration();
-        node.responseCurve.curveInfo.editorCurveData.addKey(0.0f, 0.5f);
-        StateTreeFloatInputConsideration copy = com.lowdragmc.entitystudio.core.statetree.StateTreeStructs.copy(node);
-        copy.responseCurve.curveInfo.editorCurveData.key(0).value = 0.9f;
-        assertEquals(0.5f, node.responseCurve.curveInfo.editorCurveData.key(0).value);
+        FloatInput node = new FloatInput();
+        node.responseCurve.curveInfo.addKey(0.0f, 0.5f);
+        FloatInput copy = com.lowdragmc.entitystudio.core.statetree.StateTreeStructs.copy(node);
+        copy.responseCurve.curveInfo.key(0).value = 0.9f;
+        assertEquals(0.5f, node.responseCurve.curveInfo.key(0).value);
         assertFalse(node.responseCurve == copy.responseCurve);
     }
 }

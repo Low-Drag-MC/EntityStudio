@@ -290,14 +290,13 @@ public final class ESAccessors {
         // build does not have reads as nothing. Immutable.
         AccessorRegistries.registerAccessor(classAccessor(), 100);
 
-        // A curve held in place or an asset named (doc 52 §4.18.6, Unreal's FRuntimeFloatCurve): its keys and its asset's
-        // reference (CurveCodec). Mutable — the curve editor moves its keys in place — so a copy has to be a new one.
-        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
-                        com.lowdragmc.entitystudio.runtime.curve.RuntimeFloatCurve.class)
-                .codec(CompoundTag.CODEC.xmap(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readRuntime,
-                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeRuntime))
-                .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readRuntime,
-                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeRuntime))
+        // A curve, held where it is used (doc 53, Unreal's FRichCurve): its packed keys (CurveCodec). Mutable — the curve
+        // editor moves its keys in place — so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(com.lowdragmc.entitystudio.core.curve.RichCurve.class)
+                .codec(CompoundTag.CODEC.xmap(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readCurve,
+                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeCurve))
+                .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(com.lowdragmc.entitystudio.runtime.curve.CurveCodec::readCurve,
+                        com.lowdragmc.entitystudio.runtime.curve.CurveCodec::writeCurve))
                 .copyMark(curve -> curve == null ? null : curve.copy())
                 .build(), 100);
 

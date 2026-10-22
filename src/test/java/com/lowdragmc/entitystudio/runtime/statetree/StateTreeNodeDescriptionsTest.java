@@ -337,10 +337,10 @@ class StateTreeNodeDescriptionsTest {
     @Test
     void aFloatInputSaysItsInputInItsRange() {
         StateTreeEditorData data = tree();
-        StateTreeEditorNode<StateTreeFloatInputConsideration> input = a(data).addConsideration(
-                new StateTreeFloatInputConsideration());
+        StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> input = a(data).addConsideration(
+                new StateTreeCommonConsiderations.FloatInput());
         assertEquals("0.0 in [0.0, 1.0]", title(data, input), "one or two fraction digits");
-        StateTreeFloatInputConsideration.Data d = input.getInstanceData();
+        StateTreeCommonConsiderations.FloatInput.Data d = input.getInstanceData();
         d.input = 1f / 3f;
         d.interval = new StateTreeFloatInterval(0.25f, 2.0f);
         assertEquals("0.33 in [0.25, 2.0]", title(data, input));
@@ -449,7 +449,7 @@ class StateTreeNodeDescriptionsTest {
         assertIcon(new StateTreeCommonConditions.CompareInt(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeObjectConditions.IsValid(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeCommonConsiderations.Constant(), "", StateTreeNodeBase.DARK_GREY);
-        assertIcon(new StateTreeFloatInputConsideration(), "", StateTreeNodeBase.DARK_GREY);
+        assertIcon(new StateTreeCommonConsiderations.FloatInput(), "", StateTreeNodeBase.DARK_GREY);
         assertIcon(new StateTreeCommonConsiderations.EnumInput(), "", StateTreeNodeBase.DARK_GREY);
     }
 

@@ -25,8 +25,6 @@ import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
-import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
-import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
@@ -87,7 +85,6 @@ public final class ESAssetKinds {
     public static final String STATE_TREE_ID = "state_tree";
     public static final String STATE_TREE_NODE_ID = "state_tree_node";
     public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
-    public static final String CURVE_ID = "curve";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
 
@@ -195,12 +192,6 @@ public final class ESAssetKinds {
     public static final ESAssetKind<TargetingPreset> TARGETING_PRESET = register(ESAssetKind
             .builder(TARGETING_PRESET_ID, TargetingPreset.class)
             .file(TargetingPresetCodec.TYPE, TargetingPresetCodec::read).build());
-    /**
-     * A float curve — Unreal's {@code UCurveFloat}, which a {@code RuntimeFloatCurve} may name instead of drawing its own: read
-     * wherever what names it runs, a state tree's scoring on the server among them. ⚠️ Shared by everything reading it.
-     */
-    public static final ESAssetKind<CurveFloat> CURVE = register(ESAssetKind.builder(CURVE_ID, CurveFloat.class)
-            .file(CurveCodec.TYPE, CurveCodec::read).build());
     /**
      * A cue notify — what a cue tag looks like (Unreal's data-only GameplayCue notifies). Found by its tag, not by a
      * reference ({@code GameplayCueManager}). Only played where something is drawn, so a server never loads one.

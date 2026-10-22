@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.runtime.curve;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 
 /**
- * <b>A float curve asset</b> — Unreal's {@code UCurveFloat} ({@code CurveFloat.h:29-55}): one {@link RichCurve}, read by
- * anything that names the asset ({@link RuntimeFloatCurve}). A new one is Unreal's bare new object: no keys, no default
- * value, constant at both ends ({@code EditorFactories.cpp:7176-7196}).
+ * <b>A float curve asset</b> — Unreal's {@code UCurveFloat} ({@code CurveFloat.h:29-55}): one {@link RichCurve}, kept in the
+ * curve library to be copied into a curve field (doc 53 — nothing names it at run time). A new one is Unreal's bare new
+ * object: no keys, no default value, constant at both ends ({@code EditorFactories.cpp:7176-7196}).
  *
  * <p>⚠️ The library's object is shared by everything reading it: change a copy.
  */

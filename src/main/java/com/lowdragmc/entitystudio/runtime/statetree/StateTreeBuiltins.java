@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
@@ -10,7 +11,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
-import com.lowdragmc.entitystudio.runtime.curve.RuntimeFloatCurve;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
@@ -107,13 +107,12 @@ public final class StateTreeBuiltins {
         // considerations
         StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
                 StateTreeCommonConsiderations.Constant::new);
-        StateTreeNodeTypes.register("es:float_input", StateTreeFloatInputConsideration.class,
-                StateTreeFloatInputConsideration::new);
+        StateTreeNodeTypes.register("es:float_input", StateTreeCommonConsiderations.FloatInput.class,
+                StateTreeCommonConsiderations.FloatInput::new);
         StateTreeNodeTypes.register("es:enum_input", StateTreeCommonConsiderations.EnumInput.class,
                 StateTreeCommonConsiderations.EnumInput::new);
-        // a response curve's keys are edited in place: each copy of a node its own, as Unreal's FRuntimeFloatCurve is a
-        // struct
-        StateTreeStructs.registerCopier(RuntimeFloatCurve.class, RuntimeFloatCurve::copy);
+        // a curve's keys are edited in place: each copy of a node its own, as Unreal's curve is a struct
+        StateTreeStructs.registerCopier(RichCurve.class, RichCurve::copy);
         // property functions — Unreal's StateTreeModule ones, then GameplayStateTree's; their icon the colour of the pin of
         // what they work out
         StateTreePropertyFunctionBase.setTypeColors(type -> {

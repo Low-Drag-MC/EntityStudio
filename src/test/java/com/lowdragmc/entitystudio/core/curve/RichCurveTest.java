@@ -688,17 +688,27 @@ class RichCurveTest {
         RichCurve copy = curve.copy();
         assertEquals(curve, copy);
         assertEquals(curve.hashCode(), copy.hashCode());
-        copy.key(0).leaveTangentWeight = 0.5f;
-        assertFalse(curve.equals(copy), "a weight");
-        copy.key(0).leaveTangentWeight = 0f;
-        copy.defaultValue = 3f;
-        assertFalse(curve.equals(copy), "the default value");
-        copy.defaultValue = curve.defaultValue;
-        copy.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
-        assertFalse(curve.equals(copy), "the extrapolation");
-        copy.postInfinityExtrap = curve.postInfinityExtrap;
-        copy.addKey(2f, 1f);
-        assertFalse(curve.equals(copy), "another key");
+        // each field on its own makes another curve
+        List<java.util.function.Consumer<RichCurve>> changes = List.of(
+                c -> c.key(0).time = 0.5f,
+                c -> c.key(0).value = 0.5f,
+                c -> c.key(0).interpMode = RichCurveInterpMode.LINEAR,
+                c -> c.key(0).tangentMode = RichCurveTangentMode.BREAK,
+                c -> c.key(0).tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_BOTH,
+                c -> c.key(1).arriveTangent = 2f,
+                c -> c.key(0).leaveTangent = 2f,
+                c -> c.key(1).arriveTangentWeight = 0.5f,
+                c -> c.key(0).leaveTangentWeight = 0.5f,
+                c -> c.defaultValue = 3f,
+                c -> c.preInfinityExtrap = RichCurveExtrapolation.CYCLE,
+                c -> c.postInfinityExtrap = RichCurveExtrapolation.CYCLE,
+                c -> c.addKey(2f, 1f));
+        for (int i = 0; i < changes.size(); i++) {
+            RichCurve changed = curve.copy();
+            changes.get(i).accept(changed);
+            assertFalse(curve.equals(changed), "change " + i);
+            assertFalse(changed.equals(curve), "change " + i + ", the other way");
+        }
         assertEquals(new RichCurve(), new RichCurve());
     }
 
