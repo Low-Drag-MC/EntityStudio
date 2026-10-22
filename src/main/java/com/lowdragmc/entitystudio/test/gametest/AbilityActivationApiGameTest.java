@@ -562,8 +562,8 @@ public final class AbilityActivationApiGameTest {
         assertEq(helper, "by grant: nothing", 0, system.cancelAbilityHandle(steadyHandle));
         run.cancelAbility();
         assertTrue(helper, "⭐ its own Cancel Ability: nothing", !run.hasEnded());
-        system.onDied();
-        assertTrue(helper, "nor dying", !run.hasEnded());
+        system.clearOnDeath();
+        assertTrue(helper, "nor the teardown of a death", !run.hasEnded());
         system.endAbility(steadyHandle);
         assertEq(helper, "⭐ End Ability ends it, not cancelled", List.of("cancel_loose cancelled", "cancel_steady ended"),
                 ENDS);

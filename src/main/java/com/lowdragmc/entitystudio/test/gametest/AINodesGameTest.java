@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
+import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIHelperLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask;
@@ -225,6 +226,35 @@ public final class AINodesGameTest {
                     helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))),
                             "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
                     helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "and the move is over");
+                    body.entity.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * <b>A move whose body dies fails, Aborted, and the controller asks for no more</b> — the controller lets go of a dead
+     * body as Unreal's of a dead pawn (doc 52 §4.18.7): switched off, it refuses a move as Unreal's with no pawn does.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void anAIMoveToWhoseBodyDiesFailsAbortedAndTheControllerLetsGo(GameTestHelper helper) {
+        deck(helper, 2, 2, 28, 8);
+        Body body = Body.at(helper, 4, 5, aiMoveToScript(at(helper, 26.5, DECK + 1, 5.5), null), true);
+        helper.startSequence()
+                .thenWaitUntil(() -> body.ready(helper))
+                .thenExecute(() -> body.script.callCustomScriptEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(body.following.status() == PathFollowingStatus.MOVING,
+                        "not under way yet"))
+                .thenExecute(() -> {
+                    body.entity.hurt(body.entity.damageSources().generic(), 1000f);
+                    helper.assertTrue(body.entity.isDeadOrDying(), "the body is dead");
+                    helper.assertTrue("ABORTED".equals(String.valueOf(body.var("fail"))),
+                            "On Fail with Aborted: " + body.var("fail") + " / " + body.var("success"));
+                    helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "and the move is over");
+                    helper.assertFalse(body.ai.isEnabled(), "the controller let the body go");
+                    helper.assertTrue(body.ai.moveToLocation(at(helper, 10.5, DECK + 1, 5.5)) == MoveRequestResult.FAILED,
+                            "and asks for no move");
+                    helper.assertTrue(body.following.status() == PathFollowingStatus.IDLE, "nothing moving");
                     body.entity.discard();
                 })
                 .thenSucceed();

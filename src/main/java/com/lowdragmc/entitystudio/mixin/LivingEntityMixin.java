@@ -158,4 +158,17 @@ public abstract class LivingEntityMixin {
             self.yBodyRot = mover.yaw();
         }
     }
+
+    /**
+     * <b>A dead body something on it still holds stays</b> (doc 52 §4.18.7, {@code BodyDeaths}): the tick that would take it
+     * away counts on and takes nothing — as {@code tickDeath} does every tick before that one.
+     */
+    @Inject(method = "tickDeath", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$heldBodiesStay(CallbackInfo callback) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (com.lowdragmc.entitystudio.runtime.body.BodyDeaths.holds(self)) {
+            self.deathTime++;
+            callback.cancel();
+        }
+    }
 }

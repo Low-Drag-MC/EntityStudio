@@ -79,7 +79,7 @@ import java.util.UUID;
  * is, as Unreal's keeps the tree it holds.
  */
 @ScriptClass(category = "es_ai/es_state_tree")
-public class StateTreeComponent extends ESComponent {
+public class StateTreeComponent extends ESComponent implements com.lowdragmc.entitystudio.runtime.ai.BrainComponent {
 
     public static final String TYPE = "state_tree";
 
@@ -317,12 +317,14 @@ public class StateTreeComponent extends ESComponent {
      * ({@code BrainComponent.h:142-151}): a copy that does not run here (a client's, unless the tree runs on clients too)
      * does nothing.
      */
+    @Override
     @ScriptCallable
     public void startLogic() {
         startTree();
     }
 
     /** Unreal's {@code RestartLogic}: the same as Start Logic. */
+    @Override
     @ScriptCallable
     public void restartLogic() {
         startTree();
@@ -333,6 +335,7 @@ public class StateTreeComponent extends ESComponent {
      *
      * @param reason why, for the log
      */
+    @Override
     @ScriptCallable
     public void stopLogic(String reason) {
         if (!running) {
@@ -369,17 +372,20 @@ public class StateTreeComponent extends ESComponent {
     }
 
     /** Unreal's {@code Cleanup}. */
+    @Override
     public void cleanup() {
         stopLogic("Cleanup");
     }
 
     /** Unreal's {@code PauseLogic}: no ticks until resumed; events still queue. */
+    @Override
     public void pauseLogic(String reason) {
         paused = true;
         disableTick();
     }
 
     /** Unreal's {@code ResumeLogic}: ticking again as the tree wants. */
+    @Override
     public void resumeLogic(String reason) {
         paused = false;
         if (running && runningTree != null) {
@@ -390,12 +396,14 @@ public class StateTreeComponent extends ESComponent {
     }
 
     /** Unreal's {@code IsRunning}: started and not stopped — a tree that finished still is. */
+    @Override
     @ScriptCallable(pure = true)
     public boolean isRunning() {
         return running;
     }
 
     /** Unreal's {@code IsPaused}: paused, not ticked, until resumed. */
+    @Override
     @ScriptCallable(pure = true)
     public boolean isPaused() {
         return paused;

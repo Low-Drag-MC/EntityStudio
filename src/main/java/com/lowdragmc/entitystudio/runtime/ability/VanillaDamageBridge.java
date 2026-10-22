@@ -11,7 +11,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -130,6 +129,7 @@ public final class VanillaDamageBridge {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system != null && system.isAuthority()) {
             system.mirrorVanillaHealthNow();
+            system.recordDamageTaken(event.getSource(), event.getNewDamage());
         }
         if (event.getSource() instanceof EsDamageSource ours) {
             ours.recordDealt(event.getNewDamage());
@@ -218,19 +218,6 @@ public final class VanillaDamageBridge {
         }
         if (factor != 1f) {
             event.setDamageMultiplier(event.getDamageMultiplier() * factor);
-        }
-    }
-
-    /**
-     * Dying — the cleanup, not a veto. Unreal's equivalent is the {@code CancelAllAbilities} plus effect sweep every
-     * project writes into its own death handler; ours is off by default, as a death animation that is itself an
-     * ability, or a curse meant to outlive the body, are real designs.
-     */
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system != null && system.isAuthority() && system.vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
-            system.onDied();
         }
     }
 }

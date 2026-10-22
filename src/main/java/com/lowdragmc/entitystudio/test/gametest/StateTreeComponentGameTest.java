@@ -402,6 +402,42 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
+     * ⭐ <b>Its body dying stops it</b> (doc 52 §4.18.7): the AI controller beside it lets the dead body go as Unreal's lets
+     * a dead pawn go, and stops its brain — Unreal's {@code bStopAILogicOnUnposses}, on unless set off: its state left, the
+     * tree stopped. Set off, the tree runs on past the body.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void itsBodyDyingStopsItUnlessItsControllerSaysOtherwise(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag asset = StateTreeCodec.write(twoStates());
+        StateTreeComponent stops = body(helper, 2, library(() -> asset), component -> {
+        }, () -> List.of(new AIControllerComponent()));
+        StateTreeComponent runsOn = body(helper, 5, library(() -> asset), component -> {
+        }, () -> {
+            AIControllerComponent ai = new AIControllerComponent();
+            ai.setStopAILogicOnUnpossess(false);
+            return List.of(ai);
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(stops.isRunning() && runsOn.isRunning(), "not running yet"))
+                .thenExecute(() -> {
+                    for (StateTreeComponent component : List.of(stops, runsOn)) {
+                        LivingEntity body = (LivingEntity) component.hostEntity();
+                        body.hurt(body.damageSources().generic(), 1000f);
+                        helper.assertTrue(body.isDeadOrDying(), "the body is dead");
+                    }
+                    helper.assertFalse(stops.isRunning(), "⭐ its brain stopped with it");
+                    helper.assertTrue(heard(owner(stops)).equals(List.of("enter A 1", "exit A")),
+                            "its state left: " + heard(owner(stops)));
+                    helper.assertTrue(runsOn.isRunning(), "⭐ told otherwise, it runs on");
+                    helper.assertTrue(heard(owner(runsOn)).equals(List.of("enter A 1")),
+                            "still in A: " + heard(owner(runsOn)));
+                })
+                .thenSucceed();
+    }
+
+    /**
      * A node asking for the body's AI controller gets it when the body has one; on a body without, the tree does not start
      * — nothing entered — as Unreal's does not without its external data.
      */
@@ -919,7 +955,8 @@ public final class StateTreeComponentGameTest {
     /**
      * Restarted after its body's controller was switched off, a tree that needs one is not started again: a start finds
      * what its nodes ask for again, and is not handed the controller an earlier run had, switched off as it is now — the
-     * start's requirements fail and its tick goes off, as Unreal's (the earlier run is left as it was).
+     * start's requirements fail and its tick goes off, as Unreal's. The earlier run was stopped by the controller going
+     * off (Stop AI Logic On Unpossess).
      */
     @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -941,6 +978,7 @@ public final class StateTreeComponentGameTest {
                     AIControllerComponent controller = component.owner().getComponent(AIControllerComponent.class);
                     controller.setEnabled(false);
                     helper.assertFalse(controller.isDestroyed(), "switched off, not destroyed");
+                    helper.assertFalse(component.isRunning(), "the controller going off stopped the tree");
                     component.restartLogic();
                     helper.assertTrue(heard(owner(component)).equals(List.of("controller true")),
                             "not started again with the old controller: " + heard(owner(component)));
@@ -1284,7 +1322,12 @@ public final class StateTreeComponentGameTest {
         data.addSubTree("Root").addTask(new NeedsMany());
         CompoundTag asset = StateTreeCodec.write(data);
         StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
-        }, () -> List.of(new AIControllerComponent()));
+        }, () -> {
+            // its brain left running as the controller goes (Stop AI Logic On Unpossess off): the tree ticks on without it
+            AIControllerComponent controller = new AIControllerComponent();
+            controller.setStopAILogicOnUnpossess(false);
+            return List.of(controller);
+        });
         // its controller destroyed under it: the tick cannot collect what the node needs
         StateTreeLogWatch.expect(component.hostEntity(), "Could not find required component AIControllerComponent");
         List<StateTreeRunStatus> statuses = new ArrayList<>();

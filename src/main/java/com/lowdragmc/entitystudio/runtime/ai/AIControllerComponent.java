@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -61,7 +62,9 @@ import java.util.List;
  * controller.
  *
  * <p>Switched off, it lets go as Unreal's controller unpossessing does ({@code OnUnPossess} cleans the path following
- * up): the move under way ends {@code ABORTED | OWNER_FINISHED}, and its focus goes.
+ * up): the move under way ends {@code ABORTED | OWNER_FINISHED}, its focus goes, the brain beside it stops (Unreal's
+ * {@code bStopAILogicOnUnposses}, on unless set off), and it asks for no move until switched on again. Its body dying
+ * switches it off (doc 52 §4.18.7), as Unreal's controller of a dead pawn lets it go.
  *
  * <h2>Focus</h2>
  *
@@ -85,7 +88,8 @@ import java.util.List;
  * filter, strafing for AI MoveTo, the look with nothing to look at.
  */
 @ScriptClass(category = "es_ai")
-public class AIControllerComponent extends ControllerComponent implements TeamAgent {
+public class AIControllerComponent extends ControllerComponent
+        implements TeamAgent, com.lowdragmc.entitystudio.runtime.body.BodyDeath {
 
     public static final String TYPE = "ai_controller";
 
@@ -161,6 +165,15 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     @ScriptProperty(getter = "getGenericTeamId", setter = "setGenericTeamId")
     private int teamId = TeamAgent.NO_TEAM;
 
+    /**
+     * Whether letting the body go stops the brain beside it — Unreal's {@code bStopAILogicOnUnposses}: off, the AI's logic
+     * goes on past the body.
+     */
+    @Configurable(name = "es.ai_controller.stop_ai_logic_on_unpossess",
+            tips = "es.ai_controller.stop_ai_logic_on_unpossess.tips")
+    @ScriptProperty(name = "stopAILogicOnUnposses", getter = "stopAILogicOnUnpossess", setter = "setStopAILogicOnUnpossess")
+    private boolean stopAILogicOnUnpossess = true;
+
     /** The {@code ai_perception} beside it, found once — Unreal's {@code PerceptionComponent}. */
     @Nullable
     private transient AIPerceptionComponent perception;
@@ -189,7 +202,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
 
     @Override
     public void onDisable() {
-        // letting go of the body, as Unreal's controller unpossessing does: the move it asked for ends
+        // letting go of the body, as Unreal's controller unpossessing does (AIController.cpp:541-572): the move it asked
+        // for ends, its focus goes, and — unless told otherwise — the brain beside it stops
         PathFollowingComponent following = pathFollowing();
         if (following != null) {
             following.abortMove(PathFollowingResult.OWNER_FINISHED, PathFollower.ANY_REQUEST);
@@ -203,7 +217,26 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             focalPoints[i] = null;
         }
         lastLook = null;
+        BrainComponent brain = brain();
+        if (stopAILogicOnUnpossess && brain != null) {
+            brain.cleanup();
+        }
         super.onDisable();
+    }
+
+    /**
+     * Its body died: it lets the body go — switched off, as Unreal's controller of a pawn that dies unpossesses it. The
+     * brain stops with it (Stop AI Logic On Unpossess), so a dead AI neither walks nor decides anything while it dies.
+     */
+    @Override
+    public void onBodyDied(DamageSource source) {
+        setEnabled(false);
+    }
+
+    /** After the rest of the body has heard: a tree waiting on the death hears it before its controller lets go. */
+    @Override
+    public Phase deathPhase() {
+        return Phase.LET_GO;
     }
 
     /** Listens to the path following there is now — one added or swapped since is the one moves go through. */
@@ -250,6 +283,14 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
 
     public void setControlRotationFromPawn(boolean fromPawn) {
         this.controlRotationFromPawn = fromPawn;
+    }
+
+    public boolean stopAILogicOnUnpossess() {
+        return stopAILogicOnUnpossess;
+    }
+
+    public void setStopAILogicOnUnpossess(boolean stop) {
+        this.stopAILogicOnUnpossess = stop;
     }
 
     // ---- moving ----
@@ -536,6 +577,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     private MoveRequestResult move(MoveRequest request, int replacedFlags) {
+        if (!isActive()) {
+            // let go of its body: nothing here would carry a move out — Unreal's controller with no pawn has no movement
+            // component to ask (PathFollowingComponent.cpp:370-374)
+            return MoveRequestResult.FAILED;
+        }
         listen();
         PathFollowingComponent following = pathFollowing();
         Entity host = hostEntity();
@@ -804,5 +850,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     @Nullable
     private PathFollowingComponent pathFollowing() {
         return owner() == null ? null : owner().getComponentInParent(PathFollowingComponent.class);
+    }
+
+    /** The brain beside it — Unreal's {@code FindComponentByClass<UBrainComponent>}. */
+    @Nullable
+    private BrainComponent brain() {
+        return owner() == null ? null : owner().getComponentInParent(BrainComponent.class);
     }
 }

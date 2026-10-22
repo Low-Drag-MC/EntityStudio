@@ -497,8 +497,7 @@ public class VanillaRulesGameTest {
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and carrying nothing", f.system.active().isEmpty());
         assertTrue(helper, "and says so",
-                f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(
-                        AbilitySystemComponent.DEAD_TAG)));
+                f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
 
@@ -514,6 +513,8 @@ public class VanillaRulesGameTest {
 
         assertTrue(helper, "the body is dead", f.body().isDeadOrDying());
         assertTrue(helper, "and still carrying its curse", !f.system.active().isEmpty());
+        assertTrue(helper, "and says it is dead all the same",
+                f.system.hasTag(com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.STATE_DEAD));
         helper.succeed();
     }
 

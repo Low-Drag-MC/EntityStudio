@@ -3613,6 +3613,8 @@
   "es.ai_controller.allow_strafe.tips": "Whether an AI MoveTo to a body keeps looking at that body while it goes, rather than where it is going. Move To Actor and Move To Location take their own and leave this as it is.",
   "es.ai_controller.control_rotation_from_pawn": "Set Control Rotation From Pawn Orientation",
   "es.ai_controller.control_rotation_from_pawn.tips": "With nothing to look at - no focus, no move - look where the body faces. Off, it keeps looking where it last looked.",
+  "es.ai_controller.stop_ai_logic_on_unpossess": "Stop AI Logic On Unpossess",
+  "es.ai_controller.stop_ai_logic_on_unpossess.tips": "Whether letting the body go - switched off, or its body dead - stops the State Tree beside it, as Unreal's controller stops its brain. Off, the AI's logic goes on past the body.",
   "es.ai_controller.team_id": "Team Id",
   "es.ai_controller.team_id.tips": "This body's team, 0 to 254; 255 is no team. Different teams are hostile and one team is friendly, unless a mod sets its own rule; a body with no AI Controller is on no team and neutral to everybody. Its AI Perception takes a new team at once.",
   "es.ai_perception.senses": "Senses Config",

@@ -78,6 +78,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -128,7 +129,8 @@ import java.util.function.Consumer;
 public class AbilitySystemComponent extends ESComponent
         implements EffectComponent.EffectTarget,
         com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
-        com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface {
+        com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface,
+        com.lowdragmc.entitystudio.runtime.body.BodyDeath {
 
     public static final String TYPE = "ability_system";
 
@@ -5452,6 +5454,8 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void updateTick(float deltaSeconds) {
         super.updateTick(deltaSeconds);
+        // a hit is kept for the death it turns into inside the same hurt(), and not held on to — it holds its attacker
+        lastDamageSource = null;
         if (effects.tick(deltaSeconds) && isAuthority()) {
             // ⚠️ a periodic effect moves a base value with nobody calling anything on this component: this is the only
             // announcement a damage-over-time gets
@@ -5843,13 +5847,25 @@ public class AbilitySystemComponent extends ESComponent
      * body.
      *
      * <p>{@code setHealth} and not {@code hurt} ({@link EffectComponent.EffectTarget#writeBase}): changing the number is
-     * not being hit, and has no attacker.
+     * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), with no totem to
+     * save the body: Minecraft's totem answers a hit.
      */
     @Override
     public void writeBase(String attributeId, float value) {
         if (AttributeSets.HEALTH.equals(attributeId) && hostEntity() instanceof LivingEntity living) {
+            float before = living.getHealth();
             living.setHealth(value);
             mirrorVanillaHealth(living);
+            if (before > 0f && living.isDeadOrDying() && !living.level().isClientSide()) {
+                // the last of its health taken by a plain write is still a death (doc 52 §4.18.7), as Lyra's health set
+                // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death event,
+                // no loot, the body gone a second later. From the effect writing it, when one is.
+                ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
+                DamageSource source = writing == null ? living.damageSources().generic()
+                        : EsDamage.effectSource(living, writing.spec(), null);
+                recordDamageTaken(source, before - value);
+                living.die(source);
+            }
             return;
         }
         EffectComponent.EffectTarget.super.writeBase(attributeId, value);
@@ -5989,26 +6005,80 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The tag a body carries once it is dead, when the ability system clears it on death ({@code CLEAR_ON_DEATH}). */
-    public static final String DEAD_TAG = "state.dead";
+    // ---- dying (doc 52 §4.18.7) ----
 
     /**
-     * The teardown when this body dies — every running ability cancelled, every effect gone, {@value #DEAD_TAG}
-     * granted.
+     * The last hit Minecraft finished with this tick, and what it took — the killing blow, when the body then died: a death
+     * comes inside the same {@code hurt()} as the hit's {@code LivingDamageEvent.Post}.
+     */
+    @Nullable
+    private DamageSource lastDamageSource;
+    private float lastDamageTaken;
+
+    /**
+     * The body died — the death every Unreal project writes for itself, as Lyra's does: with {@code es:clear_on_death} up
+     * the teardown first ({@link #clearOnDeath}); then {@code state.dead}; then {@code event.death} to this body from its
+     * killer, as Lyra's health component sends its {@code GameplayEvent.Death} — so a death ability that event triggers
+     * starts after the teardown, on a body already dead.
+     */
+    @Override
+    public void onBodyDied(DamageSource source) {
+        if (!isAuthority()) {
+            return;
+        }
+        // what it was as it died, before the teardown takes its effects' tags away
+        GameplayTagContainer wasTags = ownedTags();
+        if (vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
+            clearOnDeath();
+        }
+        addReplicatedTag(EsGameplayTags.STATE_DEAD);
+        markStateDirty();
+        handleGameplayEvent(deathEvent(source, wasTags));
+    }
+
+    /** While it holds {@code state.dying} — a death ability still playing — its dead body stays. */
+    @Override
+    public boolean holdsBody() {
+        return hasTag(EsGameplayTags.STATE_DYING);
+    }
+
+    /**
+     * {@code event.death}: the killer as instigator, this body as target, the killing blow as magnitude; the attack's tags
+     * and context when it was an effect of ours, else the killer's own tags.
+     */
+    private GameplayEventData deathEvent(DamageSource source, GameplayTagContainer targetTags) {
+        Entity killer = source.getEntity();
+        EffectSpec spec = source instanceof com.lowdragmc.entitystudio.runtime.combat.EsDamageSource ours ? ours.spec() : null;
+        AbilitySystemComponent killers = AbilitySystems.of(killer);
+        GameplayTagContainer killerTags = spec != null ? spec.capturedSourceTags()
+                : killers != null ? killers.ownedTags() : GameplayTagContainer.EMPTY;
+        float blow = source == lastDamageSource ? lastDamageTaken : 0f;
+        return new GameplayEventData(EsGameplayTags.EVENT_DEATH, killer, hostEntity(), blow, killerTags, targetTags,
+                spec == null ? EffectContext.NONE : spec.context(), TargetDataHandle.EMPTY, null, null);
+    }
+
+    /** A hit Minecraft has finished with: what it took, kept for the death it may turn out to be. */
+    public void recordDamageTaken(DamageSource source, float amount) {
+        lastDamageSource = source;
+        lastDamageTaken = amount;
+    }
+
+    /**
+     * The teardown {@code es:clear_on_death} asks for when this body dies — every running ability cancelled, every effect
+     * gone.
      *
      * <p>⚠️ Cancelled, and only those that may be: Unreal has no death handling of its own, and every cancel it offers —
      * {@code CancelAbilities}, {@code CancelAllAbilities} — leaves an uncancellable run running
      * ({@code AbilitySystemComponent_Abilities.cpp:1329-1384}, {@code GameplayAbility.cpp:743}). Abilities before
      * effects, as a Lyra-style death does it: an ability's {@code On End} may read an attribute.
      */
-    public void onDied() {
+    public void clearOnDeath() {
         for (AbilitySpec spec : List.copyOf(abilities)) {
             if (spec.isActive()) {
                 cancelAbilitySpec(spec, null);
             }
         }
         effects.clear();
-        addReplicatedTag(GameplayTag.of(DEAD_TAG));
         markStateDirty();
     }
 
