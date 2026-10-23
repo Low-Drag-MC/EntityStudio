@@ -511,7 +511,8 @@ public final class AresWitherQueenExample {
                             ResourceLocation reticleRef,
                             @Nullable ResourceLocation vortexRef,
                             ResourceLocation targetHealthRef,
-                            Looks looks) {
+                            Looks looks,
+                            SourceModel source) {
     }
 
     /**
@@ -686,7 +687,7 @@ public final class AresWitherQueenExample {
         // is re-read by whoever asks next
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks);
+                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks, source);
     }
 
     // ---- the source ----
@@ -2199,8 +2200,45 @@ public final class AresWitherQueenExample {
 
     // ---- the prefab ----
 
+    /** <b>The worn queen</b>: {@link #body} and what makes it a player's — the keys, the controller, the camera. */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
                                         AresWitherQueenInput.Built input, String guardRef, Looks looks) {
+        ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, steered -> {
+            PlayerInputComponent playerInput = new PlayerInputComponent();
+            // the body faces the camera, so the angle between that and where she walks is the four-way axis
+            playerInput.setOrientRotationToMovement(false);
+            steered.addComponent(playerInput);
+            steered.addComponent(new ControllerComponent());
+            ScriptComponent script = new ScriptComponent();
+            script.setScriptRef(input.scriptRef());
+            steered.addComponent(script);
+            InputContextComponent controls = new InputContextComponent();
+            controls.setContextRef(input.contextRef());
+            steered.addComponent(controls);
+        });
+
+        ESObject boom = new ESObject("CameraBoom");
+        SpringArmComponent arm = new SpringArmComponent();
+        arm.targetArmLength = CAMERA_DISTANCE;
+        arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
+        arm.positionLagSpeed = CAMERA_POSITION_LAG;
+        boom.addComponent(arm);
+        ESObject lens = new ESObject("FollowCamera");
+        lens.addComponent(new CameraComponent());
+        boom.addChild(lens);
+        root.addChild(boom);
+        return root;
+    }
+
+    /**
+     * <b>Her body</b>, whoever steers it — the worn queen's ({@link #buildPrefab}) and the boss's
+     * ({@link AresWitherQueenBoss}): the model and its blueprint, the blade, her ability system with {@code setRefs} (and
+     * {@code attributeSets}, or its defaults when null), her mover, what {@code steering} adds right after it, her guard,
+     * what she shows, and the warp her aimed move carries her by.
+     */
+    static ESObject body(String name, SourceModel source, String blueprintRef, List<String> setRefs,
+                         @Nullable List<String> attributeSets, String guardRef, Looks looks,
+                         java.util.function.Consumer<ESObject> steering) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -2223,7 +2261,10 @@ public final class AresWitherQueenExample {
         addWeaponVolume(root);
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();
-        abilities.setAbilitySetRefs(List.of(setRef));
+        abilities.setAbilitySetRefs(setRefs);
+        if (attributeSets != null) {
+            abilities.setAttributeSets(attributeSets);
+        }
         root.addComponent(abilities);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -2233,18 +2274,11 @@ public final class AresWitherQueenExample {
         // body
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
+        steering.accept(root);
 
-        PlayerInputComponent playerInput = new PlayerInputComponent();
-        // the body faces the camera, so the angle between that and where she walks is the four-way axis
-        playerInput.setOrientRotationToMovement(false);
-        root.addComponent(playerInput);
-        root.addComponent(new ControllerComponent());
-        // ⚠️ Also what Play Montage And Wait's pins are delivered through: without a script on the body a
-        // move would play and never hear that it ended
-        ScriptComponent script = new ScriptComponent();
-        script.setScriptRef(input.scriptRef());
-        root.addComponent(script);
-        // her guard, a script of its own: the keys are one concern and a blow is another
+        // her guard, a script of its own: what steers her is one concern and a blow is another. ⚠️ Also what Play
+        // Montage And Wait's pins are delivered through: without a script on the body a move would play and never hear
+        // that it ended
         ScriptComponent guard = new ScriptComponent();
         guard.setScriptRef(guardRef);
         root.addComponent(guard);
@@ -2252,9 +2286,6 @@ public final class AresWitherQueenExample {
         ScriptComponent marks = new ScriptComponent();
         marks.setScriptRef(looks.marksScriptRef());
         root.addComponent(marks);
-        InputContextComponent controls = new InputContextComponent();
-        controls.setContextRef(input.contextRef());
-        root.addComponent(controls);
         // the warp targets an aimed move carries her to — and where its circle's aim starts from, at her chest
         root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
         ESObject aimFrom = new ESObject(AIM_ORIGIN);
@@ -2283,17 +2314,6 @@ public final class AresWitherQueenExample {
         guardBarScript.setScriptRef(looks.guardBarScriptRef());
         guardBar.addComponent(guardBarScript);
         root.addChild(guardBar);
-
-        ESObject boom = new ESObject("CameraBoom");
-        SpringArmComponent arm = new SpringArmComponent();
-        arm.targetArmLength = CAMERA_DISTANCE;
-        arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
-        arm.positionLagSpeed = CAMERA_POSITION_LAG;
-        boom.addComponent(arm);
-        ESObject lens = new ESObject("FollowCamera");
-        lens.addComponent(new CameraComponent());
-        boom.addChild(lens);
-        root.addChild(boom);
         return root;
     }
 }

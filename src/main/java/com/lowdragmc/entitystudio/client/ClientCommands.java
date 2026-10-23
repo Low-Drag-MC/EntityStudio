@@ -180,6 +180,8 @@ public class ClientCommands {
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("ares_wither_queen")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
+                .then(createLiteral("ares_wither_queen_boss")
+                        .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN_BOSS)))
                 .then(createLiteral("snow_sword")
                         .executes(context -> install(context.getSource(), Which.SNOW_SWORD)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
@@ -204,6 +206,8 @@ public class ClientCommands {
          * tags — see {@code AresWitherQueenExample}.
          */
         ARES_WITHER_QUEEN,
+        /** The Wither Queen as a boss, phase one: a state tree steering her moves — see {@code AresWitherQueenBoss}. */
+        ARES_WITHER_QUEEN_BOSS,
         /**
          * The snow-parting blade: the queen's construction on another rig — light, heavy and war-art chains, the
          * light charge, the frost night slash, the special's hot blood, and a block that parries — see
@@ -454,6 +458,21 @@ public class ClientCommands {
                         + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Tags. "
                         + "⚠️ The mouse is the blade's behind the shoulder: mining, placing and using items come "
                         + "back in first person";
+            } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {
+                var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.install();
+                prefab = built.prefabRef().toString();
+                spawn = "/es spawn alive ";
+                next = "spawn her alive, in survival — she passes creative and spectator players over, as Minecraft's "
+                        + "mobs do. She sleeps until she sees or hears a player within "
+                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.WAKE_RANGE
+                        + " blocks or is struck, rises, shows her bar, and fights — until she has known of nobody for "
+                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.FORGETS_AFTER
+                        + " seconds: her chain and her slashes near, the dash and the "
+                        + "scythe further, the big laser far, skill B's heal when she is hurt, each skill on its "
+                        + "cooldown. Her brain is the state tree "
+                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "Brain in the "
+                        + built.queen().folder() + " folder — open it to see her states, scores and conditions, and the "
+                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "* nodes it uses";
             } else if (which == Which.WATCHER) {
                 var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
