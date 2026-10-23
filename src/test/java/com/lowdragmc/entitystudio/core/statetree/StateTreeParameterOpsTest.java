@@ -250,6 +250,124 @@ class StateTreeParameterOpsTest {
 
     // ---- theme colours ----
 
+    // ---- a Linked state's parameters (Unreal's StateTreeState.cpp:482-553, 658-673) ----
+
+    /** Root → Linked (a task on it, then linked) · Subtree with P = 10 and Q = 1. */
+    private static StateTreeEditorData linkedTree() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateTreeTypes.StateType.SUBTREE);
+        subtree.parameters.add("P", int.class).set("P", 10);
+        subtree.parameters.add("Q", int.class).set("Q", 1);
+        StateTreeEditorState linked = root.addChildState("Linked");
+        linked.addTask(new StateTreeTestFixtures.Stand("Task"));
+        linked.type = StateTreeTypes.StateType.LINKED;
+        StateTreeEditorOps.setLinkedState(data, linked, StateTreeStateLink.to(subtree));
+        return data;
+    }
+
+    private static StateTreeEditorState linked(StateTreeEditorData data) {
+        return data.subTrees.getFirst().children.getFirst();
+    }
+
+    private static StateTreePropertyBag subtreeParameters(StateTreeEditorData data) {
+        return data.subTrees.get(1).parameters;
+    }
+
+    private static UUID idOf(StateTreeEditorData data, String name) {
+        return subtreeParameters(data).entry(name).id();
+    }
+
+    @Test
+    void aStateLinkedToASubtreeHasItsParametersNoTasksAndEntersItself() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        assertTrue(linked.tasks.isEmpty());
+        assertEquals(StateTreeTypes.SelectionBehavior.TRY_ENTER_STATE, linked.selectionBehavior);
+        assertTrue(linked.parameters.sameStruct(subtreeParameters(data)), "the subtree's properties, their ids too");
+        assertEquals(10, linked.parameters.get("P"));
+        assertEquals(1, linked.parameters.get("Q"));
+    }
+
+    @Test
+    void anOverriddenParameterKeepsItsValueAsTheSubtreesChangeAndTheOthersFollow() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        assertEquals(List.of(idOf(data, "P")), linked.parameterOverrides, "once");
+        linked.parameters.set("P", 30);
+        subtreeParameters(data).set("P", 11);
+        subtreeParameters(data).set("Q", 2);
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertEquals(30, linked.parameters.get("P"), "its own");
+        assertEquals(2, linked.parameters.get("Q"), "the subtree's");
+    }
+
+    @Test
+    void aParameterGivenBackTakesTheSubtreesValueAndLosesTheBindingIntoIt() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        data.rootParameters.add("R", int.class);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        linked.parameters.set("P", 30);
+        data.addPropertyBinding(data.rootParametersId, "R", linked.parametersId, "P");
+        data.addPropertyBinding(data.rootParametersId, "R", linked.parametersId, "Q");
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), false);
+        assertTrue(linked.parameterOverrides.isEmpty());
+        assertEquals(10, linked.parameters.get("P"), "the subtree's again");
+        assertEquals(List.of(PropertyBindingPath.parse(linked.parametersId, "Q")),
+                data.bindings.stream().map(StateTreeEditorPropertyBinding::targetPath).toList(),
+                "the binding into P went, the one into Q stayed");
+    }
+
+    @Test
+    void anOverrideOfAPropertyTheSubtreeNoLongerHasGoes() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "Q"), true);
+        subtreeParameters(data).remove("Q");
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertEquals(List.of("P"), names(linked.parameters));
+        assertTrue(linked.parameterOverrides.isEmpty());
+    }
+
+    @Test
+    void anOverriddenValueTakesTheSubtreesNewTypeAsUnrealConvertsIt() {
+        assertEquals(30.0, retyped(30, int.class, double.class), "a number to a float, through a double");
+        assertEquals(2, retyped(2.7, double.class, int.class), "a float to a whole number, cut towards zero");
+        assertEquals(-2L, retyped(-2.7f, float.class, long.class));
+        assertEquals(true, retyped(2, int.class, boolean.class), "a bool is a number: anything but 0 is true");
+        assertEquals(false, retyped(0.4, double.class, boolean.class), "through a whole number: 0.4 is 0");
+        assertEquals(1, retyped(true, boolean.class, int.class));
+        assertEquals(0, retyped("30", String.class, int.class), "not a number: the subtree's value");
+    }
+
+    /** A Linked state's overridden {@code value} of type {@code from} after its subtree's property becomes a {@code to}. */
+    private static Object retyped(Object value, Class<?> from, Class<?> to) {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        subtreeParameters(data).add("P", from);
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        linked.parameters.set("P", value);
+        subtreeParameters(data).add("P", to);
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertEquals(StateTreePropertyType.of(to), linked.parameters.typeOf("P"));
+        return linked.parameters.get("P");
+    }
+
+    @Test
+    void aLinkedStateLinkedToNothingHasNoParameters() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        linked.linkedSubtree = new StateTreeStateLink();
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertEquals(0, linked.parameters.size());
+        assertTrue(linked.parameterOverrides.isEmpty());
+    }
+
     @Test
     void aNewColourIsAGreyWithoutANameAndItsOwnId() {
         StateTreeEditorData data = new StateTreeEditorData();

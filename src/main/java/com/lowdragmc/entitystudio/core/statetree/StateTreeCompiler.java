@@ -384,8 +384,10 @@ public final class StateTreeCompiler {
                 ok = false;
                 continue;
             }
+            // a subtree's are the subtree's parameters, found where its frame says (StateTreeCompiler.cpp:1177-1184)
+            Source parametersSource = state.type == StateType.SUBTREE ? Source.SUBTREE_PARAMETER : Source.STATE_PARAMETER;
             StateTreeBindableStructDesc paramsDesc = new StateTreeBindableStructDesc(statePaths.get(handle) + "/Parameters",
-                    new StateTreePropertyAccess.BagLayout(compact.parameters), StateTreeDataHandle.of(Source.STATE_PARAMETER,
+                    new StateTreePropertyAccess.BagLayout(compact.parameters), StateTreeDataHandle.of(parametersSource,
                     0, handle), state.parametersId);
             bindingsCompiler.addSourceStruct(paramsDesc);
             structValues.put(state.parametersId, compact.parameters);
@@ -1462,9 +1464,13 @@ public final class StateTreeCompiler {
         return StateTreeProperty.Usage.PARAMETER;
     }
 
-    /** Unreal's {@code AcceptTaskInstanceData} ({@code StateTreePropertyBindings.cpp:21-27}). */
+    /**
+     * Unreal's {@code AcceptTaskInstanceData} ({@code StateTreePropertyBindings.cpp:21-27}) — its {@code StateParameter} is
+     * the kind of both a state's and a subtree's parameters.
+     */
     private static boolean acceptsTaskInstanceData(Source target) {
-        return target != Source.STATE_PARAMETER && target != Source.CONDITION && target != Source.CONSIDERATION;
+        return target != Source.STATE_PARAMETER && target != Source.SUBTREE_PARAMETER && target != Source.CONDITION
+                && target != Source.CONSIDERATION;
     }
 
     /**

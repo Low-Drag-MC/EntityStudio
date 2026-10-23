@@ -33,6 +33,11 @@ public record StateTreeDataHandle(Source source, int index, int stateHandle) {
         CONSIDERATION,
         /** A state's parameters. */
         STATE_PARAMETER,
+        /**
+         * A subtree's parameters — its root's, which a frame finds where it was told to: the Linked state's that entered it,
+         * or the root's own when it runs on its own (Unreal's {@code SubtreeParameterData}).
+         */
+        SUBTREE_PARAMETER,
         /** The event a state was entered with (its required event). */
         STATE_EVENT,
         /** The event a transition is being tested with. */

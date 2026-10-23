@@ -22,7 +22,7 @@ public final class StateTreeEditorState {
     public StateType type = StateType.STATE;
     public SelectionBehavior selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER;
     public TasksCompletion tasksCompletion = TasksCompletion.ANY;
-    /** A Linked state's subtree (a {@link StateType#SUBTREE} state of the same tree); ⏳ not entered at run time yet. */
+    /** A Linked state's subtree (a {@link StateType#SUBTREE} state of the same tree). */
     public StateTreeStateLink linkedSubtree = new StateTreeStateLink();
     /** A Linked Asset state's tree; ⏳ not entered at run time yet. */
     @Nullable
@@ -32,6 +32,11 @@ public final class StateTreeEditorState {
     /** Copy the parameters' bindings every tick, not only when selected ({@code StateTreeState.cpp:20}: off by default). */
     public boolean copyParameterBindingsOnTick;
     public final StateTreePropertyBag parameters = new StateTreePropertyBag();
+    /**
+     * Of a Linked or Linked Asset state's parameters — which follow its subtree's or its asset's — the ones given a value of
+     * its own, by id: Unreal's {@code FStateTreeStateParameters::PropertyOverrides} ({@code StateTreeState.h:211-237}).
+     */
+    public final List<UUID> parameterOverrides = new ArrayList<>();
     /** What bindings to the parameters name. */
     public UUID parametersId = UUID.randomUUID();
     public boolean checkPrerequisitesWhenActivatingChildDirectly = true;

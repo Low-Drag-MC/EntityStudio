@@ -118,6 +118,19 @@ public final class StateTree {
             ready = false;
             return false;
         }
+        // StateTree.cpp:1138-1158: a Linked state's parameters are its subtree's, the same struct
+        for (StateTreeCompactState state : states) {
+            if (state.type != StateTreeTypes.StateType.LINKED || !StateTreeStateHandle.isValid(state.linkedState)) {
+                continue;
+            }
+            StateTreeCompactState linked = states[state.linkedState];
+            if (state.parameters == null || linked.parameters == null || !state.parameters.sameStruct(linked.parameters)) {
+                log.error(this + ": The parameters on state '" + state.name + "' does not match the linked state parameters "
+                        + "in state '" + linked.name + "'. Please recompile the StateTree asset.");
+                ready = false;
+                return false;
+            }
+        }
         stateSelectionRules = schema.stateSelectionRules();
         scheduledTickAllowed = schema.isScheduledTickAllowed();
         updateRuntimeFlags();

@@ -291,12 +291,14 @@ public final class StateTreeStrongExecutionContext {
         StateTreeExecutionFrame frame = path.frame();
         switch (handle.source()) {
             case GLOBAL_PARAMETER -> {
-                return storage.globalParameters;
+                return frame.globalParameters(storage);
             }
             case EVALUATOR, GLOBAL_TASK -> {
-                StateTreeExecutionFrame global = frame.globalFrame ? frame : storage.executionState.activeFrames.get(0);
-                return global.globalInstances == null ? null
-                        : global.globalInstances[global.tree.globalInstanceIndex(handle.index())];
+                Object[] globals = frame.globalsData();
+                return globals == null ? null : globals[frame.tree.globalInstanceIndex(handle.index())];
+            }
+            case SUBTREE_PARAMETER -> {
+                return handle.stateHandle() != frame.rootState ? null : frame.rootParameters(storage);
             }
             case TASK -> {
                 int index = frame.activeStates.indexOfReverse(handle.stateHandle());
@@ -311,12 +313,7 @@ public final class StateTreeStrongExecutionContext {
                 return k >= 0 && k < data.tasks.length ? data.tasks[k] : null;
             }
             case STATE_PARAMETER -> {
-                int index = frame.activeStates.indexOfReverse(handle.stateHandle());
-                if (index >= 0) {
-                    StateTreeStateInstanceData data = frame.stateData.get(frame.activeStates.stateId(index));
-                    return data != null ? data.parameters : null;
-                }
-                return storage.temporaryParameters(frame.frameId, handle.stateHandle());
+                return frame.parametersOf(handle.stateHandle(), storage);
             }
             default -> {
                 return null;

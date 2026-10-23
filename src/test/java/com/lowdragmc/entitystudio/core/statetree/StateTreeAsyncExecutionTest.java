@@ -464,6 +464,42 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
         exec.stop();
     }
 
+    /**
+     * Not one of Unreal's tests — AE-16 from inside a linked subtree: a strong context finds the subtree's parameters where
+     * the frame says, the Linked state's, so copying a task's input bindings reads them there.
+     */
+    @Test
+    void aStrongContextCopiesInputsFromTheParametersOfTheSubtreeItIsIn() {
+        Captured captured = new Captured();
+        StateTreeEditorData data = newEditorData();
+        data.rootParameters.add("IntParam", int.class);
+        data.rootParameters.set("IntParam", 65);
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateTreeTypes.StateType.SUBTREE);
+        subtree.parameters.add("P", int.class);
+        StateTreeEditorState state1 = subtree.addChildState("State1");
+        StateTreeEditorNode<PrintValue> task1 = capturingTask(state1, "Task1", captured);
+        data.addPropertyBinding(subtree.parametersId, "P", task1.id, "value");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        linked.type = StateTreeTypes.StateType.LINKED;
+        StateTreeEditorOps.setLinkedState(data, linked, StateTreeStateLink.to(subtree));
+        data.addPropertyBinding(data.rootParametersId, "IntParam", linked.parametersId, "P");
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "Root", "Linked", "Subtree", "State1");
+        StateTreeStrongExecutionContext strong = captured.weak.makeStrongExecutionContext();
+        assertTrue(strong.isValid());
+        PrintValueData instance = strong.getInstanceData(PrintValueData.class);
+        assertNotNull(instance);
+        assertEquals(65, instance.value, "bound through the Linked state's parameters");
+        instance.value = 0;
+        assertTrue(strong.copyInputBindings(), "the subtree's parameters found");
+        assertEquals(65, instance.value, "copied again from them");
+        exec.stop();
+    }
+
     /** AE-17 {@code System.StateTree.AsyncExecution.CopyInputBindings.NoBatch}. */
     @Test
     void ae17_copyInputBindingsNoBatch() {

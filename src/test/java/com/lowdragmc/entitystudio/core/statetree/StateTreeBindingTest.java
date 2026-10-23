@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.CondPrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.IntWrapper;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.OutputBindingsTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintAndReset;
@@ -37,8 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4). ⏳ BD-03 needs property functions;
  * BD-05..BD-08 and the reference half of BD-12 need property references; BD-11 needs struct references (which Unreal is
- * deprecating); BD-14..BD-16 need linked subtrees and assets — they come with those features. BD-02 and BD-04 are ported for
- * the one kind of object reference Java has.
+ * deprecating); BD-16's Linked Asset half needs linked assets — it comes with that feature. BD-02 and BD-04 are ported for the
+ * one kind of object reference Java has.
  */
 class StateTreeBindingTest extends StateTreeTestBase {
 
@@ -618,5 +619,248 @@ class StateTreeBindingTest extends StateTreeTestBase {
                                       String targetPath) {
         data.addPropertyBinding(new StateTreeEditorPropertyBinding(PropertyBindingPath.parse(sourceId, sourcePath),
                 PropertyBindingPath.parse(targetId, targetPath), true));
+    }
+
+    // ---- Linked → Subtree (doc 52 §4.19) ----
+
+    /** Unreal's {@code State.Type = Linked; State.SetLinkedState(Subtree.GetLinkToState())}. */
+    private static void link(StateTreeEditorData data, StateTreeEditorState state, StateTreeEditorState subtree) {
+        state.type = StateType.LINKED;
+        StateTreeEditorOps.setLinkedState(data, state, StateTreeStateLink.to(subtree));
+    }
+
+    /**
+     * BD-14 {@code System.StateTree.Binding.SubtreeParameter}: the subtree's enter condition reads, while it is being
+     * selected, the Linked state's parameters held for the selection — its overridden 30, not the subtree's 10 — and its task
+     * reads them once entered.
+     */
+    @Test
+    void bd14_subtreeParameter() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        subtreeA.parameters.add("SubtreeAInt", int.class).set("SubtreeAInt", 10);
+        UUID subtreeAIntId = subtreeA.parameters.entry("SubtreeAInt").id();
+        StateTreeEditorNode<CondPrintValue> conditionA = subtreeA.addEnterCondition(new CondPrintValue("ConditionA"));
+        data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", conditionA.id, "value");
+        StateTreeEditorNode<PrintValue> taskA = subtreeA.addTask(new PrintValue("TaskA"));
+        data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", taskA.id, "value");
+        StateTreeEditorState linkedState = root.addChildState("LinkedState");
+        link(data, linkedState, subtreeA);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linkedState, subtreeAIntId, true);
+        linkedState.parameters.set("SubtreeAInt", 30);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "Root", "LinkedState", "SubtreeA");
+        assertLog(exec, exec.expect("ConditionA", "TestCondition30"),
+                "conditions read the Linked state's parameters from the selection's temporary data");
+        assertLog(exec, exec.expect("TaskA", "EnterState30"), "tasks read them from the instance data");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:3787-3796 and L.7 of {@code 52-research/ue-linked-states.md}: a Linked state selected
+     * again as a new instance (Reselected State Creates New States) has its selection-time copy land in the instance it
+     * replaces and starts from its defaults — what its subtree reads is right only because entering it copies its parameter
+     * bindings again.
+     */
+    @Test
+    void aLinkedStateMadeAgainCopiesItsParameterBindingsAsItIsEntered() {
+        StateTreeEditorData data = newEditorData();
+        ((StateTreeTestSupport.TestSchema) data.schema).rules = StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+        data.rootParameters.add("Seven", int.class).set("Seven", 7);
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        subtree.parameters.add("P", int.class);
+        StateTreeEditorNode<PrintValue> subTask = subtree.addTask(new PrintValue("SubTask"));
+        data.addPropertyBinding(subtree.parametersId, "P", subTask.id, "value");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        link(data, linked, subtree);
+        data.addPropertyBinding(data.rootParametersId, "Seven", linked.parametersId, "P");
+        linked.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, linked);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertLog(exec, exec.expect("SubTask", "EnterState7"), "a new Linked state: its selection's copy");
+        exec.logClear();
+        assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Subtree");
+        assertLog(exec, exec.expect("SubTask", "EnterState7"),
+                "made again: the selection's copy went to the old instance — entering copied the bindings again");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:3302-3311: a Linked state's parameter bindings are copied again before anything
+     * exits, so the subtree's tasks leave with what the Linked state reads now, not what it read when it was selected.
+     */
+    @Test
+    void aLinkedStatesParameterBindingsAreCopiedAgainBeforeItsSubtreeExits() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeTestFixtures.Stand counter = new StateTreeTestFixtures.Stand("Counter");
+        counter.ticksToCompletion = 100;
+        StateTreeEditorNode<StateTreeTestFixtures.Stand> counterNode = root.addTask(counter);
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        subtree.parameters.add("P", int.class);
+        StateTreeEditorNode<PrintValue> subTask = subtree.addTask(new PrintValue("SubTask"));
+        data.addPropertyBinding(subtree.parametersId, "P", subTask.id, "value");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        link(data, linked, subtree);
+        data.addPropertyBinding(counterNode.id, "currentTick", linked.parametersId, "P");
+        StateTreeEditorState other = root.addChildState("Other");
+        linked.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, other);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertLog(exec, exec.expect("SubTask", "EnterState0"), "selected with the counter at 0");
+        exec.logClear();
+        assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Other");
+        assertLog(exec, exec.expect("SubTask", "ExitState1"), "leaving: copied again, the counter at 1");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — the shape of LK-08's Linked half (LT:1327-1378): what the Linked state's parameter binding
+     * copies is what every state of its subtree reads — the subtree's root and a state below it, their enter conditions while
+     * they are being selected and their tasks once entered.
+     */
+    @Test
+    void aSubtreesStatesReadTheParametersItsLinkedStateIsBoundTo() {
+        StateTreeEditorData data = newEditorData();
+        data.rootParameters.add("Seven", int.class).set("Seven", 7);
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        subtreeA.parameters.add("SubtreeAInt", int.class).set("SubtreeAInt", 10);
+        StateTreeEditorState childA = subtreeA.addChildState("ChildA");
+        for (StateTreeEditorState reader : List.of(subtreeA, childA)) {
+            StateTreeEditorNode<CondPrintValue> condition = reader.addEnterCondition(
+                    new CondPrintValue(reader.name + "Condition"));
+            data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", condition.id, "value");
+            StateTreeEditorNode<PrintValue> task = reader.addTask(new PrintValue(reader.name + "Task"));
+            data.addPropertyBinding(subtreeA.parametersId, "SubtreeAInt", task.id, "value");
+        }
+        StateTreeEditorState linkedState = root.addChildState("LinkedState");
+        link(data, linkedState, subtreeA);
+        data.addPropertyBinding(data.rootParametersId, "Seven", linkedState.parametersId, "SubtreeAInt");
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "Root", "LinkedState", "SubtreeA", "ChildA");
+        assertLog(exec, exec.expect("SubtreeACondition", "TestCondition7").then("ChildACondition", "TestCondition7"),
+                "while selecting: the Linked state's parameters, its binding copied in");
+        assertLog(exec, exec.expect("SubtreeATask", "EnterState7").then("ChildATask", "EnterState7"), "once entered");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — the frame of a linked subtree reads the global tasks' running data, not data of its own: a
+     * global task whose value comes from a binding is read with the bound value from two subtrees down.
+     */
+    @Test
+    void aLinkedSubtreeReadsTheGlobalTasksRunningData() {
+        StateTreeEditorData data = newEditorData();
+        data.rootParameters.add("Ten", int.class).set("Ten", 10);
+        StateTreeEditorNode<PrintValue> globalTask = data.addGlobalTask(new PrintValue("GlobalTask"));
+        data.addPropertyBinding(data.rootParametersId, "Ten", globalTask.id, "value");
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        conditionAndTask(data, globalTask, subtreeA, "ConditionA", "TaskA");
+        conditionAndTask(data, globalTask, subtreeB, "ConditionB", "TaskB");
+        link(data, root.addChildState("LinkedStateA"), subtreeA);
+        link(data, subtreeA.addChildState("LinkedStateB"), subtreeB);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "Root", "LinkedStateA", "SubtreeA", "LinkedStateB", "SubtreeB");
+        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10"),
+                "while selecting, the value bound in, not the global task's 0");
+        assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10"), "once entered");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * BD-16 {@code System.StateTree.Binding.GlobalParameter}, its Linked half (BT:2187-2321 — TreeA without its Linked Asset
+     * state, which comes with that runtime): from a linked subtree's frame, the tree's root parameters.
+     */
+    @Test
+    void bd16_globalParameterLinkedHalf() {
+        StateTreeEditorData data = newEditorData();
+        data.rootParameters.add("TreeAInt32", int.class).set("TreeAInt32", 10);
+        StateTreeEditorState rootA = data.addSubTree("RootA");
+        rootParameterConditionAndTask(data, rootA, "ConditionA", "TaskA");
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        rootParameterConditionAndTask(data, subtreeB, "ConditionB", "TaskB");
+        link(data, rootA.addChildState("LinkedStateB"), subtreeB);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB");
+        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10"),
+                "Conditions should correctly update bindings from temporary data");
+        assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10"),
+                "Tasks should correctly update bindings from instance data");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /** BD-16's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading TreeAInt32. */
+    private static void rootParameterConditionAndTask(StateTreeEditorData data, StateTreeEditorState state,
+                                                      String conditionName, String taskName) {
+        StateTreeEditorNode<CondPrintValue> condition = state.addEnterCondition(new CondPrintValue(conditionName));
+        data.addPropertyBinding(data.rootParametersId, "TreeAInt32", condition.id, "value");
+        StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(taskName));
+        data.addPropertyBinding(data.rootParametersId, "TreeAInt32", task.id, "value");
+    }
+
+    /** Unreal's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading the global task's value. */
+    private static void conditionAndTask(StateTreeEditorData data, StateTreeEditorNode<PrintValue> globalTask,
+                                         StateTreeEditorState state, String conditionName, String taskName) {
+        StateTreeEditorNode<CondPrintValue> condition = state.addEnterCondition(new CondPrintValue(conditionName));
+        data.addPropertyBinding(globalTask, "value", condition, "value");
+        StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(taskName));
+        data.addPropertyBinding(globalTask, "value", task, "value");
+    }
+
+    /**
+     * BD-15 {@code System.StateTree.Binding.GlobalInstanceData}: from two nested linked subtrees' frames, a global task's
+     * data — read by their conditions while those frames are still being selected, and by their tasks once entered.
+     */
+    @Test
+    void bd15_globalInstanceData() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorNode<PrintValue> globalTask = data.addGlobalTask(new PrintValue("GlobalTask"));
+        globalTask.<PrintValueData>getInstanceData().value = 10;
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        conditionAndTask(data, globalTask, root, "RootCondition", "RootTask");
+        conditionAndTask(data, globalTask, subtreeA, "ConditionA", "TaskA");
+        conditionAndTask(data, globalTask, subtreeB, "ConditionB", "TaskB");
+        link(data, root.addChildState("LinkedStateA"), subtreeA);
+        link(data, subtreeA.addChildState("LinkedStateB"), subtreeB);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "Root", "LinkedStateA", "SubtreeA", "LinkedStateB", "SubtreeB");
+        assertLog(exec, exec.expect("RootCondition", "TestCondition10").then("ConditionA", "TestCondition10")
+                .then("ConditionB", "TestCondition10"), "conditions read the global task's data while selecting");
+        assertLog(exec, exec.expect("RootTask", "EnterState10").then("TaskA", "EnterState10")
+                .then("TaskB", "EnterState10"), "tasks read it once entered");
+        exec.logClear();
+        exec.stop();
     }
 }

@@ -71,8 +71,9 @@ public class StateTreeComponentSchema extends StateTreeSchema {
     }
 
     /**
-     * State and Group only for now: a Linked, Linked Asset or Subtree state does not run yet (doc 52 §3.6 — the cut that
-     * brings linked trees allows them); Unreal's component schema allows every type.
+     * State and Group only for now: a Linked Asset state does not run yet, and the editor does not yet keep a Linked state's
+     * parameters its subtree's (doc 52 §4.19 — the cut that brings both allows them); Unreal's component schema allows every
+     * type.
      */
     @Override
     public boolean isStateTypeAllowed(com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType type) {

@@ -255,7 +255,98 @@ public final class StateTreePropertyBag {
         return properties.size();
     }
 
-    /** Same names, types and usages, in order — Unreal's "same struct" for property bags. */
+    /**
+     * This bag made {@code defaults}' — its properties, in its order, under its ids, names, types and usages — each value its
+     * own where {@code overrides} lists the property and the value carries over ({@link #carried}), else the default's:
+     * Unreal's {@code MigrateToNewBagInstanceWithOverrides}, by which a Linked state's parameters follow its subtree's.
+     */
+    public void migrateWithOverrides(StateTreePropertyBag defaults, List<UUID> overrides) {
+        LinkedHashMap<String, Entry> made = new LinkedHashMap<>();
+        for (Entry wanted : defaults.properties.values()) {
+            Entry had = overrides.contains(wanted.id) ? entry(wanted.id) : null;
+            Object value = had == null || had.unread != null ? NOT_CARRIED : carried(had, wanted.type);
+            if (value == NOT_CARRIED) {
+                value = StateTreeStructs.copyValue(wanted.value);
+            }
+            made.put(wanted.name, new Entry(wanted.id, wanted.name, wanted.type, wanted.usage, value, null));
+        }
+        properties = made;
+    }
+
+    /** What {@link #carried} gives for a value that does not carry over. */
+    private static final Object NOT_CARRIED = new Object();
+
+    /**
+     * {@code had}'s value as a property of type {@code wanted} — Unreal's {@code CopyMatchingValues}
+     * ({@code PropertyBag.cpp:1158-1240}): as it is when the types are compatible — the same, or an object that is the wanted
+     * class; converted between two numbers, a bool counted as one — to a float through a double, else through a 64-bit
+     * integer, a float cut towards zero and a bool true for anything but 0; else {@link #NOT_CARRIED}.
+     */
+    private static Object carried(Entry had, StateTreePropertyType wanted) {
+        StateTreePropertyType was = had.type;
+        if (was.container() == wanted.container() && compatible(was.container() == StateTreePropertyType.Container.NONE
+                ? was.type() : was.elementType(), wanted.container() == StateTreePropertyType.Container.NONE
+                ? wanted.type() : wanted.elementType())) {
+            return had.value;
+        }
+        if (was.isContainer() || wanted.isContainer()) {
+            return NOT_CARRIED;
+        }
+        if (isNumber(was.type()) && isNumber(wanted.type()) && had.value != null) {
+            return convertNumber(had.value, StateTreeStructs.box(wanted.type()));
+        }
+        return NOT_CARRIED;
+    }
+
+    /** Unreal's {@code CompatibleType} for one value: the same type, or an object reference the wanted class can hold. */
+    private static boolean compatible(@Nullable Class<?> was, @Nullable Class<?> wanted) {
+        if (was == null || wanted == null) {
+            return was == wanted;
+        }
+        if (StateTreeStructs.box(was) == StateTreeStructs.box(wanted)) {
+            return true;
+        }
+        return StateTreeStructs.isObjectReference(was) && StateTreeStructs.isObjectReference(wanted)
+                && wanted.isAssignableFrom(was);
+    }
+
+    /** Unreal's {@code IsNumericType}: a bool or a number. */
+    private static boolean isNumber(Class<?> type) {
+        Class<?> boxed = StateTreeStructs.box(type);
+        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
+                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
+    }
+
+    /** {@code value}, a bool or a number, as a {@code target} — see {@link #carried}. */
+    private static Object convertNumber(Object value, Class<?> target) {
+        if (target == Float.class || target == Double.class) {
+            double d = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
+            return target == Float.class ? (Object) (float) d : (Object) d;
+        }
+        long l = value instanceof Boolean b ? (b ? 1 : 0)
+                : value instanceof Float || value instanceof Double ? (long) ((Number) value).doubleValue()
+                : ((Number) value).longValue();
+        if (target == Boolean.class) {
+            return l != 0;
+        }
+        if (target == Byte.class) {
+            return (byte) l;
+        }
+        if (target == Short.class) {
+            return (short) l;
+        }
+        return target == Integer.class ? (Object) (int) l : (Object) l;
+    }
+
+    /**
+     * The same struct, as Unreal's property bags are one struct when they have the same properties — ids included
+     * ({@code StructUtils.cpp:52-82}): {@link #sameLayout} and the same ids, in order.
+     */
+    public boolean sameStruct(StateTreePropertyBag other) {
+        return sameLayout(other) && sameIds(other);
+    }
+
+    /** Same names, types and usages, in order — Unreal's "same struct" for property bags, but for the ids. */
     public boolean sameLayout(StateTreePropertyBag other) {
         if (other.properties.size() != properties.size()) {
             return false;

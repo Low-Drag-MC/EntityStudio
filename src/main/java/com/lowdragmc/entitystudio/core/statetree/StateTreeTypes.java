@@ -23,11 +23,11 @@ public final class StateTreeTypes {
         STATE,
         /** A state that only groups others — the runtime treats it as any state. */
         GROUP,
-        /** ⏳ Runs a subtree of the same asset. */
+        /** Runs a subtree of the same asset. */
         LINKED,
         /** ⏳ Runs another asset. */
         LINKED_ASSET,
-        /** The root of a subtree, meant to be entered through a linked state (⏳); a transition to it is only warned about. */
+        /** The root of a subtree, meant to be entered through a linked state; a transition to it is only warned about. */
         SUBTREE
     }
 

@@ -638,7 +638,7 @@ class StateTreeEditorBindingsTest {
                 case GLOBAL_PARAMETER -> "Parameter";
                 case EVALUATOR -> "Evaluator";
                 case GLOBAL_TASK -> "Global Task";
-                case STATE_PARAMETER -> "State Parameter";
+                case STATE_PARAMETER, SUBTREE_PARAMETER -> "State Parameter";
                 case TASK -> "Task";
                 case CONDITION -> "Condition";
                 case CONSIDERATION -> "Consideration";

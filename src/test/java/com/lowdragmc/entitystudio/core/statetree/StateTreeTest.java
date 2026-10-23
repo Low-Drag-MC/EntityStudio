@@ -40,14 +40,17 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.ass
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1). ⏳ ST-07..ST-10, ST-33 and ST-34 need
- * Linked / Linked Asset / Subtree frames — they come with that runtime (doc 52 §2.2 point 7).
+ * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1). ⏳ ST-33 needs Linked Asset states and
+ * their overrides — it comes with that runtime (doc 52 §4.19, 2b).
  */
 class StateTreeTest extends StateTreeTestBase {
 
@@ -876,6 +879,524 @@ class StateTreeTest extends StateTreeTestBase {
         exec.logClear();
         assertEquals(RUNNING, exec.start(StateTreeExecutionContext.StartParameters.DEFAULT.withStartState(TAG5, true)));
         assertActive(exec, "Root4", "Child6");
+        exec.logClear();
+        exec.stop();
+    }
+
+    // ---- Linked → Subtree (doc 52 §4.19, 52-research/ue-linked-states.md) ----
+
+    /** Unreal's {@code State.Type = Linked; State.SetLinkedState(Subtree.GetLinkToState())}. */
+    private static void link(StateTreeEditorData data, StateTreeEditorState state, StateTreeEditorState subtree) {
+        state.type = StateType.LINKED;
+        StateTreeEditorOps.setLinkedState(data, state, StateTreeStateLink.to(subtree));
+    }
+
+    /**
+     * ST-07 {@code System.StateTree.SubTree.ActiveTasks}: a transition inside the subtree's frame; Succeeded from it completes
+     * the Linked state, whose own completion transition runs in the same tick; then the whole tree succeeds.
+     */
+    @Test
+    void st07_subTreeActiveTasks() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState state1 = root.addChildState("State1");
+        StateTreeEditorState state2 = root.addChildState("State2");
+        StateTreeEditorState state3 = root.addChildState("State3", StateType.SUBTREE);
+        StateTreeEditorState state3A = state3.addChildState("State3A");
+        StateTreeEditorState state3B = state3.addChildState("State3B");
+        link(data, state1, state3);
+        state1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, state2);
+        state2.addTask(new Stand("Task2"));
+        state2.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
+        state3A.addTask(new Stand("Task3A"));
+        state3A.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, state3B);
+        state3B.addTask(new Stand("Task3B"));
+        state3B.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        StateTreeRunStatus status = exec.start();
+        assertActive(exec, "Root", "State1", "State3", "State3A");
+        assertNoLog(exec, exec.expect("Task2", "EnterState"), "State2 not entered");
+        assertLog(exec, exec.expect("Task3A", "EnterState"), "the subtree's first state entered");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "Root", "State1", "State3", "State3B");
+        assertLog(exec, exec.expect("Task3B", "EnterState"), "a transition within the subtree");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "Root", "State2");
+        assertLog(exec, exec.expect("Task2", "EnterState"), "the subtree completed State1: its own transition, this tick");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertEquals(SUCCEEDED, status, "the whole tree completes");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * ST-08 {@code System.StateTree.SubTree.NoActiveTasks}: no task enabled anywhere completes the last frame's leaf; its
+     * transition to another top state leaves the subtree's frame and the parent's; the root is selected again.
+     */
+    @Test
+    void st08_subTreeNoActiveTasks() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState rootA = data.addSubTree("RootA");
+        StateTreeEditorState stateA = rootA.addChildState("StateA");
+        StateTreeEditorState stateB = rootA.addChildState("StateB");
+        StateTreeEditorState rootB = data.addSubTree("RootB");
+        StateTreeEditorState subTree = data.addSubTree("SubTree");
+        subTree.type = StateType.SUBTREE;
+        Stand disabled = new Stand("DisabledTask");
+        disabled.taskEnabled = false;
+        subTree.addTask(disabled);
+        StateTreeEditorState stateC = subTree.addChildState("StateC");
+        link(data, stateA, subTree);
+        stateA.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, stateB);
+        rootB.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, stateB);
+        subTree.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, stateB);
+        stateC.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, rootB);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        StateTreeRunStatus status = exec.start();
+        assertActive(exec, "RootA", "StateA", "SubTree", "StateC");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "RootB");
+        assertEquals(RUNNING, status, "from the subtree's frame: the parent frame and the disabled task are not looked at");
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "RootA", "StateB");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "RootA", "StateA", "SubTree", "StateC");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * ST-09 {@code System.StateTree.SubTree.Condition}: an enter condition bound to a task of the subtree's root, not active
+     * yet while selecting, is forced false with one warning; a completion with no transition in the subtree climbs into the
+     * parent frame; the Linked state chosen again keeps the subtree's root and its task's data.
+     */
+    @Test
+    void st09_subTreeCondition() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorState subTree = root.addChildState("SubTree", StateType.SUBTREE);
+        Stand subTaskNode = new Stand("SubTask");
+        subTaskNode.ticksToCompletion = 100;
+        StateTreeEditorNode<Stand> subTask = subTree.addTask(subTaskNode);
+        StateTreeEditorState state1 = subTree.addChildState("State1");
+        Stand task1 = new Stand("Task1");
+        state1.addTask(task1);
+        StateTreeEditorNode<CompareInt> intCond1 = state1.addEnterCondition(
+                new CompareInt(ComparisonOperator.GREATER, false));
+        intCond1.<CompareInt.Data>getInstanceData().right = 0;
+        data.addPropertyBinding(subTask, "currentTick", intCond1, "left");
+        StateTreeEditorState state2 = subTree.addChildState("State2");
+        state2.addTask(new Stand("Task2"));
+        link(data, linked, subTree);
+        linked.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, linked);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        expectWarning("Evaluation forced to false", 1);
+        StateTreeRunStatus status = exec.start();
+        assertActive(exec, "Root", "Linked", "SubTree", "State2");
+        assertLog(exec, exec.expect("SubTask", "EnterState"), "the subtree's root task entered");
+        assertLog(exec, exec.expect("Task2", "EnterState"), "the condition kept State1 out: State2");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "Root", "Linked", "SubTree", "State1");
+        assertLog(exec, exec.expect("Task1", "EnterState"), "SubTask active now, ticked once: State1");
+        // not in Unreal's test: the Linked state kept keeps its subtree's frame, so the subtree's root is kept too
+        assertLog(exec, exec.expect("SubTask", "EnterState=Sustained"), "the subtree's frame kept: its root sustained");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * LK-14 {@code System.StateTree.LinkedAsset.EventTransitionInParentTree} with a Linked state where Unreal's has a Linked
+     * Asset one — the same pass: the subtree's Critical Succeeded beats the Linked state's event transition, completes it,
+     * and the pass run again from its frame still sees the event — the events go at the end of the phase, not of the
+     * subtree's pass — and only the frame above's transitions are looked at again.
+     */
+    @Test
+    void lk14_eventTransitionInParentTreeLinked() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState state1 = root.addChildState("State1");
+        StateTreeEditorState state2 = root.addChildState("State2");
+        StateTreeEditorState subtreeRoot = data.addSubTree("SubtreeRoot", StateType.SUBTREE);
+        subtreeRoot.addTransition(TransitionTrigger.ON_TICK, TransitionType.SUCCEEDED).priority =
+                StateTreeTypes.TransitionPriority.CRITICAL;
+        link(data, state1, subtreeRoot);
+        state1.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, state2);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "State1", "SubtreeRoot");
+        exec.logClear();
+        exec.sendEvent(TAG1);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "State2");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — the Linked half of LK-06: two subtrees linking each other compile (only a link to a
+     * subtree it is inside is refused, {@code StateTreeCompiler.cpp:1503-1521}); entering the second link would enter a
+     * subtree the selection is in already, which is refused with one error each time, and the next state is tried.
+     */
+    @Test
+    void linkedSubtreesThatLinkEachOtherAreRefusedAtRunTime() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState toA = root.addChildState("ToA");
+        root.addChildState("Fallback").addTask(new StandNoTick("FallbackTask"));
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        StateTreeEditorState toB = subtreeA.addChildState("ToB");
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        StateTreeEditorState backToA = subtreeB.addChildState("BackToA");
+        link(data, toA, subtreeA);
+        link(data, toB, subtreeB);
+        link(data, backToA, subtreeA);
+
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(compile(data), instanceData);
+        assertTrue(exec.isValid());
+        expectError("Trying to recursively enter subtree", 1);
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "Fallback");
+        assertLog(exec, exec.expect("FallbackTask", "EnterState"), "the next state, once the loop was refused");
+        assertEquals(1, instanceData.executionState().activeFrames().size(),
+                "the refused subtrees' frames left the selection: Fallback is in the root's");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — L.26 with a frame already running: the guard looks at every frame of the selection, the
+     * ones kept from the active path too — from inside the subtree it links to, a link back to it is refused with one error
+     * and the transition goes nowhere.
+     */
+    @Test
+    void aLinkBackIntoASubtreeTheTreeIsRunningIsRefused() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState toA = root.addChildState("ToA");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        StateTreeEditorState toB = subtreeA.addChildState("ToB");
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        StateTreeEditorState idle = subtreeB.addChildState("Idle");
+        idle.addTask(new StandNoTick("IdleTask"));
+        StateTreeEditorState backToA = subtreeB.addChildState("BackToA");
+        idle.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, backToA);
+        link(data, toA, subtreeA);
+        link(data, toB, subtreeB);
+        link(data, backToA, subtreeA);
+
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(compile(data), instanceData);
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "ToA", "SubtreeA", "ToB", "SubtreeB", "Idle");
+        exec.logClear();
+        expectError("Trying to recursively enter subtree", 1);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "ToA", "SubtreeA", "ToB", "SubtreeB", "Idle");
+        assertNoLog(exec, exec.expect("IdleTask", "ExitState"), "the transition went nowhere");
+        assertEquals(3, instanceData.executionState().activeFrames().size());
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:6335-6377: Succeeded or Failed from a subtree completes its Linked state with that
+     * status — its On State Succeeded or On State Failed is taken — and what is left then is left with it as the run's status
+     * (EC:6368, L.18), whatever the tick said: a leaf whose task succeeded but which fails its subtree leaves Failed.
+     */
+    @Test
+    void aSubtreesSucceededOrFailedCompletesItsLinkedStateWithThatStatus() {
+        subtreeCompletes(SUCCEEDED, TransitionType.SUCCEEDED, "Win", "ExitSucceeded");
+        subtreeCompletes(FAILED, TransitionType.SUCCEEDED, "Lose", "ExitFailed");
+        subtreeCompletes(SUCCEEDED, TransitionType.FAILED, "Lose", "ExitFailed");
+    }
+
+    /** Root → Linked (→ Subtree → Leaf) · Win · Lose, the leaf's task finishing {@code taskResult}. */
+    private void subtreeCompletes(StateTreeRunStatus taskResult, TransitionType leafSucceeded, String taken,
+                                  String leafExit) {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorState win = root.addChildState("Win");
+        win.addTask(new StandNoTick("WinTask"));
+        StateTreeEditorState lose = root.addChildState("Lose");
+        lose.addTask(new StandNoTick("LoseTask"));
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        StateTreeEditorState leaf = subtree.addChildState("Leaf");
+        Stand leafTask = new Stand("LeafTask");
+        leafTask.tickCompletionResult = taskResult;
+        leaf.addTask(leafTask);
+        leaf.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, leafSucceeded);
+        leaf.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.FAILED);
+        link(data, linked, subtree);
+        linked.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.GOTO_STATE, win);
+        linked.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.GOTO_STATE, lose);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "Linked", "Subtree", "Leaf");
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", taken);
+        assertLog(exec, exec.expect("LeafTask", leafExit), "the leaf left with the subtree's status");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:5766-5779 the other way round from LK-14: the events of a phase a subtree's completion
+     * ran again from the frame above go at the end of it — one nothing used is not there for the next tick.
+     */
+    @Test
+    void theEventsOfAPhaseASubtreeCompletedInGoAtItsEnd() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState state1 = root.addChildState("State1");
+        StateTreeEditorState state2 = root.addChildState("State2");
+        state2.addTask(new StandNoTick("Task2"));
+        StateTreeEditorState subtreeRoot = data.addSubTree("SubtreeRoot", StateType.SUBTREE);
+        subtreeRoot.addTransition(TransitionTrigger.ON_TICK, TransitionType.SUCCEEDED).priority =
+                StateTreeTypes.TransitionPriority.CRITICAL;
+        link(data, state1, subtreeRoot);
+        state1.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, state2);
+        state2.addTransition(TransitionTrigger.ON_EVENT, TAG2, TransitionType.GOTO_STATE, state1);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        exec.sendEvent(TAG1);
+        exec.sendEvent(TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "State2");
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "State2");
+        assertNoLog(exec, exec.expect("Task2", "ExitState"), "Tag2 went with the phase it was sent in");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:7650-7671: a linked subtree's frame is not a global frame — the tree's global tasks are
+     * the frame above's and tick once a tick, however many subtrees run below it.
+     */
+    @Test
+    void aLinkedSubtreesFrameTicksNoGlobalsOfItsOwn() {
+        StateTreeEditorData data = newEditorData();
+        Stand global = new Stand("GlobalTask");
+        global.ticksToCompletion = 100;
+        data.addGlobalTask(global);
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtreeA = data.addSubTree("SubtreeA", StateType.SUBTREE);
+        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
+        subtreeB.addTask(new StandNoTick("LeafTask"));
+        link(data, root.addChildState("ToA"), subtreeA);
+        link(data, subtreeA.addChildState("ToB"), subtreeB);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "ToA", "SubtreeA", "ToB", "SubtreeB");
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertEquals(1, exec.testLog.items.stream()
+                .filter(item -> item.name().equals("GlobalTask") && item.message().equals("Tick")).count(),
+                "ticked once, by the root's frame" + exec.logDump());
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:6771-6834 with frames of a linked subtree (L.20): a transition from inside the subtree
+     * to the Linked state itself keeps it, its subtree's frame and what is below, all Sustained; one to a state of the frame
+     * above leaves the subtree's frame.
+     */
+    @Test
+    void aTransitionFromInsideASubtreeToAStateAboveIt() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorState other = root.addChildState("Other");
+        other.addTask(new StandNoTick("OtherTask"));
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        StateTreeEditorState leaf = subtree.addChildState("Leaf");
+        leaf.addTask(new StandNoTick("LeafTask"));
+        leaf.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, other);
+        leaf.addTransition(TransitionTrigger.ON_EVENT, TAG2, TransitionType.GOTO_STATE, linked);
+        link(data, linked, subtree);
+
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(compile(data), instanceData);
+        assertTrue(exec.isValid());
+        assertEquals(RUNNING, exec.start());
+        assertActive(exec, "Root", "Linked", "Subtree", "Leaf");
+        StateTreeExecutionFrame subtreeFrame = instanceData.executionState().activeFrames().get(1);
+        exec.logClear();
+
+        exec.sendEvent(TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Subtree", "Leaf");
+        assertLog(exec, exec.expect("LeafTask", "ExitState=Sustained").then("LeafTask", "EnterState=Sustained"),
+                "to the Linked state: everything below it kept");
+        assertTrue(instanceData.executionState().activeFrames().get(1) == subtreeFrame, "its frame kept");
+        exec.logClear();
+
+        exec.sendEvent(TAG1);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Other");
+        assertLog(exec, exec.expect("LeafTask", "ExitState=Changed").then("OtherTask", "EnterState=Changed"),
+                "to a state of the frame above: the subtree left");
+        assertEquals(1, instanceData.executionState().activeFrames().size());
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — {@code StateTree.cpp:1138-1158}: a Linked state's parameters must be its subtree's, the
+     * same struct — the same properties under the same ids; a tree whose subtree's parameters changed since does not link,
+     * and so does not run, until its Linked states follow them again.
+     */
+    @Test
+    void aLinkedStateWhoseParametersAreNotItsSubtreesDoesNotLink() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        subtree.parameters.add("P", int.class);
+        link(data, linked, subtree);
+        assertNotNull(compile(data));
+
+        subtree.parameters.add("Q", int.class);
+        assertDoesNotLink(data, "a property added to the subtree");
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertNotNull(compile(data), "followed again");
+
+        subtree.parameters.remove("Q");
+        subtree.parameters.add("Q", int.class);
+        assertDoesNotLink(data, "the same name made again: another property, another id");
+        StateTreeEditorOps.updateParametersFromLinkedSubtree(data, linked);
+        assertNotNull(compile(data), "followed again");
+    }
+
+    private static void assertDoesNotLink(StateTreeEditorData data, String why) {
+        StateTreeCompilerLog log = new StateTreeCompilerLog();
+        assertNull(tryCompile(data, log), why);
+        assertEquals(1, log.messages().stream().filter(message ->
+                message.text().contains("The parameters on state 'Linked' does not match the linked state parameters in "
+                        + "state 'Subtree'.")).count(), () -> why + ": " + log);
+    }
+
+    /**
+     * ST-10 {@code System.StateTree.SubTree.CascadedSucceeded}: two nested subtrees complete in one tick, each level's
+     * completion transition matched against the frame below's result — Succeeded, then Failed, then Failed.
+     */
+    @Test
+    void st10_subTreeCascadedSucceeded() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        Stand taskA = new Stand("TaskA");
+        taskA.ticksToCompletion = 2;
+        root.addTask(taskA);
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorState subTreeState = root.addChildState("SubTreeState", StateType.SUBTREE);
+        Stand taskB = new Stand("TaskB");
+        taskB.ticksToCompletion = 2;
+        subTreeState.addTask(taskB);
+        StateTreeEditorState subLinkedState = subTreeState.addChildState("SubLinkedState");
+        StateTreeEditorState subSubTreeState = root.addChildState("SubSubTreeState", StateType.SUBTREE);
+        StateTreeEditorState subSubLeaf = subSubTreeState.addChildState("SubSubLeaf");
+        Stand taskC = new Stand("TaskC");
+        taskC.ticksToCompletion = 1;
+        subSubLeaf.addTask(taskC);
+        link(data, linked, subTreeState);
+        linked.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.FAILED);
+        link(data, subLinkedState, subSubTreeState);
+        subLinkedState.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.FAILED);
+        subSubLeaf.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.SUCCEEDED);
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        StateTreeRunStatus status = exec.start();
+        assertActive(exec, "Root", "Linked", "SubTreeState", "SubLinkedState", "SubSubTreeState", "SubSubLeaf");
+        assertLog(exec, exec.expect("TaskA", "EnterState").then("TaskB", "EnterState").then("TaskC", "EnterState"),
+                "each frame entered in turn");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertEquals(FAILED, status, "the cascade, in one tick: Succeeded → Failed → Failed");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /**
+     * ST-34 {@code System.StateTree.SubTreeTransition}: a Subtree state authored as a child is not one of its parent's
+     * children — only the Linked state reaches it, in a frame of its own; the completion search climbs to PreLastStand.
+     */
+    @Test
+    void st34_subTreeTransition() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState preLastStand = root.addChildState("PreLastStand");
+        StateTreeEditorState businessAsUsual = preLastStand.addChildState("BusinessAsUsual");
+        StateTreeEditorState lastStand = root.addChildState("LastStand");
+        StateTreeEditorState reinforcements = lastStand.addChildState("Reinforcements");
+        StateTreeEditorState timeoutChecker = lastStand.addChildState("TimeoutChecker", StateType.SUBTREE);
+        timeoutChecker.addChildState("RemainingCount");
+        link(data, reinforcements, timeoutChecker);
+        preLastStand.addTask(new Stand("Task1")).<Stand.Data>getInstanceData().value = 1;
+        preLastStand.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, reinforcements);
+        businessAsUsual.addTask(new Stand("Task2")).<Stand.Data>getInstanceData().value = 2;
+        lastStand.addTask(new Stand("Task3")).<Stand.Data>getInstanceData().value = 2;
+        lastStand.addTask(new Stand("Task4")).<Stand.Data>getInstanceData().value = 2;
+
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        StateTreeRunStatus status = exec.start();
+        assertActive(exec, "Root", "PreLastStand", "BusinessAsUsual");
+        assertLog(exec, exec.expect("Task1", "EnterState"), "PreLastStand entered");
+        assertLog(exec, exec.expect("Task2", "EnterState"), "BusinessAsUsual entered");
+        assertEquals(RUNNING, status);
+        exec.logClear();
+
+        status = exec.tick(0.1f);
+        assertActive(exec, "Root", "LastStand", "Reinforcements", "TimeoutChecker", "RemainingCount");
+        assertLog(exec, exec.expect("Task3", "EnterState"), "LastStand's tasks entered");
+        assertLog(exec, exec.expect("Task4", "EnterState"), "LastStand's tasks entered");
+        assertEquals(RUNNING, status);
         exec.logClear();
         exec.stop();
     }

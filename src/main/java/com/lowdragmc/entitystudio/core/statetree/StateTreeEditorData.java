@@ -159,6 +159,11 @@ public final class StateTreeEditorData {
         bindings.removeIf(existing -> existing.targetPath().includes(target));
     }
 
+    /** Unreal's {@code RemovePropertyBinding} with {@code ESearchMode::Exact}: the bindings whose target is {@code target}. */
+    public void removePropertyBindingExact(PropertyBindingPath target) {
+        bindings.removeIf(existing -> existing.targetPath().equals(target));
+    }
+
     /**
      * Unreal's {@code ReparentStates}: every state's parent set from the children lists — what a tree read from a file or
      * pasted needs before anything walks up it.

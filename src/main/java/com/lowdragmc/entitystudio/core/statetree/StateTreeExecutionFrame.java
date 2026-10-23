@@ -39,6 +39,25 @@ public final class StateTreeExecutionFrame {
     StateTreeExecutionFrame enteredFrom;
     /** Each state's data, by its active id. */
     final Map<Integer, StateTreeStateInstanceData> stateData = new HashMap<>();
+    /**
+     * Whose evaluators' and global tasks' data this frame's nodes read — its own, or for a linked subtree's frame, which has
+     * none, the global frame it hangs from (Unreal's {@code GlobalInstanceDataFrameID}).
+     */
+    StateTreeExecutionFrame globalsFrame;
+    /**
+     * Where the tree's global parameters are read from: null for the run's own ({@link StateTreeInstanceData#globalParameters});
+     * else a state's parameters in a frame above (Unreal's {@code GlobalParameterDataHandle} / {@code GlobalParameterDataFrameID}).
+     */
+    @Nullable
+    StateTreeExecutionFrame globalParametersFrame;
+    int globalParametersState = StateTreeStateHandle.INVALID;
+    /**
+     * Where its root's parameters are read from — its root's own, or for a linked subtree's frame the Linked state's in the
+     * frame above (Unreal's {@code StateParameterDataHandle} / {@code StateParameterDataFrameID}): a subtree entered through
+     * a Linked state has no parameters of its own.
+     */
+    StateTreeExecutionFrame rootParametersFrame;
+    int rootParametersState;
 
     StateTreeExecutionFrame(StateTree tree, int rootState, int frameId, boolean globalFrame) {
         this.tree = tree;
@@ -48,6 +67,9 @@ public final class StateTreeExecutionFrame {
         int frameIndex = tree.frameIndexOfRoot(rootState);
         this.tasksStatus = new StateTreeTasksStatus(frameIndex >= 0 ? tree.frameNumMasks[frameIndex] : 1);
         globalInstances = globalFrame ? defaultGlobals(tree) : null;
+        globalsFrame = this;
+        rootParametersFrame = this;
+        rootParametersState = rootState;
     }
 
     /** The tree's defaults for its globals' data, each a copy. */
@@ -67,12 +89,73 @@ public final class StateTreeExecutionFrame {
      */
     static StateTreeExecutionFrame withNewRoot(int frameId, int rootState, StateTreeExecutionFrame other) {
         StateTreeExecutionFrame frame = new StateTreeExecutionFrame(other.tree, rootState, frameId, true);
-        frame.globalInstances = other.globalInstances;
-        frame.borrowedGlobals = true;
+        // the globals' data the other frame reads — its own, or the global frame's a linked subtree's frame reads, as
+        // Unreal's GlobalInstanceIndexBase is copied from it (EC:993)
+        if (other.globalsFrame.globalInstances != null) {
+            frame.globalInstances = other.globalsFrame.globalInstances;
+            frame.borrowedGlobals = true;
+        }
         frame.haveEntered = other.haveEntered;
         frame.enteredFrom = other;
         other.haveEntered = false;
+        // the global parameters the other frame reads — a linked asset's root parameters, in a frame above (EC:996-1007)
+        frame.globalParametersFrame = other.globalParametersFrame;
+        frame.globalParametersState = other.globalParametersState;
         return frame;
+    }
+
+    /**
+     * Unreal's frame for a linked subtree ({@code SelectStateInternal_Linked}, EC:7648-7674): {@code linkedRoot} of the same
+     * tree as {@code parent}, not global — its nodes read the globals and the global parameters {@code parent}'s read, and
+     * its root's parameters are the Linked state's ({@code linkedState} in {@code parent}).
+     */
+    static StateTreeExecutionFrame linked(int frameId, int linkedRoot, StateTreeExecutionFrame parent, int linkedState) {
+        StateTreeExecutionFrame frame = new StateTreeExecutionFrame(parent.tree, linkedRoot, frameId, false);
+        frame.globalsFrame = parent.globalsFrame;
+        frame.globalParametersFrame = parent.globalParametersFrame;
+        frame.globalParametersState = parent.globalParametersState;
+        frame.rootParametersFrame = parent;
+        frame.rootParametersState = linkedState;
+        return frame;
+    }
+
+    /** Whether its root's parameters are another frame's state's — a subtree entered through a Linked state. */
+    boolean rootParametersElsewhere() {
+        return rootParametersFrame != this;
+    }
+
+    /**
+     * The parameters of {@code stateHandle} in this frame as a binding reads them — Unreal's {@code GetDataViewOrTemporary}
+     * for state parameter data: its active instance's (by handle, as {@code IsActiveInstanceHandleSourceValid}), else the
+     * copy made while selecting it; null when neither exists.
+     */
+    @Nullable
+    StateTreePropertyBag parametersOf(int stateHandle, StateTreeInstanceData storage) {
+        int index = activeStates.indexOfReverse(stateHandle);
+        if (index >= 0) {
+            StateTreeStateInstanceData data = stateData.get(activeStates.stateId(index));
+            return data != null ? data.parameters : null;
+        }
+        return storage.temporaryParameters(frameId, stateHandle);
+    }
+
+    /** Its root's parameters — the subtree's — where {@link #rootParametersFrame} keeps them (Unreal's IDC:228-239, 282-299). */
+    @Nullable
+    StateTreePropertyBag rootParameters(StateTreeInstanceData storage) {
+        return rootParametersFrame.parametersOf(rootParametersState, storage);
+    }
+
+    /** The global parameters its nodes read — the run's, or a linked asset's root parameters in a frame above (IDC:205-226). */
+    @Nullable
+    StateTreePropertyBag globalParameters(StateTreeInstanceData storage) {
+        return globalParametersFrame == null ? storage.globalParameters
+                : globalParametersFrame.parametersOf(globalParametersState, storage);
+    }
+
+    /** Its evaluators' and global tasks' data — its own, or the global frame's it reads. */
+    @Nullable
+    Object[] globalsData() {
+        return globalsFrame.globalInstances;
     }
 
     /**

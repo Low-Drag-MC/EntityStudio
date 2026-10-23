@@ -204,6 +204,78 @@ public final class StateTreeEditorOps {
     }
 
     /**
+     * A Linked state pointed at {@code link}'s subtree — Unreal's {@code SetLinkedState} ({@code StateTreeState.cpp:658-673}):
+     * no tasks, no asset, entered itself, and its parameters made its subtree's ({@link #updateParametersFromLinkedSubtree}).
+     */
+    public static void setLinkedState(StateTreeEditorData data, StateTreeEditorState state, StateTreeStateLink link) {
+        state.linkedSubtree = link;
+        state.tasks.clear();
+        state.linkedAsset = null;
+        updateParametersFromLinkedSubtree(data, state);
+        state.selectionBehavior = StateTreeTypes.SelectionBehavior.TRY_ENTER_STATE;
+    }
+
+    /**
+     * The parameters a Linked or Linked Asset state's follow — Unreal's {@code GetDefaultParameters}
+     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's, or none.
+     */
+    @Nullable
+    public static StateTreePropertyBag defaultParameters(StateTreeEditorData data, StateTreeEditorState state) {
+        switch (state.type) {
+            case LINKED -> {
+                StateTreeEditorState subtree = state.linkedSubtree.id == null ? null : data.findState(state.linkedSubtree.id);
+                return subtree != null ? subtree.parameters : null;
+            }
+            case LINKED_ASSET -> {
+                return state.linkedAsset != null ? state.linkedAsset.defaultParameters : null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * A Linked or Linked Asset state's parameters made the ones it follows again — Unreal's
+     * {@code UpdateParametersFromLinkedSubtree} ({@code StateTreeState.cpp:482-493}): their layout and ids, its overridden
+     * values kept and the overrides of properties gone dropped; nothing to follow, none at all.
+     */
+    public static void updateParametersFromLinkedSubtree(StateTreeEditorData data, StateTreeEditorState state) {
+        StateTreePropertyBag defaults = defaultParameters(data, state);
+        if (defaults != null) {
+            state.parameters.migrateWithOverrides(defaults, state.parameterOverrides);
+            state.parameterOverrides.removeIf(id -> state.parameters.entry(id) == null);
+        } else {
+            state.parameters.clear();
+            state.parameterOverrides.clear();
+        }
+    }
+
+    /**
+     * A Linked or Linked Asset state's parameter given a value of its own, or given back to the one it follows — Unreal's
+     * {@code SetParametersPropertyOverridden} ({@code StateTreeState.cpp:495-531}): given back, it takes the followed value
+     * again and the binding into exactly it goes (one into a part of it stays, as Unreal's).
+     */
+    public static void setParametersPropertyOverridden(StateTreeEditorData data, StateTreeEditorState state, UUID id,
+                                                       boolean overridden) {
+        if (overridden) {
+            if (!state.parameterOverrides.contains(id)) {
+                state.parameterOverrides.add(id);
+            }
+            return;
+        }
+        state.parameterOverrides.remove(id);
+        updateParametersFromLinkedSubtree(data, state);
+        StateTreePropertyBag.Entry entry = state.parameters.entry(id);
+        if (entry != null) {
+            PropertyBindingPath target = PropertyBindingPath.parse(state.parametersId, entry.name());
+            if (target != null) {
+                data.removePropertyBindingExact(target);
+            }
+        }
+    }
+
+    /**
      * A new transition ({@code StateTreeState.cpp:289-316}): when the state completes, to the top state it hangs from —
      * Unreal's {@code GetRootState} (:556-564), which walks past a Subtree state too.
      */

@@ -748,7 +748,8 @@ public final class StateTreeEditorBindings {
             case GLOBAL_PARAMETER -> "es.state_tree.bindings.kind.parameter";
             case EVALUATOR -> "es.state_tree.bindings.kind.evaluator";
             case GLOBAL_TASK -> "es.state_tree.bindings.kind.global_task";
-            case STATE_PARAMETER -> "es.state_tree.bindings.kind.state_parameter";
+            // Unreal's StateParameter is the kind of both a state's and a subtree's parameters
+            case STATE_PARAMETER, SUBTREE_PARAMETER -> "es.state_tree.bindings.kind.state_parameter";
             case TASK -> "es.state_tree.bindings.kind.task";
             case CONDITION -> "es.state_tree.bindings.kind.condition";
             case CONSIDERATION -> "es.state_tree.bindings.kind.consideration";
