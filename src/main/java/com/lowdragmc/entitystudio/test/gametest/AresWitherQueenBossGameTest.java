@@ -280,12 +280,13 @@ public final class AresWitherQueenBossGameTest {
     private static final String PLAYED_OUT = "ares_boss_played_out";
 
     /**
-     * ⭐ <b>Her entrance is played out, and then, nobody left, she sleeps again</b>: the player gone to creative as she
-     * rises, she rises all the same — the whole of it — then goes back to sleep, her bar hidden and her eyes off them.
+     * ⭐ <b>Her entrance is played out, and then, nobody left, she sleeps again — and makes it once</b>: the player gone to
+     * creative as she rises, she rises all the same — the whole of it — then goes back to sleep, her bar hidden and her
+     * eyes off them; the player back in survival, she wakes straight into the fight.
      */
     @GameTest(template = "nav_area", batch = PLAYED_OUT, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
-    public static void herEntranceIsPlayedOutThenWithNobodyLeftSheSleeps(GameTestHelper helper) {
+    public static void herEntranceIsPlayedOutOnceAndWithNobodyLeftSheSleeps(GameTestHelper helper) {
         Boss boss = boss(helper);
         ServerPlayer player = player(helper, 8);
         long[] rose = new long[1];
@@ -309,7 +310,12 @@ public final class AresWitherQueenBossGameTest {
                     helper.assertTrue(boss.controller.getFocusActor() == null,
                             "her eyes off them: " + boss.controller.getFocusActor());
                     helper.assertTrue(boss.picks().isEmpty(), "and never a move: " + boss.picks());
+                    player.setGameMode(GameType.SURVIVAL);
                 })
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.COMBAT),
+                        "the player back: fighting — " + boss.states()))
+                .thenExecute(() -> helper.assertTrue(boss.started.stream().filter(INTRO::equals).count() == 1,
+                        "⭐ straight into the fight, her entrance made once: " + boss.started))
                 .thenSucceed();
     }
 

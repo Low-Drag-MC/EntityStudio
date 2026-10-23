@@ -2203,7 +2203,7 @@ public final class AresWitherQueenExample {
     /** <b>The worn queen</b>: {@link #body} and what makes it a player's — the keys, the controller, the camera. */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
                                         AresWitherQueenInput.Built input, String guardRef, Looks looks) {
-        ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, steered -> {
+        ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, steered -> {
             PlayerInputComponent playerInput = new PlayerInputComponent();
             // the body faces the camera, so the angle between that and where she walks is the four-way axis
             playerInput.setOrientRotationToMovement(false);
@@ -2234,10 +2234,10 @@ public final class AresWitherQueenExample {
      * <b>Her body</b>, whoever steers it — the worn queen's ({@link #buildPrefab}) and the boss's
      * ({@link AresWitherQueenBoss}): the model and its blueprint, the blade, her ability system with {@code setRefs} (and
      * {@code attributeSets}, or its defaults when null), her mover, what {@code steering} adds right after it, her guard,
-     * what she shows, and the warp her aimed move carries her by.
+     * with {@code marks} a bar over whatever she strikes, and the warp her aimed move carries her by.
      */
     static ESObject body(String name, SourceModel source, String blueprintRef, List<String> setRefs,
-                         @Nullable List<String> attributeSets, String guardRef, Looks looks,
+                         @Nullable List<String> attributeSets, String guardRef, Looks looks, boolean marks,
                          java.util.function.Consumer<ESObject> steering) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
@@ -2283,9 +2283,11 @@ public final class AresWitherQueenExample {
         guard.setScriptRef(guardRef);
         root.addComponent(guard);
         // what she shows: a bar over whatever she strikes (her trail is her effect's cue — nothing on her for it)
-        ScriptComponent marks = new ScriptComponent();
-        marks.setScriptRef(looks.marksScriptRef());
-        root.addComponent(marks);
+        if (marks) {
+            ScriptComponent marking = new ScriptComponent();
+            marking.setScriptRef(looks.marksScriptRef());
+            root.addComponent(marking);
+        }
         // the warp targets an aimed move carries her to — and where its circle's aim starts from, at her chest
         root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
         ESObject aimFrom = new ESObject(AIM_ORIGIN);

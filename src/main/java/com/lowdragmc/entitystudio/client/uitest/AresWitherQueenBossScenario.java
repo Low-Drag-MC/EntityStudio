@@ -198,6 +198,9 @@ public class AresWitherQueenBossScenario implements UIScenario {
                 sc -> picks(sc).size() >= 2);
         s.timeoutMs(90_000).waitUntilServer("⭐ and her blows land on the player",
                 sc -> sc.player().getHealth() < PLAYER_HEALTH);
+        // the worn queen hangs a health bar over whatever she strikes; the boss does not — the player has their hearts
+        s.checkServer("⭐ and hang no bar over the player's head", sc -> ESEntityRuntime.instance(sc.player(),
+                com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT) == null);
         s.server("what she did", sc -> sc.log("her moves: " + picks(sc) + "; the player at " + sc.player().getHealth()));
 
         // back off to one side first, so that she falls beside the player in the picture rather than behind them
