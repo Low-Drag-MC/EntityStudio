@@ -260,4 +260,38 @@ public class StudioLivingEntityGameTest {
                 helper.getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true).size());
         helper.succeed();
     }
+
+    /**
+     * <b>The living body the command makes faces the way it is put down</b> — its body, not only its look. A mover
+     * starts from the body's facing, and a body left as constructed (at zero) is pulled by vanilla's head turn to fifty
+     * degrees off the look: put down facing north, it stood at -130 and stayed there, and a boss set down facing the
+     * player could not see them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSpawnCommandFacesALivingBodyTheWayItPutsItDown(GameTestHelper helper) {
+        buildFloor(helper);
+        var server = helper.getLevel().getServer();
+        var source = server.createCommandSourceStack()
+                .withLevel(helper.getLevel())
+                .withPosition(helper.absoluteVec(new net.minecraft.world.phys.Vec3(4, 2, 4)))
+                .withRotation(new net.minecraft.world.phys.Vec2(0f, 180f));
+
+        server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
+
+        var box = new net.minecraft.world.phys.AABB(
+                helper.absoluteVec(new net.minecraft.world.phys.Vec3(0, 0, 0)),
+                helper.absoluteVec(new net.minecraft.world.phys.Vec3(8, 8, 8)));
+        var made = helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true);
+        assertEq(helper, "the command made one living body", (Object) 1, made.size());
+        StudioLivingEntity body = made.getFirst();
+        // a few ticks of vanilla's head turn, which is what pulled it round
+        helper.runAfterDelay(5, () -> {
+            assertTrue(helper, "its look is the way it was put down, at " + body.getYRot(),
+                    net.minecraft.util.Mth.degreesDifferenceAbs(body.getYRot(), 180f) < 1e-3f);
+            assertTrue(helper, "and so is its body, at " + body.yBodyRot,
+                    net.minecraft.util.Mth.degreesDifferenceAbs(body.yBodyRot, 180f) < 1e-3f);
+            helper.succeed();
+        });
+    }
 }

@@ -473,6 +473,12 @@ public final class ESCommands {
         var at = source.getPosition();
         var forward = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
         self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
+        if (self instanceof net.minecraft.world.entity.LivingEntity living) {
+            // its body and head that way too, as vanilla's own spawning does (EntityType.create): a mover starts from
+            // the body's facing, and a body left as constructed is pulled by vanilla to fifty degrees off the look
+            living.setYBodyRot(self.getYRot());
+            living.setYHeadRot(self.getYRot());
+        }
         entity.setBlueprintOverride(blueprintRef);
         source.getLevel().addFreshEntity(self);
         // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
