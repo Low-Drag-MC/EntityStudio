@@ -755,9 +755,10 @@ public class AresWitherQueenScenario implements UIScenario {
     }
 
     /**
-     * ⭐ <b>A skill cools down</b> (doc 52 §4.18.3 item 2): skill B cast, she holds its cooldown's tag — on her own
-     * client too — and the keys again while she does bring nothing. Skill B for its twenty seconds, which outlast the
-     * move and the settling after it.
+     * ⭐ <b>A skill cools down</b> (doc 52 §4.18.3 item 2): skill B cast, she holds its cooldown's tag for its twenty
+     * seconds — on the server and on her own client — and the keys again while she does bring nothing: her client
+     * refuses it, for its cooldown. Skill B for its twenty seconds, which outlast the move and the settling after it.
+     * Her other moves are not held by it: skill A and the first light attack play.
      *
      * <p>From here on the cooldowns are switched off ({@code /es ability ignorecooldowns}): the groups below cast the
      * same skills again and again, which is what they are about.
@@ -771,23 +772,68 @@ public class AresWitherQueenScenario implements UIScenario {
             g.step("let go of sprint", ctx -> Modifier.SPRINT.hold(false));
             settle(g, 15_000);
             g.check("skill B played, once", ctx -> started(ctx, List.of("SkillB")));
-            g.check("⭐ and is cooling down", ctx -> hasTag(ctx, coolingDown("SkillB")));
+            g.check("⭐ and is cooling down, for its twenty seconds", ctx -> coolingDown(ctx, clientSystem(ctx)));
+            g.checkServer("⭐ on the server too", sc -> coolingDown(null, AbilitySystems.of(sc.player())));
             startRecording(g);
+            g.step("listen for her client refusing", ctx -> {
+                List<AbilitySystemComponent.AbilityFailed> refused = new ArrayList<>();
+                ctx.put(REFUSED, refused);
+                ctx.put(STOP_LISTENING, clientSystem(ctx).onAbilityFailed(refused::add));
+            });
             g.step("hold sprint", ctx -> Modifier.SPRINT.hold(true));
             tap(g, "tap G again while it cools down", SKILL);
             g.settleMs(1_000).step("and give it a second", ctx -> {
             });
             g.step("let go of sprint", ctx -> Modifier.SPRINT.hold(false));
-            g.check("⭐ nothing started", ctx -> started(ctx, List.of()));
-            g.check("and it is still cooling down", ctx -> hasTag(ctx, coolingDown("SkillB")));
+            g.check("⭐ nothing started", ctx -> started(ctx, List.of()) && !hasTag(ctx, AresMoves.ACTING));
+            g.check("⭐ her client refused skill B, for its cooldown", ctx -> {
+                ctx.<Runnable>get(STOP_LISTENING).run();
+                List<AbilitySystemComponent.AbilityFailed> refused = ctx.get(REFUSED);
+                String skillB = built(ctx).abilities().get("SkillB");
+                ctx.log("refused: " + refused.stream().map(failed -> failed.spec().def().id() + " "
+                        + failed.failureReason()).toList());
+                // an ability's id is its ref lower-cased
+                return !refused.isEmpty() && refused.stream().allMatch(failed -> failed.spec().def().id()
+                        .equalsIgnoreCase(skillB) && failed.failureReason().hasTagExact(GameplayTag.of(SKILL_B_COOLING)));
+            });
+            g.check("and it is still cooling down", ctx -> hasTag(ctx, SKILL_B_COOLING));
+            // its cooldown is its own: her other moves play while it lasts
+            startRecording(g);
+            tap(g, "tap G, no sprint", SKILL);
+            watch(g, "⭐ skill A plays while skill B cools down", ctx -> position(ctx, "SkillA") > 0.3f);
+            settle(g, 15_000);
+            g.check("skill A, once", ctx -> started(ctx, List.of("SkillA")));
+            startRecording(g);
+            tap(g, "click", ATTACK);
+            watch(g, "⭐ and so does the first light attack", ctx -> position(ctx, "Light1") > 0.3f);
+            settle(g);
+            g.check("the first light attack, once", ctx -> started(ctx, List.of("Light1")));
         });
         s.server("from here on her moves do not wait their cooldowns out", sc -> ignoreCooldowns(sc, true));
     }
 
-    /** {@code move}'s cooldown tag. */
-    private static String coolingDown(String move) {
-        return AresMoves.MOVES.stream().filter(candidate -> candidate.name().equals(move)).findFirst()
-                .orElseThrow().cooldownTag();
+    /**
+     * Skill B's cooldown tag, written out: read through the move's own {@code cooldownTag()}, a check would hold whatever
+     * that said — one tag for every move, too.
+     */
+    private static final String SKILL_B_COOLING = "cooldown.ares.skillb";
+    /** How long skill B cools down for, seconds. */
+    private static final float SKILL_B_COOLDOWN = 20f;
+    private static final String REFUSED = "es.ares.refused";
+    private static final String STOP_LISTENING = "es.ares.refused.stop";
+
+    /** Whether {@code system} holds skill B's cooldown, of its twenty seconds, some of them left. */
+    private static boolean coolingDown(@Nullable TestContext ctx, @Nullable AbilitySystemComponent system) {
+        if (system == null) {
+            return false;
+        }
+        GameplayTag tag = GameplayTag.of(SKILL_B_COOLING);
+        AbilitySystemComponent.EffectTime time = system.cooldownTimeRemaining(GameplayTagContainer.of(tag));
+        if (ctx != null) {
+            ctx.log("skill B cooling: " + system.hasTag(tag) + ", " + time);
+        }
+        return system.hasTag(tag) && Math.abs(time.duration() - SKILL_B_COOLDOWN) < 0.05f && time.remaining() > 0f
+                && time.remaining() <= SKILL_B_COOLDOWN;
     }
 
     /** {@code /es ability ignorecooldowns}, the server's cheat. */
