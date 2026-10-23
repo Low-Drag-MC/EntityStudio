@@ -792,6 +792,73 @@ class StateTreeTest extends StateTreeTestBase {
         }
     }
 
+    /**
+     * ST-33 {@code System.StateTree.NestedOverride} (TST:1907-2052): a tagged Linked Asset state runs the override for its tag
+     * — an asset of other parameters too; one item of another schema class turns the whole table down, with one error, and
+     * the state runs its own asset.
+     */
+    @Test
+    void st33_nestedOverride() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData data2 = newEditorData();
+        data2.rootParameters.add("Int", int.class);
+        data2.addSubTree("Root2").addTask(new Stand("TaskRoot2"));
+        assets.compile("tree2", data2);
+        StateTreeEditorData data3 = newEditorData();
+        data3.rootParameters.add("Float", float.class); // different parameters
+        StateTreeEditorState root3 = data3.addSubTree("Root3");
+        root3.addTask(new Stand("TaskRoot3"));
+        StateTree tree3 = assets.compile("tree3", data3);
+        // the wrong asset: another schema class
+        StateTreeEditorData data4 = new StateTreeEditorData();
+        data4.schema = new StateTreeTestSupport.TestSchema2();
+        data4.rootParameters.add("Float", float.class);
+        data4.addSubTree("Root4");
+        // as Unreal's: on Root3, compiled already — it changes nothing
+        root3.addTask(new Stand("TaskRoot4"));
+        StateTree tree4 = assets.compile("tree4", data4);
+
+        StateTreeEditorData data = assets.adopt("tree1", newEditorData());
+        data.rootParameters.add("Int", int.class);
+        StateTreeEditorState stateA = data.addSubTree("Root1").addChildState("A1");
+        stateA.type = StateType.LINKED_ASSET;
+        stateA.tag = TAG1;
+        StateTreeEditorOps.setLinkedStateAsset(data, stateA, "tree2");
+        StateTree tree = assets.compile("tree1", data);
+
+        // without overrides
+        TestContext exec = new TestContext(tree, new StateTreeInstanceData());
+        assertTrue(exec.isValid(), "StateTree should init");
+        assertEquals(RUNNING, exec.start(), "Start should complete with Running");
+        assertLog(exec, exec.expect("TaskRoot2", "EnterState"), "StateTree should enter TaskRoot2");
+        exec.stop();
+
+        // with overrides
+        StateTreeReferenceOverrides overrides = new StateTreeReferenceOverrides();
+        overrides.addOverride(TAG1, StateTreeReference.of(tree3));
+        exec = new TestContext(tree, new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides);
+        assertTrue(exec.isValid(), "StateTree should init");
+        assertEquals(RUNNING, exec.start(), "Start should complete with Running");
+        assertLog(exec, exec.expect("TaskRoot3", "EnterState"), "StateTree should enter TaskRoot3");
+        assertNoLog(exec, exec.expect("TaskRoot2", "EnterState"), "StateTree should not enter TaskRoot2");
+        exec.stop();
+
+        // with wrong overrides
+        overrides = new StateTreeReferenceOverrides();
+        overrides.addOverride(TAG1, StateTreeReference.of(tree3));
+        overrides.addOverride(TAG2, StateTreeReference.of(tree4));
+        exec = new TestContext(tree, new StateTreeInstanceData());
+        expectError("their schemas don't match", 1);
+        exec.setLinkedStateTreeOverrides(overrides);
+        assertEquals(1, exec.captured.errors.size(), "the error met as the overrides are set");
+        assertTrue(exec.isValid(), "StateTree should init");
+        assertEquals(RUNNING, exec.start(), "Start should complete with Running");
+        assertLog(exec, exec.expect("TaskRoot2", "EnterState"), "StateTree should enter TaskRoot2");
+        assertNoLog(exec, exec.expect("TaskRoot3", "EnterState"), "StateTree should not enter TaskRoot3");
+        exec.stop();
+    }
+
     /** ST-35 {@code System.StateTree.Reentrant}: three contexts over one run. */
     @Test
     void st35_reentrant() {

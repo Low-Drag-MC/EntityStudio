@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext.StartParameters;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.BoolCond;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.CondPrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValueData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.Stand;
@@ -10,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TestContex
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -1097,14 +1100,6 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         exec.stop();
     }
 
-    /** A schema of another class than the test's — {@code StateTreeCompiler.cpp:1579-1589}. */
-    private static final class OtherSchema extends StateTreeSchema {
-        @Override
-        public java.util.List<ContextDataDesc> contextData() {
-            return java.util.List.of();
-        }
-    }
-
     /**
      * Not one of Unreal's tests — {@code StateTreeCompiler.cpp:1556-1589}: a Linked Asset state may not link an asset of
      * another schema class, nor its own tree.
@@ -1113,7 +1108,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
     void aLinkedAssetOfAnotherSchemaOrTheTreeItselfDoesNotCompile() {
         TestAssets assets = new TestAssets();
         StateTreeEditorData data2 = new StateTreeEditorData();
-        data2.schema = new OtherSchema();
+        data2.schema = new StateTreeTestSupport.TestSchema2();
         data2.addSubTree("Tree2Root");
         assets.compile("tree2", data2);
 
@@ -1123,7 +1118,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertEquals(null, StateTreeTestSupport.tryCompile(data1, log));
         assertTrue(log.toString().contains("Linked State Tree asset 'tree2' must have same schema class as this asset. "
-                + "Linked asset has 'OtherSchema', expected 'TestSchema'."), log::toString);
+                + "Linked asset has 'TestSchema2', expected 'TestSchema'."), log::toString);
 
         StateTreeEditorOps.setLinkedStateAsset(data1, linked, "tree1");
         log = new StateTreeCompilerLog();
@@ -1644,5 +1639,492 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
         assertActive(exec, "Root", "LinkedState", "LARoot");
         exec.logClear();
         exec.stop();
+    }
+
+    // ---- overrides by tag (doc 52 §4.19.4)
+
+    /** Unreal's {@code Overrides.AddOverride(Tag, Reference)}, the reference made of {@code tree}. */
+    private static StateTreeReferenceOverrides overrides(GameplayTag tag, StateTree tree) {
+        StateTreeReferenceOverrides overrides = new StateTreeReferenceOverrides();
+        overrides.addOverride(tag, StateTreeReference.of(tree));
+        return overrides;
+    }
+
+    /**
+     * LK-11 {@code System.StateTree.LinkedAsset.Override} (LT:1789-2011): a tagged Linked Asset state runs the override for its
+     * tag only as it is made — one that runs keeps its asset; its parameters bound to, or bound from into its enter
+     * condition, keep it from being overridden (COMP:935-951). ⏳ Unreal's last step binds into a property reference on the
+     * second condition's node: with property references (BD-08).
+     */
+    @Test
+    void lk11_override() {
+        TestAssets assets = new TestAssets();
+        StateTreeEditorData data3 = newEditorData();
+        data3.rootParameters.add("B", int.class);
+        printValue(data3.addSubTree("Tree3Root"), "Tree3RootTask1", -3, data3, data3.rootParametersId, "B");
+        StateTree tree3 = assets.compile("tree3", data3);
+
+        StateTreeEditorData data2 = newEditorData();
+        data2.rootParameters.add("A", int.class);
+        StateTreeEditorState root2 = data2.addSubTree("Tree2Root");
+        StateTreeEditorState state21 = root2.addChildState("Tree2State1");
+        state21.addTask(new Stand("Tree2State1Task1"));
+        printValue(state21, "Tree2State1Task2", 0, data2, data2.rootParametersId, "A");
+        state21.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.NEXT_STATE);
+        printValue(root2.addChildState("Tree2State2"), "Tree2State2Task1", 0, data2, data2.rootParametersId, "A");
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        data1.rootParameters.add("Int1Param", int.class);
+        StateTreeEditorState state1 = data1.addSubTree("Tree1Root1").addChildState("Tree1State1");
+        state1.tag = StateTreeTestSupport.TAG1;
+        linkAsset(data1, state1, "tree2");
+        StateTreeEditorNode<CondPrintValue> condition1 = state1.addEnterCondition(
+                new CondPrintValue("Tree1State2Condition1"));
+        PropertyBindingPath condition1Path = PropertyBindingPath.parse(condition1.id, "value");
+        // Unreal's has property references, which a binding into (its last step) comes with
+        state1.addEnterCondition(new BoolCond("Tree1State2Condition2"));
+        PropertyBindingPath parameterPath = PropertyBindingPath.parse(state1.parametersId, "A");
+        data1.addPropertyBinding(PropertyBindingPath.parse(data1.rootParametersId, "Int1Param"), parameterPath);
+        StateTree tree1 = assets.compile("tree1", data1);
+
+        TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
+        assertTrue(exec.isValid(), "StateTree should init");
+        StateTreePropertyBag globalParameters = tree1.defaultParameters.copy();
+        globalParameters.set("Int1Param", 11);
+        assertEquals(RUNNING, exec.start(StartParameters.DEFAULT.withGlobalParameters(globalParameters)));
+        assertLog(exec, exec.expect("Tree2State1Task1", "EnterState"), "StateTree should tick Tree2State1Task1");
+        assertLog(exec, exec.expect("Tree2State1Task2", "EnterState11"), "StateTree should tick Tree2State1Task2");
+        exec.logClear();
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, tree3));
+        // Tree2State1Task1 completes, on to Tree2State2; Tree1State1 does not complete
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertLog(exec, exec.expect("Tree2State2Task1", "EnterState11"), "StateTree should tick Tree2State2Task1");
+        exec.logClear();
+        exec.stop();
+        exec.logClear();
+        // the override still set, the state's parameters bound to: not overridden
+        globalParameters.set("Int1Param", 33);
+        assertEquals(RUNNING, exec.start(StartParameters.DEFAULT.withGlobalParameters(globalParameters)));
+        assertLog(exec, exec.expect("Tree2State1Task2", "EnterState33"), "StateTree should tick Tree2State1Task2");
+        exec.logClear();
+        exec.stop();
+
+        // its parameter bound from into its enter condition: not overridden
+        data1.removePropertyBinding(parameterPath);
+        data1.addPropertyBinding(parameterPath, condition1Path);
+        recompileAndStartTree(assets, data1, tree3, false);
+        // nothing bound to or from its parameters: overridden
+        data1.removePropertyBinding(condition1Path);
+        recompileAndStartTree(assets, data1, tree3, true);
+    }
+
+    /** LK-11's {@code RecompileAndStartTree}: Tree1 compiled again and started with the override — in Tree3, or still Tree2. */
+    private static void recompileAndStartTree(TestAssets assets, StateTreeEditorData data1, StateTree tree3,
+                                              boolean overridden) {
+        StateTree tree1 = assets.compile("tree1", data1);
+        TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
+        assertTrue(exec.isValid(), "StateTree should init");
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, tree3));
+        assertEquals(RUNNING, exec.start(), "Start should complete with Running");
+        if (overridden) {
+            assertActive(exec, "Tree1Root1", "Tree1State1", "Tree3Root");
+        } else {
+            assertActive(exec, "Tree1Root1", "Tree1State1", "Tree2Root", "Tree2State1");
+        }
+        exec.stop();
+        exec.logClear();
+    }
+
+    /**
+     * LK-12 {@code System.StateTree.LinkedAsset.ReenterWithDifferentAsset} (LT:2013-2135): a Linked Asset state with no asset
+     * of its own runs the override for its tag; the override changed as it runs, its transition back to itself runs the new
+     * tree only when the state is made again (Reselected State Creates New States) — kept, it keeps the tree it runs (L.10).
+     * The two trees' parameters are not the same.
+     */
+    @Test
+    void lk12_reenterWithDifferentAsset() {
+        for (int index = 0; index < 4; index++) {
+            int rules = StateTreeTypes.SelectionRules.NONE;
+            if (index % 2 == 1) {
+                rules |= StateTreeTypes.SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES
+                        | StateTreeTypes.SelectionRules.COMPLETED_STATE_BEFORE_TRANSITION_SOURCE_FAILS_TRANSITION;
+            }
+            if (index >= 2) {
+                rules |= StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+            }
+            TestAssets assets = new TestAssets();
+            StateTreeEditorData dataA = newEditorData();
+            ((StateTreeTestSupport.TestSchema) dataA.schema).rules = rules;
+            dataA.rootParameters.add("A", boolean.class);
+            dataA.addSubTree("RootA").addTask(new Stand("TaskA"));
+            StateTree treeA = assets.compile("tree_a", dataA);
+            StateTreeEditorData dataB = newEditorData();
+            ((StateTreeTestSupport.TestSchema) dataB.schema).rules = rules;
+            dataB.rootParameters.add("B", int.class);
+            dataB.addSubTree("RootB").addTask(new Stand("TaskB"));
+            StateTree treeB = assets.compile("tree_b", dataB);
+            StateTreeEditorData data = assets.adopt("tree", newEditorData());
+            ((StateTreeTestSupport.TestSchema) data.schema).rules = rules;
+            StateTreeEditorState stateMain = data.addSubTree("Root").addChildState("StateMain");
+            stateMain.type = StateType.LINKED_ASSET;
+            stateMain.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, stateMain);
+            stateMain.tag = StateTreeTestSupport.TAG1;
+            StateTree tree = assets.compile("tree", data);
+
+            TestContext exec = new TestContext(tree, new StateTreeInstanceData());
+            exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeA));
+            assertTrue(exec.isValid(), "StateTree should init");
+            assertEquals(RUNNING, exec.start(), "Start should complete with Running");
+            assertLog(exec, exec.expect("TaskA", "EnterState"), "StateTree should enter TaskA (rules " + rules + ")");
+            exec.logClear();
+            exec.tick(0.1f);
+            assertLog(exec, exec.expect("TaskA", "EnterState"), "StateTree should enter TaskA (rules " + rules + ")");
+            exec.logClear();
+            exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeB));
+            exec.tick(0.1f);
+            if ((rules & StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES) != 0) {
+                assertLog(exec, exec.expect("TaskB", "EnterState"), "StateTree should enter TaskB (rules " + rules + ")");
+            } else {
+                assertLog(exec, exec.expect("TaskA", "EnterState"), "StateTree should enter TaskA (rules " + rules + ")");
+            }
+            exec.stop();
+        }
+    }
+
+    /** Editor data of the test schema under {@code rules}, with one subtree, {@code root}. */
+    private static StateTreeEditorData ruledData(int rules, String root) {
+        StateTreeEditorData data = newEditorData();
+        ((StateTreeTestSupport.TestSchema) data.schema).rules = rules;
+        data.addSubTree(root);
+        return data;
+    }
+
+    /**
+     * Not one of Unreal's tests — L.7 with an override (EC:7166-7192, EC:2603-2668): a Linked Asset state that runs, made
+     * again, runs the new override's tree from the parameters it gets as it is entered — the tree's defaults when the
+     * instance it replaces has parameters (an override's values lost, as Unreal's), the override's values when that has none,
+     * an empty bag being no struct to Unreal; made new after a Stop and Start, the override's values — the overrides stay
+     * with the context.
+     */
+    @Test
+    void aLinkedAssetStateMadeAgainWhileItRunsTakesTheOverridesValuesOnlyWhereItHadNone() {
+        int rules = StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+        TestAssets assets = new TestAssets();
+        StateTreeEditorData noParameters = ruledData(rules, "RootA0");
+        noParameters.subTrees.get(0).addTask(new Stand("TaskA0"));
+        StateTree treeA0 = assets.compile("tree_a0", noParameters);
+        StateTreeEditorData withParameters = ruledData(rules, "RootA1");
+        withParameters.rootParameters.add("A", boolean.class);
+        withParameters.subTrees.get(0).addTask(new Stand("TaskA1"));
+        StateTree treeA1 = assets.compile("tree_a1", withParameters);
+        StateTreeEditorData dataB = ruledData(rules, "RootB");
+        dataB.rootParameters.add("B", int.class);
+        printValue(dataB.subTrees.get(0), "TaskB", -1, dataB, dataB.rootParametersId, "B");
+        StateTree treeB = assets.compile("tree_b", dataB);
+        StateTreeReference referenceB = StateTreeReference.of(treeB);
+        referenceB.setPropertyOverridden(treeB.defaultParameters.entry("B").id(), true);
+        referenceB.getParameters().set("B", 5);
+        StateTreeReferenceOverrides overridesB = new StateTreeReferenceOverrides();
+        overridesB.addOverride(StateTreeTestSupport.TAG1, referenceB);
+
+        StateTreeEditorData data = assets.adopt("tree", ruledData(rules, "Root"));
+        StateTreeEditorState stateMain = data.subTrees.get(0).addChildState("StateMain");
+        stateMain.type = StateType.LINKED_ASSET;
+        stateMain.tag = StateTreeTestSupport.TAG1;
+        stateMain.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, stateMain);
+        StateTree tree = assets.compile("tree", data);
+
+        TestContext exec = new TestContext(tree, new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeA0));
+        assertEquals(RUNNING, exec.start());
+        exec.setLinkedStateTreeOverrides(overridesB);
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "StateMain", "RootB");
+        assertLog(exec, exec.expect("TaskB", "EnterState5"), "the instance it replaced had no parameters: the override's");
+        exec.stop();
+
+        exec = new TestContext(tree, new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeA1));
+        assertEquals(RUNNING, exec.start());
+        exec.setLinkedStateTreeOverrides(overridesB);
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "StateMain", "RootB");
+        assertLog(exec, exec.expect("TaskB", "EnterState0"), "the instance it replaced had parameters: the tree's defaults");
+        assertNoLog(exec, exec.expect("TaskB", "EnterState5"), "the override's values lost");
+        exec.stop();
+        exec.logClear();
+        assertEquals(RUNNING, exec.start());
+        assertLog(exec, exec.expect("TaskB", "EnterState5"), "made new after Stop and Start: the overrides still set");
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — L.7 (IDC:205-221): a Linked Asset state made again while it runs, now to run a tree of
+     * other parameters, still holds the instance it replaces as the new tree's evaluators and global tasks start for the
+     * selection — not that tree's parameters: read as none, so neither the old tree's value of a parameter of the same name
+     * nor a value of another type is copied, where Unreal asserts ({@code PropertyBindingBindingCollection.cpp:1272-1273});
+     * entered, its new instance is the tree's.
+     */
+    @Test
+    void aTreeRunByALinkedAssetStateMadeAgainReadsNoneOfTheParametersItReplaces() {
+        int rules = StateTreeTypes.SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+        TestAssets assets = new TestAssets();
+        // the names of tree B's, not its parameters: one of its type, one of another
+        StateTreeEditorData dataA = ruledData(rules, "RootA");
+        dataA.rootParameters.add("P", int.class).set("P", 7);
+        dataA.rootParameters.add("Q", String.class).set("Q", "x");
+        dataA.subTrees.get(0).addTask(new StateTreeTestFixtures.StandNoTick("TaskA"));
+        StateTree treeA = assets.compile("tree_a", dataA);
+        StateTreeEditorData dataB = ruledData(rules, "RootB");
+        dataB.rootParameters.add("P", int.class).set("P", 3);
+        dataB.rootParameters.add("Q", int.class).set("Q", 4);
+        StateTreeEditorNode<StateTreeTestFixtures.EvalA> evalB = dataB.addEvaluator(new StateTreeTestFixtures.EvalA("EvalB"));
+        dataB.addPropertyBinding(dataB.rootParametersId, "Q", evalB.id, "floatA");
+        StateTreeEditorNode<PrintValue> globalB = dataB.addGlobalTask(new PrintValue("GlobalB"));
+        globalB.<PrintValueData>getInstanceData().value = -1;
+        dataB.addPropertyBinding(dataB.rootParametersId, "P", globalB.id, "value");
+        dataB.subTrees.get(0).addTask(new StateTreeTestFixtures.StandNoTick("TaskB"));
+        StateTree treeB = assets.compile("tree_b", dataB);
+
+        StateTreeEditorData data = assets.adopt("tree", ruledData(rules, "Root"));
+        StateTreeEditorState stateMain = data.subTrees.get(0).addChildState("StateMain");
+        stateMain.type = StateType.LINKED_ASSET;
+        stateMain.tag = StateTreeTestSupport.TAG1;
+        stateMain.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, stateMain);
+        StateTree tree = assets.compile("tree", data);
+
+        TestContext exec = new TestContext(tree, new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeA));
+        assertEquals(RUNNING, exec.start());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, treeB));
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "StateMain", "RootB");
+        assertLog(exec, exec.expect("GlobalB", "EnterState-1"), "started on the old instance: nothing copied");
+        exec.logClear();
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertLog(exec, exec.expect("GlobalB", "Tick3"), "entered: the tree's parameters");
+        exec.stop();
+    }
+
+    /**
+     * Tree3: a root parameter B its root's task says as it enters; tree1: Idle, its event transition to a tagged Linked Asset
+     * state linking tree2, and Fallback.
+     */
+    private static TestAssets overriddenAssets() {
+        TestAssets assets = new TestAssets();
+        StateTreeEditorData data3 = newEditorData();
+        data3.rootParameters.add("B", int.class);
+        printValue(data3.addSubTree("Tree3Root"), "Tree3Task", -3, data3, data3.rootParametersId, "B");
+        assets.compile("tree3", data3);
+        StateTreeEditorData data2 = newEditorData();
+        data2.addSubTree("Tree2Root").addTask(new StateTreeTestFixtures.StandNoTick("Tree2Task"));
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        StateTreeEditorState root = data1.addSubTree("Root");
+        StateTreeEditorState idle = root.addChildState("Idle");
+        idle.addTask(new StateTreeTestFixtures.StandNoTick("IdleTask"));
+        StateTreeEditorState linked = root.addChildState("Linked");
+        linked.tag = StateTreeTestSupport.TAG1;
+        linkAsset(data1, linked, "tree2");
+        root.addChildState("Fallback").addTask(new StateTreeTestFixtures.StandNoTick("FallbackTask"));
+        idle.addTransition(TransitionTrigger.ON_EVENT, StateTreeTestSupport.TAG2, TransitionType.GOTO_STATE, linked);
+        assets.compile("tree1", data1);
+        return assets;
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:7175-7183: an override's parameters, as its reference holds them, are what its tree is
+     * run with — the values set there, the others the tree's; the context keeps a copy of the table it was given, as Unreal's
+     * takes it by value.
+     */
+    @Test
+    void anOverridesParametersAreWhatItsTreeIsRunWith() {
+        TestAssets assets = overriddenAssets();
+        StateTree tree3 = assets.get("tree3");
+        StateTreeReference reference = StateTreeReference.of(tree3);
+        reference.setPropertyOverridden(tree3.defaultParameters.entry("B").id(), true);
+        reference.getParameters().set("B", 5);
+        StateTreeReferenceOverrides overrides = new StateTreeReferenceOverrides();
+        overrides.addOverride(StateTreeTestSupport.TAG1, reference);
+
+        TestContext exec = new TestContext(assets.get("tree1"), new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides);
+        overrides.reset();
+        assertEquals(RUNNING, exec.start());
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Tree3Root");
+        assertLog(exec, exec.expect("Tree3Task", "EnterState5"), "the override's value of B");
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — L.16 (EC:1284-1295): an override is found by the state's tag or a tag above it — Unreal's
+     * {@code MatchesTag}, though its item calls the tag exact; not by a tag below it.
+     */
+    @Test
+    void anOverrideIsFoundByTheStatesTagOrOneAboveIt() {
+        TestAssets assets = overriddenAssets();
+        GameplayTag above = GameplayTag.of("Test.StateTree");
+        TestContext exec = new TestContext(assets.get("tree1"), new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(above, assets.get("tree3")));
+        assertEquals(RUNNING, exec.start());
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Tree3Root");
+        exec.stop();
+
+        exec = new TestContext(assets.get("tree1"), new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(GameplayTag.of("Test.StateTree.Tag.Below"), assets.get("tree3")));
+        assertEquals(RUNNING, exec.start());
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Tree2Root");
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:7142-7159 with EC:7715-7718: an override naming no tree leaves its state with nothing
+     * to run — not entered, silently: the transition to it is not taken.
+     */
+    @Test
+    void anOverrideOfNoTreeLeavesItsStateWithNothingToRun() {
+        TestAssets assets = overriddenAssets();
+        TestContext exec = new TestContext(assets.get("tree1"), new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, null));
+        assertEquals(RUNNING, exec.start());
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Idle");
+        exec.stop();
+    }
+
+    /** A schema whose trees need a context item — one this tree's schema does not hand them. */
+    private static final class ContextSchema extends StateTreeSchema {
+        @Override
+        public java.util.List<ContextDataDesc> contextData() {
+            return java.util.List.of(new ContextDataDesc("Actor", Object.class));
+        }
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:1209-1282: an override whose tree cannot run here turns the whole table down with its
+     * error and takes the one set before off — the extension told, as it is when the overrides change; a table turned down
+     * when there were none changes nothing.
+     */
+    @Test
+    void anOverrideThatCannotRunHereTurnsTheTableDownAndTakesTheOldOneOff() {
+        TestAssets assets = overriddenAssets();
+        StateTree empty = assets.compile("empty", newEditorData());
+        StateTreeEditorData needsContext = new StateTreeEditorData();
+        needsContext.schema = new ContextSchema();
+        needsContext.addSubTree("ContextRoot");
+        StateTree contextTree = assets.compile("context", needsContext);
+
+        java.util.List<StateTreeReferenceOverrides> told = new java.util.ArrayList<>();
+        StateTreeExecutionExtension extension = new StateTreeExecutionExtension() {
+            @Override
+            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
+            }
+
+            @Override
+            public void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {
+                told.add(overrides);
+            }
+        };
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(assets.get("tree1"), instanceData);
+        assertEquals(RUNNING, exec.start(StartParameters.DEFAULT.withExtension(extension)));
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, assets.get("tree3")));
+        assertEquals(1, told.size(), "told of the overrides set");
+        expectError("trying to set override 'empty' but the tree is not initialized properly.", 1);
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, empty));
+        assertEquals(2, told.size(), "told they were taken off");
+        assertEquals(java.util.List.of(), told.get(1).getOverrideItems());
+        expectError("trying to set override 'context' but the tree context data is not compatible.", 1);
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, contextTree));
+        assertEquals(2, told.size(), "none set, none taken off: nothing told");
+
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Tree2Root");
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — EC:1255-1266: no table takes the overrides off, and the extension is not told — Unreal
+     * tells it only when the table set has overrides in it.
+     */
+    @Test
+    void noTableTakesTheOverridesOffWithoutTellingTheExtension() {
+        TestAssets assets = overriddenAssets();
+        int[] told = {0};
+        StateTreeExecutionExtension extension = new StateTreeExecutionExtension() {
+            @Override
+            public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
+            }
+
+            @Override
+            public void onLinkedStateTreeOverridesSet(StateTreeReferenceOverrides overrides) {
+                told[0]++;
+            }
+        };
+        TestContext exec = new TestContext(assets.get("tree1"), new StateTreeInstanceData());
+        assertEquals(RUNNING, exec.start(StartParameters.DEFAULT.withExtension(extension)));
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, assets.get("tree3")));
+        exec.setLinkedStateTreeOverrides(null);
+        assertEquals(1, told[0], "told of the table set, not of none");
+        exec.sendEvent(StateTreeTestSupport.TAG2);
+        assertEquals(RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Root", "Linked", "Tree2Root");
+        exec.stop();
+    }
+
+    /** A schema whose trees need one context item, of the class it is made with. */
+    private static final class TypedContextSchema extends StateTreeSchema {
+        private final Class<?> type;
+
+        TypedContextSchema(Class<?> type) {
+            this.type = type;
+        }
+
+        @Override
+        public java.util.List<ContextDataDesc> contextData() {
+            return java.util.List.of(new ContextDataDesc("Actor", type));
+        }
+    }
+
+    /** A tree whose schema needs one context item of {@code contextType}, with a root and nothing else. */
+    private static StateTree typedTree(TestAssets assets, String ref, Class<?> contextType) {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.schema = new TypedContextSchema(contextType);
+        data.addSubTree(ref + "Root");
+        return assets.compile(ref, data);
+    }
+
+    /**
+     * Not one of Unreal's tests — L.17 (EC:1234): an override's tree must take the context this tree hands it — each of its
+     * items a class this tree's item is, or under — the other way round from the check as the state is selected
+     * (EC:7751-7753).
+     */
+    @Test
+    void anOverridesTreeMustTakeTheContextThisTreeHandsIt() {
+        TestAssets assets = new TestAssets();
+        StateTree handsString = typedTree(assets, "hands_string", String.class);
+        StateTree handsObject = typedTree(assets, "hands_object", Object.class);
+
+        TestContext exec = new TestContext(handsString, new StateTreeInstanceData());
+        expectError("trying to set override 'hands_object' but the tree context data is not compatible.", 1);
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, handsObject));
+        assertTrue(exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) == null, "an Object is not a String");
+
+        exec = new TestContext(handsObject, new StateTreeInstanceData());
+        exec.setLinkedStateTreeOverrides(overrides(StateTreeTestSupport.TAG1, handsString));
+        assertTrue(exec.getLinkedStateTreeOverrideForTag(StateTreeTestSupport.TAG1) != null, "a String is an Object: taken");
     }
 }

@@ -87,6 +87,11 @@ public class StateTreeExecutionContext {
     /** Every active frame has its tree's external data — Unreal's {@code bActiveExternalDataCollected}. */
     private boolean activeExternalCollected;
     private final Object[] contextData;
+    /**
+     * Linked Asset states that run another tree by their tag — Unreal's {@code LinkedAssetStateTreeOverrides}: this
+     * context's, not the instance data's (ST-33).
+     */
+    private StateTreeReferenceOverrides linkedAssetStateTreeOverrides = new StateTreeReferenceOverrides();
 
     // ---- per-call state (Unreal's context members) ----
     @Nullable
@@ -146,6 +151,63 @@ public class StateTreeExecutionContext {
     /** Sets a context item other than the owner (index 0). */
     public void setContextData(int index, Object value) {
         contextData[index] = value;
+    }
+
+    /**
+     * Unreal's {@code SetLinkedStateTreeOverrides} (EC:1197-1282): a copy of {@code overrides} is what this context's Linked
+     * Asset states look up as they are made ({@link #getLinkedStateTreeOverrideForTag}) — each tree ready to run, handing the
+     * context it needs (this tree's to it, L.17), with a schema of this tree's class. One that is not ⇒ its error, and no
+     * overrides at all: the ones set before taken off too. The extension is told when they changed.
+     */
+    public void setLinkedStateTreeOverrides(@Nullable StateTreeReferenceOverrides overrides) {
+        if (!isValid()) {
+            log.warning("SetLinkedStateTreeOverrides: StateTree context is not initialized properly ('" + owner
+                    + "' using StateTree '" + rootTree + "')");
+            return;
+        }
+        StateTreeReferenceOverrides given = overrides != null ? overrides : new StateTreeReferenceOverrides();
+        boolean valid = true;
+        for (StateTreeReferenceOverrides.Item item : given.getOverrideItems()) {
+            StateTree tree = item.stateTreeReference().getStateTree();
+            if (tree == null) {
+                continue;
+            }
+            String problem = !tree.isReadyToRun() ? "the tree is not initialized properly"
+                    : !rootTree.hasCompatibleContextData(tree) ? "the tree context data is not compatible"
+                    : tree.schema == null ? "the tree does not have a schema"
+                    : rootTree.schema.getClass() != tree.schema.getClass() ? "their schemas don't match" : null;
+            if (problem != null) {
+                log.error("SetLinkedStateTreeOverrides: '" + owner + "' using StateTree '" + rootTree
+                        + "' trying to set override '" + tree + "' but " + problem + ".");
+                valid = false;
+                break;
+            }
+        }
+        boolean changed = false;
+        if (valid) {
+            linkedAssetStateTreeOverrides = given.copy();
+            changed = !linkedAssetStateTreeOverrides.getOverrideItems().isEmpty();
+        } else if (!linkedAssetStateTreeOverrides.getOverrideItems().isEmpty()) {
+            linkedAssetStateTreeOverrides = new StateTreeReferenceOverrides();
+            changed = true;
+        }
+        if (changed && exec().executionExtension != null) {
+            exec().executionExtension.onLinkedStateTreeOverridesSet(linkedAssetStateTreeOverrides);
+        }
+    }
+
+    /**
+     * Unreal's {@code GetLinkedStateTreeOverrideForTag} (EC:1284-1295): the first override whose tag {@code stateTag} is, or
+     * is under — Unreal's {@code MatchesTag}, though its item says "exact tag" (L.16); null when none.
+     */
+    @Nullable
+    public StateTreeReference getLinkedStateTreeOverrideForTag(GameplayTag stateTag) {
+        for (StateTreeReferenceOverrides.Item item : linkedAssetStateTreeOverrides.getOverrideItems()) {
+            if (stateTag.matches(item.stateTag())) {
+                return item.stateTreeReference();
+            }
+        }
+        return null;
     }
 
     public Object getOwner() {
@@ -1856,8 +1918,9 @@ public class StateTreeExecutionContext {
                 boolean completed = nextFrame.status(handle).isCompleted();
                 boolean createNew = decideNew(args.selectionRules, inActive, isTarget, completed);
                 // EC:7115-7160: the asset a Linked Asset state runs — a kept one the asset its frame runs now, and kept only
-                // while its parameters are still that asset's
+                // while its parameters are still that asset's; a new one the override for its tag, when it may have one
                 StateTree nextAsset = null;
+                StateTreePropertyBag overrideParameters = null;
                 if (state.type == StateType.LINKED_ASSET) {
                     nextAsset = tree.linkedAsset(state);
                     if (!createNew) {
@@ -1872,9 +1935,15 @@ public class StateTreeExecutionContext {
                             }
                         }
                     }
-                    // ⏳ overrides by tag (EC:7142-7159) come with 2b-2
+                    if (createNew && state.canOverrideLinkedAssetAtRuntime) {
+                        StateTreeReference override = getLinkedStateTreeOverrideForTag(state.tag);
+                        if (override != null) {
+                            nextAsset = override.getStateTree();
+                            overrideParameters = override.getParameters();
+                        }
+                    }
                 }
-                updateSelectionParameters(nextParentFrame, nextFrame, state, handle);
+                updateSelectionParameters(nextParentFrame, nextFrame, state, handle, overrideParameters);
                 List<StateTreeEvent.Shared> events = requiredEventCandidates(args, tree, state, handle, isTarget,
                         checkPrerequisites);
                 if (events.isEmpty()) {
@@ -2091,9 +2160,11 @@ public class StateTreeExecutionContext {
             }
             // L.28: the parameters it hands the asset must be the asset's root parameters — Unreal checks it as it lays the
             // instance data out (EC:2506-2514) and refuses to Link a tree whose linked asset changed them (StateTree.cpp
-            // :1159-1171); an asset saved again since this tree was compiled fails here, cleanly
-            StateTreePropertyBag handed = parent.parametersOf(linkedAssetHandle, storage);
-            if (handed == null || !handed.sameStruct(asset.defaultParameters)) {
+            // :1159-1171); an asset saved again since this tree was compiled fails here, cleanly. Only this selection's copy
+            // is the instance's to be: one that runs and is made again (L.7) takes the asset's defaults as it is entered
+            // (EC:2617-2644) — which fit, whatever the old one held
+            StateTreePropertyBag handed = storage.temporaryParameters(parent.frameId, linkedAssetHandle);
+            if (handed != null && !handed.sameStruct(asset.defaultParameters)) {
                 log.error("SelectStateInternal_LinkedAsset: The parameters on state '" + tree.states[linkedAssetHandle].name
                         + "' does not match the linked asset parameters '" + asset + "'. Please recompile the StateTree "
                         + "asset.");
@@ -3526,7 +3597,8 @@ public class StateTreeExecutionContext {
      * its selection made already.
      */
     private void updateSelectionParameters(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                           StateTreeCompactState state, int handle) {
+                                           StateTreeCompactState state, int handle,
+                                           @Nullable StateTreePropertyBag overrideParameters) {
         StateTreeExecutionFrame savedFrame = currentFrame;
         StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
@@ -3536,8 +3608,12 @@ public class StateTreeExecutionContext {
         try {
             boolean subtreeRoot = state.type == StateType.SUBTREE && handle == frame.rootState;
             StateTreePropertyBag parameters = subtreeRoot ? frame.rootParameters(storage) : stateParameters(frame, handle);
-            if (parameters == null) {
-                parameters = state.parameters != null ? state.parameters.copy() : new StateTreePropertyBag();
+            // EC:7170-7174: none, or none to see — an empty bag is no struct, so Unreal makes one even for a state that runs,
+            // which a Linked Asset state made again while it runs (L.7) then takes, a linked override's values with it
+            if (parameters == null || !subtreeRoot && parameters.size() == 0) {
+                // EC:7175-7192: a linked override's parameters, else the state's template
+                parameters = overrideParameters != null ? overrideParameters.copy()
+                        : state.parameters != null ? state.parameters.copy() : new StateTreePropertyBag();
                 if (subtreeRoot) {
                     storage.addTemporaryParameters(frame.rootParametersFrame.frameId, frame.rootParametersState, parameters);
                 } else {

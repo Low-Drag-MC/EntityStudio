@@ -52,6 +52,14 @@ final class StateTreeTestSupport {
         }
     }
 
+    /** Unreal's {@code UStateTreeTestSchema2} ({@code StateTreeTest.h:41-45}): a schema of another class, nothing else. */
+    static final class TestSchema2 extends StateTreeSchema {
+        @Override
+        public List<ContextDataDesc> contextData() {
+            return List.of();
+        }
+    }
+
     /** Unreal's {@code NewStateTree}: editor data with the test schema. */
     static StateTreeEditorData newEditorData() {
         StateTreeEditorData data = new StateTreeEditorData();

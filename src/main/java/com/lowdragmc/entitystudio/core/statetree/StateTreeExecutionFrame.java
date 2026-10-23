@@ -51,6 +51,9 @@ public final class StateTreeExecutionFrame {
     @Nullable
     StateTreeExecutionFrame globalParametersFrame;
     int globalParametersState = StateTreeStateHandle.INVALID;
+    /** The parameters {@link #globalParameters} last found to be its tree's — checked once per instance. */
+    @Nullable
+    private StateTreePropertyBag fittingGlobalParameters;
     /**
      * Where its root's parameters are read from — its root's own, or for a linked subtree's frame the Linked state's in the
      * frame above (Unreal's {@code StateParameterDataHandle} / {@code StateParameterDataFrameID}): a subtree entered through
@@ -185,11 +188,25 @@ public final class StateTreeExecutionFrame {
         return rootParametersFrame.parametersOf(rootParametersState, storage);
     }
 
-    /** The global parameters its nodes read — the run's, or a linked asset's root parameters in a frame above (IDC:205-226). */
+    /**
+     * The global parameters its nodes read — the run's, or a linked asset's root parameters in a frame above (IDC:205-226).
+     * Those of a Linked Asset state made again while it runs (L.7) are still the instance it replaces until it is entered —
+     * another asset's maybe: not its asset's, they are read as none, where Unreal asserts as it copies from them
+     * ({@code PropertyBindingBindingCollection.cpp:1272-1273}).
+     */
     @Nullable
     StateTreePropertyBag globalParameters(StateTreeInstanceData storage) {
-        return globalParametersFrame == null ? storage.globalParameters
-                : globalParametersFrame.parametersOf(globalParametersState, storage);
+        if (globalParametersFrame == null) {
+            return storage.globalParameters;
+        }
+        StateTreePropertyBag parameters = globalParametersFrame.parametersOf(globalParametersState, storage);
+        if (parameters != null && parameters != fittingGlobalParameters) {
+            if (!parameters.sameStruct(tree.defaultParameters)) {
+                return null;
+            }
+            fittingGlobalParameters = parameters;
+        }
+        return parameters;
     }
 
     /** Its evaluators' and global tasks' data — its own, or the global frame's it reads. */

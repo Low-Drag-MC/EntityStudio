@@ -278,6 +278,9 @@ public final class StateTreeCompiler {
             log.warning(where, "The State '" + compact.name + "' has a restricted selection behavior for the schema.");
             return false;
         }
+        if (compact.type == StateType.LINKED_ASSET && state.tag.isValid() && parametersBound(state)) {
+            compact.canOverrideLinkedAssetAtRuntime = false;
+        }
         sourceStates.add(state);
         statePaths.add(state.path());
         idToState.put(state.id, handle);
@@ -292,6 +295,23 @@ public final class StateTreeCompiler {
         }
         compact.childrenEnd = states.size();
         return true;
+    }
+
+    /**
+     * {@code StateTreeCompiler.cpp:935-951}: whether a binding into one of the state's own structs ({@code VisitStateBindings})
+     * reads or writes the state's parameters.
+     */
+    private boolean parametersBound(StateTreeEditorState state) {
+        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(editorData, state)) {
+            for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
+                if (struct.id().equals(binding.targetPath().structId())
+                        && (state.parametersId.equals(binding.sourcePath().structId())
+                        || state.parametersId.equals(binding.targetPath().structId()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // =====================================================================================================================

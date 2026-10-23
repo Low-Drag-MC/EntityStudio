@@ -68,6 +68,11 @@ public final class StateTreeCompactState {
     /** A Linked Asset state's asset, by its reference — found through {@link StateTree#linkedAsset} each time. */
     @Nullable
     String linkedAsset;
+    /**
+     * Whether a linked override for its tag may run another tree in its place — Unreal's
+     * {@code bCanOverrideLinkedAssetAtRuntime}: not when its parameters take part in a binding of its own.
+     */
+    boolean canOverrideLinkedAssetAtRuntime = true;
 
     public String name() {
         return name;

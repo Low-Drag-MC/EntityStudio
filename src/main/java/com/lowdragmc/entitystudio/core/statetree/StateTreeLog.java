@@ -13,6 +13,10 @@ public interface StateTreeLog {
 
     void error(String message);
 
+    /** What Unreal says at its {@code Log} verbosity — nothing wrong, only what was done. */
+    default void info(String message) {
+    }
+
     /** Into a compiler log — what a tree's link has to say while it compiles. */
     static StateTreeLog forCompiler(StateTreeCompilerLog log) {
         return new StateTreeLog() {
@@ -40,6 +44,11 @@ public interface StateTreeLog {
         @Override
         public void error(String message) {
             LOGGER.error("[es] state tree: {}", message);
+        }
+
+        @Override
+        public void info(String message) {
+            LOGGER.info("[es] state tree: {}", message);
         }
     };
 }
