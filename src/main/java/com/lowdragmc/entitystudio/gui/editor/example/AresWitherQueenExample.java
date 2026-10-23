@@ -385,6 +385,8 @@ public final class AresWitherQueenExample {
     public static final String GUARD_RECOVERY_EFFECT = "GuardRecovery";
     public static final String GUARD_COST_EFFECT = "GuardCost";
     public static final String GUARD_SHAKEN_EFFECT = "GuardShaken";
+    /** A move's cooldown effect, by asset suffix after the move's name: {@code <prefix><Move>Cooldown}. */
+    public static final String COOLDOWN_SUFFIX = "Cooldown";
     /** What a block, a guard break and a parry sound like — Minecraft's shield's own, and a bright ring. */
     public static final String BLOCK_SOUND = "minecraft:item.shield.block";
     public static final String BREAK_SOUND = "minecraft:item.shield.break";
@@ -594,11 +596,17 @@ public final class AresWitherQueenExample {
                 aiming = new Aiming(move.aimed(), input.targetingRef(), reticleRef, vortexRef,
                         riseOver(montage, move.aimed()));
             }
+            String cooldown = "";
+            if (move.cooldown() > 0f) {
+                cooldown = write(EffectResource.INSTANCE, folder, prefix + move.name() + COOLDOWN_SUFFIX,
+                        cooldownEffect(move));
+                effects.put(move.name() + COOLDOWN_SUFFIX, cooldown);
+            }
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
                             new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef, aiming,
                             move.trails() ? trailRef : null),
-                    moveSettings(move));
+                    moveSettings(move, cooldown));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
         }
@@ -1343,7 +1351,7 @@ public final class AresWitherQueenExample {
      * waits ({@link AresMoves#QUEUED}) and while its own committed part plays, so pressing it again
      * restarts it only once the swing is spent; and whatever the row requires or refuses on top.
      */
-    private static AbilitySettings moveSettings(AresMoves.Move move) {
+    private static AbilitySettings moveSettings(AresMoves.Move move, String cooldownRef) {
         List<String> refuses = new ArrayList<>(List.of(AresMoves.QUEUED, move.committedTag()));
         refuses.addAll(move.refuses());
         return new AbilitySettings(
@@ -1351,9 +1359,25 @@ public final class AresWitherQueenExample {
                 new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
                         GameplayTagContainer.ofNames(refuses), null),
                 GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
-                null, null, "", "", null,
+                null, null, "", cooldownRef, null,
                 List.of(AbilityTrigger.onEvent(move.event())),
                 net(move.restarts()));
+    }
+
+    /**
+     * <b>A move's cooldown</b> — Unreal's cooldown gameplay effect: it lasts the move's {@link AresMoves.Move#cooldown}
+     * and grants its {@link AresMoves.Move#cooldownTag} while it does. The move's commit applies it, and the move does
+     * not start while its tag is held ({@code UGameplayAbility::CheckCooldown}).
+     */
+    private static EffectDocument cooldownEffect(AresMoves.Move move) {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(EffectDuration.HAS_DURATION);
+        document.setDurationSeconds(move.cooldown());
+        EffectComponentRow granted = new EffectComponentRow();
+        granted.kind = EffectComponents.GrantTagsToTarget.KIND;
+        granted.tags.set(GameplayTagContainer.parse(move.cooldownTag()));
+        document.componentRows().add(granted);
+        return document;
     }
 
     /**

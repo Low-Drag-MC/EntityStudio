@@ -130,6 +130,8 @@ public final class AresMoves {
 
     /** Held by every move while it runs — waiting or playing. */
     public static final String ACTING = "state.ares.acting";
+    /** Under which a move's cooldown is held, {@code cooldown.ares.<move>} — see {@link Move#cooling}. */
+    public static final String COOLDOWN = "cooldown.ares";
     /**
      * <b>A move is waiting for the committed part of another to end</b> — a loose tag the waiting move
      * holds only while it waits. Every move is refused while it is held, so the first thing pressed
@@ -263,26 +265,27 @@ public final class AresMoves {
      *                       null for a move that is not
      * @param trails         cast, it leaves the ghost trail behind her ({@link #GHOST_TRAIL}) for
      *                       {@link #GHOST_TRAIL_SECONDS} — or that long again, cast while it shows
+     * @param cooldown       seconds it cools down for once committed — see {@link #cooling}; 0 for none
      */
     public record Move(String name, String clip, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, float chainFrom, float chainUntil,
                        List<String> requires, List<String> refuses,
                        boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
                        float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal,
-                       @Nullable Aimed aimed, boolean trails) {
+                       @Nullable Aimed aimed, boolean trails, float cooldown) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails);
+                    trails, cooldown);
         }
 
         /** The same move, aimed on the ground first — see {@link Aimed}. */
         public Move aimed(Aimed aimed) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails);
+                    trails, cooldown);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -293,14 +296,14 @@ public final class AresMoves {
             }
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows),
-                    beam, fx, heal, aimed, trails);
+                    beam, fx, heal, aimed, trails, cooldown);
         }
 
         /** The same move, casting {@code beam}. */
         public Move beaming(Beam beam) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails);
+                    trails, cooldown);
         }
 
         /** The same move, showing {@code shown} as well. */
@@ -309,20 +312,36 @@ public final class AresMoves {
             all.add(shown);
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, List.copyOf(all),
-                    heal, aimed, trails);
+                    heal, aimed, trails, cooldown);
         }
 
         /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
         public Move healing(float at, float amount) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx,
-                    new Heal(at, amount), aimed, trails);
+                    new Heal(at, amount), aimed, trails, cooldown);
         }
 
         /** The same move, leaving the ghost trail behind her as it is cast. */
         public Move trailing() {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
-                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, true);
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, true,
+                    cooldown);
+        }
+
+        /**
+         * The same move, cooling down for {@code seconds} once it commits — a cooldown effect granting
+         * {@link #cooldownTag()} for that long, which the move refuses to start under (doc 52 §4.18.3 item 2).
+         */
+        public Move cooling(float seconds) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, trails,
+                    seconds);
+        }
+
+        /** The tag its cooldown holds — {@code cooldown.ares.<move>}. */
+        public String cooldownTag() {
+            return COOLDOWN + "." + name.toLowerCase(java.util.Locale.ROOT);
         }
 
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
@@ -340,7 +359,7 @@ public final class AresMoves {
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
                 requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of(),
-                null, List.of(), null, null, false);
+                null, List.of(), null, null, false, 0f);
     }
 
     // ---- the blows ----
@@ -629,9 +648,11 @@ public final class AresMoves {
                     .showing(scytheCut(28f / 30f, -0.68060642f, 0.78364062f, -3.6766496f, 180f))
                     .showing(scytheCut(34f / 30f, 0.97353035f, 0.95161855f, -4.1326337f, 0f))
                     .showing(scytheCut(1.3f, 1.3296239f, 0.78364062f, -3.9387722f, 0f))
-                    .showing(scytheCut(44f / 30f, 0.96045291f, 0.78364062f, -3.0738432f, 0f)),
+                    .showing(scytheCut(44f / 30f, 0.96045291f, 0.78364062f, -3.0738432f, 0f))
+                    .cooling(6f),
             move("SmallLaser", "skills6", Kind.ATTACK, CROUCH_ATTACK_TAP, 1.57f, null, 0f,
-                    List.of(), List.of(), false, true, MOVE_BLEND_IN),
+                    List.of(), List.of(), false, true, MOVE_BLEND_IN)
+                    .cooling(4f),
             // the beam and its FX as they were fitted in the editor: a box a block square and twelve and a
             // half long, reaching from a block and a quarter ahead of her, over 49/30 to 123/30 of the clip
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
@@ -639,22 +660,26 @@ public final class AresMoves {
                     .beaming(new Beam(49f / 30f, 123f / 30f, new Vector3f(0.5f, 0.5f, 6.342624f),
                             new Vector3f(0f, 0.7865934f, -7.5775933f), BEAM_REHIT_SECONDS, BEAM_DAMAGE))
                     .showing(Fx.over("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f - 49f / 30f,
-                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f), 1f, 1f, true)),
+                            new Vector3f(0f, 0.787591f, -1.783398f), new Vector3f(0f, 180f, 0f), 1f, 1f, true))
+                    .cooling(12f),
 
             // ---- the skill key ----
             move("SkillA", "skills3", Kind.SKILL, SKILL_TAP, 4.38f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
-                    .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f),
+                    .striking(SKILL_DAMAGE, 0.93f, 1.22f, 1.63f, 2.27f, 2.58f, 2.77f, 3.48f, 3.65f)
+                    .cooling(8f),
             // the summon: the blow is at 0.82, but it lands from its hop at 2.35. No window: it is a
             // cast, and its blade swipe is not a blow (taken out in the editor). It gives her ten health
             // back as it is cast — at the swipe — and leaves the ghost trail behind her for half a minute
             move("SkillB", "skills7", Kind.SKILL, SPRINT_SKILL_TAP, 2.35f, null, 0f,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
                     .healing(0.82f, SUMMON_HEAL)
-                    .trailing(),
+                    .trailing()
+                    .cooling(20f),
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, null, 0f,
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
-                    .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f),
+                    .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f)
+                    .cooling(8f),
             // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim — it is aimed
             // before it plays instead. The clip lunges forward 1.27–1.73, rises to 4.45 by 2.40, hovers, and slams
             // down onto the ground at 8.40, drifting 2.4 back as it falls (measured off the file): she turns to the
@@ -671,7 +696,8 @@ public final class AresMoves {
                                     new Warp(2.40f, 8.40f, true, false, false)),
                             new Vortex(2.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, VORTEX_BLAST_AFTER,
                                     BLAST_RADIUS, BLAST_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_LIFETIME,
-                                    VORTEX_FX))));
+                                    VORTEX_FX)))
+                    .cooling(30f));
 
     // ---- the dodge ----
 
@@ -862,9 +888,13 @@ public final class AresMoves {
         row.accept(PARRY_ABILITY, "A parry to one side");
         row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
         row.accept(HIT_ABILITY, "The hit reaction");
+        row.accept(COOLDOWN, "A move is cooling down");
         for (Move move : MOVES) {
             row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");
             row.accept(move.abilityTag(), move.name() + " (" + move.clip() + ")");
+            if (move.cooldown() > 0f) {
+                row.accept(move.cooldownTag(), move.name() + " is cooling down: it cannot start again yet");
+            }
         }
         return rows;
     }

@@ -713,6 +713,7 @@ public class AresWitherQueenScenario implements UIScenario {
                     ESEntityRuntime.drivingMover(player)));
         });
 
+        cooldown(s);
         locomotion(s);
         flight(s);
         normalA(s);
@@ -750,6 +751,50 @@ public class AresWitherQueenScenario implements UIScenario {
                 "es unmount @s " + MOUNT));
         // put back after her blows already; here too, for a run that stopped in the middle of them
         s.teardownServer("the difficulty and the spawning back", AresWitherQueenScenario::worldBack);
+        s.teardownServer("cooldowns counted again", sc -> ignoreCooldowns(sc, false));
+    }
+
+    /**
+     * ⭐ <b>A skill cools down</b> (doc 52 §4.18.3 item 2): skill B cast, she holds its cooldown's tag — on her own
+     * client too — and the keys again while she does bring nothing. Skill B for its twenty seconds, which outlast the
+     * move and the settling after it.
+     *
+     * <p>From here on the cooldowns are switched off ({@code /es ability ignorecooldowns}): the groups below cast the
+     * same skills again and again, which is what they are about.
+     */
+    private static void cooldown(ScenarioBuilder s) {
+        s.group("a skill cools down", g -> {
+            startRecording(g);
+            g.step("hold sprint", ctx -> Modifier.SPRINT.hold(true));
+            tap(g, "tap G", SKILL);
+            watch(g, "skill B plays", ctx -> position(ctx, "SkillB") > 0.5f);
+            g.step("let go of sprint", ctx -> Modifier.SPRINT.hold(false));
+            settle(g, 15_000);
+            g.check("skill B played, once", ctx -> started(ctx, List.of("SkillB")));
+            g.check("⭐ and is cooling down", ctx -> hasTag(ctx, coolingDown("SkillB")));
+            startRecording(g);
+            g.step("hold sprint", ctx -> Modifier.SPRINT.hold(true));
+            tap(g, "tap G again while it cools down", SKILL);
+            g.settleMs(1_000).step("and give it a second", ctx -> {
+            });
+            g.step("let go of sprint", ctx -> Modifier.SPRINT.hold(false));
+            g.check("⭐ nothing started", ctx -> started(ctx, List.of()));
+            g.check("and it is still cooling down", ctx -> hasTag(ctx, coolingDown("SkillB")));
+        });
+        s.server("from here on her moves do not wait their cooldowns out", sc -> ignoreCooldowns(sc, true));
+    }
+
+    /** {@code move}'s cooldown tag. */
+    private static String coolingDown(String move) {
+        return AresMoves.MOVES.stream().filter(candidate -> candidate.name().equals(move)).findFirst()
+                .orElseThrow().cooldownTag();
+    }
+
+    /** {@code /es ability ignorecooldowns}, the server's cheat. */
+    private static void ignoreCooldowns(com.lowdragmc.lowdraglib2.uitest.ServerContext sc, boolean ignore) {
+        sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es ability ignorecooldowns " + ignore);
     }
 
     // ---- menus and the pause ----
