@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -229,13 +230,20 @@ public final class StateTreeEditorOps {
     /**
      * A Linked Asset state pointed at the asset {@code ref} — Unreal's {@code SetLinkedStateAsset}
      * ({@code StateTreeState.cpp:675-690}): no tasks, no subtree, entered itself, and its parameters made the asset's
-     * ({@link #updateParametersFromLinkedSubtree}).
+     * ({@link #updateParametersFromLinkedSubtree}). Another asset not found now is Unreal's null pointer: no parameters —
+     * what the last one gave is not this one's.
      */
     public static void setLinkedStateAsset(StateTreeEditorData data, StateTreeEditorState state, @Nullable String ref) {
+        boolean another = !Objects.equals(state.linkedAsset, ref);
         state.linkedAsset = ref;
         state.tasks.clear();
         state.linkedSubtree = new StateTreeStateLink();
-        updateParametersFromLinkedSubtree(data, state);
+        if (another && defaultParameters(data, state) == null) {
+            state.parameters.clear();
+            state.parameterOverrides.clear();
+        } else {
+            updateParametersFromLinkedSubtree(data, state);
+        }
         state.selectionBehavior = StateTreeTypes.SelectionBehavior.TRY_ENTER_STATE;
     }
 
@@ -263,14 +271,17 @@ public final class StateTreeEditorOps {
     /**
      * A Linked or Linked Asset state's parameters made the ones it follows again — Unreal's
      * {@code UpdateParametersFromLinkedSubtree} ({@code StateTreeState.cpp:482-493}): their layout and ids, its overridden
-     * values kept and the overrides of properties gone dropped; nothing to follow, none at all.
+     * values kept and the overrides of properties gone dropped; nothing to follow, none at all. ⚠️ A Linked Asset state
+     * whose asset is named but not found now keeps what it has: Unreal's pointer is null only once the asset is gone, our
+     * reference also finds nothing while the asset is not on this side, does not compile, or is being compiled further up
+     * (assets linking each other) — clearing then would lose its overrides (doc 52 §4.19.7).
      */
     public static void updateParametersFromLinkedSubtree(StateTreeEditorData data, StateTreeEditorState state) {
         StateTreePropertyBag defaults = defaultParameters(data, state);
         if (defaults != null) {
             state.parameters.migrateWithOverrides(defaults, state.parameterOverrides);
             state.parameterOverrides.removeIf(id -> state.parameters.entry(id) == null);
-        } else {
+        } else if (state.type != StateTreeTypes.StateType.LINKED_ASSET || state.linkedAsset == null) {
             state.parameters.clear();
             state.parameterOverrides.clear();
         }

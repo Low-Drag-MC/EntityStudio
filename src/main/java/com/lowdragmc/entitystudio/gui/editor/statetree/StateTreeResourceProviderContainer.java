@@ -77,7 +77,7 @@ public class StateTreeResourceProviderContainer extends ResourceProviderContaine
             return;
         }
         boolean writable = resourceProvider.canEdit(path);
-        StateTreeDocument document = StateTreeDocument.fromPayload(payload, writable);
+        StateTreeDocument document = StateTreeDocument.fromPayload(payload, writable, path.getPathWithType());
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);

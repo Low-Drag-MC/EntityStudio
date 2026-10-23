@@ -316,16 +316,11 @@ public final class StateTreeEditorValidation {
      * Unreal's {@code UpdateLinkedStateParameters} ({@code StateTreeEditingSubsystem.cpp:283-296}): every Linked and Linked
      * Asset state's parameters made what it links again ({@link StateTreeEditorOps#updateParametersFromLinkedSubtree}) — a
      * subtree's parameter added, renamed, retyped or taken away, an asset compiled with others; a Linked state whose subtree
-     * is gone has none. ⚠️ A Linked Asset state whose asset is named but not found now keeps what it has: Unreal's pointer
-     * is null only once the asset is gone, our reference also finds nothing while the asset is not on this side, does not
-     * compile, or is being compiled further up (assets linking each other) — clearing then would lose its overrides.
+     * is gone has none, a Linked Asset state whose asset is not found now keeps what it has.
      */
     public static void updateLinkedStateParameters(StateTreeEditorData data) {
         data.forEachState(state -> {
-            boolean follows = state.type == StateTreeTypes.StateType.LINKED
-                    || state.type == StateTreeTypes.StateType.LINKED_ASSET
-                    && (state.linkedAsset == null || data.assets.get(state.linkedAsset) != null);
-            if (follows) {
+            if (state.type == StateTreeTypes.StateType.LINKED || state.type == StateTreeTypes.StateType.LINKED_ASSET) {
                 StateTreeEditorOps.updateParametersFromLinkedSubtree(data, state);
             }
         });

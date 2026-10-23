@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.configurator.StepwiseEdits;
@@ -13,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourcePages;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
@@ -22,6 +28,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
@@ -50,11 +57,14 @@ import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -106,6 +116,8 @@ public class StateTreeEditorView extends View {
     private CompoundTag lastSnapshot;
     /** What the tree's nodes were made from as the tree last took them — {@link #followSavedAssets}. */
     private Map<UUID, Object> sourceAssets;
+    /** The trees its Linked Asset states ran as the tree last took them — {@link #followSavedAssets}. */
+    private Map<UUID, LinkedTree> linkedTrees;
     private int ticks;
 
     public StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave) {
@@ -174,6 +186,7 @@ public class StateTreeEditorView extends View {
         lastSnapshot = document.snapshot();
         document.onReloaded(() -> lastSnapshot = document.snapshot());
         sourceAssets = StateTreeEditorValidation.sourceAssets(document.data());
+        linkedTrees = linkedTrees();
         // a few times a second, as the panels poll what they show: shown, an asset saved meanwhile is followed then
         addEventListener(UIEvents.TICK, e -> {
             if (++ticks % 10 == 0) {
@@ -289,9 +302,8 @@ public class StateTreeEditorView extends View {
         if (editor == null) {
             return;
         }
-        String suffix = StateTreeGraphNodeResource.INSTANCE.getFileExtension();
         // the asset's name alone, as Unreal's dialog offers it: the file's type is put on as it is saved
-        File first = new File(treeFolder(), switch (kind) {
+        File first = new File(treeFolder(StateTreeGraphNodeResource.INSTANCE), switch (kind) {
             case TASK -> "StateTreeTask";
             case CONDITION -> "StateTreeCondition";
             case EVALUATOR -> "StateTreeEvaluator";
@@ -299,6 +311,19 @@ public class StateTreeEditorView extends View {
             // Unreal has no Blueprint property function
             case PROPERTY_FUNCTION -> throw new IllegalArgumentException("a property function is not written as a graph");
         } + "_New");
+        saveNewAsset(editor, StateTreeGraphNodeResource.INSTANCE, first, "es.state_tree.editor.new_node.list_folder",
+                (provider, file) -> createNodeGraph(editor, provider, file, kind));
+    }
+
+    /**
+     * Unreal's Save Asset As for a new asset of {@code resource}: saved where the author says — {@code first} to begin with, a
+     * name already taken refused — and made by {@code make} into the page listing its folder. A folder no page lists is
+     * listed or nothing is made, asked first ({@code listFolderKey}), as an import asks (doc 45): only a listed folder's
+     * assets are found by what names them.
+     */
+    private static void saveNewAsset(Editor editor, Resource<CompoundTag> resource, File first, String listFolderKey,
+                                     BiConsumer<FileResourceProvider<CompoundTag>, File> make) {
+        String suffix = resource.getFileExtension();
         Dialog.showFileDialog("es.state_tree.editor.new_node.title", LDLib2.getAssetsDir(), false, first,
                 Dialog.suffixFilter(suffix), picked -> {
                     if (picked == null || picked.isDirectory()) {
@@ -311,21 +336,64 @@ public class StateTreeEditorView extends View {
                                 null).show(editor);
                         return;
                     }
-                    var listed = ResourceFolders.find(StateTreeGraphNodeResource.INSTANCE, file.getParentFile());
+                    var listed = ResourceFolders.find(resource, file.getParentFile());
                     if (listed != null) {
-                        createNodeGraph(editor, listed, file, kind);
+                        make.accept(listed, file);
                         return;
                     }
-                    // a folder no page lists: only a listed one's graphs are offered to a tree, so the folder is listed or
-                    // nothing is made — asked first, as an import asks (doc 45)
-                    Dialog.showCheckBox("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.list_folder",
-                            list -> {
-                                if (list) {
-                                    createNodeGraph(editor, ResourceFolders.at(StateTreeGraphNodeResource.INSTANCE,
-                                            file.getParentFile()), file, kind);
-                                }
-                            }).show(editor);
+                    Dialog.showCheckBox("es.state_tree.editor.new_node.title", listFolderKey, list -> {
+                        if (list) {
+                            make.accept(ResourceFolders.at(resource, file.getParentFile()), file);
+                        }
+                    }).show(editor);
                 }).show(editor);
+    }
+
+    /**
+     * Unreal's Create New Asset on a Linked Asset row ({@code SPropertyMenuAssetPicker.cpp:406-445}) with its factory's schema
+     * preset ({@code StateTreeStateDetails.cpp:247-251}; {@code StateTreeFactory.cpp:59-150}): a new tree of {@code schema}'s
+     * kind — its own schema, as that kind makes one, and one top state named Root — saved as {@link #saveNewAsset} says,
+     * Unreal's name for it ({@code NewStateTree}) in this tree's folder to begin with, and {@code made} handed its reference.
+     * Not opened, as Unreal's is not. A kind this game does not have makes one of the built-in kind.
+     */
+    void newTree(@Nullable StateTreeSchema schema, Consumer<String> made) {
+        Editor editor = getEditor();
+        if (editor == null) {
+            return;
+        }
+        StateTreeSchemas.Type type = schema == null ? null : StateTreeSchemas.byClass(schema.getClass());
+        CompoundTag payload = type == null ? StateTreeDocument.newPayload() : StateTreeDocument.newPayload(type.create());
+        saveNewAsset(editor, StateTreeResource.INSTANCE, new File(treeFolder(StateTreeResource.INSTANCE), "NewStateTree"),
+                "es.state_tree.editor.new_tree.list_folder", (provider, file) -> {
+                    IResourcePath path = new FilePath(file);
+                    if (!provider.addResource(path, payload)) {
+                        Dialog.showNotification("es.state_tree.editor.new_node.title",
+                                "es.state_tree.editor.new_tree.write_error", null).show(editor);
+                        return;
+                    }
+                    ResourcePages.refresh(editor, StateTreeResource.INSTANCE, provider);
+                    made.accept(path.getPathWithType());
+                });
+    }
+
+    /**
+     * Unreal's Edit on a Linked Asset row ({@code SPropertyMenuAssetPicker.cpp:112-120}, its thumbnail's double click): the tree
+     * {@code ref} opened in its own editor, as a double click on it in the Resources panel opens it — the tab it already has
+     * brought forward.
+     */
+    void openTree(@Nullable String ref) {
+        Editor editor = getEditor();
+        if (editor == null || ref == null || ref.isEmpty()) {
+            return;
+        }
+        for (var entry : AssetLookup.listResourceEntries(StateTreeResource.INSTANCE)) {
+            if (ref.equals(entry.path().getPathWithType())) {
+                var container = StateTreeResource.INSTANCE.createResourceProviderContainer(entry.provider());
+                container.setEditor(editor);
+                container.editResource(entry.path());
+                return;
+            }
+        }
     }
 
     /**
@@ -345,12 +413,12 @@ public class StateTreeEditorView extends View {
         container.editResource(path);
     }
 
-    /** Where the tree's file is — the library's own folder for a tree with none. */
-    private File treeFolder() {
+    /** Where the tree's file is — for a tree with none, the library's own folder of {@code resource}. */
+    private File treeFolder(Resource<?> resource) {
         if (assetPath instanceof FilePath path && path.file.getParentFile() != null) {
             return path.file.getParentFile();
         }
-        var library = ResourceFolders.library(StateTreeGraphNodeResource.INSTANCE);
+        var library = ResourceFolders.library(resource);
         return library != null ? library.resourceLocation : new File(ResourceFolders.root(), ResourceFolders.LIBRARY);
     }
 
@@ -363,25 +431,52 @@ public class StateTreeEditorView extends View {
      * from the defaults, says something else now. Compared node by node: one that came or went is the tree's own edit, and one made from another object that
      * says the same — its file read again, nobody having changed it — no save; an edit between a save and its follow takes
      * nothing down, so it cannot swallow the follow.
+     *
+     * <p>The same for a Linked Asset state's tree compiled anew — saved again, or found now: its parameters made the tree's
+     * again by the validation, Unreal's {@code OnTreeCompiled} ({@code StateTreeState.cpp:117-123}); another tree picked is
+     * an edit of the tree's own. That alone leaves a saved tree saved: Unreal's re-sync does not {@code Modify} the asset.
      */
     private void followSavedAssets() {
         Map<UUID, Object> now = StateTreeEditorValidation.sourceAssets(document.data());
-        boolean changed = false;
+        boolean nodes = false;
         for (var entry : now.entrySet()) {
             Object was = sourceAssets.get(entry.getKey());
-            changed |= was != null && was != entry.getValue() && !was.equals(entry.getValue());
+            nodes |= was != null && was != entry.getValue() && !was.equals(entry.getValue());
         }
         sourceAssets = now;
-        if (!changed) {
+        Map<UUID, LinkedTree> linked = linkedTrees();
+        boolean trees = false;
+        for (var entry : linked.entrySet()) {
+            LinkedTree was = linkedTrees.get(entry.getKey());
+            trees |= was != null && was.ref().equals(entry.getValue().ref()) && was.tree() != entry.getValue().tree();
+        }
+        linkedTrees = linked;
+        if (!nodes && !trees) {
             return;
         }
         boolean saved = !isDirty();
         CompoundTag before = document.snapshot();
         // the history goes on from the tree as it is now: the view's reload listener takes the snapshot
         document.reload();
-        if (saved && before.equals(lastSnapshot)) {
+        if (saved && (!nodes || before.equals(lastSnapshot))) {
             savedVersion = document.version();
         }
+    }
+
+    /** A Linked Asset state's tree as it was found: the asset named, and what it compiled to — null for none. */
+    private record LinkedTree(String ref, @Nullable StateTree tree) {
+    }
+
+    /** What each Linked Asset state of the tree that names a tree runs now — {@link #followSavedAssets}. */
+    private Map<UUID, LinkedTree> linkedTrees() {
+        Map<UUID, LinkedTree> out = new HashMap<>();
+        StateTreeEditorData data = document.data();
+        data.forEachState(state -> {
+            if (state.type == StateType.LINKED_ASSET && state.linkedAsset != null) {
+                out.put(state.id, new LinkedTree(state.linkedAsset, data.assets.get(state.linkedAsset)));
+            }
+        });
+        return out;
     }
 
     private void openCompileOptions(UIEvent event) {
@@ -490,6 +585,8 @@ public class StateTreeEditorView extends View {
 
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
+        // renamed: a Linked Asset state naming the tree is checked against where it is now
+        document.setRef(assetPath == null ? null : assetPath.getPathWithType());
     }
 
     @Nullable

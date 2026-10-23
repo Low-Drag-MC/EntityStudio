@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
@@ -26,6 +28,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
@@ -131,8 +134,9 @@ final class StateTreeDetailsPanel extends UIElement {
 
     /**
      * What the panel was built for, to tell when it must be made again: the schema, the theme colours (the Color row lists
-     * them — Unreal's {@code OnVisualThemeChanged}), and each shown state's type and the ids of its nodes and transitions,
-     * list by list.
+     * them — Unreal's {@code OnVisualThemeChanged}), and each shown state's type, what it links, its parameters' layout and
+     * overrides — a linked state's follow what it links, as Unreal's rows are made again when the bag's struct changes
+     * ({@code InstancedStructDetails.cpp:459-468}) — and the ids of its nodes and transitions, list by list.
      */
     private List<Object> items() {
         List<Object> out = new ArrayList<>(StateTreeAssetDetailsPanel.schemaShape(data().schema));
@@ -143,6 +147,15 @@ final class StateTreeDetailsPanel extends UIElement {
         for (StateTreeEditorState state : host.document().selectedStates()) {
             out.add(state.id);
             out.add(state.type);
+            out.add(state.linkedSubtree.id);
+            out.add(state.linkedAsset);
+            for (StateTreePropertyBag.Entry entry : state.parameters.entries()) {
+                out.add(entry.id());
+                out.add(entry.name());
+                out.add(entry.type());
+            }
+            out.addAll(state.parameterOverrides);
+            out.add(StateTreeStateNode.ROOT);
             for (List<StateTreeEditorNode<?>> list : List.of(state.enterConditions, state.considerations, state.tasks)) {
                 addIds(out, list);
             }
@@ -318,19 +331,60 @@ final class StateTreeDetailsPanel extends UIElement {
                                 (StateTreeEditorState s, SelectionBehavior v) -> s.selectionBehavior = v),
                         SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER, true, behaviors, StateTreeTexts::enumKey));
             } else if (state.type == StateType.LINKED && single) {
+                // Unreal's "Set {0}" (StateTreeStateLinkDetails.cpp:243)
                 group.addConfigurators(linkRow("es.state_tree.editor.details.linked_subtree", true,
                         () -> {
                             StateTreeEditorState s = first();
                             return s == null ? new StateTreeStateLink() : s.linkedSubtree;
-                        }, link -> setAll("es.state_tree.editor.undo.set_transition_to",
+                        }, link -> setAll("es.state_tree.editor.undo.set_linked_subtree",
                                 (StateTreeEditorState s, StateTreeStateLink v) -> StateTreeEditorOps.setLinkedState(data(), s, v))
                                 .accept(link)));
+            } else if (state.type == StateType.LINKED_ASSET && single) {
+                StateTreeLinkedAssetRow asset = new StateTreeLinkedAssetRow(host, get(s -> s.linkedAsset == null ? ""
+                        : s.linkedAsset, ""), setAll("es.state_tree.editor.undo.set_property",
+                        (StateTreeEditorState s, String v) -> StateTreeEditorOps.setLinkedStateAsset(data(), s,
+                                v == null || v.isEmpty() ? null : v)));
+                asset.setId("es_st_linked_asset");
+                if (!document().writable) {
+                    asset.inlineContainer.setActive(false);
+                }
+                group.addConfigurators(asset, overrideDisabledWarning(state.id, asset));
             }
             if (single && StateTreeEditorSettings.displayIds()) {
                 // Display Nodes IDs: the state's id, last in State (StateTreeStateDetails.cpp:117-121)
                 group.addConfigurators(idRow(state.id));
             }
             return group;
+        }
+
+        /**
+         * Unreal's warning under the Linked Asset row ({@code StateTreeStateDetails.cpp:274-285, 513-537}): the state's tree
+         * will not be swapped by a tag's override at runtime, a binding touching its parameters
+         * ({@link StateTreeEditorStructs#linkedAssetOverrideDisabled}) — shown while it is so; kept up to date from
+         * {@code tickOn}'s tick, as a row not shown is not ticked.
+         */
+        private Configurator overrideDisabledWarning(UUID stateId, Configurator tickOn) {
+            Configurator row = new Configurator();
+            row.setId("es_st_linked_asset_warning");
+            Label text = new Label();
+            text.setText(Component.literal("⚠ ").append(
+                    Component.translatable("es.state_tree.editor.details.linked_asset_override_disabled")));
+            text.textStyle(style -> style.textColor(StateTreeParametersEditor.WARNING_COLOR).textWrap(TextWrap.WRAP)
+                    .adaptiveWidth(false).adaptiveHeight(true));
+            text.layout(l -> l.flex(1));
+            row.addInlineChild(text);
+            int[] shownVersion = {Integer.MIN_VALUE};
+            Runnable show = () -> {
+                if (shownVersion[0] == document().version()) {
+                    return;
+                }
+                shownVersion[0] = document().version();
+                StateTreeEditorState s = data().findState(stateId);
+                row.setDisplay(s != null && StateTreeEditorStructs.linkedAssetOverrideDisabled(data(), s));
+            };
+            show.run();
+            tickOn.addEventListener(UIEvents.TICK, e -> show.run());
+            return row;
         }
 
         private String colorName(UUID id) {
@@ -345,8 +399,9 @@ final class StateTreeDetailsPanel extends UIElement {
         // ---- Parameters ----
 
         /**
-         * Unreal's Parameters ({@code StateTreeStateDetails.cpp:287-369}): "+" and the empty button on the header, a row per
-         * parameter, then Copy Parameter Bindings On Tick.
+         * Unreal's Parameters ({@code StateTreeStateDetails.cpp:287-369}): "+" and the empty button on the header — not for a
+         * linked state's, whose layout is what it links ({@code :331-354}) — a row per parameter, then Copy Parameter Bindings
+         * On Tick.
          */
         private ConfiguratorGroup parametersCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.parameters", false);
@@ -356,7 +411,9 @@ final class StateTreeDetailsPanel extends UIElement {
                 return s == null ? 0 : s.parameters.size();
             });
             StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.of(stateId);
-            parameters.addHeaderButtons(group, bag);
+            if (!parameters.isFixedLayout(bag)) {
+                parameters.addHeaderButtons(group, bag);
+            }
             parameters.addRows(group, bag);
             BooleanConfigurator copyOnTick = new BooleanConfigurator(
                     "es.state_tree.editor.details.copy_parameter_bindings_on_tick",
@@ -534,7 +591,7 @@ final class StateTreeDetailsPanel extends UIElement {
             Label summary = new Label();
             summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current));
             // the sentence takes what the header has left and rolls on hover, so the menu stays on the header
-            summary.textStyle(style -> style.textWrap(com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap.HOVER_ROLL)
+            summary.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
                     .textAlignVertical(Vertical.CENTER)
                     .textColor(current != null && current.transitionEnabled ? 0xFFFFFFFF : 0xFF808080));
             summary.layout(l -> {

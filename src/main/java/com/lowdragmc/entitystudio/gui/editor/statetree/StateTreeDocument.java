@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeAssets;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
@@ -8,6 +9,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -36,7 +39,19 @@ public final class StateTreeDocument {
         GOOD
     }
 
+    /**
+     * Where the trees its Linked Asset states name are found while it is edited — the client's library, which is the
+     * editor's: each as compiled from what is saved of it (D12 — Unreal's state follows the other asset's last compile).
+     * ⚠️ Not the server's, as a node's graph payload is: a compile there from this thread holds that library's lock on the
+     * tree while it asks for the trees it links, and the server thread compiling the other side of a loop of linked trees
+     * holds theirs.
+     */
+    private static final StateTreeAssets LIBRARY = ref -> ESAssets.client().get(ESAssetKinds.COMPILED_STATE_TREE, ref);
+
     public final boolean writable;
+    /** The asset's reference, null for a tree no asset holds. */
+    @Nullable
+    private String ref;
     private StateTreeEditorData data;
     private int version;
     private int compiledVersion = Integer.MIN_VALUE;
@@ -51,15 +66,33 @@ public final class StateTreeDocument {
     private final List<Runnable> selectionListeners = new ArrayList<>();
     private final List<Runnable> compileListeners = new ArrayList<>();
 
-    private StateTreeDocument(StateTreeEditorData data, boolean writable) {
-        this.data = data;
+    private StateTreeDocument(CompoundTag payload, boolean writable, @Nullable String ref) {
         this.writable = writable;
+        this.ref = ref;
+        this.data = read(payload);
         StateTreeEditorValidation.validate(data);
     }
 
-    /** The asset's payload, as an editor reads it. */
-    public static StateTreeDocument fromPayload(CompoundTag payload, boolean writable) {
-        return new StateTreeDocument(StateTreeCodec.read(payload), writable);
+    /** The asset {@code ref}'s payload, as an editor reads it. */
+    public static StateTreeDocument fromPayload(CompoundTag payload, boolean writable, @Nullable String ref) {
+        return new StateTreeDocument(payload, writable, ref);
+    }
+
+    /**
+     * A payload as the tree it holds, told which asset it is and where the trees it links are found — what its validation
+     * and its compile ask: every tree the document reads (Unreal's editor data has its asset as its outer).
+     */
+    private StateTreeEditorData read(CompoundTag payload) {
+        StateTreeEditorData read = StateTreeCodec.read(payload);
+        read.ref = ref;
+        read.assets = LIBRARY;
+        return read;
+    }
+
+    /** The asset moved — renamed — to {@code ref}. */
+    public void setRef(@Nullable String ref) {
+        this.ref = ref;
+        data.ref = ref;
     }
 
     /**
@@ -112,7 +145,7 @@ public final class StateTreeDocument {
     public void restore(CompoundTag snapshot) {
         Map<UUID, Boolean> open = new HashMap<>();
         data.forEachState(state -> open.put(state.id, state.expanded));
-        data = StateTreeCodec.read(snapshot);
+        data = read(snapshot);
         data.forEachState(state -> {
             Boolean was = open.get(state.id);
             if (was != null) {
@@ -157,7 +190,7 @@ public final class StateTreeDocument {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
         try {
-            tree = new StateTreeCompiler(log).compile(StateTreeCodec.read(toPayload()));
+            tree = new StateTreeCompiler(log).compile(read(toPayload()));
         } catch (RuntimeException e) {
             log.error("", "The compiler failed: " + e);
             tree = null;

@@ -576,6 +576,65 @@ class StateTreeParameterOpsTest {
     }
 
     /**
+     * ⚠️ The same through the edits (2c-2 review): while its asset is not found, a Linked Asset state's override switched off
+     * keeps its value and leaves the others — only the binding into exactly it goes — and the same asset picked again
+     * changes nothing; another asset not found is Unreal's null pointer: none. Another one found gives its parameters, an
+     * override of a property with the same id kept (Unreal's {@code MigrateToNewBagInstanceWithOverrides} — a copied asset's).
+     */
+    @Test
+    void aLinkedAssetNotFoundNowKeepsItsParametersThroughItsEdits() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData asset = StateTreeTestSupport.newEditorData();
+        asset.rootParameters.add("P", int.class);
+        asset.rootParameters.add("Q", int.class);
+        asset.addSubTree("AssetRoot");
+        assets.compile("asset", asset);
+        StateTreeEditorData data = assets.adopt("tree", StateTreeTestSupport.newEditorData());
+        data.rootParameters.add("Source", int.class);
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        UUID p = asset.rootParameters.entry("P").id();
+        UUID q = asset.rootParameters.entry("Q").id();
+        StateTreeEditorOps.setParametersPropertyOverridden(data, state, p, true);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, state, q, true);
+        state.parameters.set("P", 7);
+        state.parameters.set("Q", 8);
+        data.addPropertyBinding(data.rootParametersId, "Source", state.parametersId, "P");
+        data.addPropertyBinding(data.rootParametersId, "Source", state.parametersId, "Q");
+        assets.remove("asset");
+
+        StateTreeEditorOps.setParametersPropertyOverridden(data, state, p, false);
+        assertEquals(List.of("P", "Q"), names(state.parameters), "nothing to follow: kept");
+        assertEquals(7, state.parameters.get("P"), "its value kept");
+        assertEquals(List.of(q), state.parameterOverrides);
+        assertEquals(8, state.parameters.get("Q"));
+        assertEquals(1, data.bindings.size());
+        assertEquals("Q", data.bindings.getFirst().targetPath().toString(), "the binding into P gone, Q's kept");
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("P", "Q"), names(state.parameters));
+        assertEquals(1, data.bindings.size(), "and validation keeps Q's");
+
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        assertEquals(List.of("P", "Q"), names(state.parameters), "the same asset picked again: nothing changes");
+        assertEquals(List.of(q), state.parameterOverrides);
+
+        StateTreeEditorData copy = StateTreeTestSupport.newEditorData();
+        copy.rootParameters.add(q, "Q", StateTreePropertyType.of(int.class));
+        copy.rootParameters.add("R", int.class);
+        copy.addSubTree("CopyRoot");
+        assets.compile("copy", copy);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "copy");
+        assertEquals(List.of("Q", "R"), names(state.parameters));
+        assertEquals(List.of(q), state.parameterOverrides, "Q's override kept by its id");
+        assertEquals(8, state.parameters.get("Q"));
+
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "gone");
+        assertEquals(0, state.parameters.size(), "another asset not found: none");
+        assertTrue(state.parameterOverrides.isEmpty());
+    }
+
+    /**
      * {@code StateTreeState.cpp:125-148, 228-239}: a Linked Asset state made a plain one loses the asset's parameters and its
      * overrides; a state with parameters of its own made Linked or Linked Asset with nothing to link has none.
      */

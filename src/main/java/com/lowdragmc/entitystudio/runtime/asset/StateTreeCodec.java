@@ -726,6 +726,24 @@ public final class StateTreeCodec {
         return data;
     }
 
+    /**
+     * The kind of tree a payload holds — its schema's type id — read without reading the tree: what Unreal's asset registry
+     * tag {@code Schema} is for, by which its Linked Asset row offers only the trees of the asset's own kind
+     * ({@code StateTreeStateDetails.cpp:268-271}); empty for a tree with no schema.
+     */
+    public static String schemaTypeOf(CompoundTag payload) {
+        return payload.getCompound("schema").getString("type");
+    }
+
+    /** What {@link #schemaTypeOf(CompoundTag)} reads off a tree of {@code schema}: empty for none. */
+    public static String schemaTypeOf(@Nullable StateTreeSchema schema) {
+        if (schema instanceof StateTreeUnknownSchema unknown) {
+            return unknown.typeId();
+        }
+        StateTreeSchemas.Type type = schema == null ? null : StateTreeSchemas.byClass(schema.getClass());
+        return type == null ? "" : type.id();
+    }
+
     @Nullable
     private static StateTreeSchema readSchema(CompoundTag tag) {
         if (!tag.contains("type", Tag.TAG_STRING)) {

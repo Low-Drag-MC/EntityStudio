@@ -550,8 +550,8 @@ final class StateTreeOutlinerPanel extends UIElement {
             addChildren(icon, name);
             if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
                 Label linked = new Label();
-                linked.setText(Component.literal("↪ " + (state.type == StateType.LINKED ? state.linkedSubtree.name
-                        : "None")));
+                linked.setId("es_st_outliner_linked_" + id);
+                linked.setText(Component.literal("↪ " + StateTreeTexts.linkedName(state)));
                 linked.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
                         .textColor(0xFF9A9A9A));
                 linked.layout(l -> l.heightPercent(100));

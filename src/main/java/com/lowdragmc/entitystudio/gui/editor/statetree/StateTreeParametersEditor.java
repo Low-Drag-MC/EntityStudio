@@ -7,8 +7,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -39,11 +41,15 @@ import java.util.function.Supplier;
  * its name a button opening the type, Single or Array, Rename, Remove, Move Up and Move Down, and its value edited by its
  * type's editor. Each change one undo step under Unreal's name for it. The tree's parameters in Asset Details and a state's in
  * Details are the same rows.
+ *
+ * <p>A Linked or Linked Asset state's parameters are what it links ({@link #isFixedLayout}): Unreal's fixed layout — no "+",
+ * no empty button, each name plain — and each row's override switch ({@code PropertyBagDetails.cpp:1566-1606}): off, the
+ * value is the one it follows and neither it nor its binding can be changed.
  */
 final class StateTreeParametersEditor {
 
     /** Unreal's warning on a property's row ({@code PropertyBagDetails.cpp:1545-1564}): yellow. */
-    private static final int WARNING_COLOR = 0xFFFFCC00;
+    static final int WARNING_COLOR = 0xFFFFCC00;
 
     private final StateTreeEditorView host;
     private final UIElement owner;
@@ -153,47 +159,120 @@ final class StateTreeParametersEditor {
         }
     }
 
-    /** A property: a warning when there is one to give, its name's button, then its value. */
+    /**
+     * Whether the bag's layout is what its state links — a Linked or Linked Asset state's: Unreal's {@code bFixedLayout},
+     * here the type's (D2).
+     */
+    boolean isFixedLayout(BagRef ref) {
+        StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
+        return state != null && (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET);
+    }
+
+    /** Whether a fixed bag's property {@code id} has a value of its own. */
+    private boolean isOverridden(BagRef ref, UUID id) {
+        StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
+        return state != null && state.parameterOverrides.contains(id);
+    }
+
+    /**
+     * A property: a warning when there is one to give, its name's button, then its value — in a fixed bag, its override
+     * switch and its plain name: the value and its binding are the state's to change only while it is overridden.
+     */
     private Configurator row(BagRef ref, StateTreePropertyBag.Entry entry) {
         UUID id = entry.id();
+        boolean fixed = isFixedLayout(ref);
+        boolean editable = !fixed || isOverridden(ref, id);
         Configurator row = valueRow(ref, id, entry.type());
         row.setId("es_st_parameter_value_" + ref.idPart() + "_" + entry.name());
         int at = row.lineContainer.getChildren().indexOf(row.label) + 1;
-        Component warning = warningOf(entry);
-        if (warning != null) {
-            Label mark = new Label();
-            mark.setText(Component.literal("⚠"));
-            mark.textStyle(style -> style.adaptiveWidth(true).textColor(WARNING_COLOR).textAlignVertical(Vertical.CENTER));
-            mark.style(style -> style.tooltips(warning));
-            row.lineContainer.addChildAt(mark, at++);
+        if (fixed) {
+            row.lineContainer.addChildAt(plainName(entry, "es_st_parameter_" + ref.idPart() + "_" + entry.name(), editable),
+                    at);
+            row.lineContainer.addChildAt(overrideSwitch(ref, entry), 0);
+        } else {
+            Component warning = warningOf(entry);
+            if (warning != null) {
+                Label mark = new Label();
+                mark.setText(Component.literal("⚠"));
+                mark.textStyle(style -> style.adaptiveWidth(true).textColor(WARNING_COLOR).textAlignVertical(Vertical.CENTER));
+                mark.style(style -> style.tooltips(warning));
+                row.lineContainer.addChildAt(mark, at++);
+            }
+            Button name = new Button();
+            name.setText(Component.literal(entry.name()));
+            name.textStyle(style -> style.adaptiveWidth(true));
+            name.layout(l -> {
+                l.height(14);
+                l.paddingHorizontal(3);
+            });
+            name.setId("es_st_parameter_" + ref.idPart() + "_" + entry.name());
+            name.style(style -> style.tooltips(StateTreeTypeCatalog.nameOf(entry.type())));
+            name.setOnClick(e -> openMenu(e, ref, id, row, name));
+            // the button on a list's header must not also fold it
+            name.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+            name.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+            name.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+            row.lineContainer.addChildAt(name, at);
         }
-        Button name = new Button();
-        name.setText(Component.literal(entry.name()));
-        name.textStyle(style -> style.adaptiveWidth(true));
-        name.layout(l -> {
-            l.height(14);
-            l.paddingHorizontal(3);
-        });
-        name.setId("es_st_parameter_" + ref.idPart() + "_" + entry.name());
-        name.style(style -> style.tooltips(StateTreeTypeCatalog.nameOf(entry.type())));
-        name.setOnClick(e -> openMenu(e, ref, id, row, name));
-        // the button on a list's header must not also fold it
-        name.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
-        name.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
-        name.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
-        row.lineContainer.addChildAt(name, at);
         // a state's parameters take bindings (not a Subtree's), the tree's do not: the binding column says which
         UUID bagId = ref.bagId(data());
         if (bagId != null) {
-            bindings.attachAll(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))));
+            bindings.attachAll(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))),
+                    editable);
         }
-        if (!host.document().writable) {
+        if (!host.document().writable || !editable) {
             row.inlineContainer.setActive(false);
             if (row instanceof ConfiguratorGroup list) {
                 list.configuratorContainer.setActive(false);
             }
         }
         return row;
+    }
+
+    /**
+     * A fixed bag's property's name — Unreal's plain one, with no menu ({@code PropertyBagDetails.cpp:1609}); grey while
+     * it cannot be changed, as Unreal's row under an edit condition that is off.
+     */
+    private static Label plainName(StateTreePropertyBag.Entry entry, String id, boolean editable) {
+        Label name = new Label();
+        name.setText(Component.literal(entry.name()));
+        name.textStyle(style -> {
+            style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER);
+            if (!editable) {
+                style.textColor(0xFF808080);
+            }
+        });
+        name.layout(l -> {
+            l.height(14);
+            l.paddingHorizontal(3);
+        });
+        name.setId(id);
+        name.style(style -> style.tooltips(StateTreeTypeCatalog.nameOf(entry.type())));
+        return name;
+    }
+
+    /**
+     * Unreal's override switch before a fixed bag's property ({@code PropertyBagDetails.cpp:1566-1587, 2422-2453}): on, the
+     * value is the state's own, the one shown kept; off, the value is the one it follows again and the binding into exactly
+     * it goes ({@link StateTreeEditorOps#setParametersPropertyOverridden}). "Change Override for {0}", a step of its own.
+     */
+    private BooleanConfigurator overrideSwitch(BagRef ref, StateTreePropertyBag.Entry entry) {
+        UUID id = entry.id();
+        String name = entry.name();
+        BooleanConfigurator overridden = new BooleanConfigurator("", () -> isOverridden(ref, id), on -> {
+            host.edit(Component.translatable("es.state_tree.editor.undo.change_override", name), null, () -> {
+                StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
+                if (state != null && state.parameters.entry(id) != null) {
+                    StateTreeEditorOps.setParametersPropertyOverridden(data(), state, id, on);
+                }
+            });
+            rebuild.run();
+        }, false, true);
+        overridden.setId("es_st_parameter_override_" + ref.idPart() + "_" + name);
+        overridden.toggle.style(style -> style.tooltips(
+                Component.translatable("es.state_tree.editor.parameters.override.tips")));
+        overridden.toggle.setActive(host.document().writable);
+        return overridden;
     }
 
     /**

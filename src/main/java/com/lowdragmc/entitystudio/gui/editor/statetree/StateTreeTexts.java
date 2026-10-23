@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -60,6 +61,20 @@ public final class StateTreeTexts {
             return Component.literal(link.name.isEmpty() ? "???" : link.name).withStyle(ChatFormatting.RED);
         }
         return stateName(state);
+    }
+
+    /**
+     * What a Linked or Linked Asset state links, as its row and the Outliner name it — Unreal's {@code GetLinkedStateDesc}
+     * ({@code SStateTreeViewRow.cpp:1777-1795}, {@code SCompactTreeEditorView.cpp:111-121}): the subtree's name as last
+     * known, the tree's asset name; Unreal's {@code None} for nothing linked.
+     */
+    public static String linkedName(StateTreeEditorState state) {
+        String name = switch (state.type) {
+            case LINKED -> state.linkedSubtree.name;
+            case LINKED_ASSET -> AssetLookup.displayName(state.linkedAsset);
+            default -> "";
+        };
+        return name == null || name.isEmpty() ? "None" : name;
     }
 
     /** Whether a link names a missing state — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */

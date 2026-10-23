@@ -208,8 +208,10 @@ final class StateTreeStateRow extends UIElement {
                 box.addChild(mark);
             }
         }
-        if (state.type == StateType.LINKED) {
-            box.addChild(glyph("↪ " + state.linkedSubtree.name, 0xFFE0E0E0, null));
+        if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
+            Label linked = glyph("↪ " + StateTreeTexts.linkedName(state), 0xFFE0E0E0, null);
+            linked.setId("es_st_row_linked_" + state.id);
+            box.addChild(linked);
         }
         return box;
     }

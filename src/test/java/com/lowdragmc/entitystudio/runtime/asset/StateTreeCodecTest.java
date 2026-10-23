@@ -555,6 +555,24 @@ class StateTreeCodecTest {
         assertTrue(log.toString().contains("The schema 'othermod:schema' is not registered"), log.toString());
     }
 
+    /**
+     * The kind of tree a payload holds, read off it without reading the tree — what the Linked Asset picker offers trees by:
+     * the id a tree of that schema is written with; for a schema this build does not have, the id it was saved under; for
+     * none, nothing.
+     */
+    @Test
+    void aTreesKindIsReadOffItsPayloadAsItsSchemaIsWritten() {
+        StateTreeEditorData data = runnableTree();
+        CompoundTag payload = StateTreeCodec.write(data);
+        assertEquals("estest:any_owner", StateTreeCodec.schemaTypeOf(payload));
+        assertEquals("estest:any_owner", StateTreeCodec.schemaTypeOf(data.schema));
+        payload.getCompound("schema").putString("type", "othermod:schema");
+        assertEquals("othermod:schema", StateTreeCodec.schemaTypeOf(StateTreeCodec.read(payload).schema));
+        data.schema = null;
+        assertEquals("", StateTreeCodec.schemaTypeOf(StateTreeCodec.write(data)));
+        assertEquals("", StateTreeCodec.schemaTypeOf((StateTreeSchema) null));
+    }
+
     /** Root ⟨param Value 17⟩ → First ⟨enter: Value &lt; 10⟩, Second ⟨Reporter ← Value⟩. */
     private static StateTreeEditorData runnableTree() {
         StateTreeEditorData data = new StateTreeEditorData();

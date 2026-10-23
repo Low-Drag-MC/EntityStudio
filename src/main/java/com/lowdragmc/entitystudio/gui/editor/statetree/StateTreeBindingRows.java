@@ -78,11 +78,20 @@ final class StateTreeBindingRows {
 
     /** {@code row} as the property at {@code path}: its binding column, when the property can be bound. */
     void attach(Configurator row, PropertyBindingPath path) {
+        attach(row, path, true);
+    }
+
+    /**
+     * {@link #attach(Configurator, PropertyBindingPath)} for a row that may not be {@code editable} — a linked state's
+     * parameter not overridden, whose binding button Unreal's edit condition switches off with its value
+     * ({@code SDetailSingleItemRow.cpp:434-454}): its binding shown, not changed, not reset.
+     */
+    void attach(Configurator row, PropertyBindingPath path, boolean editable) {
         if (StateTreeEditorBindings.target(data(), path) == null) {
             return;
         }
         String key = StateTreeBindingPicker.Entry.key(path);
-        boolean writable = host.document().writable;
+        boolean writable = host.document().writable && editable;
         Button button = new Button();
         button.setId("es_st_bind_" + key);
         button.layout(l -> {
@@ -188,21 +197,26 @@ final class StateTreeBindingRows {
      * can be bound, as Unreal's rows do at any depth under a Parameter or an Output.
      */
     void attachAll(Configurator row, PropertyBindingPath path) {
-        attach(row, path);
+        attachAll(row, path, true);
+    }
+
+    /** {@link #attachAll(Configurator, PropertyBindingPath)} for rows that may not be {@code editable} ({@link #attach}). */
+    void attachAll(Configurator row, PropertyBindingPath path, boolean editable) {
+        attach(row, path, editable);
         if (row instanceof ArrayConfiguratorGroup<?> list) {
-            attachElements(list, path);
+            attachElements(list, path, editable);
         } else if (row instanceof ConfiguratorGroup group) {
-            attachMembers(group, path);
+            attachMembers(group, path, editable);
         }
     }
 
-    private void attachMembers(ConfiguratorGroup group, PropertyBindingPath path) {
+    private void attachMembers(ConfiguratorGroup group, PropertyBindingPath path, boolean editable) {
         for (Configurator child : group.getConfigurators()) {
             Field field = child.getSourceField();
             if (field != null) {
                 List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
                 segments.add(new PropertyBindingPath.Segment(field.getName(), -1));
-                attachAll(child, path.withSegments(segments));
+                attachAll(child, path.withSegments(segments), editable);
             }
         }
     }
@@ -213,10 +227,10 @@ final class StateTreeBindingRows {
      * makes an array's rows again, so each column names its own index; a row LDLib2 makes again in its place for a new value
      * takes a column of its own.
      */
-    private void attachElements(ArrayConfiguratorGroup<?> list, PropertyBindingPath listPath) {
+    private void attachElements(ArrayConfiguratorGroup<?> list, PropertyBindingPath listPath, boolean editable) {
         List<Configurator> attached = new ArrayList<>(items(list));
         for (int i = 0; i < attached.size(); i++) {
-            attachElement(attached.get(i), elementPath(listPath, i));
+            attachElement(attached.get(i), elementPath(listPath, i), editable);
         }
         list.addEventListener(UIEvents.TICK, e -> {
             List<Configurator> now = items(list);
@@ -234,16 +248,16 @@ final class StateTreeBindingRows {
                     return;
                 }
                 attached.set(i, item);
-                attachElement(item, elementPath(listPath, i));
+                attachElement(item, elementPath(listPath, i), editable);
             }
         });
     }
 
-    private void attachElement(Configurator item, PropertyBindingPath path) {
-        attach(item, path);
+    private void attachElement(Configurator item, PropertyBindingPath path, boolean editable) {
+        attach(item, path, editable);
         if (item instanceof ArrayConfiguratorGroup<?>.ItemConfigurator element && element.inner instanceof ConfiguratorGroup group
                 && !(group instanceof ArrayConfiguratorGroup<?>)) {
-            attachMembers(group, path);
+            attachMembers(group, path, editable);
         }
     }
 
