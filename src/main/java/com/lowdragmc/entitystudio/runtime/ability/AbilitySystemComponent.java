@@ -385,6 +385,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
     private boolean attributeBridgeInstalled;
+    /**
+     * The base of {@code es:max_health} this and Minecraft last agreed on, NaN before they first have — what
+     * {@link VanillaAttributeBridge#reconcileVitals} merges a change on either side from.
+     */
+    private float agreedMaxHealthBase = Float.NaN;
 
     /**
      * The effect every hit on this body is run through, or empty to leave Minecraft's number as
@@ -1605,15 +1610,28 @@ public class AbilitySystemComponent extends ESComponent
                     "Init Attribute Set Defaults at level {}: there is no level below one — nothing set", level);
             return;
         }
-        setBasesAtLevel(level, initialInit);
+        List<String> levelled = setBasesAtLevel(level, initialInit);
+        // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else is
+        // on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
+        if (attributeBridgeInstalled && hostEntity() instanceof LivingEntity living) {
+            float health = attributes.base(AttributeSets.HEALTH);
+            if (levelled.contains(AttributeSets.MAX_HEALTH)) {
+                VanillaAttributeBridge.setCeilingBase(this, living, attributes.base(AttributeSets.MAX_HEALTH));
+            }
+            if (levelled.contains(AttributeSets.HEALTH)) {
+                writeBase(AttributeSets.HEALTH, health);
+            }
+        }
         markStateDirty();
     }
 
     /**
      * The bases at {@code level}, outermost ceiling first, so an attribute under one is bounded by its new value
      * (max health under a cap is both). {@code initial} sets the ones set only at first as well.
+     *
+     * @return the attributes it set
      */
-    private void setBasesAtLevel(int level, boolean initial) {
+    private List<String> setBasesAtLevel(int level, boolean initial) {
         attributeLevel = Math.max(1, level);
         Map<String, Integer> depth = new HashMap<>();
         for (String id : attributes.ids()) {
@@ -1621,6 +1639,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         List<String> order = new ArrayList<>(depth.keySet());
         order.sort(Comparator.comparingInt(depth::get));
+        List<String> set = new ArrayList<>();
         for (String id : order) {
             AttributeDef def = attributes.def(id);
             if (def == null || def.baseCurve() == null || def.meta() || (def.initialOnly() && !initial)) {
@@ -1633,7 +1652,9 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             attributes.setBase(id, def.baseAt(attributeLevel));
+            set.add(id);
         }
+        return set;
     }
 
     /** How many ceilings stand over {@code id}, one over another. Ceilings that go round in a circle stop at the count. */
@@ -5849,6 +5870,9 @@ public class AbilitySystemComponent extends ESComponent
      * <p>{@code setHealth} and not {@code hurt} ({@link EffectComponent.EffectTarget#writeBase}): changing the number is
      * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), with no totem to
      * save the body: Minecraft's totem answers a hit.
+     *
+     * <p>Writing {@code es:max_health}'s base moves Minecraft's ceiling with it at once — a permanent change to the
+     * ceiling is the body's (doc 52 §4.18.3 item 4).
      */
     @Override
     public void writeBase(String attributeId, float value) {
@@ -5869,6 +5893,26 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         EffectComponent.EffectTarget.super.writeBase(attributeId, value);
+        if (AttributeSets.MAX_HEALTH.equals(attributeId)) {
+            // the ceiling's new base is the body's at once, rather than at this body's next tick
+            reconcileVitalsNow();
+        }
+    }
+
+    /** {@link VanillaAttributeBridge#reconcileVitals} now, on the authority of a living body it is bridged to. */
+    private void reconcileVitalsNow() {
+        if (attributeBridgeInstalled && isAuthority() && hostEntity() instanceof LivingEntity living) {
+            VanillaAttributeBridge.reconcileVitals(this, living);
+        }
+    }
+
+    /** {@link #agreedMaxHealthBase}, for {@link VanillaAttributeBridge}. */
+    float agreedMaxHealthBase() {
+        return agreedMaxHealthBase;
+    }
+
+    void agreeMaxHealthBase(float base) {
+        agreedMaxHealthBase = base;
     }
 
     // ---- taking Minecraft's damage sequence over (doc 33 §18) ---------------------------------
@@ -6083,8 +6127,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Copies Minecraft's health onto ours — one direction only: vanilla is the truth. ⚠️ Health and not max health: the
-     * ceiling is {@link VanillaAttributeBridge#reconcileVitals}'s, which knows which part of it is our own modifier.
+     * Copies Minecraft's health onto ours, after Minecraft has had the last word on a write of ours — it clamps, a totem
+     * answers. ⚠️ Health and not max health: the ceiling is {@link VanillaAttributeBridge#reconcileVitals}'s, which knows
+     * which part of it is our own modifier.
      */
     private void mirrorVanillaHealth(LivingEntity living) {
         if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {

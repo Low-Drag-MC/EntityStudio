@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -10,6 +11,9 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.util.List;
 
@@ -25,8 +29,8 @@ import java.util.List;
  *       attribute. Setting the base value instead would be overwritten by the next recalculation.</li>
  *   <li>Ours is visible and removable: {@code entitystudio:gas} is one entry in {@code getModifiers()}.</li>
  *   <li>It is transient ({@link AttributeInstance#addOrUpdateTransientModifier}, not in the entity's NBT). ⚠️
- *       Deliberate: our value is saved on our side, and a second copy in Minecraft's save would double every
- *       reload.</li>
+ *       Deliberate: it is what our effects add, and they are not saved either — a copy in Minecraft's save would
+ *       outlive the effects that made it.</li>
  * </ul>
  *
  * <p>⚠️ The push is the delta, not the value: {@code current − base} on our side, on top of whatever Minecraft's base
@@ -51,8 +55,9 @@ public final class VanillaAttributeBridge {
     }
 
     /**
-     * ⚠️ Health is not here: in Minecraft it is a value on the entity, not an attribute, and Minecraft owns it —
-     * {@code es:health} mirrors it. See {@code AbilitySystemComponent#damage}.
+     * ⚠️ Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
+     * it and {@code es:health} the same number. And the ceiling's base is not pushed as a modifier but merged
+     * ({@link #reconcileVitals} too): what the sets start a body at, and a permanent change of ours, has to be its base.
      */
     public static final List<Link> LINKS = List.of(
             new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, 1f),
@@ -67,7 +72,8 @@ public final class VanillaAttributeBridge {
     }
 
     /**
-     * Brings health and its ceiling in line with the body ({@link #reconcileVitals}) and starts pushing.
+     * Starts a body at its sets' health the first time ({@link #startVitals}), brings health and its ceiling in line
+     * with it ({@link #reconcileVitals}) and starts pushing.
      *
      * <p>Idempotent and cheap to retry: the body may not be in a world yet when the component loads, and there is no
      * event for "now you are". The caller asks again until this says yes.
@@ -78,6 +84,9 @@ public final class VanillaAttributeBridge {
         Entity host = system.hostEntity();
         if (!(host instanceof LivingEntity living)) {
             return false;
+        }
+        if (system.isAuthority()) {
+            startVitals(system, living);
         }
         reconcileVitals(system, living);
         for (Link link : LINKS) {
@@ -91,42 +100,106 @@ public final class VanillaAttributeBridge {
     }
 
     /**
+     * <b>A body starts at its sets' health</b> (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准") — once, the
+     * first time an ability system that has {@code es:max_health} or {@code es:health} is on it: Minecraft's ceiling
+     * and health are set to the sets' starting numbers, the default set's 20 of 20 included, so a vanilla mob given a
+     * prefab with an ability system takes the sets' numbers rather than its kind's. With no {@code es:health}, it starts
+     * full, as every new Minecraft body does.
+     *
+     * <p>Unreal's {@code DefaultStartingData}, applied as the component initialises ({@code AbilitySystemComponent.cpp:
+     * 205-212}) — every time there, as nothing in Unreal outlives a reload. Here Minecraft saves the health, so only the
+     * first time ({@code ESAttachments.VITALS_STARTED}): a body loaded from a save keeps the health it was saved with.
+     *
+     * <p>⚠️ The sets' ceiling is Minecraft's <i>base</i>: what is on the body already — Health Boost, a leader zombie's
+     * ×2 to ×5, another mod's charm — goes on counting on top of it, as a modifier does over a base in Unreal.
+     */
+    private static void startVitals(AbilitySystemComponent system, LivingEntity living) {
+        var attributes = system.attributes();
+        boolean health = attributes.has(AttributeSets.HEALTH);
+        if (!health && !attributes.has(AttributeSets.MAX_HEALTH)
+                || Boolean.TRUE.equals(living.getExistingDataOrNull(ESAttachments.VITALS_STARTED))) {
+            return;
+        }
+        AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
+        if (ceiling != null && attributes.has(AttributeSets.MAX_HEALTH)) {
+            ceiling.setBaseValue(attributes.base(AttributeSets.MAX_HEALTH));
+        }
+        living.setHealth(health ? attributes.base(AttributeSets.HEALTH) : living.getMaxHealth());
+        living.setData(ESAttachments.VITALS_STARTED, true);
+    }
+
+    /**
+     * Sets Minecraft's ceiling base to {@code base} outright — for a number that is meant as the base, as a level's is
+     * ({@link AbilitySystemComponent#initAttributeSetDefaults}) — and takes the body's answer back, Minecraft's other
+     * modifiers on top of it.
+     *
+     * <p>⚠️ Not through {@link #reconcileVitals}'s merge: {@code es:max_health}'s base is the ceiling as everybody but us
+     * makes it, so the merge moves Minecraft's base by a change of it — right for "100 more", and for "the base is 500"
+     * it would take a Health Boost on at the moment as part of the 500.
+     */
+    public static void setCeilingBase(AbilitySystemComponent system, LivingEntity living, float base) {
+        AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
+        if (ceiling == null || !system.isAuthority() || !system.attributes().has(AttributeSets.MAX_HEALTH)) {
+            return;
+        }
+        ceiling.setBaseValue(base);
+        // nothing to merge: Minecraft's side is the answer
+        system.agreeMaxHealthBase(Float.NaN);
+        reconcileVitals(system, living);
+    }
+
+    /**
      * Health and its ceiling, brought in line with the body. Called every tick on the authority, and once when the
      * bridge is installed.
      *
-     * <p>Not optional: Minecraft owns a {@link LivingEntity}'s health bar, so {@code es:health} is a view of it, and a
-     * view whose ceiling disagrees with the body's is a view of nothing. Per tick rather than on an event, as only
-     * damage has one — regeneration, food, {@code /heal}, potions and other mods do not.
+     * <p>Not optional: Minecraft keeps a {@link LivingEntity}'s health bar and saves it, so {@code es:health} is what
+     * that bar says, and a view whose ceiling disagrees with the body's is a view of nothing. Per tick rather than on an
+     * event, as only damage has one — regeneration, food, {@code /heal}, potions and other mods do not. A change of
+     * ours goes the other way: {@code es:health} through {@code setHealth} at once ({@link AbilitySystemComponent#writeBase}),
+     * and the ceiling's base here — whatever moved it, an effect, an execution, a level.
      *
      * <p>⚠️ The ceiling must exclude the modifier we pushed, or our contribution folds back into our base every tick
      * (20, 30, 40…) — and only ours: {@code getBaseValue()} drops everybody's, so a player under Health Boost (base 20,
      * real max 28) would be clamped to 20. So: take ours off, read what everyone else makes of it, and put ours back —
      * exact whatever operation the others use, where subtracting our amount breaks the moment somebody multiplies.
+     *
+     * <p>⚠️ Both sides can move between two calls — a permanent change of ours, Health Boost wearing off on theirs —
+     * so the base is merged rather than copied either way: from what the two last agreed on, ours moves Minecraft's base
+     * by its change, and then Minecraft's answer, with both changes in it, is taken back. Copying theirs would undo every
+     * permanent change of ours the next tick; copying ours would undo theirs.
      */
     public static void reconcileVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
         if (attributes.has(AttributeSets.MAX_HEALTH)) {
             AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
-            float theirs;
-            if (ceiling == null) {
-                theirs = living.getMaxHealth();
-            } else {
-                AttributeModifier ours = ceiling.getModifier(ID);
-                if (ours != null) {
-                    ceiling.removeModifier(ID);
-                }
-                theirs = (float) ceiling.getValue();
-                if (ours != null) {
-                    ceiling.addOrUpdateTransientModifier(ours);
-                }
+            float theirs = ceiling == null ? living.getMaxHealth() : theirs(ceiling);
+            float agreed = system.agreedMaxHealthBase();
+            float ours = attributes.base(AttributeSets.MAX_HEALTH);
+            if (ceiling != null && system.isAuthority() && !Float.isNaN(agreed) && ours != agreed) {
+                ceiling.setBaseValue(ceiling.getBaseValue() + (ours - agreed));
+                theirs = theirs(ceiling);
             }
-            if (attributes.base(AttributeSets.MAX_HEALTH) != theirs) {
+            if (ours != theirs) {
                 attributes.setBase(AttributeSets.MAX_HEALTH, theirs);
             }
+            system.agreeMaxHealthBase(attributes.base(AttributeSets.MAX_HEALTH));
         }
         if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {
             attributes.setBase(AttributeSets.HEALTH, living.getHealth());
         }
+    }
+
+    /** Minecraft's ceiling as everybody but us makes it: ours taken off, read, and put back. */
+    private static float theirs(AttributeInstance ceiling) {
+        AttributeModifier ours = ceiling.getModifier(ID);
+        if (ours != null) {
+            ceiling.removeModifier(ID);
+        }
+        float theirs = (float) ceiling.getValue();
+        if (ours != null) {
+            ceiling.addOrUpdateTransientModifier(ours);
+        }
+        return theirs;
     }
 
     /**
@@ -158,5 +231,26 @@ public final class VanillaAttributeBridge {
         }
         instance.addOrUpdateTransientModifier(
                 new AttributeModifier(ID, delta * link.scale(), AttributeModifier.Operation.ADD_VALUE));
+    }
+
+    /** What has to happen on Minecraft's events rather than on a tick. */
+    @EventBusSubscriber(modid = EntityStudio.MODID)
+    public static final class Events {
+
+        private Events() {
+        }
+
+        /**
+         * A player respawned after a death keeps the mark that it started: Minecraft gives it the old one's attribute
+         * bases and a full bar ({@code ServerPlayer.restoreFrom}), and starting it again at its sets' numbers would undo
+         * every permanent change of ours. The way back from the End copies everything already.
+         */
+        @SubscribeEvent
+        public static void onClone(PlayerEvent.Clone event) {
+            if (event.isWasDeath()
+                    && Boolean.TRUE.equals(event.getOriginal().getExistingDataOrNull(ESAttachments.VITALS_STARTED))) {
+                event.getEntity().setData(ESAttachments.VITALS_STARTED, true);
+            }
+        }
     }
 }

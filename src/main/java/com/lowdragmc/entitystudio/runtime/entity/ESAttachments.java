@@ -69,6 +69,20 @@ public final class ESAttachments {
                             given -> !given.isEmpty())
                     .build());
 
+    /**
+     * Whether an ability system has started this body at its attribute sets' health ({@code VanillaAttributeBridge}) —
+     * once, the first time one is on it. Saved, so a body loaded from a save keeps the health it was saved with rather
+     * than starting over. Not sent: the server's bookkeeping.
+     *
+     * <p>⚠️ Not {@code copyOnDeath}, which NeoForge also copies to a mob's conversion — a zombie turned drowned has the
+     * drowned's bases, so it starts again. A respawned player has the old one's bases ({@code ServerPlayer.restoreFrom})
+     * and is given the mark with them ({@code VanillaAttributeBridge.Events}).
+     */
+    public static final Supplier<AttachmentType<Boolean>> VITALS_STARTED = TYPES.register("vitals_started",
+            () -> AttachmentType.builder(() -> Boolean.FALSE)
+                    .serialize(com.mojang.serialization.Codec.BOOL, started -> started)
+                    .build());
+
     private ESAttachments() {
     }
 
