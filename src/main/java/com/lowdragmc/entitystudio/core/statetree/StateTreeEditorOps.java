@@ -216,8 +216,21 @@ public final class StateTreeEditorOps {
     }
 
     /**
+     * A Linked Asset state pointed at the asset {@code ref} — Unreal's {@code SetLinkedStateAsset}
+     * ({@code StateTreeState.cpp:675-690}): no tasks, no subtree, entered itself, and its parameters made the asset's
+     * ({@link #updateParametersFromLinkedSubtree}).
+     */
+    public static void setLinkedStateAsset(StateTreeEditorData data, StateTreeEditorState state, @Nullable String ref) {
+        state.linkedAsset = ref;
+        state.tasks.clear();
+        state.linkedSubtree = new StateTreeStateLink();
+        updateParametersFromLinkedSubtree(data, state);
+        state.selectionBehavior = StateTreeTypes.SelectionBehavior.TRY_ENTER_STATE;
+    }
+
+    /**
      * The parameters a Linked or Linked Asset state's follow — Unreal's {@code GetDefaultParameters}
-     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's, or none.
+     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's root parameters as compiled now, or none.
      */
     @Nullable
     public static StateTreePropertyBag defaultParameters(StateTreeEditorData data, StateTreeEditorState state) {
@@ -227,7 +240,8 @@ public final class StateTreeEditorOps {
                 return subtree != null ? subtree.parameters : null;
             }
             case LINKED_ASSET -> {
-                return state.linkedAsset != null ? state.linkedAsset.defaultParameters : null;
+                StateTree asset = state.linkedAsset == null ? null : data.assets.get(state.linkedAsset);
+                return asset != null ? asset.defaultParameters : null;
             }
             default -> {
                 return null;

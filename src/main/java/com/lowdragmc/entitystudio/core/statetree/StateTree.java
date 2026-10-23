@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -50,6 +51,8 @@ public final class StateTree {
     boolean cachedRequestGlobalTick;
     boolean cachedRequestGlobalTickOnlyOnEvents;
     private final List<StateTreeLinker.ExternalDataDesc> externalData = new ArrayList<>();
+    /** Where the trees its Linked Asset states name are found — the editor data's it was compiled from. */
+    StateTreeAssets assets = StateTreeAssets.NONE;
     private boolean ready;
     /** What messages call it — Unreal's path name; the asset it was compiled from ({@link #setName}). */
     private volatile String name = "StateTree";
@@ -118,17 +121,27 @@ public final class StateTree {
             ready = false;
             return false;
         }
-        // StateTree.cpp:1138-1158: a Linked state's parameters are its subtree's, the same struct
+        // StateTree.cpp:1138-1171: a Linked state's parameters are its subtree's, a Linked Asset state's its asset's root
+        // parameters as compiled now — the same struct
         for (StateTreeCompactState state : states) {
-            if (state.type != StateTreeTypes.StateType.LINKED || !StateTreeStateHandle.isValid(state.linkedState)) {
-                continue;
-            }
-            StateTreeCompactState linked = states[state.linkedState];
-            if (state.parameters == null || linked.parameters == null || !state.parameters.sameStruct(linked.parameters)) {
-                log.error(this + ": The parameters on state '" + state.name + "' does not match the linked state parameters "
-                        + "in state '" + linked.name + "'. Please recompile the StateTree asset.");
-                ready = false;
-                return false;
+            if (state.type == StateTreeTypes.StateType.LINKED && StateTreeStateHandle.isValid(state.linkedState)) {
+                StateTreeCompactState linked = states[state.linkedState];
+                if (state.parameters == null || linked.parameters == null
+                        || !state.parameters.sameStruct(linked.parameters)) {
+                    log.error(this + ": The parameters on state '" + state.name + "' does not match the linked state "
+                            + "parameters in state '" + linked.name + "'. Please recompile the StateTree asset.");
+                    ready = false;
+                    return false;
+                }
+            } else if (state.type == StateTreeTypes.StateType.LINKED_ASSET) {
+                // an asset not found is Unreal's null pointer: nothing to check
+                StateTree asset = linkedAsset(state);
+                if (asset != null && (state.parameters == null || !state.parameters.sameStruct(asset.defaultParameters))) {
+                    log.error(this + ": The parameters on state '" + state.name + "' does not match the linked asset "
+                            + "parameters '" + asset + "'. Please recompile the StateTree asset.");
+                    ready = false;
+                    return false;
+                }
             }
         }
         stateSelectionRules = schema.stateSelectionRules();
@@ -189,9 +202,36 @@ public final class StateTree {
         return cachedRequestGlobalTick || (hasEvents && cachedRequestGlobalTickOnlyOnEvents);
     }
 
-    /** Linked and ready to run — Unreal's {@code IsReadyToRun}. */
+    /** Linked and ready to run, with a state at least — Unreal's {@code IsReadyToRun} ({@code StateTree.cpp:48-59}). */
     public boolean isReadyToRun() {
-        return ready;
+        return states.length > 0 && ready;
+    }
+
+    /**
+     * Unreal's {@code HasCompatibleContextData} ({@code StateTree.cpp:245-264}): {@code other} — the tree a run started with —
+     * hands this one the context it needs: as many items, each of {@code other}'s the same class as this one's or a subclass.
+     */
+    public boolean hasCompatibleContextData(StateTree other) {
+        List<StateTreeSchema.ContextDataDesc> mine = schema.contextData();
+        List<StateTreeSchema.ContextDataDesc> theirs = other.schema.contextData();
+        if (mine.size() != theirs.size()) {
+            return false;
+        }
+        for (int i = 0; i < mine.size(); i++) {
+            if (theirs.get(i).type() == null || !mine.get(i).type().isAssignableFrom(theirs.get(i).type())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The tree a Linked Asset state of this one links, as its asset compiles now — Unreal's {@code LinkedAsset}, a live
+     * pointer: null when it names none, or its asset is not found ({@link StateTreeAssets}).
+     */
+    @Nullable
+    StateTree linkedAsset(StateTreeCompactState state) {
+        return state.linkedAsset == null ? null : assets.get(state.linkedAsset);
     }
 
     public StateTreeSchema schema() {

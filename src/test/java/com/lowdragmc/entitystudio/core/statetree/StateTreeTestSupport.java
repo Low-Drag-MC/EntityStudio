@@ -72,6 +72,40 @@ final class StateTreeTestSupport {
         return new StateTreeCompiler(log).compile(data);
     }
 
+    /**
+     * <b>The assets of a test</b> — Unreal's {@code NewStateTree()} objects as a Linked Asset state points at them: each tree
+     * by its reference, compiled again in place, so a tree that links one picks the new compile up the next time it enters it
+     * (L.29) without being compiled again itself.
+     */
+    static final class TestAssets implements StateTreeAssets {
+        private final java.util.Map<String, StateTree> trees = new java.util.HashMap<>();
+
+        @Override
+        public StateTree get(String ref) {
+            return trees.get(ref);
+        }
+
+        /** {@code data} made the asset {@code ref}: it finds what it links here. */
+        StateTreeEditorData adopt(String ref, StateTreeEditorData data) {
+            data.ref = ref;
+            data.assets = this;
+            return data;
+        }
+
+        /** Unreal's {@code Compiler.Compile(StateTreeN)}: the asset {@code ref}'s tree is now {@code data} compiled. */
+        StateTree compile(String ref, StateTreeEditorData data) {
+            StateTree tree = StateTreeTestSupport.compile(adopt(ref, data));
+            tree.setName(ref);
+            trees.put(ref, tree);
+            return tree;
+        }
+
+        /** The asset {@code ref} deleted: a tree linking it finds nothing there. */
+        void remove(String ref) {
+            trees.remove(ref);
+        }
+    }
+
     /** Every context's log in the running test, for {@link StateTreeTestBase}'s checks. */
     static final List<CapturingLog> LOGS = Collections.synchronizedList(new ArrayList<>());
 

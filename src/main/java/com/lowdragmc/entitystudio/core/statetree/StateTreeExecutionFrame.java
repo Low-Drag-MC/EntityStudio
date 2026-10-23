@@ -58,6 +58,14 @@ public final class StateTreeExecutionFrame {
      */
     StateTreeExecutionFrame rootParametersFrame;
     int rootParametersState;
+    /**
+     * Its tree's external data as the context running it collected it — Unreal's {@code ExternalDataBaseIndex}: set by each
+     * context before it runs the frame (a tree's data is the context's to collect, once per tree), null until then.
+     */
+    @Nullable
+    Object[] externalData;
+    /** Whether its own globals' data has been told it is dropped — see {@link #dropOwnGlobals}. */
+    private boolean globalsDropped;
 
     StateTreeExecutionFrame(StateTree tree, int rootState, int frameId, boolean globalFrame) {
         this.tree = tree;
@@ -101,6 +109,21 @@ public final class StateTreeExecutionFrame {
         // the global parameters the other frame reads — a linked asset's root parameters, in a frame above (EC:996-1007)
         frame.globalParametersFrame = other.globalParametersFrame;
         frame.globalParametersState = other.globalParametersState;
+        frame.externalData = other.externalData;
+        return frame;
+    }
+
+    /**
+     * Unreal's frame for a linked asset ({@code SelectStateInternal_LinkedAsset}, EC:7832-7853): {@code root} of
+     * {@code asset}, a global frame — its evaluators and global tasks its own — whose global parameters are the Linked Asset
+     * state's ({@code linkedAssetState} in {@code parent}): "Pass the linked state's parameters as global parameters to the
+     * linked asset."
+     */
+    static StateTreeExecutionFrame linkedAsset(int frameId, StateTree asset, int root, StateTreeExecutionFrame parent,
+                                               int linkedAssetState) {
+        StateTreeExecutionFrame frame = new StateTreeExecutionFrame(asset, root, frameId, true);
+        frame.globalParametersFrame = parent;
+        frame.globalParametersState = linkedAssetState;
         return frame;
     }
 
@@ -116,7 +139,24 @@ public final class StateTreeExecutionFrame {
         frame.globalParametersState = parent.globalParametersState;
         frame.rootParametersFrame = parent;
         frame.rootParametersState = linkedState;
+        frame.externalData = parent.externalData;
         return frame;
+    }
+
+    /** Whether it runs globals of its own — not borrowed from another frame, not a linked subtree's frame's. */
+    boolean ownsGlobals() {
+        return globalFrame && !borrowedGlobals && globalInstances != null;
+    }
+
+    /**
+     * Its own globals' data told it is dropped — the frame is not used any more: a linked asset's left by a transition, or
+     * made for a selection that was not entered. Once; nothing for globals it does not own.
+     */
+    void dropOwnGlobals() {
+        if (ownsGlobals() && !globalsDropped) {
+            globalsDropped = true;
+            dropData(globalInstances);
+        }
     }
 
     /** Whether its root's parameters are another frame's state's — a subtree entered through a Linked state. */

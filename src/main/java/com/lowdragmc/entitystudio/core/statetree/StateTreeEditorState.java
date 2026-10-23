@@ -24,9 +24,12 @@ public final class StateTreeEditorState {
     public TasksCompletion tasksCompletion = TasksCompletion.ANY;
     /** A Linked state's subtree (a {@link StateType#SUBTREE} state of the same tree). */
     public StateTreeStateLink linkedSubtree = new StateTreeStateLink();
-    /** A Linked Asset state's tree; ⏳ not entered at run time yet. */
+    /**
+     * A Linked Asset state's tree, by its asset's reference — found through the tree's {@link StateTreeEditorData#assets}
+     * when it is compiled and each time the state is entered (Unreal's {@code LinkedAsset}, a live pointer to the asset).
+     */
     @Nullable
-    public StateTree linkedAsset;
+    public String linkedAsset;
     public float customTickRate;
     public boolean hasCustomTickRate;
     /** Copy the parameters' bindings every tick, not only when selected ({@code StateTreeState.cpp:20}: off by default). */

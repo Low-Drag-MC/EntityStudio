@@ -153,6 +153,8 @@ public final class StateTreeCompiler {
         tree.idToState.putAll(idToState);
         tree.idToNode.putAll(idToNode);
         tree.idToTransition.putAll(idToTransition);
+        // its Linked Asset states find their trees where its editor data did, at Link and each time they are entered
+        tree.assets = data.assets;
         if (!tree.link(StateTreeLog.forCompiler(log))) {
             log.error("", "Unexpected failure to link the StateTree asset. See log for more info.");
             return null;
@@ -560,13 +562,29 @@ public final class StateTreeCompiler {
                 }
                 compact.linkedState = target;
             } else if (state.type == StateType.LINKED_ASSET) {
-                if (state.linkedAsset != null && state.linkedAsset.schema().getClass() != schema.getClass()) {
-                    log.error(where, "Linked State Tree asset must have same schema class as this asset. Linked asset has '"
-                            + state.linkedAsset.schema().getClass().getSimpleName() + "', expected '"
-                            + schema.getClass().getSimpleName() + "'.");
+                // StateTreeCompiler.cpp:1554-1592
+                if (state.linkedAsset != null && state.linkedAsset.equals(editorData.ref)) {
+                    log.error(where, "It is not allowed to link to the same tree, as it might create infinite loop.");
                     ok = false;
                     continue;
                 }
+                // an asset not found — none, or one being compiled further up a loop of assets — is Unreal's null pointer
+                StateTree asset = state.linkedAsset == null ? null : editorData.assets.get(state.linkedAsset);
+                if (asset != null) {
+                    if (asset.schema() == null) {
+                        log.error(where, "Linked State Tree asset must have valid schema.");
+                        ok = false;
+                        continue;
+                    }
+                    if (asset.schema().getClass() != schema.getClass()) {
+                        log.error(where, "Linked State Tree asset '" + asset + "' must have same schema class as this asset. "
+                                + "Linked asset has '" + asset.schema().getClass().getSimpleName() + "', expected '"
+                                + schema.getClass().getSimpleName() + "'.");
+                        ok = false;
+                        continue;
+                    }
+                }
+                compact.linkedAsset = state.linkedAsset;
             }
 
             compact.transitionsBegin = transitions.size();

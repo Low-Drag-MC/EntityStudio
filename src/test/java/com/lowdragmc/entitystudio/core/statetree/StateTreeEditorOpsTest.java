@@ -96,14 +96,8 @@ class StateTreeEditorOpsTest {
     }
 
     /** Some compiled tree — what a Linked Asset state names. */
-    private static StateTree anyTree() {
-        StateTreeEditorData data = new StateTreeEditorData();
-        data.addSubTree("Root");
-        StateTreeCompilerLog log = new StateTreeCompilerLog();
-        StateTree tree = new StateTreeCompiler(log).compile(data);
-        assertTrue(tree != null, log.toString());
-        return tree;
-    }
+    /** A Linked Asset state's asset, by its reference. */
+    private static final String ANY_TREE = "test:any_tree";
 
     private static StateTreeEditorState find(StateTreeEditorData data, String name) {
         StateTreeEditorState[] found = new StateTreeEditorState[1];
@@ -264,14 +258,14 @@ class StateTreeEditorOpsTest {
 
         a.addTask(new Sink());
         a.linkedSubtree = StateTreeStateLink.to(b);
-        a.linkedAsset = anyTree();
+        a.linkedAsset = ANY_TREE;
         StateTreeEditorOps.setType(a, StateType.LINKED);
         assertTrue(a.tasks.isEmpty(), "a linked state has no tasks");
         assertEquals(SelectionBehavior.TRY_ENTER_STATE, a.selectionBehavior, "and is entered itself");
         assertEquals(b.id, a.linkedSubtree.id, "it keeps its subtree");
         assertNull(a.linkedAsset, "and no asset");
 
-        a.linkedAsset = anyTree();
+        a.linkedAsset = ANY_TREE;
         StateTreeEditorOps.setType(a, StateType.LINKED_ASSET);
         assertEquals(TransitionType.NONE, a.linkedSubtree.linkType, "a linked asset state no subtree");
         assertTrue(a.linkedAsset != null, "but its asset");

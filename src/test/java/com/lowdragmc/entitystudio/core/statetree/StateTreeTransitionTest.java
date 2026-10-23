@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareBool;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.CompareInt;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.BoolCond;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.EvalA;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.EvalAData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTestFixtures.PrintValue;
@@ -39,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's {@code StateTreeTransitionTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.2). ⏳ TR-15 needs transition
- * recording and {@code ForceTransition}; TR-17..TR-19 need Linked Asset frames — they come with those features.
+ * recording and {@code ForceTransition} — it comes with that feature.
  */
 class StateTreeTransitionTest extends StateTreeTestBase {
 
@@ -1254,6 +1255,239 @@ class StateTreeTransitionTest extends StateTreeTestBase {
         assertActive(exec, "Root", "A4");
         assertTrue(queue.events().isEmpty());
         exec.logClear();
+        exec.stop();
+    }
+
+    // ---- Linked Asset states (doc 52 §4.19.2) ----
+
+    /** Unreal's {@code State.Type = LinkedAsset; State.SetLinkedStateAsset(&Asset)}. */
+    private static void linkAsset(StateTreeEditorData data, StateTreeEditorState state, String asset) {
+        state.type = StateTreeTypes.StateType.LINKED_ASSET;
+        StateTreeEditorOps.setLinkedStateAsset(data, state, asset);
+    }
+
+    /**
+     * TR-17 {@code System.StateTree.Transition.LinkedAssetFromCompletedParent} (TT:2168-2401): the three selection rules
+     * with a Linked Asset state that has a task of its own (L.2) below a state that completes; the completion seen across
+     * the frames, the top-most completed state's transition taken, Sustained or Changed by the rules.
+     */
+    @Test
+    void tr17_linkedAssetFromCompletedParent() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData data2 = newEditorData();
+        StateTreeEditorState tree2Root = data2.addSubTree("Tree2_Root1");
+        StateTreeEditorState tree2State1 = tree2Root.addChildState("Tree2_State1");
+        tree2State1.addTask(new PrintValue("Tree2_State1_TaskPrint")).<PrintValueData>getInstanceData().value = 21;
+        tree2State1.addTask(new Stand("Tree2_State1_TaskStand")).getNode().ticksToCompletion = 2;
+        tree2State1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, tree2Root);
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        StateTreeEditorState root1 = data1.addSubTree("Tree1_Root1");
+        StateTreeEditorState state1 = root1.addChildState("Tree1_State1");
+        StateTreeEditorState state2 = state1.addChildState("Tree1_State2");
+        root1.addChildState("Tree1_State3");
+        state1.addTask(new PrintValue("Tree1_State1_TaskPrint")).<PrintValueData>getInstanceData().value = 11;
+        StateTreeEditorNode<Stand> standTask = state1.addTask(new Stand("Tree1_State1_TaskStand"));
+        standTask.getNode().ticksToCompletion = 1;
+        standTask.<Stand.Data>getInstanceData().value = 11;
+        state1.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
+        state1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, state2);
+        linkAsset(data1, state2, "tree2");
+        state2.addTask(new PrintValue("Tree1_State2_TaskPrint")).<PrintValueData>getInstanceData().value = 12;
+
+        for (int index = 0; index < 4; index++) {
+            int rules = SelectionRules.NONE;
+            if (index % 2 == 1) {
+                rules |= SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES
+                        | SelectionRules.COMPLETED_STATE_BEFORE_TRANSITION_SOURCE_FAILS_TRANSITION;
+            }
+            if (index >= 2) {
+                rules |= SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES;
+            }
+            ((TestSchema) data1.schema).rules = rules;
+            StateTree tree1 = assets.compile("tree1", data1);
+            StateTreeInstanceData instanceData = new StateTreeInstanceData();
+
+            TestContext exec = new TestContext(tree1, instanceData);
+            assertTrue(exec.isValid());
+            exec.start();
+            assertActive(exec, "Tree1_Root1", "Tree1_State1");
+            assertEquals(1, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+            assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "EnterState11")
+                    .then("Tree1_State1_TaskPrint", "EnterState=Changed").then("Tree1_State1_TaskStand", "EnterState")
+                    .then("Tree1_State1_TaskStand", "EnterState=Changed"), "Start enters in the correct order");
+            exec.logClear();
+
+            exec = new TestContext(tree1, instanceData);
+            exec.tick(0.0f);
+            assertActive(exec, "Tree1_Root1", "Tree1_State1", "Tree1_State2", "Tree2_Root1", "Tree2_State1");
+            assertEquals(2, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+            assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "Tick11").then("Tree1_State1_TaskStand", "Tick")
+                    .then("Tree1_State1_TaskStand", "StateCompleted").then("Tree1_State2_TaskPrint", "EnterState12")
+                    .then("Tree1_State2_TaskPrint", "EnterState=Changed").then("Tree2_State1_TaskPrint", "EnterState21")
+                    .then("Tree2_State1_TaskStand", "EnterState").then("Tree2_State1_TaskStand", "EnterState=Changed"),
+                    "the linked asset entered under the completed State1");
+            exec.logClear();
+
+            exec = new TestContext(tree1, instanceData);
+            exec.tick(0.0f);
+            assertActive(exec, "Tree1_Root1", "Tree1_State1", "Tree1_State2", "Tree2_Root1", "Tree2_State1");
+            assertEquals(2, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+            boolean completedCreatesNew = (rules & SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES) != 0;
+            boolean reselectedCreatesNew = (rules & SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES) != 0;
+            String enter = completedCreatesNew || reselectedCreatesNew ? "EnterState=Changed" : "EnterState=Sustained";
+            String exit = completedCreatesNew || reselectedCreatesNew ? "ExitState=Changed" : "ExitState=Sustained";
+            TestContext.LogOrder order = exec.expect("Tree1_State1_TaskPrint", "Tick11");
+            assertLog(exec, order, "Tree1_State1_TaskPrint ticked");
+            if (completedCreatesNew) {
+                order = order.then("Tree1_State1_TaskStand", "Tick");
+                assertLog(exec, order, "Tree1_State1_TaskStand ticked");
+            }
+            order = order.then("Tree1_State2_TaskPrint", "Tick12").then("Tree2_State1_TaskPrint", "Tick21")
+                    .then("Tree2_State1_TaskStand", "Tick").then("Tree2_State1_TaskStand", "StateCompleted")
+                    .then("Tree1_State1_TaskStand", "StateCompleted").then("Tree2_State1_TaskStand", exit);
+            assertLog(exec, order, "the completions, then State1 of Tree2 left (rules " + rules + ")");
+            assertLog(exec, exec.expect("Tree2_State1_TaskPrint", "ExitState21"), "Exited State1 in Tree2");
+            assertLog(exec, exec.expect("Tree2_State1_TaskPrint", exit), "Exited State1 in Tree2");
+            assertLog(exec, exec.expect("Tree1_State2_TaskPrint", "ExitState12"), "Exited State2 in Tree1");
+            order = exec.expect("Tree1_State2_TaskPrint", exit);
+            assertLog(exec, order, "Exited State2 in Tree1");
+            if (completedCreatesNew) {
+                assertLog(exec, order.then("Tree1_State1_TaskStand", exit), "Exited State1 in Tree1");
+                assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "ExitState11"), "Exited State1 in Tree1");
+                assertLog(exec, exec.expect("Tree1_State1_TaskPrint", exit), "Exited State1 in Tree1");
+                assertLog(exec, exec.expect("Tree1_State1_TaskPrint", "EnterState11").then("Tree1_State1_TaskStand", enter),
+                        "Entered State1 in Tree1");
+            }
+            assertLog(exec, exec.expect("Tree1_State2_TaskPrint", "EnterState12").then("Tree1_State2_TaskPrint", enter),
+                    "Entered State2 in Tree1");
+            assertLog(exec, exec.expect("Tree2_State1_TaskPrint", "EnterState21").then("Tree2_State1_TaskStand", enter),
+                    "Entered State1 in Tree2");
+            exec.logClear();
+            new TestContext(tree1, instanceData).stop();
+        }
+    }
+
+    /**
+     * TR-18 {@code System.StateTree.Transition.LinkedAssetWith2Root} (TT:2403-2480): a transition inside a linked asset to
+     * another of its roots makes a frame for it in place of the asset's — one frame for the asset still.
+     */
+    @Test
+    void tr18_linkedAssetWith2Root() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData data2 = newEditorData();
+        StateTreeEditorState root1 = data2.addSubTree("Root1");
+        StateTreeEditorState state1 = root1.addChildState("State1");
+        StateTreeEditorState root2 = data2.addSubTree("Root2");
+        StateTreeEditorState state2 = root2.addChildState("State2");
+        state1.addTask(new Stand("Tree2State1Task1")).getNode().ticksToCompletion = 1;
+        state1.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, state2);
+        state2.addTask(new Stand("Task1A")).getNode().ticksToCompletion = 1;
+        state2.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        linkAsset(data1, data1.addSubTree("Root").addChildState("State1"), "tree2");
+        StateTree tree1 = assets.compile("tree1", data1);
+
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(tree1, instanceData);
+        assertTrue(exec.isValid());
+        exec.start();
+        assertActive(exec, "Root", "State1", "Root1", "State1");
+        assertEquals(2, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+        exec.logClear();
+        exec = new TestContext(tree1, instanceData);
+        exec.tick(0.0f);
+        assertActive(exec, "Root", "State1", "Root2", "State2");
+        assertEquals(2, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+        exec.logClear();
+        new TestContext(tree1, instanceData).stop();
+    }
+
+    /**
+     * TR-19 {@code System.StateTree.Transition.MultipleTransition.TemporaryFrame.GlobalTask} (TT:2482-2584): a selection into
+     * two nested linked assets, their global tasks started, is taken over by a higher priority transition — the global
+     * tasks it started stop, the inner asset's first, each with Stopped.
+     */
+    @Test
+    void tr19_multipleTransitionTemporaryFrameGlobalTask() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData data3 = newEditorData();
+        data3.addGlobalTask(new StandNoTick("Tree3Stand"));
+        data3.addSubTree("Tree3Root");
+        assets.compile("tree3", data3);
+        StateTreeEditorData data2 = assets.adopt("tree2", newEditorData());
+        data2.addGlobalTask(new StandNoTick("Tree2Stand"));
+        linkAsset(data2, data2.addSubTree("Tree2Root"), "tree3");
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        StateTreeEditorState root = data1.addSubTree("Tree1Root");
+        StateTreeEditorState state1 = root.addChildState("Tree1State1");
+        StateTreeEditorState state2 = root.addChildState("Tree1State2");
+        StateTreeEditorState state3 = root.addChildState("Tree1State3");
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority = TransitionPriority.LOW;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority = TransitionPriority.HIGH;
+        linkAsset(data1, state2, "tree2");
+        StateTree tree1 = assets.compile("tree1", data1);
+
+        TestContext exec = new TestContext(tree1, new StateTreeInstanceData());
+        assertTrue(exec.isValid());
+        exec.start();
+        assertActive(exec, "Tree1Root", "Tree1State1");
+        exec.logClear();
+        exec.tick(0.1f);
+        TestContext.LogOrder order = exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed");
+        assertLog(exec, order, "Enter Global tasks on temporary frames correctly");
+        assertLog(exec, order.then("Tree3Stand", "ExitStopped").then("Tree3Stand", "ExitState=Changed")
+                .then("Tree2Stand", "ExitStopped").then("Tree2Stand", "ExitState=Changed"),
+                "Exit Global tasks on temporary frames correctly");
+        assertActive(exec, "Tree1Root", "Tree1State3");
+        exec.stop();
+    }
+
+    /**
+     * Not one of Unreal's tests — TR-19's tree with the higher priority transition's target refusing to be entered: that
+     * selection fails, and the one it would have taken the place of — its linked assets' global tasks started — is entered,
+     * nothing of it stopped (EC:5559-5594).
+     */
+    @Test
+    void aHigherPriorityTransitionThatCannotSelectLeavesTheLinkedAssetsItWouldHaveReplacedRunning() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData data3 = newEditorData();
+        data3.addGlobalTask(new StandNoTick("Tree3Stand"));
+        data3.addSubTree("Tree3Root");
+        assets.compile("tree3", data3);
+        StateTreeEditorData data2 = assets.adopt("tree2", newEditorData());
+        data2.addGlobalTask(new StandNoTick("Tree2Stand"));
+        linkAsset(data2, data2.addSubTree("Tree2Root"), "tree3");
+        assets.compile("tree2", data2);
+
+        StateTreeEditorData data1 = assets.adopt("tree1", newEditorData());
+        StateTreeEditorState root = data1.addSubTree("Tree1Root");
+        StateTreeEditorState state1 = root.addChildState("Tree1State1");
+        StateTreeEditorState state2 = root.addChildState("Tree1State2");
+        StateTreeEditorState state3 = root.addChildState("Tree1State3");
+        state3.addEnterCondition(new BoolCond("Never")).<BoolCond.Data>getInstanceData().success = false;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state2).priority = TransitionPriority.LOW;
+        state1.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state3).priority = TransitionPriority.HIGH;
+        linkAsset(data1, state2, "tree2");
+        StateTree tree1 = assets.compile("tree1", data1);
+
+        StateTreeInstanceData instanceData = new StateTreeInstanceData();
+        TestContext exec = new TestContext(tree1, instanceData);
+        exec.start();
+        assertActive(exec, "Tree1Root", "Tree1State1");
+        exec.logClear();
+        exec.tick(0.1f);
+        assertActive(exec, "Tree1Root", "Tree1State2", "Tree2Root", "Tree3Root");
+        assertEquals(3, instanceData.executionState().activeFrames().size(), "Expected amount of frames.");
+        assertLog(exec, exec.expect("Tree2Stand", "EnterState=Changed").then("Tree3Stand", "EnterState=Changed"),
+                "Enter Global tasks on temporary frames correctly");
+        assertNoLog(exec, exec.expect("Tree3Stand", "ExitState"), "the selection entered keeps what it started");
+        assertNoLog(exec, exec.expect("Tree2Stand", "ExitState"), "the selection entered keeps what it started");
         exec.stop();
     }
 }

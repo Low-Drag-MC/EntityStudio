@@ -32,6 +32,14 @@ public final class StateTreeEditorData {
      * theme gets the default one back ({@link StateTreeEditorValidation#fixColors}).
      */
     public final List<StateTreeEditorColor> colors = new ArrayList<>(List.of(StateTreeEditorColor.defaultColor()));
+    /**
+     * The reference of the asset this tree is, or null for one no asset holds — what a Linked Asset state of it naming the same
+     * reference links: itself (Unreal's {@code LinkedAsset == StateTree}). Set by whoever loads it; not saved.
+     */
+    @Nullable
+    public String ref;
+    /** Where the trees its Linked Asset states name are found ({@link StateTreeAssets}); set by whoever loads it, not saved. */
+    public StateTreeAssets assets = StateTreeAssets.NONE;
 
     /** The colour {@code state} is drawn in, {@code 0xRRGGBB}: its theme colour, or the default one when that is gone. */
     public int colorOf(StateTreeEditorState state) {

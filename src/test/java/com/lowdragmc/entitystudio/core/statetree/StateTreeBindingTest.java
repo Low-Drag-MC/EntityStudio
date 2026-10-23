@@ -38,8 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4). ⏳ BD-03 needs property functions;
  * BD-05..BD-08 and the reference half of BD-12 need property references; BD-11 needs struct references (which Unreal is
- * deprecating); BD-16's Linked Asset half needs linked assets — it comes with that feature. BD-02 and BD-04 are ported for the
- * one kind of object reference Java has.
+ * deprecating). BD-02 and BD-04 are ported for the one kind of object reference Java has.
  */
 class StateTreeBindingTest extends StateTreeTestBase {
 
@@ -791,38 +790,79 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * BD-16 {@code System.StateTree.Binding.GlobalParameter}, its Linked half (BT:2187-2321 — TreeA without its Linked Asset
-     * state, which comes with that runtime): from a linked subtree's frame, the tree's root parameters.
+     * BD-16 {@code System.StateTree.Binding.GlobalParameter} (BT:2187-2321): "root parameters" are each asset's own — read
+     * from a linked subtree's frame in the tree that runs, and from a linked subtree's frame inside a linked asset, whose
+     * root parameters are the Linked Asset state's.
      */
     @Test
-    void bd16_globalParameterLinkedHalf() {
-        StateTreeEditorData data = newEditorData();
-        data.rootParameters.add("TreeAInt32", int.class).set("TreeAInt32", 10);
-        StateTreeEditorState rootA = data.addSubTree("RootA");
-        rootParameterConditionAndTask(data, rootA, "ConditionA", "TaskA");
-        StateTreeEditorState subtreeB = data.addSubTree("SubtreeB", StateType.SUBTREE);
-        rootParameterConditionAndTask(data, subtreeB, "ConditionB", "TaskB");
-        link(data, rootA.addChildState("LinkedStateB"), subtreeB);
-
-        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+    void bd16_globalParameter() {
+        TestContext exec = new TestContext(bd16Tree(null), new StateTreeInstanceData());
         assertTrue(exec.isValid());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());
-        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB");
-        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10"),
+        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
+        assertLog(exec, exec.expect("ConditionA", "TestCondition10").then("ConditionB", "TestCondition10")
+                        .then("ConditionC", "TestCondition20").then("ConditionD", "TestCondition20"),
                 "Conditions should correctly update bindings from temporary data");
-        assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10"),
+        assertLog(exec, exec.expect("TaskA", "EnterState10").then("TaskB", "EnterState10")
+                        .then("TaskC", "EnterState20").then("TaskD", "EnterState20"),
                 "Tasks should correctly update bindings from instance data");
         exec.logClear();
         exec.stop();
     }
 
-    /** BD-16's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading TreeAInt32. */
+    /**
+     * Not one of Unreal's tests — BD-16 with the Linked Asset state giving the asset's parameter a value of its own: 30 is
+     * the root parameter the asset's frame reads, and the linked subtree's frame inside it — not the asset's 20.
+     */
+    @Test
+    void aLinkedAssetStatesOwnParameterValueIsTheRootParameterOfEveryFrameOfTheAsset() {
+        TestContext exec = new TestContext(bd16Tree(30), new StateTreeInstanceData());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertActive(exec, "RootA", "LinkedStateB", "SubtreeB", "LinkedAssetStateC", "RootC", "LinkedStateD", "SubtreeD");
+        assertLog(exec, exec.expect("ConditionC", "TestCondition30").then("ConditionD", "TestCondition30"),
+                "while selecting: the Linked Asset state's value");
+        assertLog(exec, exec.expect("TaskC", "EnterState30").then("TaskD", "EnterState30"), "once entered");
+        exec.logClear();
+        exec.stop();
+    }
+
+    /** BD-16's two trees, the Linked Asset state giving the asset's parameter {@code linkedAssetValue} when there is one. */
+    private static StateTree bd16Tree(Integer linkedAssetValue) {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData dataC = assets.adopt("tree_c", newEditorData());
+        dataC.rootParameters.add("TreeCInt32", int.class).set("TreeCInt32", 20);
+        StateTreeEditorState rootC = dataC.addSubTree("RootC");
+        rootParameterConditionAndTask(dataC, rootC, "ConditionC", "TaskC", "TreeCInt32");
+        StateTreeEditorState subtreeD = dataC.addSubTree("SubtreeD", StateType.SUBTREE);
+        rootParameterConditionAndTask(dataC, subtreeD, "ConditionD", "TaskD", "TreeCInt32");
+        link(dataC, rootC.addChildState("LinkedStateD"), subtreeD);
+        assets.compile("tree_c", dataC);
+
+        StateTreeEditorData dataA = assets.adopt("tree_a", newEditorData());
+        dataA.rootParameters.add("TreeAInt32", int.class).set("TreeAInt32", 10);
+        StateTreeEditorState rootA = dataA.addSubTree("RootA");
+        rootParameterConditionAndTask(dataA, rootA, "ConditionA", "TaskA", "TreeAInt32");
+        StateTreeEditorState subtreeB = dataA.addSubTree("SubtreeB", StateType.SUBTREE);
+        rootParameterConditionAndTask(dataA, subtreeB, "ConditionB", "TaskB", "TreeAInt32");
+        StateTreeEditorState linkedAssetStateC = subtreeB.addChildState("LinkedAssetStateC");
+        linkedAssetStateC.type = StateType.LINKED_ASSET;
+        StateTreeEditorOps.setLinkedStateAsset(dataA, linkedAssetStateC, "tree_c");
+        if (linkedAssetValue != null) {
+            StateTreeEditorOps.setParametersPropertyOverridden(dataA, linkedAssetStateC,
+                    dataC.rootParameters.entry("TreeCInt32").id(), true);
+            linkedAssetStateC.parameters.set("TreeCInt32", linkedAssetValue);
+        }
+        link(dataA, rootA.addChildState("LinkedStateB"), subtreeB);
+        return assets.compile("tree_a", dataA);
+    }
+
+    /** BD-16's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading a root parameter. */
     private static void rootParameterConditionAndTask(StateTreeEditorData data, StateTreeEditorState state,
-                                                      String conditionName, String taskName) {
+                                                      String conditionName, String taskName, String parameter) {
         StateTreeEditorNode<CondPrintValue> condition = state.addEnterCondition(new CondPrintValue(conditionName));
-        data.addPropertyBinding(data.rootParametersId, "TreeAInt32", condition.id, "value");
+        data.addPropertyBinding(data.rootParametersId, parameter, condition.id, "value");
         StateTreeEditorNode<PrintValue> task = state.addTask(new PrintValue(taskName));
-        data.addPropertyBinding(data.rootParametersId, "TreeAInt32", task.id, "value");
+        data.addPropertyBinding(data.rootParametersId, parameter, task.id, "value");
     }
 
     /** Unreal's {@code AddStateConditionAndTask}: a condition and a task on {@code state}, both reading the global task's value. */

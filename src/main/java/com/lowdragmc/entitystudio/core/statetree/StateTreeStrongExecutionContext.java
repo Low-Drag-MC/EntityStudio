@@ -25,6 +25,9 @@ public final class StateTreeStrongExecutionContext {
     private final int stateId;
     private final int nodeIndex;
     private final boolean readOnly;
+    /** The weak context's selection, held while this is — Unreal's pinned {@code TemporaryStorage}. */
+    @Nullable
+    private final StateTreeExecutionContext.SelectStateResult temporaryStorage;
 
     StateTreeStrongExecutionContext(StateTreeWeakExecutionContext weak, boolean readOnly) {
         this.owner = weak.owner.get();
@@ -34,6 +37,9 @@ public final class StateTreeStrongExecutionContext {
         this.stateId = weak.stateId;
         this.nodeIndex = weak.nodeIndex;
         this.readOnly = readOnly;
+        // pinned while this lives, if it still is — Unreal's weak pointer to it expires as the selection is let go
+        StateTreeExecutionContext.SelectStateResult selection = weak.temporaryStorage.get();
+        this.temporaryStorage = selection != null && !selection.released ? selection : null;
     }
 
     /**
@@ -88,7 +94,17 @@ public final class StateTreeStrongExecutionContext {
                 break;
             }
         }
-        // ⏳ the frames of a selection being made (linked assets)
+        if (frame == null && temporaryStorage != null) {
+            // a frame of the selection it was made in, not running yet: what it hangs from, running or not
+            frame = temporaryStorage.temporaryFrame(frameId);
+            int parentId = temporaryStorage.parentFrameId(frameId);
+            if (frame != null && parentId != 0) {
+                parent = activeFrame(exec, parentId);
+                if (parent == null) {
+                    parent = temporaryStorage.temporaryFrame(parentId);
+                }
+            }
+        }
         if (frame == null) {
             return ActivePathInfo.INVALID;
         }
@@ -98,11 +114,24 @@ public final class StateTreeStrongExecutionContext {
         int stateHandle = StateTreeStateHandle.INVALID;
         if (stateId != 0) {
             stateHandle = frame.activeStates.findHandle(stateId);
+            if (!StateTreeStateHandle.isValid(stateHandle) && temporaryStorage != null) {
+                stateHandle = temporaryStorage.handleOf(stateId);
+            }
             if (!StateTreeStateHandle.isValid(stateHandle)) {
                 return ActivePathInfo.INVALID;
             }
         }
         return new ActivePathInfo(frame, parent, stateHandle, nodeIndex);
+    }
+
+    @Nullable
+    private static StateTreeExecutionFrame activeFrame(StateTreeExecutionState exec, int frameId) {
+        for (StateTreeExecutionFrame frame : exec.activeFrames) {
+            if (frame.frameId == frameId) {
+                return frame;
+            }
+        }
+        return null;
     }
 
     /** The remembered node's instance data, or null when it is not active — Unreal's {@code GetInstanceDataPtr}. */

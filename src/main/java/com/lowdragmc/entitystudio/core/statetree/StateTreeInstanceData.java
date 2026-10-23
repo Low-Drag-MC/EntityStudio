@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,9 +26,8 @@ public final class StateTreeInstanceData {
     final List<TransitionRequest> transitionRequests = new ArrayList<>();
     @Nullable
     StateTreePropertyBag globalParameters;
-    /** Per node of the root tree: Start-to-Stop data. */
-    @Nullable
-    Object[] runtimeData;
+    /** Per tree the run has had a frame of — the root's and each linked asset's — per node: Start-to-Stop data. */
+    private final Map<StateTree, Object[]> runtimeData = new IdentityHashMap<>();
     /**
      * Unreal's {@code TemporaryInstances} for state parameters: made while a state is selected and not active, keyed by
      * frame id and state handle; Enter takes them, and they are dropped after every transition and at the end of Start.
@@ -53,6 +53,15 @@ public final class StateTreeInstanceData {
         return globalParameters;
     }
 
+    /**
+     * The run's global parameters made a copy of {@code parameters} — Unreal's {@code SetGlobalParameters}
+     * ({@code StateTreeInstanceData.cpp:736-744}), with no check: {@link StateTreeExecutionContext#setGlobalParameters} is the
+     * one that checks they are the tree's.
+     */
+    public void setGlobalParameters(StateTreePropertyBag parameters) {
+        globalParameters = parameters.copy();
+    }
+
     /** Unreal's {@code GenerateUniqueId} ({@code StateTreeInstanceData.cpp:746-761}): never 0. */
     int generateUniqueId() {
         uniqueIdCounter++;
@@ -73,21 +82,20 @@ public final class StateTreeInstanceData {
     }
 
     /**
-     * A node's Start-to-Stop data, made from the tree's defaults the first time it is asked for (Unreal's execution runtime
-     * data, which Unreal makes at Start — same values). ⏳ One tree per run: a linked asset's nodes will need their own.
+     * A node of {@code tree}'s Start-to-Stop data, made from the tree's defaults the first time it is asked for — Unreal's
+     * execution runtime data, one block per asset the run has a frame of, kept until Reset ({@code StateTreeInstanceData.cpp
+     * :626-650}; Unreal makes a block as the asset's first frame is made — same values).
      */
     @Nullable
     Object executionRuntimeData(StateTree tree, int nodeIndex) {
-        if (runtimeData == null) {
-            runtimeData = new Object[tree.nodes.length];
-        }
-        if (nodeIndex < 0 || nodeIndex >= runtimeData.length) {
+        Object[] data = runtimeData.computeIfAbsent(tree, t -> new Object[t.nodes.length]);
+        if (nodeIndex < 0 || nodeIndex >= data.length) {
             return null;
         }
-        if (runtimeData[nodeIndex] == null && tree.defaultRuntimeData[nodeIndex] != null) {
-            runtimeData[nodeIndex] = StateTreeStructs.copy(tree.defaultRuntimeData[nodeIndex]);
+        if (data[nodeIndex] == null && tree.defaultRuntimeData[nodeIndex] != null) {
+            data[nodeIndex] = StateTreeStructs.copy(tree.defaultRuntimeData[nodeIndex]);
         }
-        return runtimeData[nodeIndex];
+        return data[nodeIndex];
     }
 
     private static long temporaryKey(int frameId, int stateHandle) {
@@ -131,7 +139,7 @@ public final class StateTreeInstanceData {
         }
         transitionRequests.clear();
         globalParameters = null;
-        runtimeData = null;
+        runtimeData.clear();
         temporaryParameters.clear();
     }
 }

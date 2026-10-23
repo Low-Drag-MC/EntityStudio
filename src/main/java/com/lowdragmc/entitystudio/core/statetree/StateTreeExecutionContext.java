@@ -14,7 +14,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>Runs a tree for one owner</b> — Unreal's {@code FStateTreeExecutionContext} ({@code StateTreeExecutionContext.cpp},
@@ -23,8 +25,7 @@ import java.util.List;
  * <p>Made per call, as Unreal's is: {@code new StateTreeExecutionContext(owner, tree, instanceData)} then {@link #start},
  * {@link #tick} or {@link #stop}. Everything that lasts lives in the {@link StateTreeInstanceData}.
  *
- * <p>A Linked state runs its subtree in a frame of its own (doc 52 §4.19.1). ⏳ A Linked Asset state is recognised and fails
- * with a message; the next cut adds it (doc 52 §4.19).
+ * <p>A Linked state runs its subtree, a Linked Asset state another tree, in a frame of its own (doc 52 §4.19.1, §4.19.3).
  */
 public class StateTreeExecutionContext {
 
@@ -66,7 +67,7 @@ public class StateTreeExecutionContext {
 
     /** Hands a tree the external data its nodes linked — Unreal's {@code CollectExternalData} callback. */
     public interface ExternalDataCollector {
-        /** Fills {@code out} (one per desc); false when a required item is missing. */
+        /** Fills {@code out} (one per desc); false when it cannot — the context asks again the next time it needs them. */
         boolean collect(StateTreeExecutionContext context, StateTree tree, List<StateTreeLinker.ExternalDataDesc> descs,
                         Object[] out);
     }
@@ -77,9 +78,14 @@ public class StateTreeExecutionContext {
     protected StateTreeLog log = StateTreeLog.DEFAULT;
     @Nullable
     private ExternalDataCollector collector;
-    private Object[] externalData = new Object[0];
-    private boolean externalCollected;
-    private boolean externalOk;
+    /**
+     * Each tree's external data this context has collected — Unreal's {@code CollectedExternalCache}, the root tree's and each
+     * linked asset's: a required item missing is kept too ({@link #COLLECT_FAILED}), so that tree is not asked for again.
+     */
+    private final Map<StateTree, Object[]> collectedExternal = new IdentityHashMap<>();
+    private static final Object[] COLLECT_FAILED = new Object[0];
+    /** Every active frame has its tree's external data — Unreal's {@code bActiveExternalDataCollected}. */
+    private boolean activeExternalCollected;
     private final Object[] contextData;
 
     // ---- per-call state (Unreal's context members) ----
@@ -99,6 +105,12 @@ public class StateTreeExecutionContext {
     private StateTreeEvent.Shared currentTransitionEvent;
     @Nullable
     private SelectStateResult currentSelection;
+    /**
+     * The selection being made or entered — Unreal's {@code CurrentlyProcessedTemporaryStorage}: what a weak context made
+     * now remembers, to find the frames of it that are not running yet (a linked asset's, LK-09).
+     */
+    @Nullable
+    private SelectStateResult processedSelection;
     private boolean allowedToScheduleNextTick = true;
     /** The property functions' data of the batches being copied, the latest last — Unreal's evaluation scope stack. */
     private final List<EvaluationScope> evaluationScopes = new ArrayList<>();
@@ -127,7 +139,8 @@ public class StateTreeExecutionContext {
 
     public void setExternalDataCollector(@Nullable ExternalDataCollector collector) {
         this.collector = collector;
-        this.externalCollected = false;
+        collectedExternal.clear();
+        activeExternalCollected = false;
     }
 
     /** Sets a context item other than the owner (index 0). */
@@ -156,29 +169,64 @@ public class StateTreeExecutionContext {
         return rootTree.isReadyToRun();
     }
 
-    /** Unreal's {@code CollectActiveExternalData}; kept until a Stop or a new collector. */
-    private boolean collectExternalData() {
-        if (externalCollected) {
-            return externalOk;
+    /**
+     * Unreal's {@code SetGlobalParameters} (EC:3526-3536): the run's global parameters made {@code parameters} — only when
+     * they are the tree's own struct; false, and nothing set, otherwise.
+     */
+    public boolean setGlobalParameters(StateTreePropertyBag parameters) {
+        if (!rootTree.defaultParameters.sameStruct(parameters)) {
+            log.error("SetGlobalParameters: Parameters must be of the same struct type. Make sure to migrate the provided "
+                    + "parameters to the same type as the StateTree default parameters.");
+            return false;
         }
-        externalCollected = true;
-        List<StateTreeLinker.ExternalDataDesc> descs = rootTree.externalData();
-        externalData = new Object[descs.size()];
-        if (descs.isEmpty()) {
-            externalOk = true;
+        storage.setGlobalParameters(parameters);
+        return true;
+    }
+
+    /**
+     * Unreal's {@code CollectActiveExternalData} (EC:3415-3450): every active frame given its tree's external data — one
+     * running the same tree as the frame before it shares that one's; kept until a Stop or a new collector. False when a
+     * tree's cannot be collected.
+     */
+    private boolean collectActiveExternalData() {
+        if (activeExternalCollected) {
             return true;
         }
-        boolean ok = collector == null || collector.collect(this, rootTree, descs, externalData);
-        if (ok) {
-            for (int i = 0; i < descs.size(); i++) {
-                if (descs.get(i).required() && externalData[i] == null) {
-                    ok = false;
-                    break;
-                }
+        boolean ok = true;
+        StateTreeExecutionFrame previous = null;
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            frame.externalData = previous != null && previous.tree == frame.tree ? previous.externalData
+                    : collectExternalData(frame.tree);
+            ok &= frame.externalData != null;
+            previous = frame;
+        }
+        activeExternalCollected = ok;
+        return ok;
+    }
+
+    /**
+     * Unreal's {@code CollectExternalData} (EC:3452-3524): {@code tree}'s external data, collected once by this context —
+     * null when the collector fails, asked again next time (EC:3478-3484), or when a required item is missing, which is kept.
+     */
+    @Nullable
+    private Object[] collectExternalData(StateTree tree) {
+        Object[] cached = collectedExternal.get(tree);
+        if (cached != null) {
+            return cached == COLLECT_FAILED ? null : cached;
+        }
+        List<StateTreeLinker.ExternalDataDesc> descs = tree.externalData();
+        Object[] data = new Object[descs.size()];
+        boolean ok = true;
+        if (!descs.isEmpty()) {
+            if (collector != null && !collector.collect(this, tree, descs, data)) {
+                return null;
+            }
+            for (int i = 0; ok && i < descs.size(); i++) {
+                ok = !descs.get(i).required() || data[i] != null;
             }
         }
-        externalOk = ok;
-        return ok;
+        collectedExternal.put(tree, ok ? data : COLLECT_FAILED);
+        return ok ? data : null;
     }
 
     // =====================================================================================================================
@@ -204,6 +252,7 @@ public class StateTreeExecutionContext {
         }
         boolean wasAllowed = allowedToScheduleNextTick;
         allowedToScheduleNextTick = false;
+        SelectStateResult savedProcessed = processedSelection;
         try {
             storage.reset();
             StateTreeExecutionState exec = exec();
@@ -220,6 +269,8 @@ public class StateTreeExecutionContext {
             exec.randomStream.initialize(params.randomSeed() != null ? params.randomSeed() : (int) System.nanoTime());
 
             SelectStateResult selection = new SelectStateResult();
+            // EC:1520-1521: the start's selection, made and entered, is the one weak contexts made in it remember
+            processedSelection = selection;
             int initId = storage.generateUniqueId();
             // GetSelectStartStateInfo (EC:258-294): the root, or the tagged state under its top state
             int startState = StateTreeStateHandle.INVALID;
@@ -247,7 +298,8 @@ public class StateTreeExecutionContext {
             }
             StateTreeExecutionFrame frame0 = new StateTreeExecutionFrame(rootTree, frameRoot, initId, true);
             selection.temporaryFrames.add(frame0);
-            if (!collectExternalData()) {
+            frame0.externalData = collectExternalData(rootTree);
+            if (frame0.externalData == null) {
                 log.warning("Start: Failed to collect external data ('" + owner + "' using StateTree '" + rootTree + "')");
                 return StateTreeRunStatus.FAILED;
             }
@@ -300,6 +352,7 @@ public class StateTreeExecutionContext {
                 clearFrames(exec, List.of(frame0));
                 exec.treeRunStatus = globals;
             }
+            releaseSelection(selection);
             storage.resetTemporaryInstances();
             exec.currentPhase = UpdatePhase.UNSET;
             StateTreeRunStatus result = exec.treeRunStatus;
@@ -312,6 +365,7 @@ public class StateTreeExecutionContext {
             throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
+            processedSelection = savedProcessed;
         }
     }
 
@@ -330,7 +384,7 @@ public class StateTreeExecutionContext {
 
     /** Unreal's {@code Stop} (EC:1675-1752, spec D.2): deferred while the tree is busy. */
     public StateTreeRunStatus stop(StateTreeRunStatus completionStatus) {
-        if (!isValid() || !collectExternalData()) {
+        if (!isValid() || !collectActiveExternalData()) {
             return StateTreeRunStatus.FAILED;
         }
         StateTreeRunStatus status = completionStatus;
@@ -361,7 +415,7 @@ public class StateTreeExecutionContext {
             exec.currentPhase = UpdatePhase.UNSET;
             // Unreal's InstanceData.Reset(): a new execution state — the tree reads Unset again
             storage.reset();
-            externalCollected = false;
+            activeExternalCollected = false;
             return result;
         } catch (Throwable thrown) {
             abandonPhase();
@@ -434,7 +488,7 @@ public class StateTreeExecutionContext {
             log.warning("StateTree: Tick failed — the tree is not ready to run.");
             return StateTreeRunStatus.FAILED;
         }
-        if (!collectExternalData()) {
+        if (!collectActiveExternalData()) {
             log.warning("StateTree: Tick failed — the external data could not be collected.");
             return StateTreeRunStatus.FAILED;
         }
@@ -520,6 +574,7 @@ public class StateTreeExecutionContext {
             }
             StateTreeRunStatus status = enterState(applying.selection, applying.transition);
             requested = null;
+            releaseSelection(applying.selection);
             exec.lastTickStatus = status;
             if (exec.lastTickStatus != StateTreeRunStatus.RUNNING) {
                 stateCompleted();
@@ -845,6 +900,10 @@ public class StateTreeExecutionContext {
         StateTreeExecutionState exec = exec();
         boolean wasAllowed = allowDirectTransitions;
         allowDirectTransitions = true;
+        // EC:5758: what was asked for before is let go
+        if (requested != null) {
+            releaseSelection(requested.selection);
+        }
         requested = null;
         // set when this pass handed over to the one for the frame above: that one ends the phase (EC:5766-5779)
         boolean fromSubtree = false;
@@ -1059,8 +1118,20 @@ public class StateTreeExecutionContext {
                                 exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, g);
                                 break;
                             }
-                            // ⏳ a linked asset's global tasks complete its parent linked state
-                            break;
+                            // EC:6168-6189 (GlobalTasksCompleteOwningFrame, on by default): a linked asset's global tasks
+                            // complete the Linked Asset state that runs it, and the search starts there — the asset's own
+                            // states not looked at
+                            StateTreeExecutionFrame parentFrame = exec.activeFrames.get(fi - 1);
+                            int linkedState = parentFrame.activeStates.isEmpty() ? StateTreeStateHandle.INVALID
+                                    : parentFrame.activeStates.last();
+                            if (StateTreeStateHandle.isValid(linkedState)) {
+                                parentFrame.status(linkedState).setCompletionStatus(g.toTaskStatus());
+                                exec.hasPendingCompletedState = true;
+                                completed = g;
+                                startFrame = fi - 1;
+                                startState = parentFrame.activeStates.num() - 1;
+                                break;
+                            }
                         }
                     }
                     for (int si = 0; si < frame.activeStates.num(); si++) {
@@ -1255,14 +1326,19 @@ public class StateTreeExecutionContext {
         select.fallback = args.fallback;
         select.selectionRules = sourceFrame.tree.stateSelectionRules | args.selectionRules;
         if (!selectState(select, selection)) {
+            releaseSelection(selection);
             return false;
         }
         if (requested != null && requested.selection != null) {
-            // the selection this one takes the place of is not entered: its frames for other roots give their "entered"
-            // marks back, newest first, and this one's take them over as if it had been the only one
-            List<StateTreeExecutionFrame> dropped = requested.selection.temporaryFrames;
-            for (int i = dropped.size() - 1; i >= 0; i--) {
-                dropped.get(i).giveEnteredBack();
+            // the selection this one takes the place of is not entered (EC:5560-5594): its frames made for it are stopped,
+            // newest first, and this one's frames for other roots take their "entered" marks over as if it had been the only
+            // one
+            SelectStateResult saved = processedSelection;
+            processedSelection = requested.selection;
+            try {
+                stopReplacedSelection(requested.selection);
+            } finally {
+                processedSelection = saved;
             }
             for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
                 if (selection.selectedFrames.contains(frame.frameId)) {
@@ -1282,8 +1358,61 @@ public class StateTreeExecutionContext {
         return true;
     }
 
+    /**
+     * A selection another took the place of (EC:5560-5594): its frames made for it, from the last selected back to the first
+     * that runs already, are stopped — a linked asset's whose globals started, with Stopped. ⚠️ A frame for another root of
+     * the same tree gives its "entered" mark back instead of stopping the globals it shares with the running frame (doc 52
+     * §3.11, deviation ①).
+     */
+    private void stopReplacedSelection(SelectStateResult old) {
+        for (int i = old.selectedFrames.size() - 1; i >= 0; i--) {
+            StateTreeExecutionFrame frame = null;
+            for (StateTreeExecutionFrame temporary : old.temporaryFrames) {
+                if (temporary.frameId == old.selectedFrames.get(i)) {
+                    frame = temporary;
+                    break;
+                }
+            }
+            if (frame == null) {
+                // "stop as soon as the frame is active already: no more temporary frames forward"
+                break;
+            }
+            if (frame.enteredFrom != null) {
+                frame.giveEnteredBack();
+            } else if (frame.globalFrame && frame.haveEntered) {
+                StateTreeExecutionFrame parent = i > 0 ? findFrame(old.selectedFrames.get(i - 1), old) : null;
+                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, StateTreeRunStatus.STOPPED);
+            }
+        }
+        // a frame for another root left in a branch that failed gave its mark back as the branch failed
+        for (int i = old.temporaryFrames.size() - 1; i >= 0; i--) {
+            old.temporaryFrames.get(i).giveEnteredBack();
+        }
+    }
+
+    /**
+     * A selection dropped — entered, or never to be: what its linked assets' frames that are not running hold is told it is
+     * dropped. ⚠️ Not Unreal's in the cases it starts a linked asset's globals and never stops them (L.9 — a completion or a
+     * None transition took its place, a completed state above it refused it, entering broke off before it): as there, no
+     * Exit State, but the data is let go as doc 52 §4.6 lets a node's go.
+     */
+    private void releaseSelection(@Nullable SelectStateResult selection) {
+        if (selection == null) {
+            return;
+        }
+        selection.released = true;
+        for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
+            if (!exec().activeFrames.contains(frame)) {
+                frame.dropOwnGlobals();
+            }
+        }
+    }
+
     private void setupNextTransition(StateTreeExecutionFrame sourceFrame, int sourceStateId, int targetState,
                                      TransitionArgs args) {
+        if (requested != null) {
+            releaseSelection(requested.selection);
+        }
         requested = new RequestedTransition();
         StateTreeTransitionResult transition = requested.transition;
         transition.sourceFrameId = sourceFrame.frameId;
@@ -1352,6 +1481,11 @@ public class StateTreeExecutionContext {
         final List<SelectionEvent> selectionEvents = new ArrayList<>();
         @Nullable
         ActiveState targetState;
+        /**
+         * Done with — entered or dropped: Unreal's shared selection let go, which the weak contexts made in it only point
+         * at weakly, so they find nothing in it any more.
+         */
+        boolean released;
 
         SelectStateResult copy() {
             SelectStateResult copy = new SelectStateResult();
@@ -1361,6 +1495,33 @@ public class StateTreeExecutionContext {
             copy.selectionEvents.addAll(selectionEvents);
             copy.targetState = targetState;
             return copy;
+        }
+
+        /** A frame made for it — not running yet — by id, or null: Unreal's {@code ITemporaryStorage::GetExecutionFrame}. */
+        @Nullable
+        StateTreeExecutionFrame temporaryFrame(int frameId) {
+            for (StateTreeExecutionFrame frame : temporaryFrames) {
+                if (frame.frameId == frameId) {
+                    return frame;
+                }
+            }
+            return null;
+        }
+
+        /** The frame selected before {@code frameId} — what it hangs from — or 0 for none. */
+        int parentFrameId(int frameId) {
+            int index = selectedFrames.indexOf(frameId);
+            return index > 0 ? selectedFrames.get(index - 1) : 0;
+        }
+
+        /** The handle the state selected under {@code stateId} has, or invalid: {@code ITemporaryStorage::GetStateHandle}. */
+        int handleOf(int stateId) {
+            for (ActiveState state : selectedStates) {
+                if (state.stateId() == stateId) {
+                    return state.handle();
+                }
+            }
+            return StateTreeStateHandle.INVALID;
         }
 
         void restore(SelectStateResult from) {
@@ -1389,11 +1550,24 @@ public class StateTreeExecutionContext {
         int selectionRules;
 
         SelectArgs withTarget(int target) {
+            SelectArgs copy = copy();
+            copy.targetState = target;
+            return copy;
+        }
+
+        /** The same with other selection rules — a linked asset's own (EC:7889-7890). */
+        SelectArgs withRules(int rules) {
+            SelectArgs copy = copy();
+            copy.selectionRules = rules;
+            return copy;
+        }
+
+        private SelectArgs copy() {
             SelectArgs copy = new SelectArgs();
             copy.activeStates = activeStates;
             copy.source = source;
             copy.targetTree = targetTree;
-            copy.targetState = target;
+            copy.targetState = targetState;
             copy.transitionEvent = transitionEvent;
             copy.fallback = fallback;
             copy.forced = forced;
@@ -1433,9 +1607,12 @@ public class StateTreeExecutionContext {
         static final IntView EMPTY = new IntView(new int[0], 0, 0);
     }
 
-    /** Unreal's {@code FSelectStateInternalArguments}. */
+    /**
+     * Unreal's {@code FSelectStateInternalArguments}; {@code tree} is the tree of the path's states — Unreal's path elements
+     * each carry theirs ({@code FStateHandleContext}), and past a Linked Asset state the path is in the asset's.
+     */
     private record InternalArgs(List<ActiveState> missingActiveStates, int missingSourceFrameId,
-                                List<ActiveState> missingSourceStates, IntView missingStatesToReachTarget) {
+                                List<ActiveState> missingSourceStates, StateTree tree, IntView missingStatesToReachTarget) {
     }
 
     /** The active path: every frame's states, root frame first. */
@@ -1449,8 +1626,21 @@ public class StateTreeExecutionContext {
         return path;
     }
 
-    /** EC:6600-6888 (spec B.3). */
+    /**
+     * EC:6600-6888 (spec B.3): the selection being made is the one a weak context made in it remembers — Unreal scopes it
+     * where each selection is made (EC:1520-1521, 2904, 5559).
+     */
     private boolean selectState(SelectArgs args, SelectStateResult result) {
+        SelectStateResult saved = processedSelection;
+        processedSelection = result;
+        try {
+            return selectStateBody(args, result);
+        } finally {
+            processedSelection = saved;
+        }
+    }
+
+    private boolean selectStateBody(SelectArgs args, SelectStateResult result) {
         if (!StateTreeStateHandle.isValid(args.targetState) || StateTreeStateHandle.isCompletion(args.targetState)) {
             return false;
         }
@@ -1561,7 +1751,7 @@ public class StateTreeExecutionContext {
                 done <= args.activeStates.size() ? args.activeStates.subList(done, args.activeStates.size()) : List.of(),
                 targetFrameId,
                 done <= sourceStates.size() ? sourceStates.subList(done, sourceStates.size()) : List.of(),
-                new IntView(path, 0, path.length));
+                tree, new IntView(path, 0, path.length));
         if (selectStateInternal(args, internal, result)) {
             return true;
         }
@@ -1584,7 +1774,7 @@ public class StateTreeExecutionContext {
         if (internal.missingStatesToReachTarget().size() == 0) {
             return true;
         }
-        StateTree tree = args.targetTree;
+        StateTree tree = internal.tree();
         int handle = internal.missingStatesToReachTarget().get(0);
         StateTreeCompactState state = tree.states[handle];
         if (!state.enabled) {
@@ -1665,12 +1855,27 @@ public class StateTreeExecutionContext {
                         && internal.missingActiveStates().get(0).frameId() == nextFrame.frameId;
                 boolean completed = nextFrame.status(handle).isCompleted();
                 boolean createNew = decideNew(args.selectionRules, inActive, isTarget, completed);
+                // EC:7115-7160: the asset a Linked Asset state runs — a kept one the asset its frame runs now, and kept only
+                // while its parameters are still that asset's
+                StateTree nextAsset = null;
                 if (state.type == StateType.LINKED_ASSET) {
-                    log.warning("StateTree: ⏳ linked asset states are not supported yet ('" + state.name + "').");
-                    return false;
+                    nextAsset = tree.linkedAsset(state);
+                    if (!createNew) {
+                        createNew = true;
+                        if (internal.missingActiveStates().size() > 1) {
+                            StateTreeExecutionFrame linkedFrame = findFrame(
+                                    internal.missingActiveStates().get(1).frameId(), result);
+                            if (linkedFrame != null) {
+                                nextAsset = linkedFrame.tree;
+                                StateTreePropertyBag parameters = stateParameters(nextFrame, handle);
+                                createNew = parameters == null || !nextAsset.defaultParameters.sameStruct(parameters);
+                            }
+                        }
+                    }
+                    // ⏳ overrides by tag (EC:7142-7159) come with 2b-2
                 }
                 updateSelectionParameters(nextParentFrame, nextFrame, state, handle);
-                List<StateTreeEvent.Shared> events = requiredEventCandidates(args, state, handle, isTarget,
+                List<StateTreeEvent.Shared> events = requiredEventCandidates(args, tree, state, handle, isTarget,
                         checkPrerequisites);
                 if (events.isEmpty()) {
                     return false;
@@ -1697,7 +1902,7 @@ public class StateTreeExecutionContext {
                     result.targetState = added;
                 }
                 InternalArgs next = new InternalArgs(
-                        createNew ? List.of() : tail(internal.missingActiveStates()), 0, List.of(),
+                        createNew ? List.of() : tail(internal.missingActiveStates()), 0, List.of(), tree,
                         isTarget ? IntView.EMPTY : internal.missingStatesToReachTarget().from(1));
                 for (StateTreeEvent.Shared event : events) {
                     boolean recorded = false;
@@ -1716,6 +1921,9 @@ public class StateTreeExecutionContext {
                     if (state.type == StateType.LINKED) {
                         // EC:7352-7356: target or not, on into its subtree — its own selection behavior is not read
                         ok = selectStateInternalLinked(args, next, result, tree, state, handle, createNew);
+                    } else if (state.type == StateType.LINKED_ASSET) {
+                        // EC:7357-7361: the same, into its asset
+                        ok = selectStateInternalLinkedAsset(args, next, result, tree, handle, nextAsset, createNew);
                     } else if (!isTarget) {
                         ok = selectStateInternal(args, next, result);
                     } else if (!args.forced) {
@@ -1803,7 +2011,7 @@ public class StateTreeExecutionContext {
         }
         result.selectedFrames.add(frame.frameId);
         InternalArgs inner = new InternalArgs(isNew ? List.of() : next.missingActiveStates(), frame.frameId, List.of(),
-                forcedPath ? next.missingStatesToReachTarget() : IntView.of(root));
+                tree, forcedPath ? next.missingStatesToReachTarget() : IntView.of(root));
         boolean ok = selectStateInternal(args, inner, result);
         if (!ok) {
             // ⏳ delegates: Unreal also drops the frame's listeners here (CleanFrame); the frame itself stays among the
@@ -1811,6 +2019,140 @@ public class StateTreeExecutionContext {
             result.selectedFrames.remove(result.selectedFrames.size() - 1);
         }
         return ok;
+    }
+
+    /**
+     * <b>On into a Linked Asset state's tree</b> — Unreal's {@code SelectStateInternal_LinkedAsset} (EC:7700-7915): the asset
+     * runs in a global frame of its own rooted at its first state, its global parameters the Linked Asset state's, its states
+     * selected by its own rules — "a transition outside the frame should not impact the current frame". A new frame's
+     * evaluators and global tasks start before its states are selected, so their data is there for the selection; they are
+     * stopped when they cannot start or no state of it can be selected. A kept Linked Asset state keeps its frame.
+     */
+    private boolean selectStateInternalLinkedAsset(SelectArgs args, InternalArgs next, SelectStateResult result,
+                                                   StateTree tree, int linkedAssetHandle, @Nullable StateTree asset,
+                                                   boolean createNew) {
+        if (asset == null) {
+            return false;
+        }
+        if (asset.states.length == 0 || !asset.isReadyToRun()) {
+            log.error("SelectStateInternal_LinkedAsset: The linked State Tree is invalid. '" + owner + "' using StateTree '"
+                    + tree + "'.");
+            return false;
+        }
+        int root = StateTreeStateHandle.ROOT;
+        boolean forcedPath = next.missingStatesToReachTarget().size() > 0 && args.forced;
+        if (forcedPath) {
+            // "In a force transition, the root could be different from what is expected."
+            if (next.tree() != asset) {
+                log.error("SelectStateInternal_LinkedAsset: The missing state is not from the same state tree. '" + owner
+                        + "' using StateTree '" + tree + "'.");
+                return false;
+            }
+            root = next.missingStatesToReachTarget().get(0);
+        }
+        if (!asset.hasCompatibleContextData(rootTree) || asset.schema.getClass() != tree.schema.getClass()) {
+            log.error("SelectStateInternal_LinkedAsset: The linked State Tree '" + asset + "' does not have compatible schema, "
+                    + "trying to select state " + asset.states[root].name + " from '" + stateStatus() + "'. '" + owner
+                    + "' using StateTree '" + tree + "'.");
+            return false;
+        }
+        if (preventRecursionCheck(asset, root, result)) {
+            log.error("SelectStateInternal_LinkedAsset: Trying to recursively enter subtree '" + asset.states[root].name
+                    + "' from '" + stateStatus() + "'. '" + owner + "' using StateTree '" + tree + "'.");
+            return false;
+        }
+        if (asset.frameIndexOfRoot(root) < 0) {
+            log.error("SelectStateInternal_LinkedAsset: The frame '" + asset.states[root].name + "' from '" + stateStatus()
+                    + "' does not exist. '" + owner + "' using StateTree '" + tree + "'.");
+            return false;
+        }
+        int rules = asset.stateSelectionRules;
+        StateTreeExecutionFrame frame = selectedFrameLinkedFrame(createNew, next.missingActiveStates(), asset, root, rules);
+        if (frame != null && !frame.hasRoot(asset, root)) {
+            if (args.forced) {
+                frame = null;
+            } else {
+                log.error("SelectStateInternal_LinkedAsset: The frame '" + asset.states[root].name + "' from '"
+                        + stateStatus() + "' does not have the same root as the active frame. '" + owner
+                        + "' using StateTree '" + tree + "'.");
+                return false;
+            }
+        }
+        boolean isNew = frame == null;
+        if (isNew) {
+            Object[] external = collectExternalData(asset);
+            if (external == null) {
+                // VeryVerbose in Unreal: "Cannot select state … because failed to collect external data for nested tree"
+                return false;
+            }
+            StateTreeExecutionFrame parent = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1), result);
+            if (parent == null) {
+                return false;
+            }
+            // L.28: the parameters it hands the asset must be the asset's root parameters — Unreal checks it as it lays the
+            // instance data out (EC:2506-2514) and refuses to Link a tree whose linked asset changed them (StateTree.cpp
+            // :1159-1171); an asset saved again since this tree was compiled fails here, cleanly
+            StateTreePropertyBag handed = parent.parametersOf(linkedAssetHandle, storage);
+            if (handed == null || !handed.sameStruct(asset.defaultParameters)) {
+                log.error("SelectStateInternal_LinkedAsset: The parameters on state '" + tree.states[linkedAssetHandle].name
+                        + "' does not match the linked asset parameters '" + asset + "'. Please recompile the StateTree "
+                        + "asset.");
+                return false;
+            }
+            frame = StateTreeExecutionFrame.linkedAsset(storage.generateUniqueId(), asset, root, parent, linkedAssetHandle);
+            frame.externalData = external;
+            result.temporaryFrames.add(frame);
+        }
+        result.selectedFrames.add(frame.frameId);
+        if (isNew) {
+            // "Start global tasks and evaluators temporarily, so that their data is available already during select."
+            StateTreeExecutionFrame parent = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result);
+            StateTreeRunStatus started = startTemporaryEvaluatorsAndGlobalTasks(parent, frame);
+            if (started != StateTreeRunStatus.RUNNING) {
+                // VeryVerbose in Unreal: "Cannot select state … because cannot start nested tree's … global tasks"
+                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, started);
+                result.selectedFrames.remove(result.selectedFrames.size() - 1);
+                return false;
+            }
+        }
+        InternalArgs inner = new InternalArgs(isNew ? List.of() : next.missingActiveStates(), frame.frameId, List.of(),
+                asset, forcedPath ? next.missingStatesToReachTarget() : IntView.of(root));
+        boolean ok = selectStateInternal(args.withRules(rules), inner, result);
+        if (!ok) {
+            if (isNew) {
+                StateTreeExecutionFrame parent = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2),
+                        result);
+                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, StateTreeRunStatus.STOPPED);
+            }
+            // ⏳ delegates: Unreal also drops the frame's listeners here (CleanFrame)
+            result.selectedFrames.remove(result.selectedFrames.size() - 1);
+        }
+        return ok;
+    }
+
+    /**
+     * Unreal's {@code StartTemporaryEvaluatorsAndGlobalTasks} (EC:4573-4581): a linked asset's frame's evaluators and global
+     * tasks started while it is being selected, as a change, the run going on.
+     */
+    private StateTreeRunStatus startTemporaryEvaluatorsAndGlobalTasks(@Nullable StateTreeExecutionFrame parent,
+                                                                      StateTreeExecutionFrame frame) {
+        StateTreeTransitionResult transition = new StateTreeTransitionResult();
+        transition.changeType = StateChangeType.CHANGED;
+        transition.currentRunStatus = StateTreeRunStatus.RUNNING;
+        return startGlobalsForFrame(parent, frame, transition);
+    }
+
+    /**
+     * Unreal's {@code StopTemporaryEvaluatorsAndGlobalTasks} (EC:4735-4745): what the selection started stopped — they could
+     * not all start, nothing of the asset could be selected, or another selection took this one's place.
+     */
+    private void stopTemporaryEvaluatorsAndGlobalTasks(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
+                                                       StateTreeRunStatus status) {
+        StateTreeTransitionResult transition = new StateTreeTransitionResult();
+        transition.targetState = StateTreeStateHandle.fromCompletionStatus(status);
+        transition.currentRunStatus = status;
+        transition.changeType = StateChangeType.CHANGED;
+        stopGlobalsForFrame(parent, frame, transition);
     }
 
     /**
@@ -1896,7 +2238,7 @@ public class StateTreeExecutionContext {
         }
         result.selectedStates.add(source0);
         boolean ok = selectStateInternal(args, new InternalArgs(tail(internal.missingActiveStates()), 0,
-                tail(internal.missingSourceStates()), internal.missingStatesToReachTarget().from(1)), result);
+                tail(internal.missingSourceStates()), internal.tree(), internal.missingStatesToReachTarget().from(1)), result);
         if (ok && completedAncestor && result.selectedStates.contains(source0)) {
             ok = false;
         }
@@ -1910,14 +2252,16 @@ public class StateTreeExecutionContext {
      * EC:7206-7255 (spec B.6): the events a state with a required event could be entered with; a single null when none is
      * needed, or none matched and prerequisites are not checked.
      */
-    private List<StateTreeEvent.Shared> requiredEventCandidates(SelectArgs args, StateTreeCompactState state, int handle,
-                                                                boolean isTarget, boolean checkPrerequisites) {
+    private List<StateTreeEvent.Shared> requiredEventCandidates(SelectArgs args, StateTree tree, StateTreeCompactState state,
+                                                                int handle, boolean isTarget, boolean checkPrerequisites) {
         List<StateTreeEvent.Shared> list = new ArrayList<>();
         if (!state.hasRequiredEventToEnter) {
             list.add(null);
             return list;
         }
-        boolean canUseTransitionEvent = args.transitionEvent != null && args.targetState == handle && isTarget;
+        // the transition's own target, of its tree (EC:7213-7215): never a linked root (L.27)
+        boolean canUseTransitionEvent = args.transitionEvent != null && args.targetTree == tree && args.targetState == handle
+                && isTarget;
         if (canUseTransitionEvent && state.requiredEventToEnter.matches(args.transitionEvent.get())) {
             list.add(args.transitionEvent);
             return list;
@@ -2049,7 +2393,7 @@ public class StateTreeExecutionContext {
     }
 
     private static InternalArgs childArgs(InternalArgs next, int child) {
-        return new InternalArgs(next.missingActiveStates(), 0, List.of(), IntView.of(child));
+        return new InternalArgs(next.missingActiveStates(), 0, List.of(), next.tree(), IntView.of(child));
     }
 
     /** EC:8150-8285 (spec B.8.7). */
@@ -2380,9 +2724,13 @@ public class StateTreeExecutionContext {
             }
             if (!frameCommon) {
                 exec.activeFrames.remove(fi);
-                // its states' data goes with it; its globals are told as a transition gives them up (updateInstanceData)
-                // or the tree ends (clearFrames)
+                // its states' data goes with it, and in a transition a linked asset's frame's own globals' (E4); globals a
+                // frame for another root took over are told as the transition gives them up (updateInstanceData), the rest
+                // as the tree ends (clearFrames)
                 frame.dropStates();
+                if (selection != null && !globalsInUse(frame.globalInstances, selection)) {
+                    frame.dropOwnGlobals();
+                }
             }
         }
     }
@@ -2474,7 +2822,8 @@ public class StateTreeExecutionContext {
 
     /** EC:2374-2729 (spec C.2): kept states keep their data, new ones get the tree's defaults, the rest goes. */
     private void updateInstanceData(SelectStateResult selection) {
-        for (ActiveState s : selection.selectedStates) {
+        for (int i = 0; i < selection.selectedStates.size(); i++) {
+            ActiveState s = selection.selectedStates.get(i);
             StateTreeExecutionFrame frame = findFrame(s.frameId(), selection);
             if (frame == null) {
                 continue;
@@ -2495,10 +2844,17 @@ public class StateTreeExecutionContext {
                     // read the Linked state's
                     data.parameters = null;
                 } else {
-                    // EC:2603-2668: a new state takes the parameters its selection made
+                    // EC:2603-2668: a new state takes the parameters its selection made; a Linked Asset state that has
+                    // none (kept, or made again while active, L.7) the asset's below it, as they are by default
                     StateTreePropertyBag temporary = storage.consumeTemporaryParameters(frame.frameId, s.handle());
                     if (temporary != null) {
                         data.parameters = temporary;
+                    } else if (frame.tree.states[s.handle()].type == StateType.LINKED_ASSET
+                            && i + 1 < selection.selectedStates.size()) {
+                        StateTreeExecutionFrame below = findFrame(selection.selectedStates.get(i + 1).frameId(), selection);
+                        if (below != null) {
+                            data.parameters = below.tree.defaultParameters.copy();
+                        }
                     }
                 }
                 frame.stateData.put(s.stateId(), data);
@@ -2855,6 +3211,15 @@ public class StateTreeExecutionContext {
         return currentFrame;
     }
 
+    /**
+     * Unreal's {@code GetCurrentlyProcessedStateSelection} (EC:4303-4309): the selection being made, else the requested
+     * transition's — "use the current transition request first (for linked frame)".
+     */
+    @Nullable
+    SelectStateResult currentlyProcessedStateSelection() {
+        return processedSelection != null ? processedSelection : requested != null ? requested.selection : null;
+    }
+
     int currentlyProcessedNodeIndex() {
         return currentNode != null ? currentNode.nodeIndex : -1;
     }
@@ -2988,13 +3353,15 @@ public class StateTreeExecutionContext {
         return storage.executionRuntimeData(currentFrame != null ? currentFrame.tree : rootTree, node.nodeIndex);
     }
 
-    /** An item of external data a node linked — Unreal's {@code GetExternalData}. */
+    /**
+     * An item of external data a node linked — Unreal's {@code GetExternalData} (ECH:671-697): the one of the tree of the frame
+     * being processed, a linked asset's its own.
+     */
     @SuppressWarnings("unchecked")
     public <T> T getExternalData(StateTreeLinker.Handle<T> handle) {
-        if (!externalCollected) {
-            collectExternalData();
-        }
-        return handle.index() < externalData.length ? (T) externalData[handle.index()] : null;
+        Object[] data = currentFrame != null && currentFrame.externalData != null ? currentFrame.externalData
+                : collectExternalData(currentFrame != null ? currentFrame.tree : rootTree);
+        return data != null && handle.index() < data.length ? (T) data[handle.index()] : null;
     }
 
     /** The state being processed, or invalid — Unreal's {@code GetCurrentlyProcessedState}. */
@@ -3235,7 +3602,10 @@ public class StateTreeExecutionContext {
                 return handle.index() < contextData.length ? contextData[handle.index()] : null;
             }
             case EXTERNAL -> {
-                return handle.index() < externalData.length ? externalData[handle.index()] : null;
+                // the frame's tree's (Unreal's ExternalDataBaseIndex, EC:2813-2815)
+                Object[] external = frame != null && frame.externalData != null ? frame.externalData
+                        : collectExternalData(frame != null ? frame.tree : rootTree);
+                return external != null && handle.index() < external.length ? external[handle.index()] : null;
             }
             case GLOBAL_PARAMETER -> {
                 return frame != null ? frame.globalParameters(storage) : storage.globalParameters;

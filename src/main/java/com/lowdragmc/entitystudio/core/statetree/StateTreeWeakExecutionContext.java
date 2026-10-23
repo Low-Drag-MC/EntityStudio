@@ -30,6 +30,11 @@ public final class StateTreeWeakExecutionContext {
     final int stateId;
     /** -1 when made outside every node. */
     final int nodeIndex;
+    /**
+     * The selection being made or entered when it was made — Unreal's {@code TemporaryStorage}: where its frame is found
+     * while that is not running yet (a linked asset's, started before its states are selected).
+     */
+    final WeakReference<StateTreeExecutionContext.SelectStateResult> temporaryStorage;
 
     private StateTreeWeakExecutionContext() {
         this.owner = new WeakReference<>(null);
@@ -38,6 +43,7 @@ public final class StateTreeWeakExecutionContext {
         this.frameId = 0;
         this.stateId = 0;
         this.nodeIndex = -1;
+        this.temporaryStorage = new WeakReference<>(null);
     }
 
     /** {@code StateTreeAsyncExecutionContext.cpp:499-511}. */
@@ -55,6 +61,7 @@ public final class StateTreeWeakExecutionContext {
             this.stateId = 0;
             this.nodeIndex = -1;
         }
+        this.temporaryStorage = new WeakReference<>(context.currentlyProcessedStateSelection());
     }
 
     @Nullable

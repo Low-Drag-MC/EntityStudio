@@ -65,6 +65,9 @@ public final class StateTreeCompactState {
 
     /** A Linked state's subtree. */
     int linkedState = StateTreeStateHandle.INVALID;
+    /** A Linked Asset state's asset, by its reference — found through {@link StateTree#linkedAsset} each time. */
+    @Nullable
+    String linkedAsset;
 
     public String name() {
         return name;
