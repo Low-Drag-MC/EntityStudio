@@ -67,7 +67,8 @@ import java.util.UUID;
  *   node:        {id, type: "es:delay", [name], [node: {…}], [data: {…}], [indent], [operand],
  *                 [enabled], [completion] (where they differ from the class's own), [evaluation]}
  *   state:       {id, name, parametersId, [description], [tag], [type], [selection], [completion], [subtree: link],
- *                 [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters], [prerequisites: 0b],
+ *                 [asset: "ns:path"], [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters],
+ *                 [overrides: ["uuid"]] (the parameters a Linked / Linked Asset state sets itself), [prerequisites: 0b],
  *                 [hasRequiredEvent: 1b], [requiredEvent: event], [weight], [enabled: 0b], [color: uuid], [expanded: 0b],
  *                 [enterConditions], [tasks], [considerations],
  *                 [singleTask: node], [transitions], [children]}
@@ -86,7 +87,8 @@ import java.util.UUID;
  * on its own (an entity — {@link StateTreeStructs#isObjectReference}) saves no value, as nothing in a file can point at one
  * (a class is saved). A field that does not read is said once and does not cost the rest of the tree ({@link #readFields}).
  *
- * <p>A Linked Asset state's tree is not saved yet: the second cut (doc 52 §2.2 point 7) brings linked assets.
+ * <p>A Linked Asset state's tree is saved as the asset's reference ({@code asset}), found in the library each time the
+ * tree is compiled and each time the state is entered (doc 52 §4.19.2).
  */
 public final class StateTreeCodec {
 
@@ -411,6 +413,9 @@ public final class StateTreeCodec {
         if (state.linkedSubtree.linkType != TransitionType.NONE) {
             tag.put("subtree", writeLink(state.linkedSubtree));
         }
+        if (state.linkedAsset != null) {
+            tag.putString("asset", state.linkedAsset);
+        }
         // both kept, as Unreal's: the rate stays set while its switch is off
         if (state.hasCustomTickRate) {
             tag.putBoolean("hasTickRate", true);
@@ -423,6 +428,13 @@ public final class StateTreeCodec {
         }
         if (state.parameters.size() > 0) {
             tag.put("parameters", writeBagEntries(state.parameters));
+        }
+        if (!state.parameterOverrides.isEmpty()) {
+            ListTag overrides = new ListTag();
+            for (UUID id : state.parameterOverrides) {
+                overrides.add(StringTag.valueOf(id.toString()));
+            }
+            tag.put("overrides", overrides);
         }
         if (!state.checkPrerequisitesWhenActivatingChildDirectly) {
             tag.putBoolean("prerequisites", false);
@@ -792,10 +804,19 @@ public final class StateTreeCodec {
                 SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER);
         state.tasksCompletion = readEnum(tag, "completion", TasksCompletion.class, TasksCompletion.ANY);
         state.linkedSubtree = readLink(tag.getCompound("subtree"));
+        if (tag.contains("asset", Tag.TAG_STRING)) {
+            state.linkedAsset = tag.getString("asset");
+        }
         state.hasCustomTickRate = tag.getBoolean("hasTickRate");
         state.customTickRate = tag.getFloat("tickRate");
         state.copyParameterBindingsOnTick = tag.getBoolean("copyParametersOnTick");
         readBagEntries(tag.getCompound("parameters"), state.parameters);
+        for (Tag id : tag.getList("overrides", Tag.TAG_STRING)) {
+            UUID override = parseUuid(id.getAsString());
+            if (override != null && !state.parameterOverrides.contains(override)) {
+                state.parameterOverrides.add(override);
+            }
+        }
         state.checkPrerequisitesWhenActivatingChildDirectly = !tag.contains("prerequisites", Tag.TAG_BYTE)
                 || tag.getBoolean("prerequisites");
         state.hasRequiredEventToEnter = tag.getBoolean("hasRequiredEvent");

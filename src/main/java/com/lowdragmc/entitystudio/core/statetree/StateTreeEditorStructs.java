@@ -102,6 +102,29 @@ public final class StateTreeEditorStructs {
         return out;
     }
 
+    /**
+     * Whether a Linked Asset state's bindings keep a linked override from running another tree in its place — Unreal's
+     * {@code bCanOverrideLinkedAssetAtRuntime} made false ({@code StateTreeCompiler.cpp:935-951}) and the Details warning
+     * "Override will be disabled because of the binding(s)." ({@code StateTreeStateDetails.cpp:513-534}): it has a tag (an
+     * override finds it by), and a binding into one of its own structs ({@code VisitStateBindings}) reads or writes its
+     * parameters.
+     */
+    public static boolean linkedAssetOverrideDisabled(StateTreeEditorData data, StateTreeEditorState state) {
+        if (state.type != StateType.LINKED_ASSET || !state.tag.isValid()) {
+            return false;
+        }
+        for (Struct struct : ofState(data, state)) {
+            for (StateTreeEditorPropertyBinding binding : data.bindings) {
+                if (struct.id().equals(binding.targetPath().structId())
+                        && (state.parametersId.equals(binding.sourcePath().structId())
+                        || state.parametersId.equals(binding.targetPath().structId()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** The functions bound into {@code node}, then — when it is of the list's kind — the node itself. */
     private static void addNode(List<Struct> out, StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node,
                                 boolean ofKind, Source kind, StateTreeEditorState state,

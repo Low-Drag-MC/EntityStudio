@@ -14,10 +14,11 @@ import java.util.function.Consumer;
 /**
  * <b>What every edit of a tree is followed by</b> — Unreal's {@code ValidateStateTree}
  * ({@code StateTreeEditingSubsystem.cpp:121-384}, run by every {@code UpdateAsset}): the states' parents set again,
- * duplicated ids made unique, a bag node's data made its node's layout again, bindings following renamed properties and
- * those into what is gone dropped, link names caught up with the states they name, what the schema forbids cleared, the
- * theme colours kept whole. It never fixes what an author should see is broken: a binding whose <i>source</i> is gone stays
- * (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state that is gone keeps its id.
+ * duplicated ids made unique, a bag node's data made its node's layout again, linked states' parameters made what they
+ * link again, bindings following renamed properties and those into what is gone dropped, link names caught up with the
+ * states they name, what the schema forbids cleared, the theme colours kept whole. It never fixes what an author should
+ * see is broken: a binding whose <i>source</i> is gone stays (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings}
+ * is off), a transition to a state that is gone keeps its id.
  */
 public final class StateTreeEditorValidation {
 
@@ -25,15 +26,19 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Runs every step in Unreal's order but for two: bag nodes are made their layout first (Unreal does it at load,
-     * {@code CallPostLoadOnNodes}), and bindings are updated before the invalid ones are dropped — Unreal drops then
-     * updates ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here the dropping sees
-     * renames already followed, so the same bindings go.
+     * Runs every step in Unreal's order but for three: bag nodes are made their layout first (Unreal does it at load,
+     * {@code CallPostLoadOnNodes}); linked states' parameters follow what they link before the bindings are looked at —
+     * Unreal makes them follow as it happens ({@code OnStateParametersChanged}, {@code StateTreeEditorMode.cpp:137-158}; a
+     * linked asset's compile, {@code StateTreeState.cpp:115-121}), before the edit's validation, so a binding into a
+     * parameter that went is dropped by that same validation; and bindings are updated before the invalid ones are dropped —
+     * Unreal drops then updates ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here the
+     * dropping sees renames already followed, so the same bindings go.
      */
     public static void validate(StateTreeEditorData data) {
         data.reparentStates();
         fixDuplicateIds(data);
         refreshNodeBags(data);
+        updateLinkedStateParameters(data);
         updateBindings(data);
         removeInvalidBindings(data);
         refreshLinkNames(data);
@@ -305,6 +310,25 @@ public final class StateTreeEditorValidation {
                 link.name = target.name;
             }
         }
+    }
+
+    /**
+     * Unreal's {@code UpdateLinkedStateParameters} ({@code StateTreeEditingSubsystem.cpp:283-296}): every Linked and Linked
+     * Asset state's parameters made what it links again ({@link StateTreeEditorOps#updateParametersFromLinkedSubtree}) — a
+     * subtree's parameter added, renamed, retyped or taken away, an asset compiled with others; a Linked state whose subtree
+     * is gone has none. ⚠️ A Linked Asset state whose asset is named but not found now keeps what it has: Unreal's pointer
+     * is null only once the asset is gone, our reference also finds nothing while the asset is not on this side, does not
+     * compile, or is being compiled further up (assets linking each other) — clearing then would lose its overrides.
+     */
+    public static void updateLinkedStateParameters(StateTreeEditorData data) {
+        data.forEachState(state -> {
+            boolean follows = state.type == StateTreeTypes.StateType.LINKED
+                    || state.type == StateTreeTypes.StateType.LINKED_ASSET
+                    && (state.linkedAsset == null || data.assets.get(state.linkedAsset) != null);
+            if (follows) {
+                StateTreeEditorOps.updateParametersFromLinkedSubtree(data, state);
+            }
+        });
     }
 
     /**

@@ -180,11 +180,19 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * A state's Type changed ({@code StateTreeState.cpp:200-224}): a Group has no tasks; a Linked or Linked Asset state is
-     * entered itself and has no tasks; only a Linked state keeps a subtree link, only a Linked Asset one an asset. The single
-     * task is left as it is, as Unreal leaves it.
+     * A state's Type changed ({@code StateTreeState.cpp:125-148, 200-240}): one that was Linked or Linked Asset has its
+     * parameters and overrides cleared first; a Group has no tasks; a Linked or Linked Asset state is entered itself, has no
+     * tasks and its parameters follow what it links (their layout fixed — it follows the type, no flag); only a Linked state
+     * keeps a subtree link, only a Linked Asset one an asset. The single task is left as it is, as Unreal leaves it.
      */
-    public static void setType(StateTreeEditorState state, StateTreeTypes.StateType type) {
+    public static void setType(StateTreeEditorData data, StateTreeEditorState state, StateTreeTypes.StateType type) {
+        if (state.type == type) {
+            return;
+        }
+        if (state.type == StateTreeTypes.StateType.LINKED || state.type == StateTreeTypes.StateType.LINKED_ASSET) {
+            state.parameters.clear();
+            state.parameterOverrides.clear();
+        }
         state.type = type;
         switch (type) {
             case GROUP -> state.tasks.clear();
@@ -200,6 +208,9 @@ public final class StateTreeEditorOps {
         }
         if (type != StateTreeTypes.StateType.LINKED_ASSET) {
             state.linkedAsset = null;
+        }
+        if (type == StateTreeTypes.StateType.LINKED || type == StateTreeTypes.StateType.LINKED_ASSET) {
+            updateParametersFromLinkedSubtree(data, state);
         }
     }
 

@@ -305,7 +305,8 @@ final class StateTreeDetailsPanel extends UIElement {
                     get(s -> s.type, StateType.STATE),
                     value -> {
                         setAll("es.state_tree.editor.undo.set_property",
-                                (StateTreeEditorState s, StateType v) -> StateTreeEditorOps.setType(s, v)).accept(value);
+                                (StateTreeEditorState s, StateType v) -> StateTreeEditorOps.setType(data(), s, v))
+                                .accept(value);
                         requestRebuild();
                     }, StateType.STATE, true, types, StateTreeTexts::enumKey));
             if (state.type == StateType.STATE || state.type == StateType.SUBTREE) {
@@ -322,7 +323,8 @@ final class StateTreeDetailsPanel extends UIElement {
                             StateTreeEditorState s = first();
                             return s == null ? new StateTreeStateLink() : s.linkedSubtree;
                         }, link -> setAll("es.state_tree.editor.undo.set_transition_to",
-                                (StateTreeEditorState s, StateTreeStateLink v) -> s.linkedSubtree = v).accept(link)));
+                                (StateTreeEditorState s, StateTreeStateLink v) -> StateTreeEditorOps.setLinkedState(data(), s, v))
+                                .accept(link)));
             }
             if (single && StateTreeEditorSettings.displayIds()) {
                 // Display Nodes IDs: the state's id, last in State (StateTreeStateDetails.cpp:117-121)

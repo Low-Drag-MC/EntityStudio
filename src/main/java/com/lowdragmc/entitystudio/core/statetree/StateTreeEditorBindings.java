@@ -1231,15 +1231,32 @@ public final class StateTreeEditorBindings {
     // the reset arrow
     // =====================================================================================================================
 
-    /** What the row holds when nothing set it: a parameter's type's own value, a node's data as a new node has it. */
+    /**
+     * What the row holds when nothing set it: a parameter's type's own value, a node's data as a new node has it. A Linked or
+     * Linked Asset state's parameter — Unreal's {@code FPropertyBagInstanceDataDetails::IsDefaultValue} / {@code ResetToDefault}
+     * ({@code PropertyBagDetails.cpp:2455-2540}) — goes back to the value it follows, and only one set here as a whole:
+     * one that is not, or an element of one, has none to go back to (MISSING).
+     */
     public static Object defaultAt(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
         if (target == null) {
             return StateTreePropertyAccess.MISSING;
         }
         if (target.struct().kind() == Source.STATE_PARAMETER) {
-            return targetPath.segments().size() == 1 && target.type() != null ? target.type().defaultValue()
-                    : StateTreePropertyAccess.MISSING;
+            if (targetPath.segments().size() != 1 || target.type() == null) {
+                return StateTreePropertyAccess.MISSING;
+            }
+            StateTreeEditorState state = target.struct().state();
+            boolean linked = state != null && (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET);
+            if (!linked) {
+                return target.type().defaultValue();
+            }
+            PropertyBindingPath.Segment segment = targetPath.segments().getFirst();
+            StateTreePropertyBag.Entry own = state.parameters.entryFor(segment.name(), segment.id());
+            StateTreePropertyBag followed = StateTreeEditorOps.defaultParameters(data, state);
+            StateTreePropertyBag.Entry entry = own == null || followed == null || segment.arrayIndex() >= 0
+                    || !state.parameterOverrides.contains(own.id()) ? null : followed.entry(own.id());
+            return entry != null ? entry.value() : StateTreePropertyAccess.MISSING;
         }
         StateTreeEditorNode<?> node = target.struct().node();
         Object fresh = node == null || node.getNode() == null ? null : StateTreeEditorNode.defaultInstanceData(node.getNode());

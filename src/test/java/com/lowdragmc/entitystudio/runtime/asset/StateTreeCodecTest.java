@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
@@ -280,6 +281,12 @@ class StateTreeCodecTest {
         Reporter single = new Reporter();
         single.name = "Single";
         b.singleTask = new StateTreeEditorNode<>(single);
+        StateTreeEditorState c = root.addChildState("C");
+        c.type = StateType.LINKED_ASSET;
+        c.linkedAsset = "estest:codec/linked";
+        c.parameters.add("Shared", int.class).set("Shared", 3);
+        c.parameters.add("Followed", int.class);
+        c.parameterOverrides.add(c.parameters.entry("Shared").id());
         StateTreeEditorTransition transition = root.addTransition(TransitionTrigger.ON_EVENT,
                 GameplayTag.of("Test.StateTree.Codec.Go"), TransitionType.GOTO_STATE, b);
         transition.priority = TransitionPriority.HIGH;
@@ -384,6 +391,13 @@ class StateTreeCodecTest {
         assertTrue(b.tasks.isEmpty());
         assertEquals("Single", b.singleTask.getNode().name);
         assertEquals(original.subTrees.get(0).children.get(1).singleTask.id, b.singleTask.id);
+        StateTreeEditorState c = root.children.get(2);
+        assertEquals(StateType.LINKED_ASSET, c.type);
+        assertEquals("estest:codec/linked", c.linkedAsset, "the linked asset, by its reference");
+        assertEquals(List.of(originalRoot.children.get(2).parameters.entry("Shared").id()), c.parameterOverrides,
+                "the parameters it sets itself, by their ids");
+        assertEquals(List.of(c.parameters.entry("Shared").id()), c.parameterOverrides, "which are its parameters' ids");
+        assertEquals(3, c.parameters.get("Shared"));
 
         StateTreeEditorTransition transition = root.transitions.get(0);
         assertEquals(originalRoot.transitions.get(0).id, transition.id);
@@ -407,6 +421,44 @@ class StateTreeCodecTest {
 
         assertEquals(original.bindings, read.bindings);
         assertTrue(read.bindings.get(1).output());
+    }
+
+    /**
+     * {@code ue-linked-states-editor.md} §9: a Linked state copied — the clipboard is {@link StateTreeCodec#writeStates} —
+     * keeps the parameters it sets itself: pasted into its own tree without its subtree, it still links that subtree and
+     * keeps them; pasted into another tree, where that subtree is not, it has none, as Unreal's.
+     */
+    @Test
+    void aLinkedStateCopiedKeepsWhatItSetsWhereItsSubtreeIsAndHasNoneElsewhere() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState subtree = data.addSubTree("Subtree", StateType.SUBTREE);
+        subtree.parameters.add("P", int.class).set("P", 10);
+        StateTreeEditorState linked = root.addChildState("Linked");
+        StateTreeEditorOps.setType(data, linked, StateType.LINKED);
+        StateTreeEditorOps.setLinkedState(data, linked, StateTreeStateLink.to(subtree));
+        UUID p = subtree.parameters.entry("P").id();
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, p, true);
+        linked.parameters.set("P", 30);
+        CompoundTag clipboard = StateTreeCodec.writeStates(List.of(linked), List.of());
+
+        StateTreeCodec.StatesFragment pasted = StateTreeCodec.readStates(clipboard);
+        StateTreeEditorOps.reidentify(pasted.states(), pasted.bindings());
+        StateTreeEditorState copy = pasted.states().getFirst();
+        root.children.add(copy);
+        StateTreeEditorValidation.validate(data);
+        assertTrue(!linked.id.equals(copy.id), "a state of its own");
+        assertEquals(subtree.id, copy.linkedSubtree.id, "linking the subtree it linked");
+        assertEquals(List.of(p), copy.parameterOverrides);
+        assertEquals(30, copy.parameters.get("P"), "what it set itself kept");
+
+        StateTreeEditorData other = new StateTreeEditorData();
+        StateTreeCodec.StatesFragment elsewhere = StateTreeCodec.readStates(clipboard);
+        StateTreeEditorOps.reidentify(elsewhere.states(), elsewhere.bindings());
+        other.addSubTree("Root").children.add(elsewhere.states().getFirst());
+        StateTreeEditorValidation.validate(other);
+        assertEquals(0, elsewhere.states().getFirst().parameters.size(), "its subtree not there: none");
+        assertTrue(elsewhere.states().getFirst().parameterOverrides.isEmpty());
     }
 
     @Test

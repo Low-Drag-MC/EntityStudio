@@ -368,6 +368,252 @@ class StateTreeParameterOpsTest {
         assertTrue(linked.parameterOverrides.isEmpty());
     }
 
+    // ---- linked states as the tree is edited (doc 52 §4.19.6, 2c-1) ----
+
+    /**
+     * Unreal's {@code UpdateLinkedStateParameters} (StateTreeEditingSubsystem.cpp:283-296): validating the tree makes a Linked
+     * state's parameters what its subtree has now — one added, one renamed (its override and value kept, by id).
+     */
+    @Test
+    void validatingMakesALinkedStatesParametersItsSubtreesAgain() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        linked.parameters.set("P", 30);
+        subtreeParameters(data).add("R", int.class).set("R", 5);
+        subtreeParameters(data).rename("P", "Renamed");
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("Renamed", "Q", "R"), names(linked.parameters));
+        assertTrue(linked.parameters.sameStruct(subtreeParameters(data)));
+        assertEquals(30, linked.parameters.get("Renamed"), "its own value, by the property's id");
+        assertEquals(5, linked.parameters.get("R"));
+    }
+
+    /**
+     * Unreal makes a Linked state follow its subtree's parameters as they change (OnStateParametersChanged,
+     * StateTreeEditorMode.cpp:137-158), before the edit's validation drops the bindings that no longer resolve: a binding into
+     * a parameter the subtree took away goes with that same validation.
+     */
+    @Test
+    void aBindingIntoAParameterTheSubtreeTookAwayGoesWithTheSameValidation() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        data.rootParameters.add("Source", int.class);
+        data.addPropertyBinding(data.rootParametersId, "Source", linked.parametersId, "Q");
+        subtreeParameters(data).remove("Q");
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("P"), names(linked.parameters));
+        assertTrue(data.bindings.isEmpty());
+    }
+
+    /**
+     * The same for a Linked Asset state whose asset compiled without a parameter it is bound into: one validation — the
+     * editor's, or the game's before it compiles the tree — and the tree compiles; Unreal's re-syncs as the asset compiles
+     * (StateTreeState.cpp:115-121), before the tree's next validation.
+     */
+    @Test
+    void aTreeWhoseLinkedAssetLostABoundParameterCompilesAfterOneValidation() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData asset = StateTreeTestSupport.newEditorData();
+        asset.rootParameters.add("P", int.class);
+        asset.rootParameters.add("Q", int.class);
+        asset.addSubTree("AssetRoot");
+        assets.compile("asset", asset);
+        StateTreeEditorData data = assets.adopt("tree", StateTreeTestSupport.newEditorData());
+        data.rootParameters.add("Source", int.class);
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        data.addPropertyBinding(data.rootParametersId, "Source", state.parametersId, "Q");
+        StateTreeTestSupport.compile(data);
+
+        asset.rootParameters.remove("Q");
+        assets.compile("asset", asset);
+        StateTreeEditorValidation.validate(data);
+        assertTrue(data.bindings.isEmpty(), "the binding into Q gone with the validation that took Q away");
+        StateTreeTestSupport.compile(data);
+    }
+
+    /**
+     * A Linked Asset state's parameters are its asset's root parameters as it compiles now ({@code GetDefaultParameters},
+     * StateTreeState.cpp:545-551): picked, and again as the tree is validated once the asset has others.
+     */
+    @Test
+    void aLinkedAssetStatesParametersAreItsAssetsAndFollowItsNextCompile() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData asset = StateTreeTestSupport.newEditorData();
+        asset.rootParameters.add("P", int.class).set("P", 4);
+        asset.addSubTree("AssetRoot");
+        assets.compile("asset", asset);
+
+        StateTreeEditorData data = assets.adopt("tree", StateTreeTestSupport.newEditorData());
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        assertTrue(state.parameters.sameStruct(asset.rootParameters), "the asset's root parameters, ids too");
+        assertEquals(4, state.parameters.get("P"));
+
+        asset.rootParameters.add("Q", int.class).set("Q", 6);
+        assets.compile("asset", asset);
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("P", "Q"), names(state.parameters));
+        assertEquals(6, state.parameters.get("Q"));
+    }
+
+    /**
+     * Unreal's reset arrow on a linked state's parameter ({@code FPropertyBagInstanceDataDetails::IsDefaultValue} /
+     * {@code ResetToDefault}, PropertyBagDetails.cpp:2455-2540): only a parameter set here has one, back to the value it
+     * follows — not the type's — and an element of a list has none; a state's own parameter keeps its type's default.
+     */
+    @Test
+    void aLinkedParametersDefaultIsTheValueItFollows() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        PropertyBindingPath p = PropertyBindingPath.parse(linked.parametersId, "P");
+        assertEquals(StateTreePropertyAccess.MISSING, StateTreeEditorBindings.defaultAt(data, p), "not set here: none");
+        linked.parameters.set("P", 30);
+        assertFalse(StateTreeEditorBindings.differsFromDefault(data, p), "however it reads, until it is set here");
+        assertFalse(StateTreeEditorBindings.resetToDefault(data, p));
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "P"), true);
+        assertEquals(10, StateTreeEditorBindings.defaultAt(data, p), "set here: the subtree's 10, not an int's 0");
+        assertTrue(StateTreeEditorBindings.differsFromDefault(data, p));
+        assertTrue(StateTreeEditorBindings.resetToDefault(data, p));
+        assertEquals(10, linked.parameters.get("P"));
+        assertTrue(linked.parameterOverrides.contains(idOf(data, "P")), "reset, still set here — as Unreal's");
+
+        subtreeParameters(data).add("L", StateTreePropertyType.listOf(Integer.class)).set("L", List.of(1, 2));
+        StateTreeEditorValidation.validate(data);
+        StateTreeEditorOps.setParametersPropertyOverridden(data, linked, idOf(data, "L"), true);
+        linked.parameters.set("L", new java.util.ArrayList<>(List.of(5, 2)));
+        PropertyBindingPath element = PropertyBindingPath.parse(linked.parametersId, "L[0]");
+        assertEquals(StateTreePropertyAccess.MISSING, StateTreeEditorBindings.defaultAt(data, element),
+                "an element: none of its own");
+        assertFalse(StateTreeEditorBindings.resetToDefault(data, element));
+        assertTrue(StateTreeEditorBindings.resetToDefault(data, PropertyBindingPath.parse(linked.parametersId, "L")));
+        assertEquals(List.of(1, 2), linked.parameters.get("L"), "the list as a whole back to the subtree's");
+
+        StateTreeEditorState root = data.subTrees.getFirst();
+        root.parameters.add("Own", int.class).set("Own", 8);
+        assertEquals(0, StateTreeEditorBindings.defaultAt(data, PropertyBindingPath.parse(root.parametersId, "Own")),
+                "a state's own parameter: its type's");
+    }
+
+    /**
+     * What turns a Linked Asset state's linked override off — the compiler's {@code bCanOverrideLinkedAssetAtRuntime} and the
+     * Details warning (StateTreeStateDetails.cpp:513-534): a tag, and a binding into one of its structs to or from its
+     * parameters; not without a tag, not on a Linked state.
+     */
+    @Test
+    void aTaggedLinkedAssetStatesOverrideIsOffOnceABindingTouchesItsParameters() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.rootParameters.add("Source", int.class);
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        state.type = StateTreeTypes.StateType.LINKED_ASSET;
+        state.parameters.add("P", int.class);
+        StateTreeEditorNode<StateTreeTestFixtures.CondPrintValue> condition = state.addEnterCondition(
+                new StateTreeTestFixtures.CondPrintValue("Condition"));
+        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "no tag, no binding");
+
+        data.addPropertyBinding(data.rootParametersId, "Source", state.parametersId, "P");
+        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "no tag: no override finds it");
+        state.tag = StateTreeTestSupport.TAG1;
+        assertTrue(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "bound to");
+
+        data.bindings.clear();
+        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "nothing bound");
+        data.addPropertyBinding(state.parametersId, "P", condition.id, "value");
+        assertTrue(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "bound from, into its condition");
+
+        state.type = StateTreeTypes.StateType.LINKED;
+        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state), "a Linked state has none to turn off");
+
+        state.type = StateTreeTypes.StateType.LINKED_ASSET;
+        data.bindings.clear();
+        StateTreeEditorNode<StateTreeTestFixtures.PrintValue> childTask = state.addChildState("Child")
+                .addTask(new StateTreeTestFixtures.PrintValue("ChildTask"));
+        data.addPropertyBinding(state.parametersId, "P", childTask.id, "value");
+        assertFalse(StateTreeEditorStructs.linkedAssetOverrideDisabled(data, state),
+                "a binding into a state below it is not one of its own (StateTreeEditorData.cpp:1613-1637)");
+    }
+
+    /**
+     * ⚠️ Not Unreal's: a Linked Asset state whose asset is named but not found now — not on this side, not compiling, being
+     * compiled further up — keeps its parameters and overrides through validation, where Unreal's pointer is null only once
+     * the asset is gone; a Linked state whose subtree is gone has none, as Unreal's (StateTreeState.cpp:489-492), its link
+     * keeping the id and name it had.
+     */
+    @Test
+    void aLinkedAssetNotFoundNowKeepsItsParametersAndALinkedStateWhoseSubtreeIsGoneHasNone() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData asset = StateTreeTestSupport.newEditorData();
+        asset.rootParameters.add("P", int.class);
+        asset.addSubTree("AssetRoot");
+        assets.compile("asset", asset);
+        StateTreeEditorData data = assets.adopt("tree", StateTreeTestSupport.newEditorData());
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        StateTreeEditorOps.setParametersPropertyOverridden(data, state, asset.rootParameters.entry("P").id(), true);
+        state.parameters.set("P", 7);
+        assets.remove("asset");
+        StateTreeEditorValidation.validate(data);
+        assertEquals(7, state.parameters.get("P"), "kept");
+        assertEquals(1, state.parameterOverrides.size());
+        data.assets = StateTreeAssets.NONE;
+        StateTreeEditorValidation.validate(data);
+        assertEquals(7, state.parameters.get("P"), "nothing to find assets in: kept too");
+
+        StateTreeEditorData linkedData = linkedTree();
+        StateTreeEditorState linked = linked(linkedData);
+        StateTreeEditorOps.setParametersPropertyOverridden(linkedData, linked, idOf(linkedData, "P"), true);
+        UUID subtreeId = linkedData.subTrees.get(1).id;
+        linkedData.subTrees.remove(1);
+        StateTreeEditorValidation.validate(linkedData);
+        assertEquals(0, linked.parameters.size(), "its subtree gone: no parameters");
+        assertTrue(linked.parameterOverrides.isEmpty());
+        assertEquals(subtreeId, linked.linkedSubtree.id, "the link keeps its id");
+        assertEquals("Subtree", linked.linkedSubtree.name, "and its name");
+    }
+
+    /**
+     * {@code StateTreeState.cpp:125-148, 228-239}: a Linked Asset state made a plain one loses the asset's parameters and its
+     * overrides; a state with parameters of its own made Linked or Linked Asset with nothing to link has none.
+     */
+    @Test
+    void aStateLeavingOrEnteringALinkedTypeTakesWhatItLinksOrNothing() {
+        StateTreeTestSupport.TestAssets assets = new StateTreeTestSupport.TestAssets();
+        StateTreeEditorData asset = StateTreeTestSupport.newEditorData();
+        asset.rootParameters.add("P", int.class);
+        asset.addSubTree("AssetRoot");
+        assets.compile("asset", asset);
+        StateTreeEditorData data = assets.adopt("tree", StateTreeTestSupport.newEditorData());
+        StateTreeEditorState state = data.addSubTree("Root").addChildState("Linked");
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorOps.setLinkedStateAsset(data, state, "asset");
+        StateTreeEditorOps.setParametersPropertyOverridden(data, state, asset.rootParameters.entry("P").id(), true);
+        StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.STATE);
+        assertEquals(0, state.parameters.size(), "the asset's parameters gone with it");
+        assertTrue(state.parameterOverrides.isEmpty());
+
+        for (StateTreeTypes.StateType linkedType : List.of(StateTreeTypes.StateType.LINKED,
+                StateTreeTypes.StateType.LINKED_ASSET)) {
+            state.parameters.add("Own", int.class);
+            StateTreeEditorOps.setType(data, state, linkedType);
+            assertEquals(0, state.parameters.size(), linkedType + " with nothing to link: none");
+            StateTreeEditorOps.setType(data, state, StateTreeTypes.StateType.STATE);
+        }
+    }
+
+    /** Unreal's {@code MigrateToNewBagInstanceWithOverrides}: a Linked state's parameters in the order its subtree has them. */
+    @Test
+    void validatingPutsALinkedStatesParametersInItsSubtreesOrder() {
+        StateTreeEditorData data = linkedTree();
+        StateTreeEditorState linked = linked(data);
+        subtreeParameters(data).move("Q", -1);
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("Q", "P"), names(linked.parameters));
+    }
+
     @Test
     void aNewColourIsAGreyWithoutANameAndItsOwnId() {
         StateTreeEditorData data = new StateTreeEditorData();

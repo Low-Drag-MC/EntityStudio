@@ -247,11 +247,12 @@ class StateTreeEditorOpsTest {
         a.addTask(new Sink());
         a.singleTask = new StateTreeEditorNode<>(new Sink());
         a.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM;
-        StateTreeEditorOps.setType(a, StateType.STATE);
+        a.type = StateType.SUBTREE;
+        StateTreeEditorOps.setType(data, a, StateType.STATE);
         assertEquals(1, a.tasks.size(), "a plain state keeps its tasks");
         assertEquals(SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM, a.selectionBehavior);
 
-        StateTreeEditorOps.setType(a, StateType.GROUP);
+        StateTreeEditorOps.setType(data, a, StateType.GROUP);
         assertTrue(a.tasks.isEmpty(), "a group has no tasks");
         assertTrue(a.singleTask != null, "its single task left as Unreal leaves it (StateTreeState.cpp:202-206)");
         assertEquals(SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM, a.selectionBehavior, "and how it selects");
@@ -259,19 +260,49 @@ class StateTreeEditorOpsTest {
         a.addTask(new Sink());
         a.linkedSubtree = StateTreeStateLink.to(b);
         a.linkedAsset = ANY_TREE;
-        StateTreeEditorOps.setType(a, StateType.LINKED);
+        StateTreeEditorOps.setType(data, a, StateType.LINKED);
         assertTrue(a.tasks.isEmpty(), "a linked state has no tasks");
         assertEquals(SelectionBehavior.TRY_ENTER_STATE, a.selectionBehavior, "and is entered itself");
         assertEquals(b.id, a.linkedSubtree.id, "it keeps its subtree");
         assertNull(a.linkedAsset, "and no asset");
 
         a.linkedAsset = ANY_TREE;
-        StateTreeEditorOps.setType(a, StateType.LINKED_ASSET);
+        StateTreeEditorOps.setType(data, a, StateType.LINKED_ASSET);
         assertEquals(TransitionType.NONE, a.linkedSubtree.linkType, "a linked asset state no subtree");
         assertTrue(a.linkedAsset != null, "but its asset");
 
-        StateTreeEditorOps.setType(a, StateType.STATE);
+        StateTreeEditorOps.setType(data, a, StateType.STATE);
         assertNull(a.linkedAsset, "a plain state neither");
+    }
+
+    /**
+     * {@code StateTreeState.cpp:125-148, 228-239}: a state made Linked takes its subtree's parameters — layout, ids and
+     * values; made something else, a Linked state's go, overrides and all; a type it already has changes nothing; a plain
+     * state's own parameters stay through a change that does not link.
+     */
+    @Test
+    void aStatesParametersFollowWhatItLinksAndGoAsItStopsLinking() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = find(data, "A");
+        StateTreeEditorState b = find(data, "B");
+        b.type = StateType.SUBTREE;
+        b.parameters.add("P", int.class).set("P", 3);
+        UUID p = b.parameters.entry("P").id();
+        a.linkedSubtree = StateTreeStateLink.to(b);
+        StateTreeEditorOps.setType(data, a, StateType.LINKED);
+        assertTrue(a.parameters.sameStruct(b.parameters), "the subtree's layout, ids too");
+        assertEquals(3, a.parameters.get("P"));
+        StateTreeEditorOps.setParametersPropertyOverridden(data, a, p, true);
+        a.parameters.set("P", 7);
+        StateTreeEditorOps.setType(data, a, StateType.LINKED);
+        assertEquals(7, a.parameters.get("P"), "the type it has: nothing changes");
+
+        StateTreeEditorOps.setType(data, a, StateType.STATE);
+        assertEquals(0, a.parameters.size(), "a linked state's parameters go with the link");
+        assertTrue(a.parameterOverrides.isEmpty(), "its overrides too");
+        a.parameters.add("Own", int.class);
+        StateTreeEditorOps.setType(data, a, StateType.GROUP);
+        assertTrue(a.parameters.has("Own"), "a plain state's own parameters stay");
     }
 
     @Test
