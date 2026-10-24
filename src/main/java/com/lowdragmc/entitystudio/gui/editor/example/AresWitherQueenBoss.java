@@ -4,12 +4,18 @@ import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -36,14 +42,19 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
@@ -56,6 +67,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
@@ -64,22 +76,26 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.EntityActionNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityCastNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
@@ -88,6 +104,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.PlayerInfoBlocks;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.PlayerInfoNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.id.McIdNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -103,6 +120,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,35 +141,42 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <pre>
  * Prefab   her body ({@link AresWitherQueenExample#body}) + AI controller, path following, nav mover, perception,
- *          a state tree, a boss bar; her moves and the boss's own three abilities; four hundred health
+ *          a state tree, a boss bar, her toughness ({@link #toughnessScript}); her moves and the boss's own four
+ *          abilities; four hundred health and eighty poise
  * Tree     Root ── Dormant        until she knows of a player — seen ahead of her or heard walking up (not sneaking)
  *                                 within {@link #WAKE_RANGE}, or striking her from anywhere
- *               └─ Fight          the bar shown, her eyes on the target; a child picked in order after every move
- *                   ├─ Intro      her entrance ({@link #INTRO}) — the first time she wakes only ({@link #RISEN})
- *                   ├─ Phase1     her moves ({@link #MOVES}) — above {@link #PHASE_TWO_AT} of her health; dropping
- *                   │             to it breaks off the move she is in
- *                   ├─ Rise       her turn to phase two ({@link #RISE}), once: her moves cut, two wither skeletons
- *                   ├─ Phase2     her moves — above {@link #BERSERK_AT}
- *                   └─ Phase3     berserk: her moves, her ultimate among them
+ *               └─ Fight          the bar shown; a child picked in order after every move
+ *                   ├─ Broken     her poise broken ({@link #BREAK}): waited out, her eyes on nobody — given up
+ *                   │             for her turn when she drops to {@link #PHASE_TWO_AT} meanwhile
+ *                   └─ Engaged    her eyes on the target — given up the moment her poise breaks
+ *                       ├─ Intro      her entrance ({@link #INTRO}) — the first time she wakes only ({@link #RISEN})
+ *                       ├─ Phase1     her moves ({@link #MOVES}) — above {@link #PHASE_TWO_AT} of her health;
+ *                       │             dropping to it breaks off the move she is in
+ *                       ├─ Rise       her turn to phase two ({@link #RISE}), once: her moves cut, two wither skeletons
+ *                       ├─ Phase2     her moves — above {@link #BERSERK_AT}
+ *                       └─ Phase3     berserk: her moves, her ultimate among them
  *          Moves    (a subtree, linked by the three phases — Berserk its parameter) a move picked at random by
  *                   utility: the light chain and the double slash near, skills A and C near, the dash and the scythe
  *                   further, the big laser far, skill B's heal when hurt, the ultimate at the target when berserk,
  *                   walking up when nothing fits — given up the moment she is due to be berserk. Every phase is
  *                   entered only while she knows of somebody: a move over and nobody left ({@link #FORGETS_AFTER}
  *                   seconds unseen, unheard and unstruck), she sleeps
+ * Poise    no blow staggers her while she moves ({@link #UNFLINCHING}); every blow somebody strikes wears her poise
+ *          ({@link #POISE}) by what got through, and at nothing she is broken ({@link #BREAK}): her moves cut, down
+ *          five seconds, her poise whole as she is up — never in her entrance or her turn, which are theirs to finish
  * Death    {@code event.death} starts her death ({@link #DEATH}): her moves cut, the death clip, the body kept until it
  *          has played
  * </pre>
  *
  * <p>⭐ Nothing here is a framework node made for her (the user's ruling, doc 52 §4.18.3): range, cooldown and health
  * come from the tree's own conditions and Float Input scores over an evaluator's outputs, the phases are Unreal's Linked
- * states over one subtree, and what she does is the example's own graph-written nodes — a task that starts a move and
- * waits it out, one that starts a move at the target by its event, one for the light chain, one showing the bar, one
- * keeping her eyes on the target, one granting her a tag, a condition asking that she lacks one (a cooldown's, her having
- * risen or turned) and an evaluator finding the target — Unreal's project Blueprint StateTree nodes.
+ * states over one subtree, her poise is an attribute of hers worn by an effect her script applies, and what she does is
+ * the example's own graph-written nodes — a task that starts a move and waits it out, one that starts a move at the
+ * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one granting her
+ * a tag, one waiting for a tag to go, conditions asking that she holds or lacks one (a cooldown's, her having risen or
+ * turned, her break) and an evaluator finding the target — Unreal's project Blueprint StateTree nodes.
  *
- * <p>⚠️ The dodge, the block and the parry are not hers yet; every blow outside her turn staggers her until toughness
- * comes (doc 52 §4.19.10, 2d-3).
+ * <p>⚠️ The dodge, the block and the parry are not hers yet.
  */
 public final class AresWitherQueenBoss {
 
@@ -194,6 +219,31 @@ public final class AresWitherQueenBoss {
     public static final float PHASE_TWO_AT = 0.6f;
     /** Her health share at and below which she is berserk: phase three, her ultimate hers — from her next move. */
     public static final float BERSERK_AT = 0.25f;
+
+    /**
+     * Her poise — an attribute of her own set, {@link #MAX_POISE} of it, worn by every blow that lands on her by what
+     * got through, under the Set By Caller tag {@link #POISE_COST}; not coming back by itself.
+     */
+    public static final String POISE = "ares:poise";
+    public static final float MAX_POISE = 80f;
+    public static final String POISE_COST = "data.ares.boss.poise_cost";
+    /** Her poise's effects and the script that keeps it, by asset suffix. */
+    public static final String UNFLINCHING = "Unflinching";
+    public static final String POISE_DAMAGE = "PoiseDamage";
+    public static final String POISE_RESTORED = "PoiseRestored";
+    public static final String TOUGHNESS = "Toughness";
+    /**
+     * Her poise broken, by asset suffix: the model's own {@code break} — down and up again in five seconds — her moves
+     * cut and none started, no blow staggering her; her poise whole again as she goes down, and none of it worn until
+     * she is up.
+     */
+    public static final String BREAK = "Break";
+    static final String BREAK_CLIP = "break";
+    public static final String BREAK_ABILITY = "ability.ares.boss.break";
+    /** What her poise at nothing sends her: her break's trigger. */
+    public static final String BREAK_EVENT = "event.ares.boss.break";
+    /** Held while she is down. */
+    public static final String BROKEN = "state.ares.boss.broken";
     /** How long past her death clip her body stays — a beat on the ground. */
     static final float DEATH_LINGER = 0.5f;
 
@@ -213,6 +263,8 @@ public final class AresWitherQueenBoss {
     /** The tree's states, by name. */
     public static final String DORMANT = "Dormant";
     public static final String FIGHT = "Fight";
+    public static final String BROKEN_STATE = "Broken";
+    public static final String ENGAGED = "Engaged";
     public static final String INTRO_STATE = "Intro";
     public static final String PHASE_ONE = "Phase1";
     public static final String RISE_STATE = "Rise";
@@ -232,6 +284,8 @@ public final class AresWitherQueenBoss {
     public static final String BAR_SHOWN = "BarShown";
     public static final String FACE_TARGET = "FaceTarget";
     public static final String GRANT_TAG = "GrantTag";
+    public static final String WAIT_TAG_REMOVED = "WaitTagRemoved";
+    public static final String HAS_TAG = "HasTag";
     public static final String LACKS_TAG = "LacksTag";
 
     /** The evaluator's outputs and the nodes' parameters, by name. */
@@ -264,8 +318,9 @@ public final class AresWitherQueenBoss {
 
     /** What {@link #install} produced. */
     public record Installed(ResourceLocation prefabRef, AresWitherQueenExample.Installed queen, String vitalsRef,
-                            String setRef, String treeRef, String tagsRef, Map<String, String> montages,
-                            Map<String, String> abilities, Map<String, String> nodes) {
+                            String setRef, String treeRef, String tagsRef, String toughnessRef,
+                            Map<String, String> effects, Map<String, String> montages, Map<String, String> abilities,
+                            Map<String, String> nodes) {
     }
 
     /** The queen, then the boss on her. */
@@ -278,12 +333,23 @@ public final class AresWitherQueenBoss {
         SourceClips clips = new SourceClips(queen.source().uuid());
 
         String vitalsRef = ComboGraphs.write(AttributeSetResource.INSTANCE, folder, PREFIX + "Vitals", vitals());
+        // her poise: what keeps her standing while she moves, what a blow costs it, and her whole again
+        Map<String, String> effects = new LinkedHashMap<>();
+        effects.put(UNFLINCHING, ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + UNFLINCHING,
+                unflinching()));
+        effects.put(POISE_DAMAGE, ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + POISE_DAMAGE,
+                poiseDamage()));
+        effects.put(POISE_RESTORED, ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + POISE_RESTORED,
+                poiseRestored()));
+        String toughnessRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, PREFIX + TOUGHNESS,
+                toughnessScript(effects.get(UNFLINCHING), effects.get(POISE_DAMAGE)));
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
         String introClip = ComboGraphs.rooted(folder, PREFIX + INTRO + "Clip", clips.require(INTRO_CLIP, INTRO));
         String deathClip = ComboGraphs.rooted(folder, PREFIX + DEATH + "Clip", clips.require(DEATH_CLIP, DEATH));
         String riseClip = ComboGraphs.rooted(folder, PREFIX + RISE + "Clip", clips.require(RISE_CLIP, RISE));
+        String breakClip = ComboGraphs.rooted(folder, PREFIX + BREAK + "Clip", clips.require(BREAK_CLIP, BREAK));
         montages.put(INTRO, ComboGraphs.write(MontageResource.INSTANCE, folder, PREFIX + INTRO,
                 montage(PREFIX + INTRO, introClip, true)));
         montages.put(DEATH, ComboGraphs.write(MontageResource.INSTANCE, folder, PREFIX + DEATH,
@@ -292,17 +358,22 @@ public final class AresWitherQueenBoss {
                 montage(PREFIX + RISE, riseClip, true,
                         NotifyEvent.instant(0, Math.min(SUMMON_AT, SourceClips.durationOf(riseClip)), 0,
                                 new MontageNotify(SUMMON)))));
+        montages.put(BREAK, ComboGraphs.write(MontageResource.INSTANCE, folder, PREFIX + BREAK,
+                montage(PREFIX + BREAK, breakClip, true)));
         abilities.put(INTRO, ComboGraphs.writeAbility(folder, PREFIX + INTRO, introGraph(montages.get(INTRO)),
                 introSettings()));
         abilities.put(DEATH, ComboGraphs.writeAbility(folder, PREFIX + DEATH,
                 deathGraph(montages.get(DEATH), SourceClips.durationOf(deathClip) + DEATH_LINGER), deathSettings()));
         abilities.put(RISE, ComboGraphs.writeAbility(folder, PREFIX + RISE, riseGraph(montages.get(RISE)),
                 riseSettings()));
+        abilities.put(BREAK, ComboGraphs.writeAbility(folder, PREFIX + BREAK,
+                breakGraph(montages.get(BREAK), effects.get(POISE_RESTORED)), breakSettings()));
         String setRef = ComboGraphs.write(AbilitySetResource.INSTANCE, folder, PREFIX + "Moves",
                 AbilitySetDocument.of(new AbilitySetDef("", List.of(
                         new AbilitySetDef.Entry(abilities.get(INTRO), AbilitySpec.NO_INPUT),
                         new AbilitySetDef.Entry(abilities.get(DEATH), AbilitySpec.NO_INPUT),
-                        new AbilitySetDef.Entry(abilities.get(RISE), AbilitySpec.NO_INPUT)))));
+                        new AbilitySetDef.Entry(abilities.get(RISE), AbilitySpec.NO_INPUT),
+                        new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)))));
 
         Map<String, CompoundTag> graphs = nodeGraphs();
         Map<String, String> nodes = new LinkedHashMap<>();
@@ -317,7 +388,14 @@ public final class AresWitherQueenBoss {
                 new GameplayTagTable.Entry(RISE_ABILITY, "The boss turns to phase two: her moves cut, two wither "
                         + "skeletons summoned beside her"),
                 new GameplayTagTable.Entry(PHASE_TWO_TAG, "The boss has turned to phase two: she summons once, and "
-                        + "wakes into phase two after")),
+                        + "wakes into phase two after"),
+                new GameplayTagTable.Entry(POISE_COST, "What a blow costs the boss's poise: the damage that got "
+                        + "through, taken off"),
+                new GameplayTagTable.Entry(BREAK_EVENT, "The boss's poise is at nothing: what starts her break"),
+                new GameplayTagTable.Entry(BREAK_ABILITY, "The boss's poise broken: her moves cut, down five seconds, "
+                        + "her poise whole as she is up"),
+                new GameplayTagTable.Entry(BROKEN, "The boss is down, her poise broken: no move, no stagger, no poise "
+                        + "lost")),
                 List.of());
         String tagsRef = ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + PREFAB);
@@ -327,16 +405,20 @@ public final class AresWitherQueenBoss {
                 // hers first: an attribute two sets give is the first one's — her four hundred over the default twenty
                 List.of(vitalsRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA),
                 // no bar over whatever she strikes: the player she fights keeps their own hearts
-                queen.guardScriptRef(), queen.looks(), false, steered -> addBrain(steered, treeRef));
+                queen.guardScriptRef(), queen.looks(), false, steered -> {
+                    addBrain(steered, treeRef);
+                    addToughness(steered, toughnessRef);
+                });
         ResourceLocation prefabRef = CharacterExample.writePrefab(PREFAB, root);
         AssetLookup.invalidate();
-        return new Installed(prefabRef, queen, vitalsRef, setRef, treeRef, tagsRef, montages, abilities, nodes);
+        return new Installed(prefabRef, queen, vitalsRef, setRef, treeRef, tagsRef, toughnessRef, effects, montages,
+                abilities, nodes);
     }
 
-    // ---- her health ----
+    // ---- her health and her poise ----
 
-    /** Four hundred of four hundred. */
-    private static AttributeSetDocument vitals() {
+    /** Four hundred of four hundred, and {@link #MAX_POISE} poise of as much. */
+    public static AttributeSetDocument vitals() {
         AttributeSetDocument set = new AttributeSetDocument();
         AttributeSetDocument.Row ceiling = new AttributeSetDocument.Row();
         ceiling.id = AttributeSets.MAX_HEALTH;
@@ -349,7 +431,116 @@ public final class AresWitherQueenBoss {
         health.min = "0";
         health.maxAttribute = AttributeSets.MAX_HEALTH;
         set.rows().add(health);
+        AttributeSetDocument.Row poise = new AttributeSetDocument.Row();
+        poise.id = POISE;
+        poise.base.value = MAX_POISE;
+        poise.min = "0";
+        poise.max = String.valueOf(MAX_POISE);
+        set.rows().add(poise);
         return set;
+    }
+
+    /**
+     * <b>Not staggered while she moves</b>: her hit reaction refused (Unreal's Block Ability Tags component) — only while
+     * she holds {@code state.ares.acting}, as every move of hers does, and asleep otherwise (its ongoing tag requirement,
+     * as Unreal's). For as long as she lives: her toughness script puts it on as she begins.
+     */
+    public static EffectDocument unflinching() {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(EffectDuration.INFINITE);
+        EffectComponentRow refused = new EffectComponentRow();
+        refused.kind = EffectComponents.BlockAbilityTags.KIND;
+        refused.tags.set(GameplayTagContainer.parse(AresMoves.HIT_ABILITY));
+        document.componentRows().add(refused);
+        EffectComponentRow moving = new EffectComponentRow();
+        moving.kind = EffectComponents.TargetTagRequirements.KIND;
+        moving.requireOngoing.set(GameplayTagContainer.parse(AresMoves.ACTING));
+        document.componentRows().add(moving);
+        return document;
+    }
+
+    /**
+     * <b>What a blow costs her poise</b>: a Set By Caller magnitude under {@link #POISE_COST}, which her toughness script
+     * fills in with the blow, taken off — and nothing while she is down (its application tag requirement).
+     */
+    public static EffectDocument poiseDamage() {
+        EffectDocument document = new EffectDocument();
+        EffectDocument.Row row = new EffectDocument.Row();
+        row.attribute = AttributeRef.of(POISE);
+        row.op = ModOp.ADD_BASE;
+        row.magnitude.type = MagnitudeType.SET_BY_CALLER;
+        row.magnitude.dataTag = GameplayTag.of(POISE_COST);
+        document.rows().add(row);
+        EffectComponentRow standing = new EffectComponentRow();
+        standing.kind = EffectComponents.TargetTagRequirements.KIND;
+        standing.ignoreApplication.set(GameplayTagContainer.parse(BROKEN));
+        document.componentRows().add(standing);
+        return document;
+    }
+
+    /** <b>Her poise whole again</b>: {@link #MAX_POISE}, as her break begins. */
+    public static EffectDocument poiseRestored() {
+        EffectDocument document = new EffectDocument();
+        EffectDocument.Row row = new EffectDocument.Row();
+        row.attribute = AttributeRef.of(POISE);
+        row.op = ModOp.OVERRIDE;
+        row.magnitude.value = MAX_POISE;
+        document.rows().add(row);
+        return document;
+    }
+
+    /**
+     * <b>Her toughness</b> — her poise kept where damage is decided, the server:
+     *
+     * <pre>
+     * Begin Play ─► Switch Has Authority ─► Apply Gameplay Effect To Self(Unflinching)
+     * On Any Damage ─► Branch(Not Null(attacker)) ─► Make Outgoing Spec(PoiseDamage)
+     *   ─► Assign Set By Caller Magnitude(poise cost, −amount) ─► Apply Gameplay Effect Spec To Self
+     *   ─► Branch(Get Float Attribute(poise) &gt; 0) ─ no ─► Send Gameplay Event To Actor(break)
+     * </pre>
+     *
+     * <p>Every blow somebody struck, by what got through — whether or not it staggers her, which is her guard's to say;
+     * a fall or a fire wears nothing, as it staggers nothing. Her poise at nothing breaks her — whole again as she goes
+     * down, and the blows while she is cost it nothing (the effect's application requirement). Her entrance and her
+     * turn refuse the break: theirs to finish, and the first blow after them, her poise still at nothing, breaks her.
+     * A break her turn comes into — the blow that took her to three fifths broke her too, or she was down already — is
+     * cut by it, her poise whole from the break's start.
+     */
+    public static CompoundTag toughnessScript(String unflinchingRef, String poiseDamageRef) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, at(0, 0));
+        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, at(260, 0));
+        wire(model, begin, "next", server, "trigger");
+        wire(model, server, "authority", ComboGraphs.applyToSelf(model, unflinchingRef, 520, 0), "trigger");
+
+        NodeModel damaged = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, at(0, 400));
+        NodeModel struck = addNode(model, NotNullNode.class, at(0, 600));
+        wire(model, damaged, "attacker", struck, "in");
+        NodeModel bySomebody = addNode(model, BranchNode.class, at(260, 400));
+        wire(model, damaged, "next", bySomebody, "in");
+        wire(model, struck, "out", bySomebody, "cond");
+        NodeModel toll = addNode(model, NegateNode.class, at(520, 800));
+        wire(model, damaged, "amount", toll, "in");
+        NodeModel[] cost = ComboGraphs.specToSelf(model, poiseDamageRef, POISE_COST, 520, 400);
+        wire(model, bySomebody, "trueExec", cost[0], "trigger");
+        wire(model, toll, "out", cost[0], "magnitude");
+        NodeModel poise = ComboGraphs.attribute(model, POISE, 1300, 600);
+        NodeModel left = addNode(model, GreaterThanNode.class, at(1560, 600));
+        wire(model, poise, MemberNodes.RESULT, left, "a");
+        setInputConstant(left, "b", 0f);
+        NodeModel standing = addNode(model, BranchNode.class, at(1560, 400));
+        wire(model, cost[1], "next", standing, "in");
+        wire(model, left, "out", standing, "cond");
+        wire(model, standing, "falseExec", ComboGraphs.sendEvent(model, BREAK_EVENT, 1820, 400), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** <b>Her toughness</b> ({@code scriptRef}, {@link #toughnessScript}): a script of its own, beside her guard's. */
+    public static void addToughness(ESObject root, String scriptRef) {
+        ScriptComponent toughness = new ScriptComponent();
+        toughness.setScriptRef(scriptRef);
+        root.addComponent(toughness);
     }
 
     // ---- her entrance and her death ----
@@ -449,40 +640,83 @@ public final class AresWitherQueenBoss {
     }
 
     /**
+     * Her break: her poise whole again as she goes down (Apply Gameplay Effect To Owner) — and none of it worn while she
+     * is, its blows' effect refused — then Play Montage And Wait — the model's own {@code break} — and End Ability as it
+     * lets go. Whole from the start, so whole as she is up however the break ends, cut short by her turn too.
+     */
+    private static CompoundTag breakGraph(String montageRef, String restoredRef) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, at(0, 0));
+        NodeModel whole = addFunction(model, AbilityActivation.class, "applyGameplayEffectToOwner", at(260, 0));
+        setInputConstant(whole, "gameplayEffectClass", restoredRef);
+        wire(model, activate, "next", whole, "trigger");
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 560, 0);
+        setInputConstant(play, "rootMotionMixMode", AresWitherQueenExample.REACTION_MIX.mixMode());
+        wire(model, whole, "next", play, "trigger");
+        for (String end : List.of("onBlendOut", "onInterrupted", "onCancelled")) {
+            wire(model, play, end, ComboGraphs.endAbility(model, at(960, 0)), "trigger");
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Every move and reaction of hers, by its ability tag: what her turn, her break and her death cut. */
+    private static List<String> hers() {
+        return List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY, AresMoves.DODGE_ABILITY,
+                AresMoves.BLOCK_ABILITY, AresMoves.PARRY_ABILITY, AresMoves.BLOCKED_ABILITY, AresMoves.HIT_ABILITY);
+    }
+
+    /**
      * Started by the tree, holding {@code state.ares.acting} as her moves do — the tree waits that out — and cutting every
      * move of hers, the one she was in the middle of included (Unreal's Cancel Abilities With Tag); a blow while it plays
-     * does not stagger her out of it (Block Abilities With Tag).
+     * does not stagger her out of it, nor her poise at nothing break her (Block Abilities With Tag). Her break is cut —
+     * the blow that took her to three fifths broke her too, or she was down already: she is up for her turn, which breaks
+     * off whatever she is doing (the user's ruling).
      */
-    private static AbilitySettings riseSettings() {
+    public static AbilitySettings riseSettings() {
+        List<String> cut = new ArrayList<>(hers());
+        cut.add(BREAK_ABILITY);
         return new AbilitySettings(GameplayTagContainer.ofNames(List.of(RISE_ABILITY)), null,
-                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
-                GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY,
-                        AresMoves.DODGE_ABILITY, AresMoves.BLOCK_ABILITY, AresMoves.PARRY_ABILITY,
-                        AresMoves.BLOCKED_ABILITY, AresMoves.HIT_ABILITY)),
-                GameplayTagContainer.ofNames(List.of(AresMoves.BLOCKED_ABILITY, AresMoves.HIT_ABILITY)),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)), GameplayTagContainer.ofNames(cut),
+                GameplayTagContainer.ofNames(List.of(AresMoves.BLOCKED_ABILITY, AresMoves.HIT_ABILITY, BREAK_ABILITY)),
                 "", "", null, List.of(), serverInitiated());
     }
 
-    /** Started by the tree, holding {@code state.ares.acting} as every move of hers does — the tree waits that out. */
-    private static AbilitySettings introSettings() {
+    /**
+     * Started by the tree, holding {@code state.ares.acting} as every move of hers does — the tree waits that out — and not
+     * to be broken off by her poise at nothing (Block Abilities With Tag).
+     */
+    public static AbilitySettings introSettings() {
         return new AbilitySettings(GameplayTagContainer.ofNames(List.of(INTRO_ABILITY)), null,
-                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)), null, null, "", "", null, List.of(),
-                serverInitiated());
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)), null,
+                GameplayTagContainer.ofNames(List.of(BREAK_ABILITY)), "", "", null, List.of(), serverInitiated());
+    }
+
+    /**
+     * Started by her poise at nothing ({@link #BREAK_EVENT}, sent by her toughness script), holding
+     * {@code state.ares.boss.broken} — what her tree waits out, and what keeps her poise from wearing — and cutting every
+     * move and reaction of hers, starting none of them while it plays (Unreal's Cancel and Block Abilities With Tag). Not
+     * {@code state.ares.acting}, which says a move of hers is under way and has her tree wait it out: down, her tree gives
+     * up what it was doing instead (Broken).
+     */
+    public static AbilitySettings breakSettings() {
+        GameplayTagContainer all = GameplayTagContainer.ofNames(hers());
+        return new AbilitySettings(GameplayTagContainer.ofNames(List.of(BREAK_ABILITY)), null,
+                GameplayTagContainer.ofNames(List.of(BROKEN)), all, all, "", "", null,
+                List.of(AbilityTrigger.onEvent(BREAK_EVENT)), serverInitiated());
     }
 
     /**
      * Started by her death ({@code event.death}), holding {@code state.dying} — which keeps the body — and cutting every
-     * move of hers.
+     * move of hers, her entrance, her turn and her break.
      */
     private static AbilitySettings deathSettings() {
+        List<String> cut = new ArrayList<>(hers());
+        cut.addAll(List.of(INTRO_ABILITY, RISE_ABILITY, BREAK_ABILITY));
         return new AbilitySettings(GameplayTagContainer.ofNames(List.of(DEATH_ABILITY)), null,
                 GameplayTagContainer.ofNames(List.of(EsGameplayTags.STATE_DYING.name())),
-                GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY,
-                        AresMoves.DODGE_ABILITY, AresMoves.BLOCK_ABILITY, AresMoves.PARRY_ABILITY,
-                        AresMoves.BLOCKED_ABILITY, AresMoves.HIT_ABILITY, INTRO_ABILITY)),
-                null, "", "", null,
-                List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onEvent(EsGameplayTags.EVENT_DEATH.name())),
-                serverInitiated());
+                GameplayTagContainer.ofNames(cut), null, "", "", null,
+                List.of(AbilityTrigger.onEvent(EsGameplayTags.EVENT_DEATH.name())), serverInitiated());
     }
 
     private static AbilityNetSettings serverInitiated() {
@@ -502,6 +736,8 @@ public final class AresWitherQueenBoss {
         graphs.put(BAR_SHOWN, barShownGraph());
         graphs.put(FACE_TARGET, faceTargetGraph());
         graphs.put(GRANT_TAG, grantTagGraph());
+        graphs.put(WAIT_TAG_REMOVED, waitTagRemovedGraph());
+        graphs.put(HAS_TAG, hasTagGraph());
         graphs.put(LACKS_TAG, lacksTagGraph());
         return graphs;
     }
@@ -778,6 +1014,41 @@ public final class AresWitherQueenBoss {
     }
 
     /**
+     * <b>Wait Tag Removed</b> (task): finished as she no longer holds {@code Tag} — at once when she does not (Unreal's
+     * Wait Gameplay Tag Removed) — her break waited out.
+     */
+    private static CompoundTag waitTagRemovedGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase tag = variable(model, TAG, EsTagTypeHandles.TAG,
+                    StateTreeProperty.Usage.PARAMETER);
+            NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
+            NodeModel gone = addFunction(model, AbilityAsyncWaitGameplayTagRemoved.class,
+                    "waitGameplayTagRemoveFromActor", at(300, 0));
+            readInto(model, tag, gone, "tag", 0, 200);
+            setInputConstant(gone, "onlyTriggerOnce", true);
+            wire(model, enter, "next", gone, "trigger");
+            finish(model, gone, "removed", true, 600, 0);
+        });
+    }
+
+    /** <b>Has Tag</b> (condition): she holds {@code Tag} — her break on. */
+    private static CompoundTag hasTagGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
+            VariableDeclarationModelBase abilities = variable(model, "Abilities", AbilitySystemComponent.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            VariableDeclarationModelBase tag = variable(model, TAG, EsTagTypeHandles.TAG,
+                    StateTreeProperty.Usage.PARAMETER);
+            NodeModel test = addNode(model, EsStateTreeNodes.TestCondition.class, at(0, 0));
+            NodeModel holds = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", at(300, 200));
+            readInto(model, abilities, holds, ScriptTargets.PORT, 0, 200);
+            readInto(model, tag, holds, "tagToCheck", 0, 300);
+            NodeModel answer = addNode(model, EsStateTreeNodes.ConditionReturn.class, at(600, 0));
+            wire(model, test, "next", answer, "trigger");
+            wire(model, holds, MemberNodes.RESULT, answer, "returnValue");
+        });
+    }
+
+    /**
      * <b>Lacks Tag</b> (condition): she holds no {@code Tag} — a move's cooldown over, her entrance not made yet.
      */
     private static CompoundTag lacksTagGraph() {
@@ -862,10 +1133,6 @@ public final class AresWitherQueenBoss {
 
         StateTreeEditorState fight = root.addChildState(FIGHT);
         barShown(fight, placing, true);
-        StateTreeEditorNode<?> face = placed(fight.addTask(StateTreeGraphs.task(nodes.get(FACE_TARGET))),
-                placing.graph(FACE_TARGET), bag -> {
-                });
-        data.addPropertyBinding(eyes.id, TARGET, face.id, TARGET);
 
         // awake: somebody she knows of — how near is her senses' say
         StateTreeEditorNode<StateTreeCommonConditions.CompareBool> noticed = dormant.addTransition(
@@ -874,8 +1141,25 @@ public final class AresWitherQueenBoss {
         noticed.<StateTreeCommonConditions.CompareBool.Data>getInstanceData().right = true;
         data.addPropertyBinding(eyes.id, HAS_TARGET, noticed.id, "left");
 
+        // ⭐ down, her poise broken: waited out, her eyes on nobody, and the fight picked again — first of the fight's
+        // children, so that a move cut by her break picks this as it ends
+        StateTreeEditorState broken = fight.addChildState(BROKEN_STATE);
+        hasTag(broken, placing, GameplayTag.of(BROKEN));
+        placed(broken.addTask(StateTreeGraphs.task(nodes.get(WAIT_TAG_REMOVED))), placing.graph(WAIT_TAG_REMOVED),
+                bag -> bag.set(TAG, GameplayTag.of(BROKEN)));
+        broken.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, fight);
+        // engaged: her eyes on the target — and whatever she is in the middle of given up the moment she is down, a
+        // walk up too, which no break cuts
+        StateTreeEditorState engaged = fight.addChildState(ENGAGED);
+        StateTreeEditorNode<?> face = placed(engaged.addTask(StateTreeGraphs.task(nodes.get(FACE_TARGET))),
+                placing.graph(FACE_TARGET), bag -> {
+                });
+        data.addPropertyBinding(eyes.id, TARGET, face.id, TARGET);
+        hasTag(engaged.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, broken), placing,
+                GameplayTag.of(BROKEN));
+
         // her entrance, once: risen as it begins, and passed over every time she wakes after
-        StateTreeEditorState intro = fight.addChildState(INTRO_STATE);
+        StateTreeEditorState intro = engaged.addChildState(INTRO_STATE);
         lacksTag(intro, placing, GameplayTag.of(RISEN));
         useMove(intro, placing, GameplayTagContainer.ofNames(List.of(INTRO_ABILITY)));
         placed(intro.addTask(StateTreeGraphs.task(nodes.get(GRANT_TAG))), placing.graph(GRANT_TAG),
@@ -889,11 +1173,11 @@ public final class AresWitherQueenBoss {
         // never a move at nobody — none of them is entered with nobody to fight, the tree falls back to its root, whose
         // first state is sleep; what she is in the middle of she finishes, her entrance included — but at three fifths
         // of her health, where her turn breaks it off
-        StateTreeEditorState one = phase(data, eyes, fight, PHASE_ONE, moves, false);
+        StateTreeEditorState one = phase(data, eyes, engaged, fight, PHASE_ONE, moves, false);
         lacksTag(one, placing, GameplayTag.of(PHASE_TWO_TAG));
         healthAbove(data, eyes, one, PHASE_TWO_AT);
         // the turn to phase two, once: from the middle of a move, which it cuts, and summoning
-        StateTreeEditorState rise = fight.addChildState(RISE_STATE);
+        StateTreeEditorState rise = engaged.addChildState(RISE_STATE);
         someone(data, eyes, rise);
         lacksTag(rise, placing, GameplayTag.of(PHASE_TWO_TAG));
         StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> low = rise.addEnterCondition(
@@ -905,28 +1189,25 @@ public final class AresWitherQueenBoss {
         placed(rise.addTask(StateTreeGraphs.task(nodes.get(GRANT_TAG))), placing.graph(GRANT_TAG),
                 bag -> bag.set(TAG, GameplayTag.of(PHASE_TWO_TAG)));
         rise.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, fight);
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> dropped = one.addTransition(
-                TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, rise).addCondition(
-                new StateTreeCommonConditions.CompareFloat(StateTreeCommonConditions.ComparisonOperator.LESS_OR_EQUAL,
-                        false));
-        dropped.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = PHASE_TWO_AT;
-        data.addPropertyBinding(eyes.id, HEALTH, dropped.id, "left");
+        // at three fifths her turn breaks off whatever she is doing: a move of phase one — or her break, which it cuts
+        turnsFrom(data, eyes, one, rise);
+        turnsFrom(data, eyes, broken, rise);
         // phase two — and below a quarter, berserk: from her next move, not breaking off this one
-        StateTreeEditorState two = phase(data, eyes, fight, PHASE_TWO, moves, false);
+        StateTreeEditorState two = phase(data, eyes, engaged, fight, PHASE_TWO, moves, false);
         healthAbove(data, eyes, two, BERSERK_AT);
-        phase(data, eyes, fight, PHASE_THREE, moves, true);
+        phase(data, eyes, engaged, fight, PHASE_THREE, moves, true);
         return data;
     }
 
     /**
-     * {@code name}, a Linked state of {@code fight} running {@code moves} with Berserk {@code berserk} — overridden on the
+     * {@code name}, a Linked state of {@code parent} running {@code moves} with Berserk {@code berserk} — overridden on the
      * state when it is not the table's own false — entered only with somebody to fight, and picking again in the fight
      * when its move is over.
      */
     private static StateTreeEditorState phase(StateTreeEditorData data, StateTreeEditorNode<?> eyes,
-                                              StateTreeEditorState fight, String name, StateTreeEditorState moves,
-                                              boolean berserk) {
-        StateTreeEditorState phase = fight.addChildState(name, StateTreeTypes.StateType.LINKED);
+                                              StateTreeEditorState parent, StateTreeEditorState fight, String name,
+                                              StateTreeEditorState moves, boolean berserk) {
+        StateTreeEditorState phase = parent.addChildState(name, StateTreeTypes.StateType.LINKED);
         StateTreeEditorOps.setLinkedState(data, phase, StateTreeStateLink.to(moves));
         if (berserk) {
             StateTreeEditorOps.setParametersPropertyOverridden(data, phase, phase.parameters.entry(BERSERK).id(), true);
@@ -935,6 +1216,20 @@ public final class AresWitherQueenBoss {
         someone(data, eyes, phase);
         phase.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, fight);
         return phase;
+    }
+
+    /**
+     * On Tick, at and below {@link #PHASE_TWO_AT} of her health: {@code from} given up for her turn ({@code rise}) — which
+     * takes her only if its own conditions let it: not turned already, somebody to fight.
+     */
+    private static void turnsFrom(StateTreeEditorData data, StateTreeEditorNode<?> eyes, StateTreeEditorState from,
+                                  StateTreeEditorState rise) {
+        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> dropped = from.addTransition(
+                TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, rise).addCondition(
+                new StateTreeCommonConditions.CompareFloat(StateTreeCommonConditions.ComparisonOperator.LESS_OR_EQUAL,
+                        false));
+        dropped.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = PHASE_TWO_AT;
+        data.addPropertyBinding(eyes.id, HEALTH, dropped.id, "left");
     }
 
     /** {@code state} entered only while she knows of somebody (her senses' Has Target). */
@@ -1064,6 +1359,18 @@ public final class AresWitherQueenBoss {
     /** Lacks Tag as {@code state}'s enter condition, for {@code tag}. */
     private static void lacksTag(StateTreeEditorState state, Nodes nodes, GameplayTag tag) {
         placed(state.addEnterCondition(StateTreeGraphs.condition(nodes.ref(LACKS_TAG))), nodes.graph(LACKS_TAG),
+                bag -> bag.set(TAG, tag));
+    }
+
+    /** Has Tag as {@code state}'s enter condition, for {@code tag}. */
+    private static void hasTag(StateTreeEditorState state, Nodes nodes, GameplayTag tag) {
+        placed(state.addEnterCondition(StateTreeGraphs.condition(nodes.ref(HAS_TAG))), nodes.graph(HAS_TAG),
+                bag -> bag.set(TAG, tag));
+    }
+
+    /** Has Tag as {@code transition}'s condition, for {@code tag}. */
+    private static void hasTag(StateTreeEditorTransition transition, Nodes nodes, GameplayTag tag) {
+        placed(transition.addCondition(StateTreeGraphs.condition(nodes.ref(HAS_TAG))), nodes.graph(HAS_TAG),
                 bag -> bag.set(TAG, tag));
     }
 

@@ -1457,7 +1457,7 @@ public final class AresWitherQueenExample {
      * Refused while a skill, the dodge or a parry is committed — those are not interrupted, the blow simply lands. A
      * blow during a stagger starts it again.
      */
-    private static AbilitySettings hitSettings() {
+    public static AbilitySettings hitSettings() {
         return reactionSettings(AresMoves.HIT_ABILITY, AresMoves.HIT_EVENT,
                 List.of(AresMoves.SKILL_COMMITTED, AresMoves.DODGE_COMMITTED, AresMoves.PARRY_COMMITTED),
                 List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY, AresMoves.DODGE_ABILITY,

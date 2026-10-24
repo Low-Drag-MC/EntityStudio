@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
@@ -11,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -54,7 +56,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * entrance, her moves, her blows landing; her ultimate handed to her at a point by its event (her brain's way to it), and
  * started by its tag instead — aiming, which nobody puts down; her phases — struck to 55% she breaks off and turns, two
  * wither skeletons standing up beside her, then phase two, and struck to a fifth her brain casts her ultimate at the
- * player; and her death — the tree stopped, the bar gone, the death played out and the body let go.
+ * player; her poise — a blow in the middle of a move staggers her not, the next past what is left of it breaks her, down
+ * five seconds and fighting on after; and her death — the tree stopped, the bar gone, the death played out and the body
+ * let go.
  *
  * <p>What is read is the server's: her tree's active states, her ability system, her bar, the player's health. The player
  * has a thousand health for the length of it, so her blows are felt and none is the last.
@@ -99,12 +103,15 @@ public class AresWitherQueenBossScenario implements UIScenario {
     /** The wither skeletons her turn to phase two stood up — taken away once seen, and as the scenario ends. */
     private static final String SUMMONED = "es.boss.summoned";
     /**
-     * How many abilities she had started as she was struck in her turn, and her health then; how many moves as her
-     * ultimate ended.
+     * How many abilities she had started as the last blow ({@link #blow}) landed; her health and poise before it, and
+     * what it took.
      */
-    private static final String STRUCK_IN_TURN = "es.boss.struck_in_turn";
-    private static final String HEALTH_IN_TURN = "es.boss.health_in_turn";
+    private static final String STRUCK_AT = "es.boss.struck_at";
+    private static final String BEFORE_BLOW = "es.boss.before_blow";
+    /** How many moves she had picked as her ultimate ended, and as she was broken; the game time she went down. */
     private static final String PICKS_AFTER_ULTIMATE = "es.boss.picks_after_ultimate";
+    private static final String PICKS_BEFORE_BREAK = "es.boss.picks_before_break";
+    private static final String DOWN_AT = "es.boss.down_at";
     /** Where the player stood as her brain's ultimate began. */
     private static final String CAST_AT = "es.boss.cast_at";
     private static final AresMoves.Move ULTIMATE = AresMoves.MOVES.stream()
@@ -324,36 +331,30 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.server("back " + (int) WAKES_AT + " blocks off her, looking past her", sc -> standOff(sc, WAKES_AT));
         s.timeoutMs(30_000).waitUntilServer("fighting again, in phase one, in the middle of a move", sc ->
                 states(boss(sc)).contains(AresWitherQueenBoss.PHASE_ONE) && acting(sc));
-        // a blow, as a player's would be: her stagger and her turn on the one tick
+        // a blow, as a player's would be — moving, she is not staggered; it empties her poise too, and breaks her
         s.server("⭐ a blow takes her to 55% in the middle of it", sc -> {
             LivingEntity boss = (LivingEntity) boss(sc);
-            boss.hurt(sc.level().damageSources().playerAttack(sc.player()),
-                    Math.max(1f, boss.getHealth() - boss.getMaxHealth() * 0.55f));
+            blow(sc, Math.max(1f, boss.getHealth() - boss.getMaxHealth() * 0.55f));
         });
         s.timeoutMs(5_000).waitUntilServer("⭐ she breaks off and turns: her turn playing", sc -> playing(boss(sc),
                 AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE));
+        s.checkServer("⭐ her break, which the blow started, cut by her turn: not down, her poise whole", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(boss(sc));
+            sc.log("started since the blow: " + sinceBlow(sc) + ", her poise " + poise(sc));
+            return !system.hasTag(GameplayTag.of(AresWitherQueenBoss.BROKEN))
+                    && poise(sc) == AresWitherQueenBoss.MAX_POISE
+                    && !playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.BREAK);
+        });
         // ⚠️ before its summons: a blow then must not stagger her out of it — her turn, once begun, is not begun again.
         // A player's next swing, past the first blow's invulnerability: inside it Minecraft swallows a blow no bigger
         // than the last, and a blow nothing hears staggers nobody
-        s.server("another blow, before the summons", sc -> {
-            LivingEntity boss = (LivingEntity) boss(sc);
-            sc.put(STRUCK_IN_TURN, sc.<List<String>>get(STARTED).size());
-            sc.put(HEALTH_IN_TURN, boss.getHealth());
-            boss.invulnerableTime = 0;
-            boss.hurt(sc.level().damageSources().playerAttack(sc.player()), 4f);
-        });
+        s.server("another blow, before the summons", sc -> blow(sc, 4f));
         s.waitMs(250).checkServer("⭐ the blow landed, and did not stagger her out of her turn: no hit reaction, "
                 + "still turning", sc -> {
-            LivingEntity boss = (LivingEntity) boss(sc);
-            List<String> started = sc.<List<String>>get(STARTED);
-            List<String> since = started.subList(sc.<Integer>get(STRUCK_IN_TURN), started.size());
-            Map<String, String> moveOf = sc.get(MOVE_OF);
-            sc.log("her health " + sc.<Float>get(HEALTH_IN_TURN) + " -> " + boss.getHealth()
-                    + ", started since the blow: " + since);
-            return boss.getHealth() < sc.<Float>get(HEALTH_IN_TURN)
-                    && since.stream().noneMatch(id -> AresWitherQueenExample.HIT_REACT.equals(
-                    moveOf.get(id.toLowerCase(Locale.ROOT))))
-                    && playing(boss, AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE);
+            float took = took(sc);
+            sc.log("her health down " + took + ", started since the blow: " + sinceBlow(sc));
+            return took > 0f && !staggeredSinceBlow(sc)
+                    && playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE);
         });
         s.timeoutMs(5_000).waitUntilServer("⭐ two wither skeletons stand up beside her", sc -> {
             List<Entity> two = summoned(sc);
@@ -398,6 +399,68 @@ public class AresWitherQueenBossScenario implements UIScenario {
         });
         s.timeoutMs(60_000).waitUntilServer("⭐ and she fights on after it: a move of hers picked",
                 sc -> picks(sc).size() > sc.<Integer>get(PICKS_AFTER_ULTIMATE));
+
+        // ⭐ her poise (doc 52 §4.19.10, 2d-3): no blow staggers her while she moves; worn to nothing she is down five
+        // seconds, and fights on after — three quarters of her health back first, for the blows to wear her poise and
+        // not end her
+        s.server("three quarters of her health back", sc -> {
+            LivingEntity boss = (LivingEntity) boss(sc);
+            boss.setHealth(boss.getMaxHealth() * 0.75f);
+        });
+        s.timeoutMs(30_000).waitUntilServer("in the middle of a move of hers", AresWitherQueenBossScenario::acting);
+        s.server("⭐ a blow in the middle of it", sc -> blow(sc, 45f));
+        s.waitMs(250).checkServer("⭐ it landed and wore her poise by what got through — and staggered her not", sc -> {
+            float took = took(sc);
+            float poiseBefore = sc.<float[]>get(BEFORE_BLOW)[1];
+            sc.log("her health down " + took + ", her poise " + poiseBefore + " -> " + poise(sc)
+                    + ", started since the blow: " + sinceBlow(sc));
+            return took > 0f && Math.abs(poise(sc) - (poiseBefore - took)) < 1e-3f && !staggeredSinceBlow(sc);
+        });
+        s.server("⭐ another, past what is left of it", sc -> {
+            sc.put(PICKS_BEFORE_BREAK, picks(sc).size());
+            blow(sc, poise(sc) + 30f);
+        });
+        s.timeoutMs(2_000).waitUntilServer("⭐ broken: her break playing, her tree down", sc ->
+                playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.BREAK)
+                        && states(boss(sc)).contains(AresWitherQueenBoss.BROKEN_STATE));
+        s.checkServer("⭐ the move she was in cut, her eyes on nobody, her poise whole again", sc -> {
+            sc.put(DOWN_AT, sc.level().getGameTime());
+            AIControllerComponent controller = ESEntityRuntime.find(boss(sc), AIControllerComponent.class);
+            Entity focus = controller == null ? null : controller.getFocusActor();
+            sc.log("acting " + acting(sc) + ", her focus " + focus + ", her poise " + poise(sc));
+            return !acting(sc) && controller != null && focus == null && poise(sc) == AresWitherQueenBoss.MAX_POISE;
+        });
+        // she stays where she went down: the player stood where she is in the picture
+        s.server("off to one side of her, looking past her", sc -> standOff(sc, FALLS_AT));
+        s.server("a blow while she is down", sc -> blow(sc, 10f));
+        s.waitMs(250).checkServer("⭐ down: it landed, cost her poise nothing, staggered her not, started nothing",
+                sc -> {
+            float took = took(sc);
+            sc.log("her health down " + took + ", her poise " + poise(sc) + ", started since the blow: "
+                    + sinceBlow(sc));
+            return took > 0f && poise(sc) == sc.<float[]>get(BEFORE_BLOW)[1] && sinceBlow(sc).isEmpty()
+                    && picks(sc).size() == sc.<Integer>get(PICKS_BEFORE_BREAK)
+                    && playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.BREAK);
+        });
+        s.waitMs(1_000).screenshot("38_broken");
+        // ⚠️ her model is drawn floating — read where she is, not the picture: a flying move her break cut lands her
+        s.checkServer("⭐ down on the ground, walking — not left in the air", sc -> {
+            Entity boss = boss(sc);
+            MovementComponent mover = ESEntityRuntime.find(boss, MovementComponent.class);
+            double over = boss.getY() - ground(sc, boss.position()).y;
+            String mode = mover == null ? null : mover.getMovementModeName();
+            sc.log("down at " + boss.position() + ", " + over + " over the ground, moving " + mode);
+            return Math.abs(over) < 0.1 && MovementModes.WALKING.equals(mode);
+        });
+        s.timeoutMs(10_000).waitUntilServer("up again: her break over", sc ->
+                !playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.BREAK));
+        s.checkServer("⭐ down about five seconds", sc -> {
+            long down = sc.level().getGameTime() - sc.<Long>get(DOWN_AT);
+            sc.log(down + " ticks down");
+            return down >= 90;
+        });
+        s.timeoutMs(30_000).waitUntilServer("⭐ and she fights on: a move of hers picked",
+                sc -> picks(sc).size() > sc.<Integer>get(PICKS_BEFORE_BREAK));
 
         // back off to one side first, so that she falls beside the player in the picture rather than behind them
         s.server("step back from her", sc -> standOff(sc, FALLS_AT));
@@ -494,6 +557,45 @@ public class AresWitherQueenBossScenario implements UIScenario {
             }
         }
         return found;
+    }
+
+    /**
+     * A blow from the player, as their next swing would be: past the last blow's invulnerability, inside which Minecraft
+     * swallows a blow no bigger than the last and nothing hears it. What she had started, her poise before it, and her
+     * health before and just after it — not when it is read: a heal of hers can land in between — kept for what follows
+     * to be read against.
+     */
+    private static void blow(ServerContext sc, float amount) {
+        LivingEntity boss = (LivingEntity) boss(sc);
+        sc.put(STRUCK_AT, sc.<List<String>>get(STARTED).size());
+        float health = boss.getHealth();
+        float poise = poise(sc);
+        boss.invulnerableTime = 0;
+        boss.hurt(sc.level().damageSources().playerAttack(sc.player()), amount);
+        sc.put(BEFORE_BLOW, new float[]{health, poise, health - boss.getHealth()});
+    }
+
+    /** How much of her health the last blow took, as it landed. */
+    private static float took(ServerContext sc) {
+        return sc.<float[]>get(BEFORE_BLOW)[2];
+    }
+
+    /** What she has started since the last blow. */
+    private static List<String> sinceBlow(ServerContext sc) {
+        List<String> started = sc.get(STARTED);
+        return List.copyOf(started.subList(sc.<Integer>get(STRUCK_AT), started.size()));
+    }
+
+    /** Whether her hit reaction is among what she has started since the last blow. */
+    private static boolean staggeredSinceBlow(ServerContext sc) {
+        Map<String, String> moveOf = sc.get(MOVE_OF);
+        return sinceBlow(sc).stream().anyMatch(id -> AresWitherQueenExample.HIT_REACT.equals(
+                moveOf.get(id.toLowerCase(Locale.ROOT))));
+    }
+
+    /** What is left of her poise, on the server. */
+    private static float poise(ServerContext sc) {
+        return AbilitySystems.of(boss(sc)).attributes().current(AresWitherQueenBoss.POISE);
     }
 
     /** The wither skeletons her turn stood up ({@link #SUMMONED}), taken away. */
