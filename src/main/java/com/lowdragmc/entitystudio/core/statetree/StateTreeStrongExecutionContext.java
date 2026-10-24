@@ -87,19 +87,17 @@ public final class StateTreeStrongExecutionContext {
         StateTreeExecutionState exec = storage.executionState;
         StateTreeExecutionFrame frame = null;
         StateTreeExecutionFrame parent = null;
-        for (int i = 0; i < exec.activeFrames.size(); i++) {
-            if (exec.activeFrames.get(i).frameId == frameId) {
-                frame = exec.activeFrames.get(i);
-                parent = i > 0 ? exec.activeFrames.get(i - 1) : null;
-                break;
-            }
+        int index = exec.indexOfActiveFrame(frameId);
+        if (index >= 0) {
+            frame = exec.activeFrames.get(index);
+            parent = index > 0 ? exec.activeFrames.get(index - 1) : null;
         }
         if (frame == null && temporaryStorage != null) {
             // a frame of the selection it was made in, not running yet: what it hangs from, running or not
             frame = temporaryStorage.temporaryFrame(frameId);
             int parentId = temporaryStorage.parentFrameId(frameId);
             if (frame != null && parentId != 0) {
-                parent = activeFrame(exec, parentId);
+                parent = exec.findActiveFrame(parentId);
                 if (parent == null) {
                     parent = temporaryStorage.temporaryFrame(parentId);
                 }
@@ -122,16 +120,6 @@ public final class StateTreeStrongExecutionContext {
             }
         }
         return new ActivePathInfo(frame, parent, stateHandle, nodeIndex);
-    }
-
-    @Nullable
-    private static StateTreeExecutionFrame activeFrame(StateTreeExecutionState exec, int frameId) {
-        for (StateTreeExecutionFrame frame : exec.activeFrames) {
-            if (frame.frameId == frameId) {
-                return frame;
-            }
-        }
-        return null;
     }
 
     /** The remembered node's instance data, or null when it is not active — Unreal's {@code GetInstanceDataPtr}. */

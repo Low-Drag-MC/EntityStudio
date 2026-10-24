@@ -80,10 +80,16 @@ final class StateTreeTestSupport {
         return new StateTreeCompiler(log).compile(data);
     }
 
+    /** Unreal's {@code State.Type = LinkedAsset; State.SetLinkedStateAsset(&Asset)}. */
+    static void linkAsset(StateTreeEditorData data, StateTreeEditorState state, String asset) {
+        state.type = StateTreeTypes.StateType.LINKED_ASSET;
+        StateTreeEditorOps.setLinkedStateAsset(data, state, asset);
+    }
+
     /**
      * <b>The assets of a test</b> — Unreal's {@code NewStateTree()} objects as a Linked Asset state points at them: each tree
-     * by its reference, compiled again in place, so a tree that links one picks the new compile up the next time it enters it
-     * (L.29) without being compiled again itself.
+     * by its reference, a new compile replacing it there (not in place, as Unreal's compile is), so a tree that links one
+     * picks the new compile up the next time it enters it (L.29) without being compiled again itself.
      */
     static final class TestAssets implements StateTreeAssets {
         private final java.util.Map<String, StateTree> trees = new java.util.HashMap<>();

@@ -610,7 +610,7 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
             EsUiTest.clickPoint(g, "the same name", EsUiTest.at(".__confirm-button__"));
             g.waitUntil("told the name is taken", ctx -> ctx.query().type(Dialog.class).list().stream()
                             .anyMatch(dialog -> EsUiTest.textOf(dialog.element()).contains(
-                                    Component.translatable("es.state_tree.editor.new_node.taken").getString())))
+                                    Component.translatable("es.state_tree.editor.new_asset.taken").getString())))
                     .check("nothing opened", ctx -> view(ctx) == null)
                     .screenshot("st_node_14_name_taken");
             g.step("close the notice", ctx -> {

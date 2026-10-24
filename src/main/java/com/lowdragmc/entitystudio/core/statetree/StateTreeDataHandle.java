@@ -42,7 +42,7 @@ public record StateTreeDataHandle(Source source, int index, int stateHandle) {
         STATE_EVENT,
         /** The event a transition is being tested with. */
         TRANSITION_EVENT,
-        /** ⏳ A property function's result. */
+        /** A property function's result. */
         PROPERTY_FUNCTION
     }
 

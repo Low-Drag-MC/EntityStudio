@@ -292,8 +292,8 @@ public final class StateTreePropertyBag {
         if (was.isContainer() || wanted.isContainer()) {
             return NOT_CARRIED;
         }
-        if (isNumber(was.type()) && isNumber(wanted.type()) && had.value != null) {
-            return convertNumber(had.value, StateTreeStructs.box(wanted.type()));
+        if (StateTreeStructs.isNumber(was.type()) && StateTreeStructs.isNumber(wanted.type()) && had.value != null) {
+            return StateTreeStructs.convertNumber(had.value, StateTreeStructs.box(wanted.type()));
         }
         return NOT_CARRIED;
     }
@@ -308,34 +308,6 @@ public final class StateTreePropertyBag {
         }
         return StateTreeStructs.isObjectReference(was) && StateTreeStructs.isObjectReference(wanted)
                 && wanted.isAssignableFrom(was);
-    }
-
-    /** Unreal's {@code IsNumericType}: a bool or a number. */
-    private static boolean isNumber(Class<?> type) {
-        Class<?> boxed = StateTreeStructs.box(type);
-        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
-                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
-    }
-
-    /** {@code value}, a bool or a number, as a {@code target} — see {@link #carried}. */
-    private static Object convertNumber(Object value, Class<?> target) {
-        if (target == Float.class || target == Double.class) {
-            double d = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
-            return target == Float.class ? (Object) (float) d : (Object) d;
-        }
-        long l = value instanceof Boolean b ? (b ? 1 : 0)
-                : value instanceof Float || value instanceof Double ? (long) ((Number) value).doubleValue()
-                : ((Number) value).longValue();
-        if (target == Boolean.class) {
-            return l != 0;
-        }
-        if (target == Byte.class) {
-            return (byte) l;
-        }
-        if (target == Short.class) {
-            return (short) l;
-        }
-        return target == Integer.class ? (Object) (int) l : (Object) l;
     }
 
     /**

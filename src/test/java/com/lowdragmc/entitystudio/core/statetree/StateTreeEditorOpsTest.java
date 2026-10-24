@@ -95,7 +95,6 @@ class StateTreeEditorOpsTest {
         return data;
     }
 
-    /** Some compiled tree — what a Linked Asset state names. */
     /** A Linked Asset state's asset, by its reference. */
     private static final String ANY_TREE = "test:any_tree";
 

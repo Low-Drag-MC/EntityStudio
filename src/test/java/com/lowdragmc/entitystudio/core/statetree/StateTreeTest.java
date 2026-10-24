@@ -49,8 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1). ⏳ ST-33 needs Linked Asset states and
- * their overrides — it comes with that runtime (doc 52 §4.19, 2b).
+ * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1).
  */
 class StateTreeTest extends StateTreeTestBase {
 

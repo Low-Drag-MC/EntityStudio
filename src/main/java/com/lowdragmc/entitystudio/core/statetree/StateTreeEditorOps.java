@@ -249,7 +249,9 @@ public final class StateTreeEditorOps {
 
     /**
      * The parameters a Linked or Linked Asset state's follow — Unreal's {@code GetDefaultParameters}
-     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's root parameters as compiled now, or none.
+     * ({@code StateTreeState.cpp:533-553}): its subtree's, its asset's root parameters as compiled now, or none. ⚠️ The
+     * bags themselves — the subtree state's own, the compiled tree's that the components running it share — to be read,
+     * not changed.
      */
     @Nullable
     public static StateTreePropertyBag defaultParameters(StateTreeEditorData data, StateTreeEditorState state) {
@@ -260,7 +262,7 @@ public final class StateTreeEditorOps {
             }
             case LINKED_ASSET -> {
                 StateTree asset = state.linkedAsset == null ? null : data.assets.get(state.linkedAsset);
-                return asset != null ? asset.defaultParameters : null;
+                return asset != null ? asset.defaultParameters() : null;
             }
             default -> {
                 return null;
@@ -1155,37 +1157,14 @@ public final class StateTreeEditorOps {
         }
         if (value != null && !from.isContainer() && !to.isContainer()) {
             Class<?> target = StateTreeStructs.box(to.type());
-            if (isNumber(from.type()) && isNumber(to.type())) {
-                if (target == Double.class || target == Float.class) {
-                    double number = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
-                    return target == Float.class ? (Object) (float) number : (Object) number;
-                }
-                long whole = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).longValue();
-                if (target == Boolean.class) {
-                    return whole != 0;
-                }
-                if (target == Integer.class) {
-                    return (int) whole;
-                }
-                if (target == Short.class) {
-                    return (short) whole;
-                }
-                if (target == Byte.class) {
-                    return (byte) whole;
-                }
-                return whole;
+            if (StateTreeStructs.isNumber(from.type()) && StateTreeStructs.isNumber(to.type())) {
+                return StateTreeStructs.convertNumber(value, target);
             }
-            if (!to.type().isPrimitive() && !isNumber(to.type()) && target.isInstance(value)) {
+            if (!to.type().isPrimitive() && !StateTreeStructs.isNumber(to.type()) && target.isInstance(value)) {
                 return value;
             }
         }
         return to.defaultValue();
-    }
-
-    private static boolean isNumber(Class<?> type) {
-        Class<?> boxed = StateTreeStructs.box(type);
-        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
-                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
     }
 
     // =====================================================================================================================

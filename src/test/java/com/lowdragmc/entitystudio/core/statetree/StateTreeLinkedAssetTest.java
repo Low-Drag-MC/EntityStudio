@@ -20,6 +20,7 @@ import java.util.UUID;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,17 +29,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <b>Unreal's {@code StateTreeLinkedStateTest.cpp}, ported</b> ({@code 52-research/ue-linked-states.md} §10): Linked Asset
  * states — another asset run in a frame of its own. Only the default value of a CVar is ported (doc 52 §3.1): the
  * {@code TickGlobalNodesFollowingTreeHierarchy = false} and {@code GlobalTasksCompleteOwningFrame = false} rounds of LK-04 /
- * LK-05 / LK-10 are not. Each asset is a {@link TestAssets} entry, compiled again in place as Unreal's.
+ * LK-05 / LK-10 are not. Each asset is a {@link TestAssets} entry, a new compile replacing it under its reference — not in
+ * place, as Unreal's compile is.
  */
 class StateTreeLinkedAssetTest extends StateTreeTestBase {
 
     private static final StateTreeRunStatus RUNNING = StateTreeRunStatus.RUNNING;
-
-    /** Unreal's {@code State.Type = LinkedAsset; State.SetLinkedStateAsset(&Asset)}. */
-    private static void linkAsset(StateTreeEditorData data, StateTreeEditorState state, String asset) {
-        state.type = StateType.LINKED_ASSET;
-        StateTreeEditorOps.setLinkedStateAsset(data, state, asset);
-    }
 
     private static StateTreeEditorTransition delayed(StateTreeEditorTransition transition) {
         transition.delayTransition = true;
@@ -594,7 +590,7 @@ class StateTreeLinkedAssetTest extends StateTreeTestBase {
      * LK-08 {@code System.StateTree.LinkedAsset.GlobalParameter} (LT:1167-1461): a Linked Asset state's parameters are its
      * asset's global parameters, a Linked state's its subtree's; copied every tick where they are bound to, a run's global
      * parameters set while it runs reach both the same tick. Unreal's {@code FStateTreeReference} is a bag of the tree's
-     * parameters here (2b-2 brings the reference).
+     * parameters here.
      */
     @Test
     void lk08_globalParameter() {

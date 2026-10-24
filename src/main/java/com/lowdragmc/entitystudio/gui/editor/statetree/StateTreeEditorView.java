@@ -186,7 +186,7 @@ public class StateTreeEditorView extends View {
         lastSnapshot = document.snapshot();
         document.onReloaded(() -> lastSnapshot = document.snapshot());
         sourceAssets = StateTreeEditorValidation.sourceAssets(document.data());
-        linkedTrees = linkedTrees();
+        linkedTrees = linkedTreesNow();
         // a few times a second, as the panels poll what they show: shown, an asset saved meanwhile is followed then
         addEventListener(UIEvents.TICK, e -> {
             if (++ticks % 10 == 0) {
@@ -324,7 +324,7 @@ public class StateTreeEditorView extends View {
     private static void saveNewAsset(Editor editor, Resource<CompoundTag> resource, File first, String listFolderKey,
                                      BiConsumer<FileResourceProvider<CompoundTag>, File> make) {
         String suffix = resource.getFileExtension();
-        Dialog.showFileDialog("es.state_tree.editor.new_node.title", LDLib2.getAssetsDir(), false, first,
+        Dialog.showFileDialog("es.state_tree.editor.new_asset.title", LDLib2.getAssetsDir(), false, first,
                 Dialog.suffixFilter(suffix), picked -> {
                     if (picked == null || picked.isDirectory()) {
                         return;
@@ -332,7 +332,7 @@ public class StateTreeEditorView extends View {
                     File file = picked.getName().endsWith(suffix) ? picked
                             : new File(picked.getParentFile(), picked.getName() + suffix);
                     if (file.exists()) {
-                        Dialog.showNotification("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.taken",
+                        Dialog.showNotification("es.state_tree.editor.new_asset.title", "es.state_tree.editor.new_asset.taken",
                                 null).show(editor);
                         return;
                     }
@@ -341,7 +341,7 @@ public class StateTreeEditorView extends View {
                         make.accept(listed, file);
                         return;
                     }
-                    Dialog.showCheckBox("es.state_tree.editor.new_node.title", listFolderKey, list -> {
+                    Dialog.showCheckBox("es.state_tree.editor.new_asset.title", listFolderKey, list -> {
                         if (list) {
                             make.accept(ResourceFolders.at(resource, file.getParentFile()), file);
                         }
@@ -367,7 +367,7 @@ public class StateTreeEditorView extends View {
                 "es.state_tree.editor.new_tree.list_folder", (provider, file) -> {
                     IResourcePath path = new FilePath(file);
                     if (!provider.addResource(path, payload)) {
-                        Dialog.showNotification("es.state_tree.editor.new_node.title",
+                        Dialog.showNotification("es.state_tree.editor.new_asset.title",
                                 "es.state_tree.editor.new_tree.write_error", null).show(editor);
                         return;
                     }
@@ -403,7 +403,7 @@ public class StateTreeEditorView extends View {
                                         StateTreeNodeTypes.Kind kind) {
         IResourcePath path = new FilePath(file);
         if (!provider.addResource(path, StateTreeGraphNodeDocument.newPayload(kind))) {
-            Dialog.showNotification("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.write_error",
+            Dialog.showNotification("es.state_tree.editor.new_asset.title", "es.state_tree.editor.new_node.write_error",
                     null).show(editor);
             return;
         }
@@ -444,7 +444,7 @@ public class StateTreeEditorView extends View {
             nodes |= was != null && was != entry.getValue() && !was.equals(entry.getValue());
         }
         sourceAssets = now;
-        Map<UUID, LinkedTree> linked = linkedTrees();
+        Map<UUID, LinkedTree> linked = linkedTreesNow();
         boolean trees = false;
         for (var entry : linked.entrySet()) {
             LinkedTree was = linkedTrees.get(entry.getKey());
@@ -468,7 +468,7 @@ public class StateTreeEditorView extends View {
     }
 
     /** What each Linked Asset state of the tree that names a tree runs now — {@link #followSavedAssets}. */
-    private Map<UUID, LinkedTree> linkedTrees() {
+    private Map<UUID, LinkedTree> linkedTreesNow() {
         Map<UUID, LinkedTree> out = new HashMap<>();
         StateTreeEditorData data = document.data();
         data.forEachState(state -> {

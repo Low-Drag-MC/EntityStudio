@@ -67,7 +67,7 @@ import java.util.UUID;
  *   node:        {id, type: "es:delay", [name], [node: {…}], [data: {…}], [indent], [operand],
  *                 [enabled], [completion] (where they differ from the class's own), [evaluation]}
  *   state:       {id, name, parametersId, [description], [tag], [type], [selection], [completion], [subtree: link],
- *                 [asset: "ns:path"], [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters],
+ *                 [asset: "type(path)"], [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters],
  *                 [overrides: ["uuid"]] (the parameters a Linked / Linked Asset state sets itself), [prerequisites: 0b],
  *                 [hasRequiredEvent: 1b], [requiredEvent: event], [weight], [enabled: 0b], [color: uuid], [expanded: 0b],
  *                 [enterConditions], [tasks], [considerations],

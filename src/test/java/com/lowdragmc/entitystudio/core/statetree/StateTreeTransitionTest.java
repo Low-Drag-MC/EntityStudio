@@ -31,6 +31,7 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.ass
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.linkAsset;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.tryCompile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1259,12 +1260,6 @@ class StateTreeTransitionTest extends StateTreeTestBase {
     }
 
     // ---- Linked Asset states (doc 52 §4.19.2) ----
-
-    /** Unreal's {@code State.Type = LinkedAsset; State.SetLinkedStateAsset(&Asset)}. */
-    private static void linkAsset(StateTreeEditorData data, StateTreeEditorState state, String asset) {
-        state.type = StateTreeTypes.StateType.LINKED_ASSET;
-        StateTreeEditorOps.setLinkedStateAsset(data, state, asset);
-    }
 
     /**
      * TR-17 {@code System.StateTree.Transition.LinkedAssetFromCompletedParent} (TT:2168-2401): the three selection rules

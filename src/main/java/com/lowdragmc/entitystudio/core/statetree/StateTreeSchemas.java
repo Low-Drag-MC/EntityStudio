@@ -75,4 +75,10 @@ public final class StateTreeSchemas {
     public static synchronized List<Type> all() {
         return List.copyOf(new ArrayList<>(BY_ID.values()));
     }
+
+    /** The class of {@code tree}'s schema — null for a tree with none. */
+    @Nullable
+    public static Class<?> classOf(StateTree tree) {
+        return tree.schema() == null ? null : tree.schema().getClass();
+    }
 }

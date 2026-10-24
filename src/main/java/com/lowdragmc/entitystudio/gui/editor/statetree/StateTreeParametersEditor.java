@@ -188,7 +188,7 @@ final class StateTreeParametersEditor {
         if (fixed) {
             row.lineContainer.addChildAt(plainName(entry, "es_st_parameter_" + ref.idPart() + "_" + entry.name(), editable),
                     at);
-            row.lineContainer.addChildAt(overrideSwitch(ref, entry), 0);
+            addOverrideSwitch(row, ref, entry);
         } else {
             Component warning = warningOf(entry);
             if (warning != null) {
@@ -256,23 +256,22 @@ final class StateTreeParametersEditor {
      * value is the state's own, the one shown kept; off, the value is the one it follows again and the binding into exactly
      * it goes ({@link StateTreeEditorOps#setParametersPropertyOverridden}). "Change Override for {0}", a step of its own.
      */
-    private BooleanConfigurator overrideSwitch(BagRef ref, StateTreePropertyBag.Entry entry) {
+    private void addOverrideSwitch(Configurator row, BagRef ref, StateTreePropertyBag.Entry entry) {
         UUID id = entry.id();
         String name = entry.name();
-        BooleanConfigurator overridden = new BooleanConfigurator("", () -> isOverridden(ref, id), on -> {
-            host.edit(Component.translatable("es.state_tree.editor.undo.change_override", name), null, () -> {
-                StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
-                if (state != null && state.parameters.entry(id) != null) {
-                    StateTreeEditorOps.setParametersPropertyOverridden(data(), state, id, on);
-                }
-            });
-            rebuild.run();
-        }, false, true);
-        overridden.setId("es_st_parameter_override_" + ref.idPart() + "_" + name);
-        overridden.toggle.style(style -> style.tooltips(
-                Component.translatable("es.state_tree.editor.parameters.override.tips")));
+        BooleanConfigurator overridden = StateTreeParameterRows.addOverrideSwitch(row,
+                "es_st_parameter_override_" + ref.idPart() + "_" + name,
+                Component.translatable("es.state_tree.editor.parameters.override.tips"), () -> isOverridden(ref, id),
+                on -> {
+                    host.edit(Component.translatable("es.state_tree.editor.undo.change_override", name), null, () -> {
+                        StateTreeEditorState state = ref.stateId() == null ? null : data().findState(ref.stateId());
+                        if (state != null && state.parameters.entry(id) != null) {
+                            StateTreeEditorOps.setParametersPropertyOverridden(data(), state, id, on);
+                        }
+                    });
+                    rebuild.run();
+                });
         overridden.toggle.setActive(host.document().writable);
-        return overridden;
     }
 
     /**

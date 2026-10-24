@@ -19,6 +19,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -29,15 +30,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A state tree component's parameters in the Inspector</b> (doc 52 §3.8) — Unreal's {@code FStateTreeReference} details:
@@ -323,8 +323,9 @@ public class StateTreeComponentScenario implements UIScenario {
                 ctx.require("the row's State Tree", !boxes.isEmpty());
                 return center(boxes.getFirst());
             });
-            g.settleMs(300)
-                    .waitUntil("refused: the blank row has no tree", ctx -> linkedRows(ctx).size() == 2
+            // nothing to wait for: a few ticks for a drop that would land, then the row read
+            g.ticks(5)
+                    .check("refused: the blank row has no tree", ctx -> linkedRows(ctx).size() == 2
                             && linkedRows(ctx).getCompound(0).getString("tree").isEmpty())
                     .screenshot("st_component_04_linked_rows");
 

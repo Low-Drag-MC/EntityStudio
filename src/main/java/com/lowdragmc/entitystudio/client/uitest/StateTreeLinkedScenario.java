@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -72,6 +74,7 @@ public class StateTreeLinkedScenario implements UIScenario {
     private static final String OTHER_PATH = "es.st_linked.other";
     private static final String STEPS = "es.st_linked.steps";
     private static final String VERSION = "es.st_linked.version";
+    private static final String FOLDED = "es.st_linked.folded";
     /** A kind of tree this game does not have: the picker must not offer it. */
     private static final String OTHER_SCHEMA = "es_scenario:other_kind";
 
@@ -188,7 +191,7 @@ public class StateTreeLinkedScenario implements UIScenario {
                     .ticks(3)
                     .check("bound but untagged: no warning", ctx -> !warningShown(ctx));
             EsUiTest.hoverPoint(g, "the mouse off the switch, its tip gone", ctx -> center(ctx, state(ctx, "Use Child")));
-            g.settleMs(200).screenshot("st_linked_03_overridden");
+            g.waitMs(200).screenshot("st_linked_03_overridden");
             clickInDetails(g, "switch it off", ctx -> overrideSwitch(ctx, "Speed").toggle.toggleButton);
             g.waitUntil("the tree's 2.5 back; not overridden, not bound", ctx -> !overridden(ctx, "Use Child", "Speed")
                             && Float.valueOf(2.5f).equals(state(ctx, "Use Child").parameters.get("Speed"))
@@ -391,14 +394,16 @@ public class StateTreeLinkedScenario implements UIScenario {
                     .ticks(40)
                     .check("nothing saved meanwhile: not followed again", ctx ->
                             view(ctx).document().version() == (int) ctx.get(VERSION))
-                    .step("save the second tree, which nothing links", ctx -> {
+                    .step("save the second tree — linked further down, by the child's hub — its parameters as they were",
+                            ctx -> {
                         IResourceProvider<CompoundTag> provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
                         CompoundTag two = provider.getResource(ctx.get(CHILD_TWO_PATH)).copy();
                         two.getCompound("parameters").putString("note", "saved again");
                         provider.addResource(ctx.get(CHILD_TWO_PATH), two);
                     })
                     .ticks(40)
-                    .check("not followed: it is not linked", ctx -> view(ctx).document().version() == (int) ctx.get(VERSION))
+                    .check("not followed: what Use Child follows did not change", ctx ->
+                            view(ctx).document().version() == (int) ctx.get(VERSION))
                     .step("close the tree's tab", ctx -> viewOf(ctx, CHILD_PATH).removeSelf())
                     .waitUntil("closed", ctx -> viewOf(ctx, CHILD_PATH) == null);
             openPicker(g);
@@ -506,6 +511,22 @@ public class StateTreeLinkedScenario implements UIScenario {
                             names(state(ctx, "Use Sub").parameters).equals(List.of("Total"))
                                     && overridden(ctx, "Use Sub", "Total")
                                     && Integer.valueOf(9).equals(state(ctx, "Use Sub").parameters.get("Total")));
+        });
+
+        s.group("a list's override switch only switches: the list is not folded or unfolded with it", g -> {
+            g.step("Sub given a list", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_property",
+                    () -> state(ctx, "Sub").parameters.add("Waits", StateTreePropertyType.listOf(Float.class))));
+            EsUiTest.clickPoint(g, "select Use Sub", ctx -> center(ctx, state(ctx, "Use Sub")));
+            g.waitUntil("its Waits, a list, its switch off", ctx -> ctx.exists("#es_st_parameter_override_state_Waits")
+                            && valueRow(ctx, "Waits") instanceof ConfiguratorGroup && !overrideSwitch(ctx, "Waits").getValue())
+                    .step("its fold remembered", ctx -> ctx.put(FOLDED, ((ConfiguratorGroup) valueRow(ctx, "Waits"))
+                            .isCollapse()));
+            clickInDetails(g, "switch Waits' override on", ctx -> overrideSwitch(ctx, "Waits").toggle.toggleButton);
+            g.waitUntil("overridden, its row back", ctx -> overridden(ctx, "Use Sub", "Waits")
+                            && ctx.exists("#es_st_parameter_value_state_Waits"))
+                    .ticks(3)
+                    .check("⭐ folded as it was", ctx -> ((ConfiguratorGroup) valueRow(ctx, "Waits")).isCollapse()
+                            == (boolean) ctx.get(FOLDED));
         });
 
         s.group("a tree of another kind offers only the trees of its own kind", g -> {

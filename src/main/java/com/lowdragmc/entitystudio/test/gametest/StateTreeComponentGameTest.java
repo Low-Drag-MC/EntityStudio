@@ -552,6 +552,49 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
+     * ⭐ The same for a tree its Linked Asset state runs — which collects its external data of its own: the controller the
+     * linked tree's node needs is the one handed it before, as the root tree's is, and every frame's state is left rather
+     * than the stop failing to find it (doc 52 §4.19.14).
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyGoingAwayLeavesTheStatesOfATreeItLinks(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData linked = newTree();
+        StateTreeEditorState linkedRoot = linked.addSubTree("LinkedRoot");
+        linkedRoot.addTask(new NeedsController());
+        record(linked, linkedRoot, "Linked");
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        record(data, root, "Root");
+        StateTreeEditorState useAsset = root.addChildState("UseAsset", StateTreeTypes.StateType.LINKED_ASSET);
+        useAsset.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
+        useAsset.linkedAsset = REF2;
+        data.reparentStates();
+        CompoundTag main = StateTreeCodec.write(data);
+        CompoundTag linkedAsset = StateTreeCodec.write(linked);
+        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+            case REF -> main;
+            case REF2 -> linkedAsset;
+            default -> null;
+        })).build();
+        StateTreeComponent component = body(helper, 2, library, c -> {
+        }, () -> List.of(new AIControllerComponent()));
+        Object[] owner = new Object[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("controller true"),
+                        "the linked tree running, handed the controller: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    owner[0] = owner(component);
+                    component.hostEntity().discard();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner[0]).contains("exit Linked")
+                        && heard(owner[0]).contains("exit Root"), "every frame's state left as it went: " + heard(owner[0])))
+                .thenExecute(() -> helper.assertFalse(component.isRunning(), "and its tree stopped"))
+                .thenSucceed();
+    }
+
+    /**
      * Saved over while it runs: the tree running is stopped — its state left — and the new one started; noticed as it next
      * ticks, which a sleeping tree does when woken.
      */

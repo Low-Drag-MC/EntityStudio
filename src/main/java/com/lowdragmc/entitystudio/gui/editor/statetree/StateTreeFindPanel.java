@@ -75,7 +75,7 @@ final class StateTreeFindPanel extends UIElement {
                 .setSupportMultipleSelection(true)
                 .setDoubleClickToExpand(false)
                 .setNodeUISupplier(this::rowUi)
-                .setOnDoubleClickNode(row -> host.focusFound(row.tree, row.stateId, row.nodeId)));
+                .setOnDoubleClickNode(row -> host.focusFound(row.treeRef, row.stateId, row.nodeId)));
         setFocusable(true);
         scroller.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
@@ -205,8 +205,8 @@ final class StateTreeFindPanel extends UIElement {
         StringBuilder out = new StringBuilder();
         for (StateTreeFindSearch.Row row : tree.getSelected()) {
             out.append("\t".repeat(Math.max(0, row.getDimension() - 1)));
-            if (row.kind == StateTreeFindSearch.Kind.ASSET && row.tree != null) {
-                out.append(row.tree);
+            if (row.kind == StateTreeFindSearch.Kind.ASSET && row.treeRef != null) {
+                out.append(row.treeRef);
             } else {
                 out.append(row.kind == StateTreeFindSearch.Kind.ASSET && host.assetPath() != null
                         ? host.assetPath().getPathWithType() : row.text);

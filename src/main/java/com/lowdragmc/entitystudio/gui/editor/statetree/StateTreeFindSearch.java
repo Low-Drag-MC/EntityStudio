@@ -62,7 +62,7 @@ final class StateTreeFindSearch {
         final Kind kind;
         final String text;
         @Nullable
-        final String tree;
+        final String treeRef;
         @Nullable
         final UUID stateId;
         @Nullable
@@ -75,13 +75,13 @@ final class StateTreeFindSearch {
         private final int key;
         private final List<Row> children = new ArrayList<>();
 
-        private Row(@Nullable Row parent, int key, Kind kind, String text, @Nullable String tree, @Nullable UUID stateId,
-                    @Nullable UUID nodeId, String icon, int iconColor) {
+        private Row(@Nullable Row parent, int key, Kind kind, String text, @Nullable String treeRef,
+                    @Nullable UUID stateId, @Nullable UUID nodeId, String icon, int iconColor) {
             this.parent = parent;
             this.key = key;
             this.kind = kind;
             this.text = text;
-            this.tree = tree;
+            this.treeRef = treeRef;
             this.stateId = stateId;
             this.nodeId = nodeId;
             this.icon = icon;
@@ -139,24 +139,24 @@ final class StateTreeFindSearch {
                       Function<String, StateTreeEditorData> linked) {
         Search search = new Search(query.toLowerCase(Locale.ROOT));
         Row root = search.row(null, Kind.ASSET, "", null, null);
-        search.tree(root, data, assetName, null);
+        search.searchTree(root, data, assetName, null);
         Set<String> seen = new HashSet<>();
         if (assetRef != null) {
             seen.add(assetRef);
         }
-        List<String> queue = linkedTrees(data, seen);
+        List<String> queue = unseenLinkedTrees(data, seen);
         for (int i = 0; i < queue.size(); i++) {
             StateTreeEditorData tree = linked.apply(queue.get(i));
             if (tree != null) {
-                search.tree(root, tree, AssetLookup.displayName(queue.get(i)), queue.get(i));
-                queue.addAll(linkedTrees(tree, seen));
+                search.searchTree(root, tree, AssetLookup.displayName(queue.get(i)), queue.get(i));
+                queue.addAll(unseenLinkedTrees(tree, seen));
             }
         }
         return root;
     }
 
     /** The trees {@code data}'s Linked Asset states run that are not {@code seen} yet — seen now. */
-    private static List<String> linkedTrees(StateTreeEditorData data, Set<String> seen) {
+    private static List<String> unseenLinkedTrees(StateTreeEditorData data, Set<String> seen) {
         List<String> refs = new ArrayList<>();
         data.forEachState(state -> {
             if (state.type == StateType.LINKED_ASSET && state.linkedAsset != null && seen.add(state.linkedAsset)) {
@@ -172,16 +172,16 @@ final class StateTreeFindSearch {
         /** The tree being looked through, and its asset — null for the tree searched. */
         private StateTreeEditorData data;
         @Nullable
-        private String tree;
+        private String treeRef;
 
         Search(String query) {
             this.query = query;
         }
 
         /** A tree's line under {@code root}, kept when anything was found in it. */
-        void tree(Row root, StateTreeEditorData data, String name, @Nullable String ref) {
+        void searchTree(Row root, StateTreeEditorData data, String name, @Nullable String ref) {
             this.data = data;
-            this.tree = ref;
+            this.treeRef = ref;
             Row asset = row(root, Kind.ASSET, name, null, null);
             if (data.schema != null) {
                 fields(asset, data.schema, null, null, false);
@@ -207,7 +207,7 @@ final class StateTreeFindSearch {
         }
 
         Row row(@Nullable Row parent, Kind kind, String text, @Nullable UUID stateId, @Nullable UUID nodeId) {
-            return new Row(parent, keys++, kind, text, tree, stateId, nodeId, "", 0);
+            return new Row(parent, keys++, kind, text, treeRef, stateId, nodeId, "", 0);
         }
 
         /** {@code child} kept under {@code parent} when anything was found in it. */
@@ -218,7 +218,7 @@ final class StateTreeFindSearch {
         }
 
         void state(Row parent, StateTreeEditorState state) {
-            Row row = new Row(parent, keys++, Kind.STATE, StateTreeTexts.stateName(state).getString(), tree, state.id, null,
+            Row row = new Row(parent, keys++, Kind.STATE, StateTreeTexts.stateName(state).getString(), treeRef, state.id, null,
                     StateTreeStateRow.selectionGlyphText(state), 0);
             value(row, "es.state_tree.editor.details.name", state.name, state.id, null);
             value(row, "es.state_tree.editor.details.tag", state.tag.isValid() ? state.tag.name() : "", state.id, null);
@@ -290,7 +290,7 @@ final class StateTreeFindSearch {
                 return;
             }
             String name = StateTreeTexts.text(StateTreeEditorDescriptions.nodeName(node)).getString();
-            Row row = new Row(parent, keys++, Kind.NODE, name, tree, stateId, node.id,
+            Row row = new Row(parent, keys++, Kind.NODE, name, treeRef, stateId, node.id,
                     node.getNode() == null ? "" : StateTreeNodeIcons.glyph(node.getNode()),
                     node.getNode() == null ? 0xFFFFFFFF : node.getNode().getIconColor());
             if (node.getNode() != null) {
@@ -380,7 +380,8 @@ final class StateTreeFindSearch {
                 return;
             }
             if (value.toLowerCase(Locale.ROOT).contains(query) || label.toLowerCase(Locale.ROOT).contains(query)) {
-                parent.children.add(new Row(parent, keys++, Kind.VALUE, label + " = " + value, tree, stateId, nodeId, "", 0));
+                parent.children.add(new Row(parent, keys++, Kind.VALUE, label + " = " + value, treeRef, stateId, nodeId, "",
+                        0));
             }
         }
 

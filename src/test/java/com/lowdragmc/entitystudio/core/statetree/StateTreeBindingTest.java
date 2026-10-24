@@ -36,9 +36,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4). ⏳ BD-03 needs property functions;
- * BD-05..BD-08 and the reference half of BD-12 need property references; BD-11 needs struct references (which Unreal is
- * deprecating). BD-02 and BD-04 are ported for the one kind of object reference Java has.
+ * <b>Unreal's {@code StateTreeBindingTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.4) — BD-03 with the property
+ * functions ({@code StateTreePropertyFunctionTest}). ⏳ BD-05..BD-08 and the reference half of BD-12 need property
+ * references; BD-11 needs struct references (which Unreal is deprecating). BD-02 and BD-04 are ported for the one kind of
+ * object reference Java has.
  */
 class StateTreeBindingTest extends StateTreeTestBase {
 

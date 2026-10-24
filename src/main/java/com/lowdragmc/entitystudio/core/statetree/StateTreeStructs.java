@@ -532,6 +532,38 @@ public final class StateTreeStructs {
         return Character.class;
     }
 
+    /** Unreal's {@code IsNumericType}: a bool or a number. */
+    public static boolean isNumber(Class<?> type) {
+        Class<?> boxed = box(type);
+        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
+                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
+    }
+
+    /**
+     * {@code value}, a bool or a number, as a {@code target} (boxed) — Unreal's {@code CopyMatchingValues} between numbers
+     * ({@code PropertyBag.cpp:1158-1240}), a bool counted as one: to a float through a double, else through a 64-bit
+     * integer, a float cut towards zero and a bool true for anything but 0.
+     */
+    public static Object convertNumber(Object value, Class<?> target) {
+        if (target == Float.class || target == Double.class) {
+            double d = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
+            return target == Float.class ? (Object) (float) d : (Object) d;
+        }
+        long l = value instanceof Boolean b ? (b ? 1 : 0)
+                : value instanceof Float || value instanceof Double ? (long) ((Number) value).doubleValue()
+                : ((Number) value).longValue();
+        if (target == Boolean.class) {
+            return l != 0;
+        }
+        if (target == Byte.class) {
+            return (byte) l;
+        }
+        if (target == Short.class) {
+            return (short) l;
+        }
+        return target == Integer.class ? (Object) (int) l : (Object) l;
+    }
+
     /** The primitive class of a boxed number, bool or character, else the class — {@link #box} back. */
     public static Class<?> unbox(Class<?> type) {
         if (type == Boolean.class) {

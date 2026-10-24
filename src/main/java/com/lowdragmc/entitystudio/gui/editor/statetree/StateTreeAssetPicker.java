@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
-import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -20,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * <b>Which tree a Linked Asset state runs</b> — Unreal's asset picker menu as its Linked Asset row opens it
@@ -39,7 +39,7 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
         PICK
     }
 
-    private StateTreeAssetPicker(UIElement host, String schemaType, @Nullable String current) {
+    private StateTreeAssetPicker(UIElement host, Predicate<CompoundTag> ofItsKind, @Nullable String current) {
         super(host, Entry::root);
         title.setText("es.state_tree.editor.details.linked_asset");
         tailLabel.setText("es.state_tree.editor.picker.hint");
@@ -63,7 +63,7 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
         List<Entry> trees = new ArrayList<>();
         for (var entry : AssetLookup.listResourceEntries(StateTreeResource.INSTANCE)) {
             CompoundTag payload = entry.getResource();
-            if (payload == null || !schemaType.isEmpty() && !schemaType.equals(StateTreeCodec.schemaTypeOf(payload))) {
+            if (payload == null || !ofItsKind.test(payload)) {
                 continue;
             }
             String ref = entry.path().getPathWithType();
@@ -104,12 +104,12 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
     }
 
     /**
-     * Opens the picker at the cursor for a tree of the kind {@code schemaType} ({@link StateTreeCodec#schemaTypeOf}), the
-     * tree {@code current} selected; {@code onPicked} is handed the row chosen — nothing when it is dismissed.
+     * Opens the picker at the cursor for the trees {@code ofItsKind} takes, the tree {@code current} selected;
+     * {@code onPicked} is handed the row chosen — nothing when it is dismissed.
      */
-    static void show(UIElement host, float x, float y, String schemaType, @Nullable String current,
+    static void show(UIElement host, float x, float y, Predicate<CompoundTag> ofItsKind, @Nullable String current,
                      Consumer<Entry> onPicked) {
-        new StateTreeAssetPicker(host, schemaType, current).show(x, y, picked -> {
+        new StateTreeAssetPicker(host, ofItsKind, current).show(x, y, picked -> {
             if (picked != null && picked.action != null) {
                 onPicked.accept(picked);
             }

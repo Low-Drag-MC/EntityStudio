@@ -6,11 +6,14 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,6 +69,23 @@ public final class StateTreeParameterRows {
             value.setDefaultValue(fallback);
         }
         return row;
+    }
+
+    /**
+     * Unreal's override switch before a property whose value is followed ({@code PropertyBagDetails.cpp:1566-1587}), put
+     * first on {@code row}'s line: {@code overridden} reads it, {@code change} is handed each flip, {@code tooltip} says
+     * what it overrides. Its click is its own — on a list's header it must not also fold the list.
+     */
+    public static BooleanConfigurator addOverrideSwitch(Configurator row, String id, Component tooltip,
+                                                        Supplier<Boolean> overridden, Consumer<Boolean> change) {
+        BooleanConfigurator overrideSwitch = new BooleanConfigurator("", overridden, change, false, true);
+        overrideSwitch.setId(id);
+        overrideSwitch.toggle.style(style -> style.tooltips(tooltip));
+        overrideSwitch.toggle.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        overrideSwitch.toggle.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        overrideSwitch.toggle.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        row.lineContainer.addChildAt(overrideSwitch, 0);
+        return overrideSwitch;
     }
 
     /** Whether LDLib2 has an editor for a value of {@code type}. */

@@ -25,7 +25,7 @@ public final class StateTreeTypes {
         GROUP,
         /** Runs a subtree of the same asset. */
         LINKED,
-        /** ⏳ Runs another asset. */
+        /** Runs another asset, in a frame of its own. */
         LINKED_ASSET,
         /** The root of a subtree, meant to be entered through a linked state; a transition to it is only warned about. */
         SUBTREE

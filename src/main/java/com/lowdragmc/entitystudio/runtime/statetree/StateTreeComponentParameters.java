@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -192,8 +191,8 @@ final class StateTreeComponentParameters {
             return parameter.type().type().isInstance(override.value()) ? override.value() : stored(kept, null);
         }
         if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
-                && (isNumber(override.type().type()) && isNumber(parameter.type().type())
-                || fits(parameter.type(), override.value()))) {
+                && (StateTreeStructs.isNumber(override.type().type())
+                && StateTreeStructs.isNumber(parameter.type().type()) || fits(parameter.type(), override.value()))) {
             return StateTreeEditorOps.migrateValue(override.value(), override.type(), parameter.type());
         }
         return StateTreeStructs.copyValue(parameter.value());
@@ -213,11 +212,6 @@ final class StateTreeComponentParameters {
             }
         }
         return parameters;
-    }
-
-    private static boolean isNumber(Class<?> type) {
-        Class<?> boxed = StateTreeStructs.box(type);
-        return boxed == Boolean.class || Number.class.isAssignableFrom(boxed);
     }
 
     /**
@@ -317,25 +311,23 @@ final class StateTreeComponentParameters {
         row.setId("es_st_override_" + idPart + parameter.name());
         // a row of its own, so switching is a change of its own (Unreal's override toggle is one transaction, the value
         // another) — an editor merging a row's run of changes would make the two one step
-        BooleanConfigurator overridden = new BooleanConfigurator("", () -> overrides.entry(id) != null, on -> {
-            StateTree current = tree.get();
-            StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
-            if (asset == null) {
-                return;
-            }
-            if (on) {
-                // Unreal's SetPropertyOverridden keeps the value shown: the asset's, now this component's
-                set(asset, asset.value());
-            } else {
-                StateTreePropertyBag.Entry override = overrides.entry(id);
-                if (override != null) {
-                    overrides.remove(override.name());
-                }
-            }
-        }, false, true);
-        overridden.setId("es_st_override_switch_" + idPart + parameter.name());
-        overridden.toggle.style(style -> style.tooltips(Component.translatable("es.state_tree.component.override.tips")));
-        row.lineContainer.addChildAt(overridden, 0);
+        StateTreeParameterRows.addOverrideSwitch(row, "es_st_override_switch_" + idPart + parameter.name(),
+                Component.translatable("es.state_tree.component.override.tips"), () -> overrides.entry(id) != null, on -> {
+                    StateTree current = tree.get();
+                    StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+                    if (asset == null) {
+                        return;
+                    }
+                    if (on) {
+                        // Unreal's SetPropertyOverridden keeps the value shown: the asset's, now this component's
+                        set(asset, asset.value());
+                    } else {
+                        StateTreePropertyBag.Entry override = overrides.entry(id);
+                        if (override != null) {
+                            overrides.remove(override.name());
+                        }
+                    }
+                });
         // the value is the asset's, and read only, until it is overridden
         row.addEventListener(UIEvents.TICK, e -> {
             boolean on = overrides.entry(id) != null;

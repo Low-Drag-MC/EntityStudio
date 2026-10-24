@@ -58,6 +58,23 @@ public final class StateTreeExecutionState {
         return activeFrames;
     }
 
+    /** The active frame {@code frameId}, or null — Unreal's {@code FindActiveFrame}. */
+    @Nullable
+    StateTreeExecutionFrame findActiveFrame(int frameId) {
+        int index = indexOfActiveFrame(frameId);
+        return index < 0 ? null : activeFrames.get(index);
+    }
+
+    /** Where the active frame {@code frameId} is among them, or -1 — Unreal's {@code IndexOfActiveFrame}. */
+    int indexOfActiveFrame(int frameId) {
+        for (int i = 0; i < activeFrames.size(); i++) {
+            if (activeFrames.get(i).frameId == frameId) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public StateTreeRunStatus treeRunStatus() {
         return treeRunStatus;
     }

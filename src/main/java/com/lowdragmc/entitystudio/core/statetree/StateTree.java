@@ -100,7 +100,8 @@ public final class StateTree {
     /**
      * <b>Gets it ready to run</b> — Unreal's {@code Link} ({@code StateTree.cpp:783}): each node links the external data it
      * needs, the bindings' paths resolve, and the enabled tasks' flags are worked out ({@code UpdateRuntimeFlags},
-     * {@code StateTree.cpp:919-1026}; the transitions' come from the compiler). False when a node or a binding cannot.
+     * {@code StateTree.cpp:919-1026}; the transitions' come from the compiler). False when a node or a binding cannot, or a
+     * Linked or Linked Asset state's parameters are not what it links.
      */
     public boolean link(StateTreeLog log) {
         externalData.clear();

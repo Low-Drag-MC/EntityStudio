@@ -90,7 +90,7 @@ public final class StateTreeDocument {
     }
 
     /** The asset moved — renamed — to {@code ref}. */
-    public void setRef(@Nullable String ref) {
+    void setRef(@Nullable String ref) {
         this.ref = ref;
         data.ref = ref;
     }

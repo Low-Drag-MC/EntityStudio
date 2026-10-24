@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <b>The editor's parameter edits</b> ({@link StateTreeEditorOps}, the parameters section, and {@link StateTreePropertyBag}) —
  * Unreal's property bag details ({@code ue-editor.md} §2.4–§2.5): a new property's name and type, what a name may be and how it
  * is cleaned, a rename that keeps the property's id and takes the bindings with it, a new type that keeps what value it can,
- * moving, and the ids a copy keeps.
+ * moving, and the ids a copy keeps; a Linked or Linked Asset state's parameters following what it links, as the tree is
+ * edited; and the theme's colours.
  */
 class StateTreeParameterOpsTest {
 
@@ -248,9 +249,7 @@ class StateTreeParameterOpsTest {
         assertFalse(StateTreeEditorOps.isParameterNameValid("$x"));
     }
 
-    // ---- theme colours ----
-
-    // ---- a Linked state's parameters (Unreal's StateTreeState.cpp:482-553, 658-673) ----
+    // ---- a Linked or Linked Asset state's parameters (Unreal's StateTreeState.cpp:482-553, 658-673) ----
 
     /** Root → Linked (a task on it, then linked) · Subtree with P = 10 and Q = 1. */
     private static StateTreeEditorData linkedTree() {
@@ -672,6 +671,8 @@ class StateTreeParameterOpsTest {
         StateTreeEditorValidation.validate(data);
         assertEquals(List.of("Q", "P"), names(linked.parameters));
     }
+
+    // ---- theme colours ----
 
     @Test
     void aNewColourIsAGreyWithoutANameAndItsOwnId() {

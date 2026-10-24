@@ -115,7 +115,7 @@ public class StateTreeExecutionContext {
      * now remembers, to find the frames of it that are not running yet (a linked asset's, LK-09).
      */
     @Nullable
-    private SelectStateResult processedSelection;
+    private SelectStateResult temporaryStorage;
     private boolean allowedToScheduleNextTick = true;
     /** The property functions' data of the batches being copied, the latest last — Unreal's evaluation scope stack. */
     private final List<EvaluationScope> evaluationScopes = new ArrayList<>();
@@ -314,7 +314,7 @@ public class StateTreeExecutionContext {
         }
         boolean wasAllowed = allowedToScheduleNextTick;
         allowedToScheduleNextTick = false;
-        SelectStateResult savedProcessed = processedSelection;
+        SelectStateResult savedProcessed = temporaryStorage;
         try {
             storage.reset();
             StateTreeExecutionState exec = exec();
@@ -332,7 +332,7 @@ public class StateTreeExecutionContext {
 
             SelectStateResult selection = new SelectStateResult();
             // EC:1520-1521: the start's selection, made and entered, is the one weak contexts made in it remember
-            processedSelection = selection;
+            temporaryStorage = selection;
             int initId = storage.generateUniqueId();
             // GetSelectStartStateInfo (EC:258-294): the root, or the tagged state under its top state
             int startState = StateTreeStateHandle.INVALID;
@@ -427,7 +427,7 @@ public class StateTreeExecutionContext {
             throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
-            processedSelection = savedProcessed;
+            temporaryStorage = savedProcessed;
         }
     }
 
@@ -446,7 +446,13 @@ public class StateTreeExecutionContext {
 
     /** Unreal's {@code Stop} (EC:1675-1752, spec D.2): deferred while the tree is busy. */
     public StateTreeRunStatus stop(StateTreeRunStatus completionStatus) {
-        if (!isValid() || !collectActiveExternalData()) {
+        if (!isValid()) {
+            log.warning("Stop: StateTree context is not initialized properly ('" + owner + "' using StateTree '" + rootTree
+                    + "')");
+            return StateTreeRunStatus.FAILED;
+        }
+        if (!collectActiveExternalData()) {
+            log.warning("Stop: Failed to collect external data ('" + owner + "' using StateTree '" + rootTree + "')");
             return StateTreeRunStatus.FAILED;
         }
         StateTreeRunStatus status = completionStatus;
@@ -1395,12 +1401,12 @@ public class StateTreeExecutionContext {
             // the selection this one takes the place of is not entered (EC:5560-5594): its frames made for it are stopped,
             // newest first, and this one's frames for other roots take their "entered" marks over as if it had been the only
             // one
-            SelectStateResult saved = processedSelection;
-            processedSelection = requested.selection;
+            SelectStateResult saved = temporaryStorage;
+            temporaryStorage = requested.selection;
             try {
                 stopReplacedSelection(requested.selection);
             } finally {
-                processedSelection = saved;
+                temporaryStorage = saved;
             }
             for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
                 if (selection.selectedFrames.contains(frame.frameId)) {
@@ -1428,13 +1434,7 @@ public class StateTreeExecutionContext {
      */
     private void stopReplacedSelection(SelectStateResult old) {
         for (int i = old.selectedFrames.size() - 1; i >= 0; i--) {
-            StateTreeExecutionFrame frame = null;
-            for (StateTreeExecutionFrame temporary : old.temporaryFrames) {
-                if (temporary.frameId == old.selectedFrames.get(i)) {
-                    frame = temporary;
-                    break;
-                }
-            }
+            StateTreeExecutionFrame frame = old.temporaryFrame(old.selectedFrames.get(i));
             if (frame == null) {
                 // "stop as soon as the frame is active already: no more temporary frames forward"
                 break;
@@ -1693,12 +1693,12 @@ public class StateTreeExecutionContext {
      * where each selection is made (EC:1520-1521, 2904, 5559).
      */
     private boolean selectState(SelectArgs args, SelectStateResult result) {
-        SelectStateResult saved = processedSelection;
-        processedSelection = result;
+        SelectStateResult saved = temporaryStorage;
+        temporaryStorage = result;
         try {
             return selectStateBody(args, result);
         } finally {
-            processedSelection = saved;
+            temporaryStorage = saved;
         }
     }
 
@@ -2037,23 +2037,23 @@ public class StateTreeExecutionContext {
         int root = linkedState.linkedState;
         if (!StateTreeStateHandle.isValid(root)) {
             log.warning("SelectStateInternal_Linked: Trying to enter invalid linked subtree from '" + stateStatus() + "'. '"
-                    + owner + "' using StateTree '" + rootTree + "'.");
+                    + owner + "' using StateTree '" + tree + "'.");
             return false;
         }
         boolean forcedPath = next.missingStatesToReachTarget().size() > 0 && args.forced;
         if (forcedPath && next.missingStatesToReachTarget().get(0) != root) {
             log.error("SelectStateInternal_Linked: The missing state is not from the same state tree. '" + owner
-                    + "' using StateTree '" + rootTree + "'.");
+                    + "' using StateTree '" + tree + "'.");
             return false;
         }
         if (preventRecursionCheck(tree, root, result)) {
             log.error("SelectStateInternal_Linked: Trying to recursively enter subtree '" + tree.states[root].name
-                    + "' from '" + stateStatus() + "'. '" + owner + "' using StateTree '" + rootTree + "'.");
+                    + "' from '" + stateStatus() + "'. '" + owner + "' using StateTree '" + tree + "'.");
             return false;
         }
         if (tree.frameIndexOfRoot(root) < 0) {
             log.error("SelectStateInternal_Linked: The frame '" + tree.states[root].name + "' from '" + stateStatus()
-                    + "' does not exist. '" + owner + "' using StateTree '" + rootTree + "'.");
+                    + "' does not exist. '" + owner + "' using StateTree '" + tree + "'.");
             return false;
         }
         StateTreeExecutionFrame frame = selectedFrameLinkedFrame(createNew, next.missingActiveStates(), tree, root,
@@ -2064,7 +2064,7 @@ public class StateTreeExecutionContext {
             } else {
                 log.error("SelectStateInternal_Linked: The frame '" + tree.states[root].name + "' from '" + stateStatus()
                         + "' does not have the same root as the active frame. '" + owner + "' using StateTree '"
-                        + rootTree + "'.");
+                        + tree + "'.");
                 return false;
             }
         }
@@ -3040,13 +3040,7 @@ public class StateTreeExecutionContext {
                 int fi = indexOfActiveFrame(s.frameId());
                 boolean added = false;
                 if (fi < 0) {
-                    StateTreeExecutionFrame temporary = null;
-                    for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
-                        if (frame.frameId == s.frameId()) {
-                            temporary = frame;
-                            break;
-                        }
-                    }
+                    StateTreeExecutionFrame temporary = selection.temporaryFrame(s.frameId());
                     if (temporary == null) {
                         break;
                     }
@@ -3288,7 +3282,7 @@ public class StateTreeExecutionContext {
      */
     @Nullable
     SelectStateResult currentlyProcessedStateSelection() {
-        return processedSelection != null ? processedSelection : requested != null ? requested.selection : null;
+        return temporaryStorage != null ? temporaryStorage : requested != null ? requested.selection : null;
     }
 
     int currentlyProcessedNodeIndex() {
@@ -3480,7 +3474,7 @@ public class StateTreeExecutionContext {
         if (node.bindingsBatch < 0 || data == null) {
             return true;
         }
-        return copyBatch(rootTreeOf(currentFrame), node.bindingsBatch, data, false);
+        return copyBatch(treeOf(currentFrame), node.bindingsBatch, data, false);
     }
 
     /**
@@ -3568,13 +3562,14 @@ public class StateTreeExecutionContext {
         if (node.outputBindingsBatch < 0 || data == null) {
             return;
         }
-        StateTreePropertyBindings bindings = rootTreeOf(currentFrame).bindings;
+        StateTreePropertyBindings bindings = treeOf(currentFrame).bindings;
         for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(node.outputBindingsBatch)) {
             bindings.copyProperty(copy, resolveDataHandle(copy.externalHandle), data);
         }
     }
 
-    private StateTree rootTreeOf(@Nullable StateTreeExecutionFrame frame) {
+    /** The tree {@code frame} runs — a linked asset's frame its asset — and the root tree outside of any frame. */
+    private StateTree treeOf(@Nullable StateTreeExecutionFrame frame) {
         return frame != null ? frame.tree : rootTree;
     }
 
@@ -3729,7 +3724,7 @@ public class StateTreeExecutionContext {
                 return currentTransitionEvent != null ? currentTransitionEvent.get() : null;
             }
             case PROPERTY_FUNCTION -> {
-                return propertyFunctionData(rootTreeOf(frame), handle.index());
+                return propertyFunctionData(treeOf(frame), handle.index());
             }
             default -> {
                 return null;
@@ -3767,22 +3762,11 @@ public class StateTreeExecutionContext {
 
     @Nullable
     private StateTreeExecutionFrame findActiveFrame(int frameId) {
-        for (StateTreeExecutionFrame frame : exec().activeFrames) {
-            if (frame.frameId == frameId) {
-                return frame;
-            }
-        }
-        return null;
+        return exec().findActiveFrame(frameId);
     }
 
     private int indexOfActiveFrame(int frameId) {
-        List<StateTreeExecutionFrame> frames = exec().activeFrames;
-        for (int i = 0; i < frames.size(); i++) {
-            if (frames.get(i).frameId == frameId) {
-                return i;
-            }
-        }
-        return -1;
+        return exec().indexOfActiveFrame(frameId);
     }
 
     @Nullable
@@ -3791,12 +3775,7 @@ public class StateTreeExecutionContext {
         if (frame != null || selection == null) {
             return frame;
         }
-        for (StateTreeExecutionFrame temporary : selection.temporaryFrames) {
-            if (temporary.frameId == frameId) {
-                return temporary;
-            }
-        }
-        return null;
+        return selection.temporaryFrame(frameId);
     }
 
     /** Unreal's {@code RemoveAtSwap}. */

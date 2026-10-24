@@ -74,7 +74,7 @@ public final class StateTreeTexts {
             case LINKED_ASSET -> AssetLookup.displayName(state.linkedAsset);
             default -> "";
         };
-        return name == null || name.isEmpty() ? "None" : name;
+        return name == null || name.isEmpty() ? Component.translatable("es.state_tree.editor.target.none").getString() : name;
     }
 
     /** Whether a link names a missing state — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */

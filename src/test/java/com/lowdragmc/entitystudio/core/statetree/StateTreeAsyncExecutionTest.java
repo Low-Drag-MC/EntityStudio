@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's {@code StateTreeTestAsyncExecution.cpp}, ported</b> ({@code ue-test-suite.md} §3.11): weak handles made in a
- * node, used between ticks. ⏳ AE-08 needs delegates and AE-21 property functions — they come with those features. Tests
- * and checks that are ours, not Unreal's, say so.
+ * node, used between ticks — AE-21 with the property functions ({@code StateTreePropertyFunctionTest}). ⏳ AE-08 needs
+ * delegates — it comes with them. Tests and checks that are ours, not Unreal's, say so.
  */
 class StateTreeAsyncExecutionTest extends StateTreeTestBase {
 

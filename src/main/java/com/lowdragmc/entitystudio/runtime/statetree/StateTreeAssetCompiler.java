@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -102,7 +103,8 @@ public final class StateTreeAssetCompiler {
      * save of it that changes none of this compiles nothing again and restarts no tree running.
      */
     private static boolean readsTheSame(StateTree was, StateTree now) {
-        if (schemaClass(was) != schemaClass(now) || !was.defaultParameters().sameStruct(now.defaultParameters())) {
+        if (StateTreeSchemas.classOf(was) != StateTreeSchemas.classOf(now)
+                || !was.defaultParameters().sameStruct(now.defaultParameters())) {
             return false;
         }
         List<StateTreePropertyBag.Entry> before = was.defaultParameters().entries();
@@ -113,10 +115,5 @@ public final class StateTreeAssetCompiler {
             }
         }
         return true;
-    }
-
-    @Nullable
-    private static Class<?> schemaClass(StateTree tree) {
-        return tree.schema() == null ? null : tree.schema().getClass();
     }
 }

@@ -74,15 +74,14 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
 
     @Override
     protected void showSelectorDialog(UIEvent event) {
-        StateTreeAssetPicker.show(this, event.x, event.y, StateTreeCodec.schemaTypeOf(host.document().data().schema),
-                getValue(), picked -> {
-                    switch (picked.action) {
-                        case CREATE -> host.newTree(host.document().data().schema, this::updateValueActively);
-                        case EDIT -> host.openTree(picked.ref);
-                        case CLEAR -> updateValueActively("");
-                        case PICK -> updateValueActively(picked.ref);
-                    }
-                });
+        StateTreeAssetPicker.show(this, event.x, event.y, this::ofThisKind, getValue(), picked -> {
+            switch (picked.action) {
+                case CREATE -> host.newTree(host.document().data().schema, this::updateValueActively);
+                case EDIT -> host.openTree(picked.ref);
+                case CLEAR -> updateValueActively("");
+                case PICK -> updateValueActively(picked.ref);
+            }
+        });
     }
 
     /** A tree pasted is taken only when it is of this tree's kind; None always. */
