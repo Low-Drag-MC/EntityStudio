@@ -180,7 +180,7 @@ class ActiveEffectEventsTest {
         body.effects.apply(EffectSpec.of(chill), 0);
         body.effects.removeMatching(
                 EffectQuery.ofEffectTags(GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(FIRE)))), null);
-        body.tags.add(BURNING);
+        body.hold(BURNING);
         body.effects.tick(0.05f);
 
         assertEquals(List.of("es:burn", "es:chill"),
@@ -223,18 +223,18 @@ class ActiveEffectEventsTest {
                                 GameplayTagContainer.of(List.of(STUNNED)), GameplayTagQuery.EMPTY), null))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 3f)).build();
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         int handle = body.effects.apply(EffectSpec.of(regen), 0);
         List<String> own = new ArrayList<>();
         body.effects.byHandle(handle).events().onInhibitionChanged.add(change -> own.add("inhibited="
                 + change.inhibited()));
         assertEquals(List.of("applied es:regen active"), log.lines, "it arrived asleep: applied, not added");
 
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.05f);
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(0.05f);
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.05f);
 
         assertEquals(List.of("applied es:regen active", "added es:regen", "added es:regen"), log.lines);
@@ -339,16 +339,16 @@ class ActiveEffectEventsTest {
         int handle = body.effects.apply(EffectSpec.of(buff)
                 .addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))), 0);
         assertTrue(body.tags.hasTag(TOTEM), "on with it");
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(0.05f);
         assertFalse(body.tags.hasTag(TOTEM), "off while it sleeps");
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.05f);
         assertTrue(body.tags.hasTag(TOTEM), "back when it wakes");
         body.effects.remove(handle);
         assertFalse(body.tags.hasTag(TOTEM), "gone when it goes");
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.apply(EffectSpec.of(buff).addDynamicGrantedTags(GameplayTagContainer.of(List.of(TOTEM))), 0);
         assertFalse(body.tags.hasTag(TOTEM), "and never on for one that arrives asleep");
     }
@@ -384,7 +384,7 @@ class ActiveEffectEventsTest {
     @Test
     void theReceiversTagsAreCapturedBeforeTheEffectsOwnGoOn() {
         Body body = new Body();
-        body.tags.add(BURNING);
+        body.hold(BURNING);
         EffectDef stun = EffectDef.builder("es:stun").lasting(1f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(List.of(STUNNED)))).build();
         EffectSpec spec = EffectSpec.of(stun);
@@ -410,20 +410,20 @@ class ActiveEffectEventsTest {
                         GameplayTagContainer.EMPTY)).build();
         Body attacker = new Body();
         Body victim = new Body();
-        victim.tags.add(enraged);   // the receiver being enraged is not the question
+        victim.hold(enraged);   // the receiver being enraged is not the question
 
         victim.effects.apply(new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
                 .captureSourceTags(attacker.tags), 0);
         assertEquals(0f, victim.armour(), EPS, "a calm applier's strike does not count, however the victim feels");
 
-        attacker.tags.add(enraged);
+        attacker.hold(enraged);
         victim.effects.apply(new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
                 .captureSourceTags(attacker.tags), 0);
         assertEquals(3f, victim.armour(), EPS, "an enraged applier's does");
 
         EffectSpec captured = new EffectSpec(strike, 1, EffectContext.NONE, attacker.attributes)
                 .captureSourceTags(attacker.tags);
-        attacker.tags.remove(enraged);
+        attacker.drop(enraged);
         assertTrue(captured.aggregatedSourceTags().hasTag(enraged), "captured, not read again later");
     }
 

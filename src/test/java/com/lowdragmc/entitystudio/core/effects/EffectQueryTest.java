@@ -190,7 +190,7 @@ class EffectQueryTest {
         assertEquals(5f, body.effects.magnitudeOf(handle, AttributeSets.ARMOR), EPS,
                 "⭐ one stack reads its worth whatever its tag requirements");
 
-        body.tags.add(ENRAGED);
+        body.hold(ENRAGED);
         assertTrue(body.effects.setSetByCaller(handle, Map.of(AMOUNT, 7f)));
         assertEquals(7f, body.effects.byHandle(handle).evaluatedMagnitudes()[0], EPS,
                 "⭐ asleep, the number a client is sent is the new one");

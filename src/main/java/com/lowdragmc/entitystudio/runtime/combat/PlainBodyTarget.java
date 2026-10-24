@@ -211,6 +211,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
+    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+        GameplayTagCountContainer.Registration registration = tags.addListener(tag,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+        return () -> tags.removeListener(registration);
+    }
+
+    @Override
     public void addTag(GameplayTag tag, int count) {
         tags.updateCount(tag, count);
     }

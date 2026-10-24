@@ -938,6 +938,13 @@ public class AbilitySystemComponent extends ESComponent
         return registration;
     }
 
+    /** What an effect's tag requirement re-asks on: {@code tag} coming or going, told once the change is whole. */
+    @Override
+    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+        TagRegistration registration = addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+        return () -> removeTagListener(registration);
+    }
+
     /**
      * How many tag listeners are registered — what makes a leaked subscription visible.
      */
@@ -4983,6 +4990,14 @@ public class AbilitySystemComponent extends ESComponent
             anyRemoved.broadcast(info);
         }
 
+        /** What a tick that changed something announces ({@link #updateTick}), for a change its tags made. */
+        @Override
+        public void changedByTags() {
+            if (isAuthority()) {
+                markStateDirty();
+            }
+        }
+
         @Override
         public void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
             AbilitySystemComponent.this.immunityBlocked.broadcast(new ImmunityBlocked(blocked, immunity));
@@ -8652,16 +8667,26 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
+    /** One effect of the authority's list, as read — what {@link #readEffectList} takes in once the whole list is in. */
+    private record EffectEntry(int handle, String id, int level, int sourceId, int stacks, float duration,
+                               long startTick, float period, float[] single, GameplayTagContainer assetTags,
+                               GameplayTagContainer grantedTags, List<Integer> granted, byte[] contextBytes) {
+    }
+
     /**
-     * Takes the authority's list as the copies this field brought: new ones are added, changed ones updated,
-     * missing ones let go of — Unreal's {@code PostReplicatedAdd / Change} and {@code PreReplicatedRemove}.
+     * Takes the authority's list as the copies this field brought: missing ones let go of, new ones added, changed ones
+     * updated — in that order, Unreal's ({@code FastArraySerializer.h:1139-1176}: {@code PreReplicatedRemove}, then
+     * {@code PostReplicatedAdd}, then {@code PostReplicatedChange}). ⚠️ The order is seen: a copy that one going wakes
+     * (asked again as its tags move) is added already awake, and its cues are played once, by
+     * {@link ActiveEffects#flushMirrorCues} — added first and woken by the going, they were played twice.
      *
      * <p>⚠️ An effect this copy cannot find, or whose rows do not match the authority's, is skipped with a warning:
      * the two sides disagree about the asset, which Unreal meets the same way ({@code GameplayEffect.cpp:2811-2823}).
      */
     private void readEffectList(ESStateIn in, Map<Integer, ActiveEffect> copies) {
         int count = in.varInt();
-        Map<Integer, ActiveEffect> kept = new HashMap<>(Math.max(1, count));
+        List<EffectEntry> entries = new ArrayList<>(Math.max(1, count));
+        Map<Integer, String> idOf = new HashMap<>(Math.max(1, count));
         for (int i = 0; i < count; i++) {
             int handle = in.varInt();
             String id = in.utf();
@@ -8685,45 +8710,63 @@ public class AbilitySystemComponent extends ESComponent
                 granted.add(in.varInt());
             }
             byte[] contextBytes = in.bytes();
+            entries.add(new EffectEntry(handle, id, level, sourceId, stacks, duration, startTick, period, single,
+                    assetTags, grantedTags, granted, contextBytes));
+            idOf.put(handle, id);
+        }
 
-            ActiveEffect copy = copies.remove(handle);
-            if (copy != null && copy.def().id().equals(id)) {
-                // a stack that landed with a spec of its own is taken in place — removed and added again, the copy would
-                // replay its cues. ⚠️ The context compared as wire bytes: a decoded hit never compares equal
-                EffectSpec held = copy.spec();
-                if (held.level() != level || !held.dynamicAssetTags().equals(assetTags)
-                        || !held.dynamicGrantedTags().equals(grantedTags)
-                        || !java.util.Arrays.equals(copy.replicatedContext(), contextBytes)) {
-                    effects.respecMirror(copy, new EffectSpec(copy.def(), level, decodeContext(contextBytes), null)
-                            .addDynamicAssetTags(assetTags)
-                            .addDynamicGrantedTags(grantedTags));
-                    copy.setReplicatedContext(contextBytes);
-                }
-                effects.updateMirror(copy, stacks, duration, startTick, period, single);
-                copy.setGrantedAbilityHandles(granted);
-                kept.put(handle, copy);
+        // what went — and what another effect took the place of, under the same handle
+        for (var held = copies.entrySet().iterator(); held.hasNext(); ) {
+            Map.Entry<Integer, ActiveEffect> copy = held.next();
+            if (!copy.getValue().def().id().equals(idOf.get(copy.getKey()))) {
+                effects.removeMirror(copy.getValue());
+                held.remove();
+            }
+        }
+        // what is new
+        Map<Integer, ActiveEffect> kept = new HashMap<>(Math.max(1, count));
+        List<EffectEntry> changed = new ArrayList<>(entries.size());
+        for (EffectEntry entry : entries) {
+            ActiveEffect copy = copies.get(entry.handle());
+            if (copy != null) {
+                changed.add(entry);
+                kept.put(entry.handle(), copy);
                 continue;
             }
-            if (copy != null) {
-                effects.removeMirror(copy);
-            }
-            EffectDef def = resolveEffect(id);
-            if (def == null || def.modifiers().size() != single.length) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-mirror-" + id,
-                        "the server holds the effect '{}', which this client {}", id,
+            EffectDef def = resolveEffect(entry.id());
+            if (def == null || def.modifiers().size() != entry.single().length) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-mirror-" + entry.id(),
+                        "the server holds the effect '{}', which this client {}", entry.id(),
                         def == null ? "does not have" : "has with different modifiers");
                 continue;
             }
-            EffectSpec spec = new EffectSpec(def, level, decodeContext(contextBytes), null)
-                    .addDynamicAssetTags(assetTags)
-                    .addDynamicGrantedTags(grantedTags);
-            ActiveEffect added = effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single);
-            added.setReplicatedContext(contextBytes);
-            added.setGrantedAbilityHandles(granted);
-            kept.put(handle, added);
+            EffectSpec spec = new EffectSpec(def, entry.level(), decodeContext(entry.contextBytes()), null)
+                    .addDynamicAssetTags(entry.assetTags())
+                    .addDynamicGrantedTags(entry.grantedTags());
+            ActiveEffect added = effects.addMirror(entry.handle(), spec, entry.sourceId(), entry.stacks(),
+                    entry.duration(), entry.startTick(), entry.period(), entry.single());
+            added.setReplicatedContext(entry.contextBytes());
+            added.setGrantedAbilityHandles(entry.granted());
+            kept.put(entry.handle(), added);
         }
-        for (ActiveEffect gone : copies.values()) {
-            effects.removeMirror(gone);
+        // what changed
+        for (EffectEntry entry : changed) {
+            ActiveEffect copy = kept.get(entry.handle());
+            // a stack that landed with a spec of its own is taken in place — removed and added again, the copy would
+            // replay its cues. ⚠️ The context compared as wire bytes: a decoded hit never compares equal
+            EffectSpec held = copy.spec();
+            if (held.level() != entry.level() || !held.dynamicAssetTags().equals(entry.assetTags())
+                    || !held.dynamicGrantedTags().equals(entry.grantedTags())
+                    || !java.util.Arrays.equals(copy.replicatedContext(), entry.contextBytes())) {
+                effects.respecMirror(copy, new EffectSpec(copy.def(), entry.level(),
+                        decodeContext(entry.contextBytes()), null)
+                        .addDynamicAssetTags(entry.assetTags())
+                        .addDynamicGrantedTags(entry.grantedTags()));
+                copy.setReplicatedContext(entry.contextBytes());
+            }
+            effects.updateMirror(copy, entry.stacks(), entry.duration(), entry.startTick(), entry.period(),
+                    entry.single());
+            copy.setGrantedAbilityHandles(entry.granted());
         }
         copies.clear();
         copies.putAll(kept);

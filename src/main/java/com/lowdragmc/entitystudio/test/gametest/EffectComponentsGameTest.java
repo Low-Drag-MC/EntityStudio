@@ -72,6 +72,7 @@ public class EffectComponentsGameTest {
     private static final GameplayTag POISON = GameplayTag.of("effect.granted.poison");
     private static final GameplayTag POISONED = GameplayTag.of("state.granted.poisoned");
     private static final GameplayTag SICK = GameplayTag.of("state.granted.sick");
+    private static final GameplayTag CURED = GameplayTag.of("state.granted.cured");
     private static final String MARK_SET = "estest:granted_marks";
     private static final String MARKS = "estest:granted_runs";
 
@@ -331,6 +332,44 @@ public class EffectComponentsGameTest {
         assertTrue(helper, "awake again, it does", !f.system.canActivateAbility(swing));
         f.system.removeEffect(handle);
         assertTrue(helper, "and once it is gone the swing starts", f.system.tryActivateAbility(swing));
+        helper.succeed();
+    }
+
+    // ---- Target Tag Requirements, answered as the tags move ----
+
+    /**
+     * ⭐ <b>A tag requirement is answered as its tags move, the change announced, and nothing is left listening</b> —
+     * Unreal binds the tags it reads as the effect goes on ({@code TargetTagRequirementsGameplayEffectComponent.cpp:40-151}):
+     * a stun puts it to sleep and a cure takes it off there and then, no tick between, each change marking the body for
+     * its clients as a tick's change would; a tag it does not read marks nothing; and once it is off the body has as many
+     * tag listeners as before.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagRequirementIsAnsweredAsItsTagsMoveAndAnnounced(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        int listening = f.system.tagListenerCount();
+        EffectDef ward = EffectDef.builder("estest:tag_ward").lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(null,
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
+                                GameplayTagQuery.EMPTY), GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+        f.system.applyEffect(EffectSpec.of(ward), 0);
+        assertTrue(helper, "it listens to what it reads", f.system.tagListenerCount() > listening);
+
+        f.system.clearStateDirty();
+        f.system.addLooseTag(TOTEM);
+        assertTrue(helper, "a tag it does not read marks nothing — or what follows could not tell",
+                !f.system.isStateDirty());
+        f.system.addLooseTag(STUNNED);
+        assertTrue(helper, "⭐ stunned: asleep there and then", f.system.active().getFirst().isInhibited());
+        assertTrue(helper, "⭐ and the body marked for its clients", f.system.isStateDirty());
+
+        f.system.clearStateDirty();
+        f.system.addLooseTag(CURED);
+        assertEq(helper, "⭐ cured: off there and then", 0, f.system.getGameplayEffectCount("estest:tag_ward"));
+        assertTrue(helper, "⭐ and marked", f.system.isStateDirty());
+        assertEq(helper, "⭐ nothing left listening", listening, f.system.tagListenerCount());
         helper.succeed();
     }
 

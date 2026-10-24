@@ -3,15 +3,19 @@ package com.lowdragmc.entitystudio.core.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 /**
@@ -43,6 +47,12 @@ public final class ActiveEffects {
 
     private final EffectComponent.EffectTarget target;
     private final List<ActiveEffect> active = new ArrayList<>(0);
+    /** What each effect with tag requirements listens on, to stop as it comes off — see {@link #watchTags}. */
+    private final Map<ActiveEffect, List<Runnable>> tagWatches = new IdentityHashMap<>(0);
+    /** The effects being asked again right now — see {@link #reconsider}. */
+    private final Set<ActiveEffect> reconsidering = Collections.newSetFromMap(new IdentityHashMap<>(0));
+    /** The effects whose tags moved while they were going on — asked again once they are whole ({@link #settleTags}). */
+    private final Set<ActiveEffect> owedTagCheck = Collections.newSetFromMap(new IdentityHashMap<>(0));
     private int nextHandle = 1;
     @Nullable
     private MetaSink metaSink;
@@ -139,6 +149,14 @@ public final class ActiveEffects {
 
         /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code :4946}). */
         default void removed(ActiveEffect effect, EffectRemovalInfo info) {
+        }
+
+        /**
+         * A tag an effect's requirements read came or went, and the effect went to sleep, woke or came off with nobody
+         * calling in — Unreal's {@code OnTagChanged} ({@code TargetTagRequirementsGameplayEffectComponent.cpp:120-151}):
+         * what {@link #tick}'s return says of a change the clock made, told as it is made.
+         */
+        default void changedByTags() {
         }
 
         /**
@@ -367,6 +385,8 @@ public final class ActiveEffects {
             // nothing is installed, but a client's copy may decide otherwise and needs the numbers
             evaluate(effect);
         }
+        // from here, what its tag requirements read is heard as it moves
+        watchTags(effect);
         // the effect's own spec — Unreal's OurCopyOfSpec (AbilitySystemComponent.cpp:1087)
         onApplied(effect.spec());
         listener.applied(effect.spec(), effect.handle());
@@ -729,6 +749,9 @@ public final class ActiveEffects {
         if (!wasGoingOn && effect.removalAsked()) {
             remove(effect, effect.removalPremature(), effect.removalRejected());
         }
+        if (!wasGoingOn) {
+            settleTags(effect);
+        }
     }
 
     /**
@@ -957,14 +980,126 @@ public final class ActiveEffects {
         this.resolver = resolver;
     }
 
+    // ---- tag requirements, asked again as their tags move -------------------------------------
+
+    /**
+     * From now on {@code effect}'s tag requirements are asked again each time a tag they read comes or goes — Unreal's
+     * binding as the effect goes on ({@code TargetTagRequirementsGameplayEffectComponent.cpp:40-111}): the tags of its
+     * ongoing requirement, and of its removal one where taking it off is this copy's to do. Bound once the effect is
+     * wholly on, and asked once there and then: what its own going on moved is heard as Unreal's binding, made first,
+     * hears it.
+     */
+    private void watchTags(ActiveEffect effect) {
+        if (effect.isRemoved()) {
+            return;
+        }
+        var requirements = EffectComponents.first(effect.def(), EffectComponents.TargetTagRequirements.class);
+        if (requirements == null) {
+            return;
+        }
+        Set<GameplayTag> tags = requirements.listenedTags(mayRemoveByTags(effect));
+        if (tags.isEmpty()) {
+            return;
+        }
+        List<Runnable> stops = new ArrayList<>(tags.size());
+        for (GameplayTag tag : tags) {
+            stops.add(target.onTagNewOrRemoved(tag, () -> reconsider(effect)));
+        }
+        tagWatches.put(effect, stops);
+        reconsider(effect);
+    }
+
+    /** No longer heard — Unreal's unbinding as the effect comes off ({@code :113-118}). */
+    private void unwatchTags(ActiveEffect effect) {
+        owedTagCheck.remove(effect);
+        List<Runnable> stops = tagWatches.remove(effect);
+        if (stops != null) {
+            stops.forEach(Runnable::run);
+        }
+    }
+
+    /**
+     * {@code effect} whole again: what its tags did while it was going on — a stack landing, its modifiers put back,
+     * its waking — is asked now ({@link #reconsider}), where it is told a removal it was asked for meanwhile.
+     */
+    private void settleTags(ActiveEffect effect) {
+        if (owedTagCheck.remove(effect) && !effect.isRemoved()) {
+            reconsider(effect);
+        }
+    }
+
+    /** Whether its tags may take {@code effect} off here: the authority's to do, a client's prediction's never (:31, 137). */
+    private boolean mayRemoveByTags(ActiveEffect effect) {
+        return !effect.isMirror() && target.hasAuthority();
+    }
+
+    /**
+     * A tag {@code effect}'s requirements read came or went — Unreal's {@code OnTagChanged} ({@code :120-151}): its
+     * removal requirement met takes it off for good; else its ongoing one puts it to sleep or wakes it, there and then.
+     * One that is going on — a stack landing, its modifiers put back — is asked as soon as it is whole
+     * ({@link #settleTags}), as a removal asked of it then is.
+     *
+     * <p>⚠️ Not asked again from inside its own asking: an effect whose waking moves a tag its own requirement reads
+     * would wake and sleep without end — where Unreal recurses until the stack gives out, the first answer stands here.
+     */
+    private void reconsider(ActiveEffect effect) {
+        if (effect.isRemoved() || reconsidering.contains(effect)) {
+            return;
+        }
+        if (effect.isGoingOn()) {
+            owedTagCheck.add(effect);
+            return;
+        }
+        reconsidering.add(effect);
+        try {
+            var requirements = EffectComponents.first(effect.def(), EffectComponents.TargetTagRequirements.class);
+            if (requirements == null) {
+                return;
+            }
+            if (mayRemoveByTags(effect) && requirements.shouldRemove(target)) {
+                if (remove(effect, true, false)) {
+                    listener.changedByTags();
+                }
+                return;
+            }
+            boolean inhibited = !requirements.ongoingMet(target);
+            if (inhibited == effect.isInhibited()) {
+                return;
+            }
+            setInhibited(effect, inhibited);
+            if (!inhibited && !effect.isRemoved()) {
+                periodAwake(effect);
+            }
+            listener.changedByTags();
+        } finally {
+            reconsidering.remove(effect);
+        }
+    }
+
+    /**
+     * A periodic effect awake again — Unreal's period as an effect is woken ({@code GameplayEffect.cpp:4641-4655}), the
+     * authority's: unless it never resets, its period starts over from now, and Execute And Reset Period executes it on
+     * the next tick too (Unreal's {@code SetTimerForNextTick}).
+     */
+    private void periodAwake(ActiveEffect effect) {
+        EffectDef def = effect.def();
+        if (!def.isPeriodic() || effect.isMirror() || !target.hasAuthority()
+                || def.periodInhibitionPolicy() == PeriodInhibitionPolicy.NEVER_RESET) {
+            return;
+        }
+        if (def.periodInhibitionPolicy() == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD) {
+            effect.setPeriodicExecutionOwed(true);
+        }
+        effect.setUntilNextTick(effect.periodSeconds());
+    }
+
     // ---- the clock --------------------------------------------------------------------------
 
     /**
      * A tick.
      *
-     * <p>Order is Unreal's: inhibition is re-decided before anything is executed, so an effect that has just become
-     * suspended does not get one last tick; and removal is decided before expiry, so "cured" beats "ran out" on the
-     * same tick.
+     * <p>Whether an effect sleeps, wakes or is cured by its tags is not the clock's: that is decided as the tags move
+     * ({@link #reconsider}), as Unreal's is — so an effect suspended or cured mid-tick has no tick after it.
      *
      * <p>⚠️ The return value matters: replication is announced rather than diffed, and a periodic effect moves a
      * replicated number without anybody calling a method on the component — a tick that says nothing happened when it
@@ -984,36 +1119,12 @@ public final class ActiveEffects {
                 continue;   // something earlier in this tick removed it
             }
             EffectDef def = effect.def();
-            var requirements = EffectComponents.first(def, EffectComponents.TargetTagRequirements.class);
-
             if (effect.isMirror()) {
-                // ⚠️ A client's copy of the authority's effect: whether it is inhibited is the one thing
-                // decided here (TargetTagRequirementsGameplayEffectComponent.cpp:74-95, 146-149). Removing
-                // it by tags, its clocks and its ticks are the authority's — a client that ran them would
-                // end a buff a moment before or after the server did.
-                if (requirements != null && requirements.ongoingMet(target) == effect.isInhibited()) {
-                    setInhibited(effect, !effect.isInhibited());
-                    changed = true;
-                }
+                // ⚠️ A client's copy of the authority's effect: its clocks and its ticks are the authority's — a client
+                // that ran them would end a buff a moment before or after the server did. Whether it sleeps is the one
+                // thing a copy decides, as its tags move (TargetTagRequirementsGameplayEffectComponent.cpp:74-95,
+                // 146-149)
                 continue;
-            }
-            // removing by tags is the authority's, a client's predictions included
-            // (TargetTagRequirementsGameplayEffectComponent.cpp:31, 137)
-            if (requirements != null && target.hasAuthority() && requirements.shouldRemove(target)) {
-                changed |= remove(effect, true, false);
-                continue;
-            }
-            boolean woke = false;
-            if (requirements != null) {
-                boolean shouldBeInhibited = !requirements.ongoingMet(target);
-                if (shouldBeInhibited != effect.isInhibited()) {
-                    setInhibited(effect, shouldBeInhibited);
-                    woke = !shouldBeInhibited;
-                    changed = true;
-                    if (effect.isRemoved()) {
-                        continue;   // what its waking started took it off
-                    }
-                }
             }
             // ⚠️ An inhibited effect's clocks run on, as Unreal's timers do — inhibition touches neither
             // (GameplayEffect.cpp:4584-4590, 4765). It keeps its place, not its time: a ten-second buff
@@ -1024,7 +1135,7 @@ public final class ActiveEffects {
                 changed |= refreshLiveModifiers(effect);
             }
 
-            if (def.isPeriodic() && tickPeriod(effect, seconds, woke)) {
+            if (def.isPeriodic() && tickPeriod(effect, seconds)) {
                 changed = true;
             }
             if (effect.isRemoved()) {
@@ -1047,11 +1158,11 @@ public final class ActiveEffects {
     /**
      * The periodic clock. It runs while the effect is inhibited and skips the ticks that fall due, as Unreal's
      * period timer does ({@code InternalExecutePeriodicGameplayEffect}, {@code GameplayEffect.cpp:4765}); on waking,
-     * the effect's {@link PeriodInhibitionPolicy} says whether it starts over ({@code :4641-4656}).
+     * the effect's {@link PeriodInhibitionPolicy} says whether it starts over ({@link #periodAwake}).
      *
      * @return whether it executed, or the period it is replicated with moved
      */
-    private boolean tickPeriod(ActiveEffect effect, float seconds, boolean woke) {
+    private boolean tickPeriod(ActiveEffect effect, float seconds) {
         EffectDef def = effect.def();
         float period = effect.spec().periodSeconds(target.attributes());
         boolean moved = Float.compare(period, effect.periodSeconds()) != 0;
@@ -1077,14 +1188,6 @@ public final class ActiveEffects {
                     return true;
                 }
             }
-        }
-        if (woke && def.periodInhibitionPolicy() != PeriodInhibitionPolicy.NEVER_RESET) {
-            boolean now = def.periodInhibitionPolicy() == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD;
-            if (now) {
-                executePeriod(effect);
-            }
-            effect.setUntilNextTick(period);
-            return now || moved || owed;
         }
         boolean executed = moved || owed;
         effect.setUntilNextTick(effect.untilNextTick() - seconds);
@@ -1344,6 +1447,7 @@ public final class ActiveEffects {
             return false;
         }
         effect.markRemoved();
+        unwatchTags(effect);
         boolean awake = !effect.isInhibited();
         if (awake) {
             removeModifiers(effect);
@@ -1434,6 +1538,7 @@ public final class ActiveEffects {
         } else {
             effect.setInhibited(true);
         }
+        watchTags(effect);
         return effect;
     }
 
@@ -1547,6 +1652,7 @@ public final class ActiveEffects {
             return false;
         }
         effect.markRemoved();
+        unwatchTags(effect);
         boolean awake = !effect.isInhibited();
         if (awake) {
             removeModifiers(effect);
@@ -1641,6 +1747,7 @@ public final class ActiveEffects {
         if (effect.removalAsked()) {
             remove(effect, effect.removalPremature(), effect.removalRejected());
         }
+        settleTags(effect);
     }
 
     /**

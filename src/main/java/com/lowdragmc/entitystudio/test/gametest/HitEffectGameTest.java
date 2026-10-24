@@ -3,12 +3,16 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackAction;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActionTypes;
@@ -475,6 +479,39 @@ public class HitEffectGameTest {
 
         assertTrue(helper, "this body is parked no longer", PlainBodyEffects.of(plain) == null);
         assertTrue(helper, "and not burning", !PlainBodyEffects.hasTag(plain, GameplayTag.of(BURNING)));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A parked body's tag requirements are answered as its tags move</b>, as a body with an ability system's are:
+     * a ward that sleeps while the pig is hot sleeps as the heat lands on it, no tick between, and wakes as it goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aParkedBodysTagRequirementsAreAnsweredAsItsTagsMove(GameTestHelper helper) {
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        GameplayTag hot = GameplayTag.of("state.estest.parked_hot");
+        EffectDef ward = EffectDef.builder("estest:parked_ward").lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(null,
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(hot),
+                                GameplayTagQuery.EMPTY), null))
+                .build();
+        EffectDef heat = EffectDef.builder("estest:parked_heat").lasting(0.5f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot)))
+                .build();
+        var parked = PlainBodyEffects.park(plain, null);
+        assertTrue(helper, "parked", parked != null);
+        parked.apply(EffectSpec.of(ward), 0);
+        ActiveEffect held = parked.active().getFirst();
+        assertTrue(helper, "the ward is awake", !held.isInhibited());
+
+        parked.apply(EffectSpec.of(heat), 0);
+        assertTrue(helper, "⭐ asleep as the heat lands, no tick between", held.isInhibited());
+        for (int tick = 0; tick <= 11; tick++) {
+            PlainBodyEffects.tick(helper.getLevel());
+        }
+        assertTrue(helper, "the heat is over", !PlainBodyEffects.hasTag(plain, hot));
+        assertTrue(helper, "⭐ and the ward awake again", !held.isInhibited());
         helper.succeed();
     }
 

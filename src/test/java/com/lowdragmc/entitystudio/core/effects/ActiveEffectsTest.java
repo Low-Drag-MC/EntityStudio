@@ -712,7 +712,7 @@ class ActiveEffectsTest {
         // the tick it would have owed comes and goes without a bite, and owes nothing after
         body.effects.tick(0.05f);
         assertEquals(20f, body.health(), EPS, "skipped while it sleeps");
-        body.tags.add(MARKED);
+        body.hold(MARKED);
         body.effects.tick(0.05f);
         assertFalse(body.effects.list().getFirst().isInhibited());
         assertEquals(20f, body.health(), EPS, "and not paid on waking either");
@@ -1390,7 +1390,7 @@ class ActiveEffectsTest {
         body.effects.tick(2f);
         float leftBefore = body.effects.list().getFirst().remainingSeconds();
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(1f);
         assertTrue(body.effects.list().getFirst().isInhibited(), "dormant");
         assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS, "its modifier is out");
@@ -1400,15 +1400,191 @@ class ActiveEffectsTest {
         assertEquals(leftBefore - 6f, body.effects.list().getFirst().remainingSeconds(), EPS,
                 "⚠️ and its clock ran on while it was dormant");
 
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.1f);
         assertFalse(body.effects.list().getFirst().isInhibited());
         assertEquals(4f, body.attributes.current(AttributeSets.ARMOR), EPS, "back, not reapplied");
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(2f);
         assertTrue(body.effects.list().isEmpty(), "⚠️ and it can run out while dormant");
         assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS);
+    }
+
+    /**
+     * ⭐ <b>A tag requirement is asked again as its tags move, not on the next tick</b> — Unreal's component binds the
+     * tags as the effect goes on and answers each change there and then
+     * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:88-97, 120-151}). A guard that holds only while its
+     * owner acts must hold from the first moment of the act: asked a tick later, a blow on that first tick got through.
+     */
+    @Test
+    void aTagRequirementIsAskedAgainAsItsTagsMoveNotOnTheNextTick() {
+        Body body = new Body();
+        EffectDef guard = EffectDef.builder("es:guard").infinite()
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.parse(MARKED.name()), GameplayTagContainer.EMPTY,
+                                GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f)).build();
+        body.effects.apply(EffectSpec.of(guard), 0);
+        assertTrue(body.effects.list().getFirst().isInhibited(), "unmarked: asleep");
+
+        body.hold(MARKED);
+        assertFalse(body.effects.list().getFirst().isInhibited(), "⭐ awake the moment the tag is held — no tick");
+        assertEquals(4f, body.attributes.current(AttributeSets.ARMOR), EPS, "its modifier in, there and then");
+
+        body.drop(MARKED);
+        assertTrue(body.effects.list().getFirst().isInhibited(), "⭐ and asleep the moment it goes");
+        assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS);
+    }
+
+    /** ⭐ The removal requirement too: cured the moment the cure is held, and nothing left listening after. */
+    @Test
+    void aRemovalRequirementTakesItOffTheMomentItIsMetAndLeavesNothingListening() {
+        Body body = new Body();
+        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .build();
+        body.effects.apply(EffectSpec.of(poison), 0);
+        assertEquals(2, body.tagListenerCount(), "listening on what it reads: the stun and the cure");
+
+        body.hold(CURED);
+        assertTrue(body.effects.list().isEmpty(), "⭐ cured the moment the cure is held — no tick");
+        assertEquals(0, body.tagListenerCount(), "⭐ and nothing left listening");
+
+        // nor after an effect that ran out
+        EffectDef brief = EffectDef.builder("es:brief").lasting(1f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+        body.effects.apply(EffectSpec.of(brief), 0);
+        assertEquals(1, body.tagListenerCount());
+        body.effects.tick(2f);
+        assertTrue(body.effects.list().isEmpty(), "ran out");
+        assertEquals(0, body.tagListenerCount(), "⭐ one that ran out listens no more either");
+    }
+
+    /**
+     * ⭐ <b>A client's prediction is never cured by its tags</b> — the authority's to do (:31, 137) — but it sleeps and
+     * wakes by them as any copy does.
+     */
+    @Test
+    void aPredictionIsNotCuredByItsTagsButSleepsByThem() {
+        Body body = new Body();
+        body.authority = false;
+        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .build();
+        body.effects.apply(EffectSpec.of(poison), 0);
+        assertEquals(1, body.tagListenerCount(), "the cure is not listened for: not this copy's to act on");
+
+        body.hold(CURED);
+        assertEquals(1, body.effects.list().size(), "⭐ a client's copy is not cured");
+        body.hold(STUNNED);
+        assertTrue(body.effects.list().getFirst().isInhibited(), "⭐ but asleep the moment it is stunned");
+    }
+
+    /**
+     * ⭐ <b>A tag that moves while a stack lands is heard once it has landed</b> — Unreal answers every change as it comes
+     * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:120-151}); here an effect that is going on is asked as soon
+     * as it is whole. Asked a tick later before, now never: a frenzy that exhausts its holder at its second stack slept
+     * for none of it.
+     */
+    @Test
+    void aTagThatMovesWhileAStackLandsIsHeardOnceItHasLanded() {
+        GameplayTag exhausted = GameplayTag.of("state.exhausted");
+        EffectDef frenzy = EffectDef.builder("es:frenzy").infinite()
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(exhausted),
+                                GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+
+        Body body = new Body();
+        int handle = body.effects.apply(EffectSpec.of(frenzy), 0);
+        body.effects.byHandle(handle).events().onStackChanged.add(change -> body.hold(exhausted));
+        body.effects.apply(EffectSpec.of(frenzy), 0);
+        assertTrue(body.effects.byHandle(handle).isInhibited(), "⭐ exhausted as its stack landed: asleep, once it has");
+        assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS, "its modifiers out");
+
+        // and a cure in that window cures it
+        Body cured = new Body();
+        int other = cured.effects.apply(EffectSpec.of(frenzy), 0);
+        cured.effects.byHandle(other).events().onStackChanged.add(change -> cured.hold(CURED));
+        cured.effects.apply(EffectSpec.of(frenzy), 0);
+        assertTrue(cured.effects.list().isEmpty(), "⭐ cured as its stack landed: off, once it has");
+        assertEquals(0, cured.tagListenerCount(), "and nothing left listening");
+    }
+
+    /**
+     * ⭐ <b>What its tags change is announced as it is made</b>, as a tick's changes are by its return — once for each
+     * change, and not for a listened tag that moved without changing the answer.
+     */
+    @Test
+    void whatItsTagsChangeIsAnnouncedOnceAndNothingElse() {
+        Body body = new Body();
+        int[] told = new int[1];
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void changedByTags() {
+                told[0]++;
+            }
+        });
+        EffectDef ward = EffectDef.builder("es:ward").infinite()
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name() + "," + POISONED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .build();
+        body.effects.apply(EffectSpec.of(ward), 0);
+        assertEquals(0, told[0], "applied awake: nothing changed by its tags");
+
+        body.hold(STUNNED);
+        assertEquals(1, told[0], "⭐ asleep: told once");
+        body.hold(POISONED);
+        assertEquals(1, told[0], "⭐ a listened tag that changed nothing: not told");
+        body.drop(STUNNED);
+        body.drop(POISONED);
+        assertEquals(2, told[0], "awake again: told once more");
+        body.hold(CURED);
+        assertTrue(body.effects.list().isEmpty());
+        assertEquals(3, told[0], "⭐ cured: told");
+    }
+
+    /**
+     * ⚠️ <b>An effect whose waking moves a tag its own requirement reads does not wake and sleep without end</b>: an aura
+     * that grants what it may not be held with goes to sleep once, as it sees its own tag, and stays — where Unreal
+     * recurses until the stack gives out.
+     */
+    @Test
+    void anEffectThatTripsItsOwnRequirementSettlesRatherThanRecursing() {
+        Body body = new Body();
+        EffectDef selfDefeating = EffectDef.builder("es:self_defeating").infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(POISONED.name())))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(POISONED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+        body.effects.apply(EffectSpec.of(selfDefeating), 0);
+        assertTrue(body.effects.list().getFirst().isInhibited(), "asleep once it saw its own tag");
+        assertFalse(body.tags.hasTag(POISONED), "and so granting nothing");
     }
 
     /**
@@ -1431,13 +1607,13 @@ class ActiveEffectsTest {
             body.effects.apply(EffectSpec.of(poison), 0);
             body.effects.tick(0.5f);
 
-            body.tags.add(CURED);
+            body.hold(CURED);
             body.effects.tick(2f);
             assertEquals(20f, body.health(), EPS, policy + ": a dormant poison bites nobody");
             assertEquals(0.5f, body.effects.list().getFirst().untilNextTick(), EPS,
                     policy + ": ⚠️ but its clock ran through the two ticks it skipped");
 
-            body.tags.remove(CURED);
+            body.drop(CURED);
             body.effects.tick(0.25f);
             float expected = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
             assertEquals(expected, body.health(), EPS, policy + ": only one kind bites as it wakes");
@@ -1470,12 +1646,12 @@ class ActiveEffectsTest {
         body.effects.apply(EffectSpec.of(aura), 0);
         assertTrue(body.tags.hasTag(POISONED));
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(0.1f);
         assertTrue(body.effects.list().getFirst().isInhibited());
         assertFalse(body.tags.hasTag(POISONED), "⚠️ a dormant aura grants nothing");
 
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.1f);
         assertTrue(body.tags.hasTag(POISONED), "and grants it again when it wakes");
     }
@@ -1554,7 +1730,7 @@ class ActiveEffectsTest {
     @Test
     void anEffectThatIsDormantFromTheStartGrantsNothingAndLeaksNothing() {
         Body body = new Body();
-        body.tags.add(STUNNED);   // ⚠️ before the effect, which is the whole difference
+        body.hold(STUNNED);   // ⚠️ before the effect, which is the whole difference
         EffectDef aura = EffectDef.builder("es:aura").infinite()
                 .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.parse(POISONED.name())))
@@ -1570,7 +1746,7 @@ class ActiveEffectsTest {
         assertFalse(body.tags.hasTag(POISONED), "⚠️ and a dormant aura grants nothing, from the start");
 
         // waking it must grant exactly one, not a second on top of one that was never removed
-        body.tags.remove(STUNNED);
+        body.drop(STUNNED);
         body.effects.tick(0.1f);
         assertTrue(body.tags.hasTag(POISONED), "it grants when it wakes");
 
@@ -1589,7 +1765,7 @@ class ActiveEffectsTest {
     @Test
     void removingAnEffectThatNeverWokeUpLeavesNothingBehind() {
         Body body = new Body();
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         EffectDef aura = EffectDef.builder("es:aura").infinite()
                 .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.parse(POISONED.name())))
@@ -1628,7 +1804,7 @@ class ActiveEffectsTest {
                 .build();
         assertEquals(-1, body.effects.apply(EffectSpec.of(burn), 0), "warded");
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         body.effects.tick(0.1f);
         assertTrue(body.effects.apply(EffectSpec.of(burn), 0) > 0,
                 "⚠️ the ward is dormant, so it protects nothing");
@@ -1646,7 +1822,7 @@ class ActiveEffectsTest {
         body.effects.apply(EffectSpec.of(poison), 0);
         assertEquals(1, body.effects.list().size());
 
-        body.tags.add(CURED);
+        body.hold(CURED);
         body.effects.tick(0.1f);
         assertTrue(body.effects.list().isEmpty(), "cured, not suspended");
     }
@@ -1662,7 +1838,7 @@ class ActiveEffectsTest {
                 .build();
         assertEquals(-1, body.effects.apply(EffectSpec.of(onlyWhenStunned), 0));
 
-        body.tags.add(STUNNED);
+        body.hold(STUNNED);
         assertTrue(body.effects.apply(EffectSpec.of(onlyWhenStunned), 0) > 0);
     }
 

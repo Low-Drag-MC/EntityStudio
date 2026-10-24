@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -11,6 +12,8 @@ import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
@@ -142,6 +145,48 @@ public class GameplayCueGameTest {
             tell(server, copy);
             assertEq(helper, "and plays it coming off", List.of("REMOVED"), notify.take());
             assertEq(helper, "its loop is gone", 0, GameplayCueManager.runningOn(copy.owner()));
+        } finally {
+            GameplayCueManager.unregister(tag);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A copy that another's going wakes plays its going on once</b> — a list's removals are read before its
+     * additions, as Unreal reads them ({@code FastArraySerializer.h:1139-1176}): holy water that sleeps while she burns
+     * reaches a client in the same list as the burning going, and is played going on once — not added asleep, woken by
+     * the going as its tags move, and played again by the list's cues.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCopyAnotherGoingWakesPlaysItsGoingOnOnce(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.cgt.holy");
+        GameplayTag burning = GameplayTag.of("state.cgt.burning");
+        Recording notify = new Recording(true, true);
+        GameplayCueManager.register(tag, notify);
+        try {
+            EffectDef burn = GameplayEffects.define(EffectDef.builder("estest:cgt_burn").lasting(30f)
+                    .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
+                    .build());
+            EffectDef holy = GameplayEffects.define(EffectDef.builder("estest:cgt_holy").lasting(30f)
+                    .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
+                    .component(new EffectComponents.TargetTagRequirements(null,
+                            new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(burning),
+                                    GameplayTagQuery.EMPTY), null))
+                    .cue(new EffectCue(GameplayTagContainer.of(tag),
+                            com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
+                    .build());
+            AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+            Copy copy = loaded(new Copy(false));
+            int burnt = server.applyEffect(EffectSpec.of(burn), 0);
+            tell(server, copy);
+            // the burning off and the holy water on, before the copy hears either
+            server.removeEffect(burnt);
+            server.applyEffect(EffectSpec.of(holy), 0);
+            notify.take();   // a tree with no body is its own authority, and plays too
+            tell(server, copy);
+            assertEq(helper, "⭐ the copy plays it going on once", List.of("ON_ACTIVE", "WHILE_ACTIVE"), notify.take());
+            assertTrue(helper, "awake", !copy.active().getFirst().isInhibited());
         } finally {
             GameplayCueManager.unregister(tag);
         }

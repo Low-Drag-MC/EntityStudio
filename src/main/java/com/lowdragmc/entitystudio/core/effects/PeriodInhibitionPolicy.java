@@ -13,7 +13,10 @@ public enum PeriodInhibitionPolicy {
     NEVER_RESET,
     /** The next tick is a whole period after it wakes. */
     RESET_PERIOD,
-    /** It ticks as it wakes, and the next is a whole period later. */
+    /**
+     * It ticks on the next game tick after it wakes — Unreal's {@code SetTimerForNextTick} ({@code GameplayEffect.cpp:4649-4652})
+     * — and the next is a whole period after it woke.
+     */
     EXECUTE_AND_RESET_PERIOD;
 
     public static PeriodInhibitionPolicy byName(@Nullable String name) {

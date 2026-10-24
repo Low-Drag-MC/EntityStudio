@@ -120,9 +120,10 @@ public final class ActiveEffect {
     }
 
     /**
-     * Whether the period's first tick is owed on the next tick — Unreal's {@code SetTimerForNextTick} for an effect that
-     * executes on application whose period a stack started over ({@code GameplayEffect.cpp:4494-4507}). Not run where
-     * the stack lands: the stack's cues and the body's {@code applied} come first, and an execution that applies the
+     * Whether the period's first tick is owed on the next tick — Unreal's {@code SetTimerForNextTick}: for an effect that
+     * executes on application whose period a stack started over ({@code GameplayEffect.cpp:4494-4507}), and for one
+     * woken with {@link PeriodInhibitionPolicy#EXECUTE_AND_RESET_PERIOD} ({@code :4649-4652}). Not run where the stack
+     * lands or it wakes: the stack's cues and the body's {@code applied} come first, and an execution that applies the
      * same effect again would otherwise recurse.
      */
     private boolean periodicExecutionOwed;

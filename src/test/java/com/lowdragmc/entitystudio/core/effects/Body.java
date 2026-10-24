@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,16 +16,23 @@ import java.util.Map;
  *
  * <p>That the whole effect layer can be exercised against this is the point of
  * {@link EffectComponent.EffectTarget} and the reason these tests run in milliseconds.
+ *
+ * <p>Its tags are counted as the real body's are — a holder each, in the runtime's own
+ * {@link GameplayTagCountContainer} — and heard as they come and go the way it tells them: a tag its last holder lets go
+ * of is gone, one another still holds is not.
  */
 final class Body implements EffectComponent.EffectTarget {
 
     final AttributeContainer attributes = new AttributeContainer();
+    private final GameplayTagCountContainer counts = new GameplayTagCountContainer();
+    /**
+     * What it holds, for a test to read — brought in step with the counts after each change. ⚠️ Read only: a tag the
+     * world puts on or takes off goes through {@link #hold} / {@link #drop}, which is heard as the real body's is.
+     */
     final GameplayTagContainer tags = new GameplayTagContainer();
     final Map<String, EffectDef> library = new HashMap<>();
     final ActiveEffects effects = new ActiveEffects(this);
     final List<String> cancelled = new ArrayList<>();
-    /** How many holders each tag has — what the real body counts, and what a leak shows up in. */
-    final Map<GameplayTag, Integer> tagCounts = new HashMap<>();
     /** Told of each tag as it goes on, after it went on — where a tag-triggered ability would start. */
     java.util.function.Consumer<GameplayTag> onTagAdded = tag -> { };
     /** Told of each tag as it comes off — where a tag-held ability would be cancelled. */
@@ -34,6 +42,8 @@ final class Body implements EffectComponent.EffectTarget {
     boolean authority = true;
     /** What the applier holds now, as a world would say — null for no world to look it up in. */
     GameplayTagContainer instigatorTagsNow;
+    /** How many listen to a tag — what a leaked subscription shows up in. */
+    private int tagListeners;
 
     Body() {
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
@@ -49,23 +59,56 @@ final class Body implements EffectComponent.EffectTarget {
 
     @Override
     public GameplayTagContainer ownedTags() {
-        return tags;
+        return counts.explicitTags();
+    }
+
+    @Override
+    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+        GameplayTagCountContainer.Registration registration = counts.addListener(tag,
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+        tagListeners++;
+        boolean[] stopped = new boolean[1];
+        return () -> {
+            if (!stopped[0]) {
+                stopped[0] = true;
+                tagListeners--;
+                counts.removeListener(registration);
+            }
+        };
+    }
+
+    int tagListenerCount() {
+        return tagListeners;
+    }
+
+    /** A tag the world puts on the body — a stun landing — one holder more, heard as the real body's is. */
+    void hold(GameplayTag tag) {
+        count(tag, 1);
+    }
+
+    /** And one holder of it fewer. */
+    void drop(GameplayTag tag) {
+        count(tag, -1);
     }
 
     @Override
     public void addTag(GameplayTag tag, int count) {
-        tags.add(tag);
-        tagCounts.merge(tag, count, Integer::sum);
+        count(tag, count);
         onTagAdded.accept(tag);
     }
 
     @Override
     public void removeTag(GameplayTag tag, int count) {
-        tags.remove(tag);
-        // never below none, as GameplayTagCountContainer counts: a release of what nobody holds is lost, so a grant
-        // that comes after it is held for good
-        tagCounts.put(tag, Math.max(0, tagCount(tag) - count));
+        // never below none, as the counts are: a release of what nobody holds is lost, so a grant that comes after it is
+        // held for good
+        count(tag, -count);
         onTagRemoved.accept(tag);
+    }
+
+    private void count(GameplayTag tag, int delta) {
+        counts.updateCount(tag, delta);
+        tags.clear();
+        tags.addAll(counts.explicitTags());
     }
 
     @Override
@@ -73,8 +116,9 @@ final class Body implements EffectComponent.EffectTarget {
         return authority;
     }
 
+    /** How many hold {@code tag} — what a leak shows up in. */
     int tagCount(GameplayTag tag) {
-        return tagCounts.getOrDefault(tag, 0);
+        return counts.explicitCount(tag);
     }
 
     @Override

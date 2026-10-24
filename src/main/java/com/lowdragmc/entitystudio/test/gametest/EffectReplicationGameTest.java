@@ -402,6 +402,7 @@ public class EffectReplicationGameTest {
                 .build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
+        int listening = copy.tagListenerCount();
         server.applyEffect(EffectSpec.of(ward), 0);
         server.applyEffect(EffectSpec.of(bleed), 0);
         tell(server, copy);
@@ -432,6 +433,7 @@ public class EffectReplicationGameTest {
         assertEq(helper, "and holds the afterglow once — the server's, not one of its own", 1,
                 copy.effectStacks("estest:rep_afterglow"));
         assertTrue(helper, "the ward's tag went with it", !copy.hasTag(MIGHTY));
+        assertEq(helper, "and its copy listens to no tag any more", listening, copy.tagListenerCount());
         helper.succeed();
     }
 

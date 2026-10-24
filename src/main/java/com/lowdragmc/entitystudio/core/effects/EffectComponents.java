@@ -9,7 +9,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The rules an effect can be given — Unreal's eleven shipped {@code UGameplayEffectComponent}s, plus the one
@@ -106,9 +108,30 @@ public final class EffectComponents {
             return ongoing == null || ongoing.met(target.ownedTags());
         }
 
-        /** Whether the target now meets the ongoing requirement — the applier re-asks this each tick. */
+        /**
+         * Whether the target now meets the ongoing requirement — asked again each time one of {@link #listenedTags}
+         * comes or goes.
+         */
         public boolean ongoingMet(EffectTarget target) {
             return ongoing == null || ongoing.met(target.ownedTags());
+        }
+
+        /**
+         * The tags whose coming and going it is asked again on — Unreal's binding as the effect goes on
+         * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:72-97}): every tag of the ongoing requirement, and of
+         * the removal one where removing it is this copy's to do ({@code withRemoval}: the authority's).
+         */
+        public Set<GameplayTag> listenedTags(boolean withRemoval) {
+            Set<GameplayTag> tags = new LinkedHashSet<>();
+            if (ongoing != null) {
+                ongoing.ignore().forEach(tags::add);
+                ongoing.require().forEach(tags::add);
+                tags.addAll(ongoing.query().tags());
+            }
+            if (withRemoval && removal != null) {
+                tags.addAll(removal.tags());
+            }
+            return tags;
         }
 
         /** Whether the target now matches the removal query. */

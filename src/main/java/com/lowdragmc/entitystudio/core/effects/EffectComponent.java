@@ -104,6 +104,14 @@ public interface EffectComponent {
         /** What this body owns right now, for a tag requirement to ask. */
         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer ownedTags();
 
+        /**
+         * Hears {@code tag} come or go on this body — Unreal's {@code RegisterGameplayTagEvent(Tag, NewOrRemoved)}:
+         * {@code changed} told each time its count, its children's included, goes from nothing or to nothing, until the
+         * returned handle is run. What a tag requirement is asked again on, as its tags move
+         * ({@code TargetTagRequirementsGameplayEffectComponent.cpp:88-97, 120-151}).
+         */
+        Runnable onTagNewOrRemoved(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, Runnable changed);
+
         /** Holds a tag for as long as something is on this body — a grant, a block. */
         void addTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
 
