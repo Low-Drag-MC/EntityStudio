@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -16,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
@@ -72,7 +75,7 @@ final class StateTreeFindPanel extends UIElement {
                 .setSupportMultipleSelection(true)
                 .setDoubleClickToExpand(false)
                 .setNodeUISupplier(this::rowUi)
-                .setOnDoubleClickNode(row -> host.focusFound(row.stateId, row.nodeId)));
+                .setOnDoubleClickNode(row -> host.focusFound(row.tree, row.stateId, row.nodeId)));
         setFocusable(true);
         scroller.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
@@ -99,11 +102,18 @@ final class StateTreeFindPanel extends UIElement {
         });
     }
 
-    /** Unreal's {@code MakeQuery}: the old results gone, then — for a query that says something — the new ones, all open. */
+    /**
+     * Unreal's {@code MakeQuery}: the old results gone, then — for a query that says something — the new ones, all open; the
+     * trees it links read as saved, from the editor's library.
+     */
     void run(String query) {
         found = query;
         StateTreeFindSearch.Row root = query.isEmpty() ? StateTreeFindSearch.empty()
-                : StateTreeFindSearch.search(host.document().data(), assetName(), query);
+                : StateTreeFindSearch.search(host.document().data(), assetName(),
+                host.assetPath() == null ? null : host.assetPath().getPathWithType(), query, ref -> {
+                    CompoundTag payload = ESAssets.client().get(ESAssetKinds.STATE_TREE, ref);
+                    return payload == null ? null : StateTreeCodec.read(payload);
+                });
         tree.setRoot(root);
         tree.reloadList();
         tree.expandAllNodesIf(root, row -> true);
@@ -121,9 +131,8 @@ final class StateTreeFindPanel extends UIElement {
         MutableComponent text = Component.empty();
         switch (row.kind) {
             case STATE -> {
-                StateTreeEditorState state = row.stateId == null ? null : host.document().data().findState(row.stateId);
-                if (state != null) {
-                    text.append(Component.literal(StateTreeStateRow.selectionGlyphText(state) + " "));
+                if (!row.icon.isEmpty()) {
+                    text.append(Component.literal(row.icon + " "));
                 }
                 text.append(StateTreeOutlinerPanel.lit(row.text, found));
             }
@@ -189,15 +198,19 @@ final class StateTreeFindPanel extends UIElement {
     }
 
     /**
-     * Unreal's Copy ({@code SStateTreeFind.cpp:261-303}): a line a selected row, a tab for each row above it — the asset by
-     * its path, a state or a node by its name, a value as {@code Name = Value}.
+     * Unreal's Copy ({@code SStateTreeFind.cpp:261-303}): a line a selected row, a tab for each row above it — a tree by its
+     * asset's path, a state or a node by its name, a value as {@code Name = Value}.
      */
     void copySelection() {
         StringBuilder out = new StringBuilder();
         for (StateTreeFindSearch.Row row : tree.getSelected()) {
             out.append("\t".repeat(Math.max(0, row.getDimension() - 1)));
-            out.append(row.kind == StateTreeFindSearch.Kind.ASSET && host.assetPath() != null
-                    ? host.assetPath().getPathWithType() : row.text);
+            if (row.kind == StateTreeFindSearch.Kind.ASSET && row.tree != null) {
+                out.append(row.tree);
+            } else {
+                out.append(row.kind == StateTreeFindSearch.Kind.ASSET && host.assetPath() != null
+                        ? host.assetPath().getPathWithType() : row.text);
+            }
             out.append(System.lineSeparator());
         }
         if (!out.isEmpty()) {

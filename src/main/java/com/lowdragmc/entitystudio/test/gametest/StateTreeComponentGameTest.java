@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -13,9 +16,16 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeReference;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeReferenceOverrides;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -49,6 +59,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -83,7 +94,20 @@ public final class StateTreeComponentGameTest {
     private static final String REF = "estest:state_tree";
     private static final String REF2 = "estest:state_tree_other";
     private static final String SCRIPT_REF = "estest:state_tree_script";
+    private static final String REF3 = "estest:state_tree_third";
+    /** A tree of another kind than the component's ({@link OtherKindSchema}). */
+    private static final String OTHER_KIND = "estest:state_tree_other_kind";
+    /** A tree that compiles until it is saved again, linking itself. */
+    private static final String BREAKS = "estest:state_tree_breaks";
     private static final GameplayTag GO = GameplayTag.of("Test.StateTree.Go");
+    private static final GameplayTag BACK = GameplayTag.of("Test.StateTree.Back");
+    /** The tag of a Linked Asset state the component's linked state tree overrides swap. */
+    private static final GameplayTag SWAP = GameplayTag.of("Test.StateTree.Swap");
+    /** Tags of rows of the linked state tree overrides no state has. */
+    private static final GameplayTag ROW_A = GameplayTag.of("Test.StateTree.RowA");
+    private static final GameplayTag ROW_B = GameplayTag.of("Test.StateTree.RowB");
+    private static final GameplayTag ROW_C = GameplayTag.of("Test.StateTree.RowC");
+    private static final GameplayTag ROW_D = GameplayTag.of("Test.StateTree.RowD");
     /** An event no transition waits for: it only wakes the tree. */
     private static final GameplayTag NOTHING = GameplayTag.of("Test.StateTree.Nothing");
 
@@ -217,12 +241,40 @@ public final class StateTreeComponentGameTest {
         }
     }
 
+    /** A kind of tree other than the component's — what the linked state tree overrides refuse. */
+    public static final class OtherKindSchema extends StateTreeSchema {
+    }
+
     private static void registerNodes() {
         StateTreeNodeTypes.register("estest:recorder", Recorder.class, Recorder::new);
         StateTreeNodeTypes.register("estest:needs_controller", NeedsController.class, NeedsController::new);
         StateTreeNodeTypes.register("estest:stops_its_tree", StopsItsTree.class, StopsItsTree::new);
         StateTreeNodeTypes.register("estest:needs_many", NeedsMany.class, NeedsMany::new);
         StateTreeNodeTypes.register("estest:thrower", Thrower.class, Thrower::new);
+        StateTreeSchemas.register("estest:other_kind", OtherKindSchema.class, OtherKindSchema::new);
+    }
+
+    /** The component's linked state tree overrides as it saves them, in order: each row's tag and tree. */
+    private static List<String> linkedRows(GameTestHelper helper, StateTreeComponent component) {
+        List<String> rows = new ArrayList<>();
+        for (CompoundTag row : savedLinkedRows(helper, component)) {
+            rows.add(row.getString("tag") + " " + row.getString("tree"));
+        }
+        return rows;
+    }
+
+    private static List<CompoundTag> savedLinkedRows(GameTestHelper helper, StateTreeComponent component) {
+        List<CompoundTag> rows = new ArrayList<>();
+        if (component.serializeAdditionalNBT(helper.getLevel().registryAccess()) instanceof CompoundTag saved) {
+            for (Tag row : saved.getList("linked", Tag.TAG_COMPOUND)) {
+                rows.add((CompoundTag) row);
+            }
+        }
+        return rows;
+    }
+
+    private static String row(GameplayTag tag, String tree) {
+        return tag.name() + " " + tree;
     }
 
     /** A tree for the component, with an int parameter {@code Value} of 1 for the recorders. */
@@ -600,6 +652,248 @@ public final class StateTreeComponentGameTest {
                                     && Integer.valueOf(7).equals(copy.parameterOverrides().get(0).value()),
                             "saved with the component: " + copy.parameterOverrides());
                     helper.assertTrue(REF.equals(copy.getStateTree()), "and the tree it runs: " + copy.getStateTree());
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * ⭐ <b>A tree linking a subtree and another tree</b> (doc 52 §4.19.6, 2c-3 — the component's schema allows them, as
+     * Unreal's): the Linked state runs its subtree, the root's value bound into it; the Linked Asset state runs the other
+     * tree, handed the value set on the state (7, not its 5). Then the component's linked state tree overrides — Unreal's
+     * {@code LinkedStateTreeOverrides}, handed to every context it makes — make the state with their tag run a third tree
+     * as it is next entered, with the parameter set on the row (9, not its 3) — saved with the component — or, the row
+     * given the tree by its asset, at its own; taken off, the state runs its own tree again.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aLinkedSubtreeAndALinkedAssetRunAndTheOverridesSwapTheAsset(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData other = newTree();
+        other.rootParameters.set("Value", 5);
+        record(other, other.addSubTree("OtherRoot"), "Other");
+        StateTreeEditorData third = newTree();
+        third.rootParameters.set("Value", 3);
+        record(third, third.addSubTree("ThirdRoot"), "Third");
+
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState useSub = root.addChildState("UseSub", StateTreeTypes.StateType.LINKED);
+        StateTreeEditorState useAsset = root.addChildState("UseAsset", StateTreeTypes.StateType.LINKED_ASSET);
+        StateTreeEditorState sub = data.addSubTree("Sub", StateTreeTypes.StateType.SUBTREE);
+        record(data, sub, "Sub");
+        useSub.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
+        useSub.linkedSubtree = StateTreeStateLink.to(sub);
+        useSub.addTransition(TransitionTrigger.ON_EVENT, GO, TransitionType.GOTO_STATE, useAsset);
+        useAsset.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
+        useAsset.tag = SWAP;
+        useAsset.linkedAsset = REF2;
+        // its Value set here: the other tree's parameter, by its id, overridden
+        StateTreePropertyBag.Entry value = other.rootParameters.entry("Value");
+        useAsset.parameters.add(value.id(), value.name(), value.type());
+        useAsset.parameters.set("Value", 7);
+        useAsset.parameterOverrides.add(value.id());
+        useAsset.addTransition(TransitionTrigger.ON_EVENT, BACK, TransitionType.GOTO_STATE, useSub);
+        data.reparentStates();
+
+        CompoundTag main = StateTreeCodec.write(data);
+        CompoundTag otherAsset = StateTreeCodec.write(other);
+        CompoundTag thirdAsset = StateTreeCodec.write(third);
+        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+            case REF -> main;
+            case REF2 -> otherAsset;
+            case REF3 -> thirdAsset;
+            default -> null;
+        })).build();
+        StateTreeComponent component = body(helper, 2, library);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Sub 1"),
+                        "the Linked state runs its subtree, the root's value bound in: " + heard(owner(component))))
+                .thenExecute(() -> component.sendStateTreeEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Other 7"),
+                        "the Linked Asset state runs the other tree with the value set on it: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    // Unreal's override flag on the reference's parameters: Value set for the row
+                    StateTree thirdTree = library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3);
+                    helper.assertTrue(thirdTree != null, "the third tree compiles");
+                    StateTreeReference reference = StateTreeReference.of(thirdTree);
+                    reference.setPropertyOverridden(thirdTree.defaultParameters().entry("Value").id(), true);
+                    reference.getParameters().set("Value", 9);
+                    component.addLinkedStateTreeOverrides(SWAP, reference);
+                    CompoundTag saved = component.serialize();
+                    StateTreeComponent copy = new StateTreeComponent();
+                    copy.deserialize(saved);
+                    helper.assertTrue(copy.serialize().equals(saved), "saved with the component and read back the same");
+                    List<CompoundTag> rows = savedLinkedRows(helper, copy);
+                    helper.assertTrue(rows.size() == 1 && rows.get(0).getString("tag").equals(SWAP.name())
+                            && rows.get(0).getString("tree").equals(REF3), "its tag and tree read back: " + rows);
+                    StateTreePropertyBag parameters = new StateTreePropertyBag();
+                    StateTreeCodec.readOverrides(rows.get(0).getCompound("parameters"), parameters);
+                    helper.assertTrue(parameters.size() == 1 && Integer.valueOf(9).equals(parameters.get("Value")),
+                            "and the parameter set on the row: " + parameters.entries());
+                    component.sendStateTreeEvent(BACK);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
+                        .count() == 2, "back in the subtree: " + heard(owner(component))))
+                .thenExecute(() -> component.sendStateTreeEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Third 9"),
+                        "the override's tree runs in the state's place, with the row's value: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    component.addLinkedStateTreeOverrides(SWAP, REF3);
+                    component.sendStateTreeEvent(BACK);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
+                        .count() == 3, "back in the subtree again: " + heard(owner(component))))
+                .thenExecute(() -> component.sendStateTreeEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).contains("enter Third 3"),
+                        "the row given the tree by its asset: at the tree's own value: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    component.removeLinkedStateTreeOverrides(SWAP);
+                    component.sendStateTreeEvent(BACK);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Sub 1"::equals)
+                        .count() == 4, "back in the subtree once more: " + heard(owner(component))))
+                .thenExecute(() -> component.sendStateTreeEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).stream().filter("enter Other 7"::equals)
+                        .count() == 2, "the override taken off: its own asset again: " + heard(owner(component))))
+                .thenSucceed();
+    }
+
+    /**
+     * ⭐ <b>The linked state tree overrides kept as Unreal's are</b> (doc 52 §4.19.9): a tag's row replaced where it is, else
+     * one more; one taken off the way Unreal's {@code RemoveAtSwap} does — the last row moved into its place; a row with no
+     * tree kept (Unreal's null reference). Refused, the rows as they were: a tree that cannot be found, a tree of another
+     * kind, a tree that is no asset (built in code: it would name nothing), and a whole table with one tree of another
+     * kind in it; a table that fits replaces every row. Saved in order.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theLinkedOverridesAreKeptAsUnrealsAre(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData otherKind = new StateTreeEditorData();
+        otherKind.schema = new OtherKindSchema();
+        otherKind.addSubTree("Root");
+        CompoundTag main = StateTreeCodec.write(twoStates());
+        CompoundTag otherAsset = StateTreeCodec.write(twoStates());
+        CompoundTag thirdAsset = StateTreeCodec.write(twoStates());
+        CompoundTag otherKindAsset = StateTreeCodec.write(otherKind);
+        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+            case REF -> main;
+            case REF2 -> otherAsset;
+            case REF3 -> thirdAsset;
+            case OTHER_KIND -> otherKindAsset;
+            default -> null;
+        })).build();
+        StateTreeComponent component = body(helper, 2, library);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
+                .thenExecute(() -> {
+                    component.addLinkedStateTreeOverrides(ROW_A, REF2);
+                    component.addLinkedStateTreeOverrides(ROW_B, REF3);
+                    component.addLinkedStateTreeOverrides(ROW_C, REF2);
+                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_A, REF2), row(ROW_B, REF3),
+                            row(ROW_C, REF2))), "a row each, in order: " + linkedRows(helper, component));
+                    component.addLinkedStateTreeOverrides(ROW_B, REF2);
+                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_A, REF2), row(ROW_B, REF2),
+                            row(ROW_C, REF2))), "the tag's row replaced where it is: " + linkedRows(helper, component));
+                    component.removeLinkedStateTreeOverrides(ROW_A);
+                    helper.assertTrue(linkedRows(helper, component).equals(List.of(row(ROW_C, REF2), row(ROW_B, REF2))),
+                            "the last row moved into the place of the one taken off: " + linkedRows(helper, component));
+                    component.addLinkedStateTreeOverrides(ROW_D, "");
+                    List<String> kept = List.of(row(ROW_C, REF2), row(ROW_B, REF2), row(ROW_D, ""));
+                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                            "a row with no tree, kept: " + linkedRows(helper, component));
+
+                    component.addLinkedStateTreeOverrides(SWAP, "estest:no_such_tree");
+                    helper.assertTrue(linkedRows(helper, component).equals(kept), "a tree not found: refused");
+                    StateTree otherKindTree = library.get(ESAssetKinds.COMPILED_STATE_TREE, OTHER_KIND);
+                    helper.assertTrue(otherKindTree != null, "the tree of another kind compiles");
+                    component.addLinkedStateTreeOverrides(SWAP, StateTreeReference.of(otherKindTree));
+                    helper.assertTrue(linkedRows(helper, component).equals(kept), "a tree of another kind: refused");
+                    component.addLinkedStateTreeOverrides(SWAP, OTHER_KIND);
+                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                            "and by its asset: refused: " + linkedRows(helper, component));
+                    StateTree built = new StateTreeCompiler(new StateTreeCompilerLog()).compile(twoStates());
+                    helper.assertTrue(built != null, "a tree built in code");
+                    component.addLinkedStateTreeOverrides(SWAP, StateTreeReference.of(built));
+                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                            "a tree that is no asset: refused: " + linkedRows(helper, component));
+
+                    StateTreeReferenceOverrides wrong = new StateTreeReferenceOverrides();
+                    wrong.addOverride(SWAP, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3)));
+                    wrong.addOverride(ROW_A, StateTreeReference.of(otherKindTree));
+                    component.setLinkedStateTreeOverrides(wrong);
+                    helper.assertTrue(linkedRows(helper, component).equals(kept),
+                            "a table with a tree of another kind: refused whole: " + linkedRows(helper, component));
+                    StateTreeReferenceOverrides table = new StateTreeReferenceOverrides();
+                    table.addOverride(SWAP, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF3)));
+                    table.addOverride(BACK, StateTreeReference.of(library.get(ESAssetKinds.COMPILED_STATE_TREE, REF2)));
+                    component.setLinkedStateTreeOverrides(table);
+                    List<String> set = List.of(row(SWAP, REF3), row(BACK, REF2));
+                    helper.assertTrue(linkedRows(helper, component).equals(set),
+                            "a table that fits: every row replaced: " + linkedRows(helper, component));
+                    StateTreeComponent copy = new StateTreeComponent();
+                    copy.deserialize(component.serialize());
+                    helper.assertTrue(linkedRows(helper, copy).equals(set), "saved in order: " + linkedRows(helper, copy));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * ⭐ The overrides reach the start as they reach a tick — the first state entered, a Linked Asset state, runs the
+     * override's tree; and a row whose tree is there and does not compile is Unreal's tree not ready to run, which the
+     * context refuses with every override: said, and the state runs its own tree (doc 52 §4.19.9).
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theStartTakesTheOverridesAndOneThatDoesNotCompileTakesThemAllAway(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData other = newTree();
+        other.rootParameters.set("Value", 5);
+        record(other, other.addSubTree("OtherRoot"), "Other");
+        StateTreeEditorData third = newTree();
+        third.rootParameters.set("Value", 3);
+        record(third, third.addSubTree("ThirdRoot"), "Third");
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState useAsset = data.addSubTree("Root").addChildState("UseAsset",
+                StateTreeTypes.StateType.LINKED_ASSET);
+        useAsset.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
+        useAsset.tag = SWAP;
+        useAsset.linkedAsset = REF2;
+        data.reparentStates();
+        // saved again linking itself, it does not compile
+        StateTreeEditorData linksItself = newTree();
+        StateTreeEditorState self = linksItself.addSubTree("Root").addChildState("Self",
+                StateTreeTypes.StateType.LINKED_ASSET);
+        self.linkedAsset = BREAKS;
+
+        CompoundTag main = StateTreeCodec.write(data);
+        CompoundTag otherAsset = StateTreeCodec.write(other);
+        CompoundTag thirdAsset = StateTreeCodec.write(third);
+        CompoundTag[] breaks = {StateTreeCodec.write(other)};
+        ESAssets library = ESAssets.builder().source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> switch (ref) {
+            case REF -> main;
+            case REF2 -> otherAsset;
+            case REF3 -> thirdAsset;
+            case BREAKS -> breaks[0];
+            default -> null;
+        })).build();
+        StateTreeComponent component = body(helper, 2, library, c -> c.setStartLogicAutomatically(false), List::of);
+        StateTreeLogWatch.expect(component.hostEntity(), "but the tree is not initialized properly");
+        helper.startSequence()
+                .thenExecute(() -> {
+                    component.addLinkedStateTreeOverrides(SWAP, REF3);
+                    component.startLogic();
+                    helper.assertTrue(heard(owner(component)).equals(List.of("enter Third 3")),
+                            "the start ran the override's tree: " + heard(owner(component)));
+                    component.stopLogic("the test");
+                    component.addLinkedStateTreeOverrides(ROW_A, BREAKS);
+                    breaks[0] = StateTreeCodec.write(linksItself);
+                    helper.assertTrue(library.get(ESAssetKinds.COMPILED_STATE_TREE, BREAKS) == null,
+                            "saved again: it does not compile");
+                    component.startLogic();
+                    helper.assertTrue(heard(owner(component)).equals(List.of("enter Third 3", "exit Third",
+                                    "enter Other 5")),
+                            "no override at all: the state ran its own tree: " + heard(owner(component)));
                 })
                 .thenSucceed();
     }

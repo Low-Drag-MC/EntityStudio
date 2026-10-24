@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -159,6 +160,66 @@ class ESAssetsTest {
         assertEquals("w1", library.get(laidOut, "x"));
         generation.incrementAndGet();
         assertEquals("w2", library.get(laidOut, "x"));
+    }
+
+    /**
+     * ⭐ A value derived reading another asset ({@link ESAssets#dependency}, doc 52 §4.19.6): made again once that asset
+     * reads otherwise for it — another first letter here — kept while it changes otherwise, the new one compared once and
+     * then known; made again for an asset gone, and for one there again; outside a derivation the same as
+     * {@link ESAssets#get}.
+     */
+    @Test
+    void aDerivedValueIsMadeAgainOnlyWhenWhatItReadOfAnotherAssetChanges() {
+        AtomicInteger derivations = new AtomicInteger();
+        AtomicInteger compared = new AtomicInteger();
+        String[] words = {"apple", "bee"};
+        ESAssetKind<String> joined = ESAssetKind.builder("estest_joined", String.class).derivedFrom(WORD, (ref, word) -> {
+            derivations.incrementAndGet();
+            String other = ESAssets.deriving().dependency(WORD, "y", (was, now) -> {
+                compared.incrementAndGet();
+                return was.charAt(0) == now.charAt(0);
+            });
+            return word + "+" + (other == null ? "?" : other.substring(0, 1));
+        }).build();
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? words[0] : "y".equals(ref) ? words[1]
+                : null));
+
+        String first = library.get(joined, "x");
+        assertEquals("apple+b", first);
+        assertSame(first, library.get(joined, "x"));
+        assertEquals(0, compared.get(), "the same y found again: nothing compared");
+        words[1] = "bear";
+        assertSame(first, library.get(joined, "x"), "y saved again, its first letter the same: kept");
+        assertSame(first, library.get(joined, "x"));
+        assertEquals(1, compared.get(), "the new y compared once, then known to read the same");
+        words[1] = "cat";
+        assertEquals("apple+c", library.get(joined, "x"), "its first letter changed: made again");
+        words[1] = null;
+        assertEquals("apple+?", library.get(joined, "x"), "y gone: made again");
+        words[1] = "dog";
+        assertEquals("apple+d", library.get(joined, "x"), "y there again: made again");
+        assertEquals(4, derivations.get());
+        assertEquals("apple", library.dependency(WORD, "x", (was, now) -> true), "outside a derivation, a plain lookup");
+    }
+
+    /** Two values that read each other: each made of the other as it was then, and both settle — no loop. */
+    @Test
+    void valuesThatReadEachOtherSettle() {
+        AtomicReference<ESAssetKind<String>> looped = new AtomicReference<>();
+        looped.set(ESAssetKind.builder("estest_looped", String.class).derivedFrom(WORD, (ref, word) -> {
+            String other = ESAssets.deriving().dependency(looped.get(), "x".equals(ref) ? "y" : "x",
+                    (was, now) -> was.charAt(0) == now.charAt(0));
+            return word + "+" + (other == null ? "?" : other.substring(0, 1));
+        }).build());
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? "apple" : "y".equals(ref) ? "bee"
+                : null));
+
+        assertEquals("apple+b", library.get(looped.get(), "x"));
+        String y = library.get(looped.get(), "y");
+        assertEquals("bee+a", y, "made again once x was there to read");
+        String x = library.get(looped.get(), "x");
+        assertSame(x, library.get(looped.get(), "x"), "settled");
+        assertSame(y, library.get(looped.get(), "y"), "settled");
     }
 
     @Test

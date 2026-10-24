@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -45,12 +47,13 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * <b>Linked states in the State Tree editor</b> (doc 52 §4.19.6, 2c-2): a Linked Asset state's tree in its row, the States
- * row and the Outliner; its parameters the tree's root parameters, a fixed layout, each with its override switch; the
- * switch's own undo step, the binding it takes away; the warning that a binding stops the override; the picker (Create New,
- * Edit, Clear, the trees of this kind only); a tree saved under it followed; a Linked state's parameters its subtree's, an
- * override kept across a rename. The component's schema does not offer these types until the next step, so the tree is
- * written with them.
+ * <b>Linked states in the State Tree editor</b> (doc 52 §4.19.6, 2c-2 / 2c-3): the Type row offering them; a Linked Asset
+ * state's tree in its row, the States row and the Outliner; its parameters the tree's root parameters, a fixed layout, each
+ * with its override switch; the switch's own undo step, the binding it takes away; the warning that a binding stops the
+ * override; the picker (Create New, Edit, Clear, the trees of this kind only); a tree linking itself refused by the compile;
+ * Find looking into the linked trees, each once — one linked twice, the tree searched linked back — its Copy writing a linked
+ * tree by its own path; a tree saved under it followed; a Linked state's parameters its subtree's, an override kept across a
+ * rename.
  */
 @LDLRegisterClient(name = "es_state_tree_linked", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -60,6 +63,9 @@ public class StateTreeLinkedScenario implements UIScenario {
     private static final String CHILD = "ScenarioLinkedChild";
     private static final String CHILD_TWO = "ScenarioLinkedChildTwo";
     private static final String OTHER_KIND = "ScenarioLinkedOtherKind";
+    /** Linked twice by the child, linking the second tree and the tree linking them all — for Find. */
+    private static final String HUB = "ScenarioLinkedFindHub";
+    private static final String HUB_PATH = "es.st_linked.hub";
     private static final String PARENT_PATH = "es.st_linked.parent";
     private static final String CHILD_PATH = "es.st_linked.child";
     private static final String CHILD_TWO_PATH = "es.st_linked.child_two";
@@ -91,10 +97,16 @@ public class StateTreeLinkedScenario implements UIScenario {
             child.rootParameters.set("Speed", 2.5f);
             child.rootParameters.add("Label", String.class);
             child.rootParameters.set("Label", "child");
+            child.subTrees.getFirst().addChildState("Pounce");
+            // for Find: the child links a hub twice; the hub links the second tree, and the tree linking them all
+            String hubRef = provider.createSubPath(HUB).getPathWithType();
+            child.subTrees.getFirst().addChildState("Hub A", StateType.LINKED_ASSET).linkedAsset = hubRef;
+            child.subTrees.getFirst().addChildState("Hub B", StateType.LINKED_ASSET).linkedAsset = hubRef;
             ctx.put(CHILD_PATH, write(provider, CHILD, StateTreeCodec.write(child)));
             StateTreeEditorData two = StateTreeCodec.read(StateTreeDocument.newPayload());
             two.rootParameters.add("Count", int.class);
             two.rootParameters.set("Count", 4);
+            two.subTrees.getFirst().addChildState("Lurk");
             ctx.put(CHILD_TWO_PATH, write(provider, CHILD_TWO, StateTreeCodec.write(two)));
             StateTreeEditorData otherKind = StateTreeCodec.read(StateTreeDocument.newPayload());
             otherKind.subTrees.getFirst().addChildState("Use", StateType.LINKED_ASSET).selectionBehavior =
@@ -116,11 +128,16 @@ public class StateTreeLinkedScenario implements UIScenario {
             StateTreeEditorState subTwo = data.addSubTree("Sub Two", StateType.SUBTREE);
             subTwo.parameters.add("Rate", float.class);
             subTwo.parameters.set("Rate", 1.5f);
+            root.addChildState("Plain").addTask(new StateTreeDelayTask());
             StateTreeEditorState useSub = root.addChildState("Use Sub", StateType.LINKED);
             useSub.selectionBehavior = SelectionBehavior.TRY_ENTER_STATE;
             useSub.linkedSubtree = StateTreeStateLink.to(sub);
             data.reparentStates();
             ctx.put(PARENT_PATH, EsUiTest.addAndOpen(ctx, StateTreeResource.INSTANCE, PARENT, StateTreeCodec.write(data)));
+            StateTreeEditorData hub = StateTreeCodec.read(StateTreeDocument.newPayload());
+            hub.subTrees.getFirst().addChildState("To Two", StateType.LINKED_ASSET).linkedAsset = ref(ctx, CHILD_TWO_PATH);
+            hub.subTrees.getFirst().addChildState("To Parent", StateType.LINKED_ASSET).linkedAsset = ref(ctx, PARENT_PATH);
+            ctx.put(HUB_PATH, write(provider, HUB, StateTreeCodec.write(hub)));
         });
         s.waitUntil("open, its linked states' parameters what they link — found through the library as it opened",
                 ctx -> view(ctx) != null && ctx.exists("#es_st_row_" + state(ctx, "Use Child").id)
@@ -260,6 +277,89 @@ public class StateTreeLinkedScenario implements UIScenario {
                             ref(ctx, CHILD_PATH).equals(state(ctx, "Use Child").linkedAsset)
                                     && names(state(ctx, "Use Child").parameters).equals(List.of("Speed", "Label"))
                                     && overridden(ctx, "Use Child", "Speed"));
+        });
+
+        s.group("the Type row offers Linked, Linked Asset and Subtree: Plain made a Linked Asset state loses its task and is"
+                + " entered itself; one undo brings it back", g -> {
+            EsUiTest.clickPoint(g, "select Plain", ctx -> center(ctx, state(ctx, "Plain")));
+            g.waitUntil("its Type row", ctx -> typeRow(ctx) != null)
+                    .check("the three offered, as Unreal's component schema does", ctx -> typeRow(ctx).selector
+                            .getCandidates().containsAll(List.of(StateType.LINKED, StateType.LINKED_ASSET,
+                                    StateType.SUBTREE)))
+                    .step("make it a Linked Asset state", ctx -> typeRow(ctx).selector.setSelected(StateType.LINKED_ASSET))
+                    .waitUntil("a Linked Asset state: no task, entered itself, its row", ctx ->
+                            state(ctx, "Plain").type == StateType.LINKED_ASSET && state(ctx, "Plain").tasks.isEmpty()
+                                    && state(ctx, "Plain").selectionBehavior == SelectionBehavior.TRY_ENTER_STATE
+                                    && ctx.exists("#es_st_linked_asset"));
+            EsUiTest.clickPoint(g, "select Plain", ctx -> center(ctx, state(ctx, "Plain")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo: a state with its task", ctx -> state(ctx, "Plain").type == StateType.STATE
+                            && state(ctx, "Plain").tasks.size() == 1);
+        });
+
+        s.group("a tree linking itself: offered, and refused by the compile with Unreal's words", g -> {
+            EsUiTest.clickPoint(g, "select Use Child", ctx -> center(ctx, state(ctx, "Use Child")));
+            openPicker(g);
+            EsUiTest.doubleClick(g, "this tree", EsUiTest.at(pick(PARENT)));
+            g.waitUntil("linked to itself", ctx -> ref(ctx, PARENT_PATH).equals(state(ctx, "Use Child").linkedAsset));
+            EsUiTest.clickPoint(g, "select Use Child", ctx -> center(ctx, state(ctx, "Use Child")));
+            g.key(GLFW.GLFW_KEY_F7)
+                    .waitUntil("the compile fails", ctx -> view(ctx).document().compileStatus()
+                            == StateTreeDocument.CompileStatus.ERROR)
+                    .check("saying the tree may not link itself", ctx -> view(ctx).document().messages().stream()
+                            .anyMatch(message -> message.text().contains("It is not allowed to link to the same tree")));
+            EsUiTest.clickPoint(g, "select Use Child", ctx -> center(ctx, state(ctx, "Use Child")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo: the child again", ctx -> ref(ctx, CHILD_PATH).equals(state(ctx, "Use Child")
+                            .linkedAsset) && names(state(ctx, "Use Child").parameters).equals(List.of("Speed", "Label")));
+        });
+
+        s.group("Find looks into the trees it links: Pounce found under the child's own line; a double-click opens the child"
+                + " with it selected", g -> {
+            g.step("show Find", ctx -> showTab(ctx, "#es_st_find"))
+                    .typeInto("#es_st_find_search", "pounce")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("found under the child's line", ctx -> found(ctx, "Pounce") != null
+                            && found(ctx, CHILD) != null)
+                    .screenshot("st_linked_10_find");
+            EsUiTest.doubleClick(g, "go there", ctx -> {
+                UIElement row = found(ctx, "Pounce");
+                return new float[]{row.getPositionX() + row.getSizeWidth() / 2f, row.getPositionY() + row.getSizeHeight() / 2f};
+            });
+            g.waitUntil("the child open, Pounce selected", ctx -> viewOf(ctx, CHILD_PATH) != null
+                            && viewOf(ctx, CHILD_PATH).document().firstSelected() != null
+                            && "Pounce".equals(viewOf(ctx, CHILD_PATH).document().firstSelected().name))
+                    .step("close the child's tab", ctx -> viewOf(ctx, CHILD_PATH).removeSelf())
+                    .waitUntil("closed", ctx -> viewOf(ctx, CHILD_PATH) == null)
+                    .step("back to the tree linking it", ctx -> EsUiTest.bringToFront(view(ctx)));
+        });
+
+        s.group("Find searches each tree once: the hub the child links twice, not the tree linking them all again; a Linked"
+                + " Asset state's line names its tree; Copy writes a linked tree by its own path", g -> {
+            g.step("show Find", ctx -> showTab(ctx, "#es_st_find"))
+                    .typeInto("#es_st_find_search", "lurk")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("Lurk found once, under the second tree's one line", ctx -> foundAll(ctx, "Lurk").size() == 2
+                            && foundAll(ctx, CHILD_TWO).size() == 1)
+                    .typeInto("#es_st_find_search", "base")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("Base found in the tree searched, which the hub links, once", ctx -> found(ctx, "Base") != null
+                            && foundAll(ctx, PARENT).size() == 1)
+                    .typeInto("#es_st_find_search", "hub")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("the child's Linked Asset lines by the hub's name", ctx -> foundAll(ctx,
+                            "Linked Asset = " + HUB).size() == 2)
+                    .typeInto("#es_st_find_search", "pounce")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("Pounce found", ctx -> found(ctx, "Pounce") != null);
+            EsUiTest.clickPoint(g, "a result, for the keys", ctx -> {
+                UIElement row = found(ctx, "Pounce");
+                return new float[]{row.getPositionX() + row.getSizeWidth() / 2f, row.getPositionY() + row.getSizeHeight() / 2f};
+            });
+            g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("Ctrl+A, Ctrl+C: the child's line by its own path", ctx -> List.of(ctx.mc().keyboardHandler
+                            .getClipboard().split("\\R")).getFirst().equals(ref(ctx, CHILD_PATH)))
+                    .step("back to its Asset Details", ctx -> showTab(ctx, "#es_st_category_root_parameters"));
         });
 
         s.group("Edit opens the tree in a tab of its own; a parameter added there and saved comes to the state, the tree"
@@ -433,7 +533,7 @@ public class StateTreeLinkedScenario implements UIScenario {
             if (provider == null) {
                 return;
             }
-            for (String key : List.of(PARENT_PATH, CHILD_PATH, CHILD_TWO_PATH, OTHER_PATH)) {
+            for (String key : List.of(PARENT_PATH, CHILD_PATH, CHILD_TWO_PATH, OTHER_PATH, HUB_PATH)) {
                 IResourcePath path = ctx.get(key);
                 if (path != null) {
                     provider.removeResource(path);
@@ -585,6 +685,38 @@ public class StateTreeLinkedScenario implements UIScenario {
 
     private static String pick(String tree) {
         return "#es_st_asset_pick_tree_" + tree;
+    }
+
+    /** Details' Type row: the dropdown offering Group. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<StateType> typeRow(TestContext ctx) {
+        List<SelectorConfigurator<?>> rows = new ArrayList<>();
+        collect(view(ctx), SelectorConfigurator.class, rows);
+        for (SelectorConfigurator<?> row : rows) {
+            if (row.selector.getCandidates().contains(StateType.GROUP) && row.getSizeWidth() > 0) {
+                return (SelectorConfigurator<StateType>) row;
+            }
+        }
+        return null;
+    }
+
+    /** Find's result line saying {@code text}, or null. */
+    @Nullable
+    private static UIElement found(TestContext ctx, String text) {
+        List<UIElement> all = foundAll(ctx, text);
+        return all.isEmpty() ? null : all.getFirst();
+    }
+
+    /** Every line of Find's results saying {@code text}. */
+    private static List<UIElement> foundAll(TestContext ctx, String text) {
+        List<UIElement> rows = new ArrayList<>();
+        for (var row : ctx.query().select(".es-st-find-row").list()) {
+            if (EsUiTest.textOf(row.element()).contains(text)) {
+                rows.add(row.element());
+            }
+        }
+        return rows;
     }
 
     /** The Linked Asset row's name and thumbnail — what opens its picker and takes a tree dropped on it. */

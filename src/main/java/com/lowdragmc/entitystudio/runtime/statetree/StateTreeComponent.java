@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEvent;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionExtension;
@@ -13,9 +12,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeReference;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeReferenceOverrides;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeScheduledTick;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
@@ -25,19 +26,19 @@ import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -82,6 +83,8 @@ import java.util.UUID;
 public class StateTreeComponent extends ESComponent implements com.lowdragmc.entitystudio.runtime.ai.BrainComponent {
 
     public static final String TYPE = "state_tree";
+    /** Where the linked state tree overrides are saved beside the parameters set here ({@link #serializeAdditionalNBT}). */
+    private static final String LINKED_KEY = "linked";
 
     /** What a change of run status hands over — Unreal's {@code FStateTreeRunStatusChanged}. */
     public record RunStatusChanged(StateTreeRunStatus runStatus) {
@@ -114,13 +117,15 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     @Configurable(name = "es.state_tree.component.run_on_clients", tips = "es.state_tree.component.run_on_clients.tips")
     private boolean runOnClients;
 
+    /** The tree's parameters this component sets instead of the asset ({@link StateTreeComponentParameters}). Saved beside the fields. */
+    private final transient StateTreeComponentParameters parameters = new StateTreeComponentParameters(this, this::resolveTree,
+            () -> stateTree.ref());
     /**
-     * The tree's parameters this component sets instead of the asset — Unreal's {@code FStateTreeReference} parameters with
-     * their override flags ({@code PropertyOverrides}): only what is here is overridden, the rest follow the asset; each
-     * keeps to its parameter by the parameter's id, so a rename in the asset keeps it ({@link #syncParameters}). Saved
-     * beside the fields.
+     * Unreal's {@code LinkedStateTreeOverrides}: per state tag, the tree — and its parameters — a Linked Asset state with that
+     * tag runs instead of its own asset, handed to every context the component makes ({@link #setContextRequirements}).
+     * Saved beside the fields.
      */
-    private final transient StateTreePropertyBag parameterOverrides = new StateTreePropertyBag();
+    private final transient List<LinkedStateTreeOverride> linkedStateTreeOverrides = new ArrayList<>();
 
     /** Unreal's {@code InstanceData} — belongs to {@link #runningTree}. */
     private transient StateTreeInstanceData instanceData = new StateTreeInstanceData();
@@ -456,7 +461,7 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             if (setContextRequirements(context, true)) {
                 StateTreeRunStatus previous = context.getStateTreeRunStatus();
                 StateTreeRunStatus current = context.start(StateTreeExecutionContext.StartParameters.DEFAULT
-                        .withGlobalParameters(globalParameters(tree)).withExtension(extension));
+                        .withGlobalParameters(parameters.globalParameters(tree)).withExtension(extension));
                 started = true;
                 running = current == StateTreeRunStatus.RUNNING;
                 // Unreal's tick, enabled here, runs the next frame and counts its interval from then: the time is
@@ -530,177 +535,247 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * kept to the parameter by its id; a running tree takes it at its next start, as Unreal's. Checked against the asset
      * when the component can see it — null only for a parameter that can hold nothing (an object, not a number); a prefab
      * put together in code before it is anywhere is kept by name and matched when the tree first starts. An object or a
-     * component of this prefab is kept as a reference to it, one elsewhere as itself ({@link #keptType}).
+     * component of this prefab is kept as a reference to it, one elsewhere as itself.
      *
      * @return false when the asset has no such parameter, or not of the value's type; with no asset to ask yet, for nothing,
      *         a list or an array, whose type only the asset can say
      */
     public boolean setParameterOverride(String name, @Nullable Object value) {
-        StateTree tree = resolveTree();
-        if (tree != null) {
-            StateTreePropertyBag.Entry parameter = tree.defaultParameters().entry(name);
-            if (parameter == null) {
-                log().warning("setParameterOverride: The State Tree '" + stateTree.ref() + "' has no parameter '" + name
-                        + "'.");
-                return false;
-            }
-            if (!fits(parameter.type(), value)) {
-                log().warning("setParameterOverride: '" + name + "' is a " + parameter.type().type().getSimpleName()
-                        + ", not " + (value == null ? "nothing" : "a " + value.getClass().getSimpleName()) + ".");
-                return false;
-            }
-            setOverride(parameter, value);
-            return true;
-        }
-        if (value == null || value instanceof List<?> || value.getClass().isArray()) {
-            log().warning("setParameterOverride: '" + name + "' needs the tree to say its type — set it once the component "
-                    + "is in the world.");
-            return false;
-        }
-        // no asset to ask yet: kept by its name, which the tree's first start matches (syncParameters)
-        StateTreePropertyType kept = keptType(StateTreePropertyType.of(value.getClass()), value);
-        parameterOverrides.add(name, kept);
-        parameterOverrides.set(name, stored(kept, value));
-        return true;
-    }
-
-    /**
-     * {@code parameter} overridden with {@code value} — under its id and its name in the asset; the others synced first, so
-     * their names are the asset's and none is another's now (two parameters that swapped names).
-     */
-    private void setOverride(StateTreePropertyBag.Entry parameter, @Nullable Object value) {
-        StateTree tree = resolveTree();
-        if (tree != null) {
-            syncParameters(tree);
-        }
-        StateTreePropertyBag.Entry before = parameterOverrides.entry(parameter.id());
-        if (before != null) {
-            parameterOverrides.remove(before.name());
-        }
-        StateTreePropertyType kept = keptType(parameter.type(), value);
-        parameterOverrides.add(parameter.id(), parameter.name(), kept);
-        parameterOverrides.set(parameter.name(), stored(kept, value));
+        return parameters.set(name, value, "setParameterOverride");
     }
 
     /** Lets the asset's value of a parameter through again — the one called {@code name} in the asset, or here. */
     public void clearParameterOverride(String name) {
-        StateTree tree = resolveTree();
-        StateTreePropertyBag.Entry parameter = tree == null ? null : tree.defaultParameters().entry(name);
-        StateTreePropertyBag.Entry override = parameter == null ? null : parameterOverrides.entry(parameter.id());
-        parameterOverrides.remove(override != null ? override.name() : name);
+        parameters.clear(name);
     }
 
     /** The parameters this component overrides, an object or a component as the reference it is kept as — read only. */
     public List<StateTreePropertyBag.Entry> parameterOverrides() {
-        return parameterOverrides.entries();
+        return parameters.entries();
     }
 
+    // ---- linked state tree overrides ----
+
     /**
-     * Whether a value may be a parameter of {@code type}: of its class (a number boxed), a list's elements each of its
-     * element's class; nothing only where the type can hold nothing (an object). An object or a component may also be
-     * given as a reference to one, whose class is checked as the tree starts ({@link #found}).
+     * One row of the linked state tree overrides — Unreal's {@code FStateTreeReferenceOverrideItem}
+     * ({@code StateTreeReference.h:129-175}): the state tag it is for, and the tree — by its asset — and the parameters such a
+     * state runs it with.
      */
-    private static boolean fits(StateTreePropertyType type, @Nullable Object value) {
-        if (isPrefabReference(type)) {
-            return value == null || type.type().isInstance(value) || storedType(type).type().isInstance(value);
+    private final class LinkedStateTreeOverride {
+        private GameplayTag stateTag;
+        private AssetRef stateTree;
+        private final StateTreeComponentParameters parameters = new StateTreeComponentParameters(StateTreeComponent.this,
+                this::resolve, () -> stateTree.ref());
+
+        private LinkedStateTreeOverride(GameplayTag stateTag, AssetRef stateTree) {
+            this.stateTag = stateTag;
+            this.stateTree = stateTree;
         }
-        if (value == null) {
-            return !type.isContainer() && !type.type().isPrimitive();
+
+        @Nullable
+        private StateTree resolve() {
+            return stateTree.isEmpty() ? null : assets().get(ESAssetKinds.COMPILED_STATE_TREE, stateTree.ref());
         }
-        if (type.container() == StateTreePropertyType.Container.ARRAY) {
-            return type.type().isInstance(value);
+
+        private LinkedStateTreeOverride copy() {
+            LinkedStateTreeOverride copy = new LinkedStateTreeOverride(stateTag, stateTree);
+            copy.parameters.read(parameters.write());
+            return copy;
         }
-        if (type.isContainer()) {
-            if (!(value instanceof List<?> list) || type.elementType() == null) {
-                return false;
-            }
-            Class<?> element = StateTreeStructs.box(type.elementType());
-            for (Object item : list) {
-                if (item == null ? type.elementType().isPrimitive() : !element.isInstance(item)) {
-                    return false;
+
+        /** As a context takes it: {@code tree}, the one it names compiled now, its parameters with these overrides. */
+        private StateTreeReference reference(@Nullable StateTree tree) {
+            StateTreeReference reference = StateTreeReference.of(tree);
+            if (tree != null) {
+                StateTreePropertyBag given = parameters.globalParameters(tree);
+                for (StateTreePropertyBag.Entry override : parameters.entries()) {
+                    StateTreePropertyBag.Entry parameter = given.entry(override.id());
+                    if (parameter != null) {
+                        reference.setPropertyOverridden(parameter.id(), true);
+                        reference.getParameters().set(parameter.name(), parameter.value());
+                    }
                 }
             }
-            return true;
+            return reference;
         }
-        return StateTreeStructs.box(type.type()).isInstance(value);
     }
 
     /**
-     * Unreal's {@code SyncParameters} ({@code StateTreeReference.cpp:8-33}): each override keeps to its parameter by id —
-     * renamed with it — and goes when the asset no longer has it. One with an id the asset does not know is matched by its
-     * name once and takes the parameter's id: an override set in code before the asset was there (doc 52 §3.8.3).
+     * Unreal's {@code SetLinkedStateTreeOverrides} ({@code StateTreeComponent.cpp:512-539}): the whole table — per state tag,
+     * the tree and parameters a Linked Asset state with that tag runs instead of its own asset — kept by each tree's asset
+     * (its name, as the asset library compiles it) and each parameter set there; refused, said, when a tree of it is not
+     * of this component's kind ({@link #fitsSchema}) or is no asset ({@link #kept}).
      */
-    private void syncParameters(StateTree tree) {
-        StateTreePropertyBag defaults = tree.defaultParameters();
-        // made again by id, not renamed in place: two parameters that swapped names would each find the other's name taken
-        List<StateTreePropertyBag.Entry> overrides = parameterOverrides.entries();
-        parameterOverrides.clear();
-        for (StateTreePropertyBag.Entry override : overrides) {
-            StateTreePropertyBag.Entry parameter = defaults.entry(override.id());
-            if (parameter == null) {
-                StateTreePropertyBag.Entry byName = defaults.entry(override.name());
-                boolean taken = byName != null && overrides.stream().anyMatch(other -> other.id().equals(byName.id()));
-                parameter = taken ? null : byName;
+    public void setLinkedStateTreeOverrides(StateTreeReferenceOverrides overrides) {
+        List<LinkedStateTreeOverride> table = new ArrayList<>();
+        for (StateTreeReferenceOverrides.Item item : overrides.getOverrideItems()) {
+            StateTree tree = item.stateTreeReference().getStateTree();
+            if (tree != null && !fitsSchema(schemaClass(tree))) {
+                log().warning("SetLinkedStateTreeOverrides: Trying to set the linked overrides '" + item.stateTag()
+                        + "' with a wrong schema. " + tree + ".");
+                return;
             }
-            if (parameter == null || parameterOverrides.entry(parameter.id()) != null) {
-                continue;
+            LinkedStateTreeOverride kept = kept(item.stateTag(), item.stateTreeReference(), "SetLinkedStateTreeOverrides");
+            if (kept == null) {
+                return;
             }
-            if (override.unread() != null && override.type().equals(parameter.type())) {
-                // a class this build does not have, as before: kept as the file had it
-                parameterOverrides.addUnread(parameter.id(), parameter.name(), override.unread());
-                continue;
+            table.add(kept);
+        }
+        linkedStateTreeOverrides.clear();
+        linkedStateTreeOverrides.addAll(table);
+    }
+
+    /**
+     * Unreal's {@code AddLinkedStateTreeOverrides} ({@code StateTreeComponent.cpp:541-560}): {@code reference} for
+     * {@code stateTag} — the tag's row replaced where it is, else one more; refused, said, for a tree not of this
+     * component's kind, or no asset.
+     */
+    public void addLinkedStateTreeOverrides(GameplayTag stateTag, StateTreeReference reference) {
+        StateTree tree = reference.getStateTree();
+        if (tree != null && !fitsSchema(schemaClass(tree))) {
+            log().warning("AddLinkedStateTreeOverrides: Trying to set the linked overrides with the wrong schema. " + tree
+                    + ".");
+            return;
+        }
+        LinkedStateTreeOverride item = kept(stateTag, reference, "AddLinkedStateTreeOverrides");
+        if (item == null) {
+            return;
+        }
+        for (int i = 0; i < linkedStateTreeOverrides.size(); i++) {
+            if (linkedStateTreeOverrides.get(i).stateTag.equals(stateTag)) {
+                linkedStateTreeOverrides.set(i, item);
+                return;
             }
-            // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
-            // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
-            Object value = migrated(override, parameter);
-            StateTreePropertyType kept = keptType(parameter.type(), value);
-            parameterOverrides.add(parameter.id(), parameter.name(), kept);
-            parameterOverrides.set(parameter.name(), stored(kept, value));
+        }
+        linkedStateTreeOverrides.add(item);
+    }
+
+    /**
+     * Unreal's AddLinkedStateTreeOverrides, with a State Tree asset: the Linked Asset states with this tag run that tree, at
+     * its own parameters, instead of their own asset — the tag's row replaced where it is. Refused, said, for a tree that
+     * cannot be found or is not of this component's kind. (Unreal's node fed by Make State Tree Reference,
+     * {@code StateTreeFunctionLibrary.cpp:20-25}.)
+     *
+     * @param stateTag  the tag of the Linked Asset states that run it
+     * @param stateTree the tree they run instead of their own
+     */
+    @ScriptCallable
+    public void addLinkedStateTreeOverrides(GameplayTag stateTag,
+                                            @ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
+        StateTree tree = stateTree == null || stateTree.isEmpty() ? null
+                : assets().get(ESAssetKinds.COMPILED_STATE_TREE, stateTree);
+        if (tree == null && stateTree != null && !stateTree.isEmpty()) {
+            log().warning("AddLinkedStateTreeOverrides: The State Tree '" + stateTree + "' cannot be found.");
+            return;
+        }
+        addLinkedStateTreeOverrides(stateTag, StateTreeReference.of(tree));
+    }
+
+    /**
+     * Unreal's RemoveLinkedStateTreeOverrides: the Linked Asset states with this tag run their own asset again — the tag's
+     * row taken off. ({@code StateTreeComponent.cpp:562-565}.)
+     *
+     * @param stateTag the tag whose row goes
+     */
+    @ScriptCallable
+    public void removeLinkedStateTreeOverrides(GameplayTag stateTag) {
+        for (int i = 0; i < linkedStateTreeOverrides.size(); i++) {
+            if (linkedStateTreeOverrides.get(i).stateTag.equals(stateTag)) {
+                // the last one moved into its place, as Unreal's RemoveAtSwap
+                int last = linkedStateTreeOverrides.size() - 1;
+                linkedStateTreeOverrides.set(i, linkedStateTreeOverrides.get(last));
+                linkedStateTreeOverrides.remove(last);
+                return;
+            }
         }
     }
 
     /**
-     * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}
-     * ({@code PropertyBag.cpp:1158-1245}): the same type copied, a number converted, an object of the class kept — else the
-     * asset's value. An object or a component parameter keeps the reference it is kept as, or what it is set to outside the
-     * prefab while that is of the parameter's class — else none.
+     * A row kept for {@code reference}: its tree by the asset it was compiled from (its name), each parameter set there — or
+     * none, said by {@code caller}, for a tree this side has no asset of: one built in code, which Unreal's pointer would
+     * hold, would name nothing as a context next looks it up. Kept unasked while the component is in no tree yet, as a
+     * parameter set then is.
      */
     @Nullable
-    private static Object migrated(StateTreePropertyBag.Entry override, StateTreePropertyBag.Entry parameter) {
-        StateTreePropertyType kept = storedType(parameter.type());
-        if (override.type().equals(kept)) {
-            return StateTreeStructs.copyValue(override.value());
+    private LinkedStateTreeOverride kept(GameplayTag stateTag, StateTreeReference reference, String caller) {
+        StateTree tree = reference.getStateTree();
+        ESAssets library = assets();
+        if (tree != null && library != ESAssets.NONE && library.get(ESAssetKinds.COMPILED_STATE_TREE, tree.name()) == null
+                && library.get(ESAssetKinds.STATE_TREE, tree.name()) == null) {
+            log().warning(caller + ": The State Tree '" + tree + "' is no asset, and an override keeps its tree's asset.");
+            return null;
         }
-        if (isPrefabReference(parameter.type())) {
-            return parameter.type().type().isInstance(override.value()) ? override.value() : stored(kept, null);
+        LinkedStateTreeOverride item = new LinkedStateTreeOverride(stateTag,
+                tree == null ? AssetRef.EMPTY : AssetRef.of(tree.name()));
+        if (tree != null) {
+            StateTreePropertyBag given = reference.getParameters();
+            for (UUID id : reference.propertyOverrides()) {
+                StateTreePropertyBag.Entry parameter = tree.defaultParameters().entry(id);
+                StateTreePropertyBag.Entry value = given.entry(id);
+                if (parameter != null && value != null) {
+                    item.parameters.set(parameter, value.value());
+                }
+            }
         }
-        if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
-                && (isNumber(override.type().type()) && isNumber(parameter.type().type())
-                || fits(parameter.type(), override.value()))) {
-            return StateTreeEditorOps.migrateValue(override.value(), override.type(), parameter.type());
-        }
-        return StateTreeStructs.copyValue(parameter.value());
+        return item;
     }
 
     /**
-     * The asset's parameters with this component's overrides, each overridden one's value as its parameter's type holds
-     * it ({@link #syncParameters} first) — Unreal's {@code MigrateToNewBagInstanceWithOverrides}.
+     * Whether a tree whose schema is of {@code schemaClass} may run in this component's place for a linked state — Unreal's:
+     * its schema is the class of this component's tree's schema or one under it, the component schema when it has none; a
+     * tree with no schema may not.
      */
-    private StateTreePropertyBag globalParameters(StateTree tree) {
-        syncParameters(tree);
-        StateTreePropertyBag parameters = tree.defaultParameters().copy();
-        for (StateTreePropertyBag.Entry override : parameterOverrides.entries()) {
-            StateTreePropertyBag.Entry parameter = parameters.entry(override.id());
-            if (parameter != null) {
-                parameters.set(parameter.name(), found(parameter, migrated(override, parameter)));
-            }
-        }
-        return parameters;
+    private boolean fitsSchema(@Nullable Class<?> schemaClass) {
+        StateTree own = resolveTree();
+        Class<?> base = own != null && own.schema() != null ? own.schema().getClass() : StateTreeComponentSchema.class;
+        return schemaClass != null && base.isAssignableFrom(schemaClass);
     }
 
-    private static boolean isNumber(Class<?> type) {
-        Class<?> boxed = StateTreeStructs.box(type);
-        return boxed == Boolean.class || Number.class.isAssignableFrom(boxed);
+    @Nullable
+    private static Class<?> schemaClass(StateTree tree) {
+        return tree.schema() == null ? null : tree.schema().getClass();
+    }
+
+    /**
+     * The class of the schema of the tree asset {@code ref}: its compiled tree's, else read off the asset — one that does not
+     * compile is still of its kind, as Unreal's asset picker knows an asset's schema without loading it — or null for no
+     * such asset, or one of a kind this build does not have.
+     */
+    @Nullable
+    private Class<?> schemaClassOf(String ref) {
+        StateTree tree = assets().get(ESAssetKinds.COMPILED_STATE_TREE, ref);
+        if (tree != null) {
+            return schemaClass(tree);
+        }
+        CompoundTag asset = assets().get(ESAssetKinds.STATE_TREE, ref);
+        StateTreeSchemas.Type type = asset == null ? null : StateTreeSchemas.byId(StateTreeCodec.schemaTypeOf(asset));
+        return type == null ? null : type.schemaClass();
+    }
+
+    /**
+     * The table as {@code context} takes it: each row's tree compiled now and its parameters — null with no rows. A row whose
+     * asset is there and does not compile is Unreal's tree not ready to run, which the context refuses with every override
+     * ({@code StateTreeExecutionContext.cpp:1226-1232, 1263-1272}): said, and none handed over — the states run their own
+     * asset.
+     */
+    @Nullable
+    private StateTreeReferenceOverrides linkedOverridesForContext(StateTreeExecutionContext context) {
+        if (linkedStateTreeOverrides.isEmpty()) {
+            return null;
+        }
+        StateTreeReferenceOverrides table = new StateTreeReferenceOverrides();
+        for (LinkedStateTreeOverride item : linkedStateTreeOverrides) {
+            StateTree tree = item.resolve();
+            if (tree == null && !item.stateTree.isEmpty()
+                    && assets().get(ESAssetKinds.STATE_TREE, item.stateTree.ref()) != null) {
+                log().error("SetLinkedStateTreeOverrides: '" + context.getOwner() + "' using StateTree '"
+                        + context.getStateTree() + "' trying to set override '" + item.stateTree.ref()
+                        + "' but the tree is not initialized properly.");
+                return null;
+            }
+            table.addOverride(new StateTreeReferenceOverrides.Item(item.stateTag, item.reference(tree)));
+        }
+        return table;
     }
 
     // ---- an object or a component of the prefab (doc 52 §4.1.1, ruling 1) ----
@@ -715,63 +790,9 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 || ESComponent.class.isAssignableFrom(type.type()));
     }
 
-    /**
-     * What an override of a parameter of {@code type} set to {@code value} is kept as: one of this prefab as a reference
-     * ({@link #storedType}); one elsewhere — another body's object, a component on no object — as itself, as Unreal's
-     * object parameter points at any object: held while this component is, and saved as nothing, a saved prefab having no
-     * way to name it.
-     */
-    private StateTreePropertyType keptType(StateTreePropertyType type, @Nullable Object value) {
-        ESObject object = value instanceof ESComponent component ? component.owner()
-                : value instanceof ESObject found ? found : null;
-        boolean elsewhere = (value instanceof ESObject || value instanceof ESComponent)
-                && (object == null || root() == null || object.root() != root());
-        return elsewhere ? type : storedType(type);
-    }
-
-    /**
-     * What an override of a parameter of {@code type} is kept and saved as: an object as an {@link ESObjectRef}, a component
-     * as an {@link ESComponentRef} — found as the tree starts ({@link #found}) — anything else as itself.
-     */
-    private static StateTreePropertyType storedType(StateTreePropertyType type) {
-        if (!isPrefabReference(type)) {
-            return type;
-        }
-        return StateTreePropertyType.of(ESObject.class.isAssignableFrom(type.type()) ? ESObjectRef.class
-                : ESComponentRef.class);
-    }
-
-    /** {@code value} as an override kept as {@code kept} holds it: an object or a component as a reference to it. */
-    @Nullable
-    private static Object stored(StateTreePropertyType kept, @Nullable Object value) {
-        if (kept.type() == ESObjectRef.class && !(value instanceof ESObjectRef)) {
-            return new ESObjectRef(value instanceof ESObject object ? object : null);
-        }
-        if (kept.type() == ESComponentRef.class && !(value instanceof ESComponentRef)) {
-            return new ESComponentRef(value instanceof ESComponent component ? component : null);
-        }
-        return StateTreeStructs.copyValue(value);
-    }
-
-    /**
-     * An override as the tree is handed it: a reference as what it names in this component's prefab, as a script's exposed
-     * variable is resolved — nothing when that is gone, or no longer of the parameter's class (said).
-     */
-    @Nullable
-    private Object found(StateTreePropertyBag.Entry parameter, @Nullable Object stored) {
-        Object value = stored instanceof ESObjectRef ref ? ref.resolve(root())
-                : stored instanceof ESComponentRef ref ? ref.resolve(root()) : stored;
-        if (value != null && isPrefabReference(parameter.type()) && !parameter.type().type().isInstance(value)) {
-            log().warning("StartTree: The parameter '" + parameter.name() + "' is a "
-                    + parameter.type().type().getSimpleName() + ", and what it is set to here is not; it is left empty.");
-            return null;
-        }
-        return value;
-    }
-
     /** The prefab this component is in — what its object and component parameters point into. */
     @Nullable
-    private ESObject root() {
+    ESObject root() {
         ESObject owner = owner();
         return owner == null ? null : owner.root();
     }
@@ -782,7 +803,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * The asset's parameters below the fields — Unreal's {@code FStateTreeReference} details: each with its override switch
      * and its value, the asset's (and not to be edited) until the switch is on. A tree compiled anew — the asset saved over,
      * or another asset picked — syncs the overrides and makes the rows again, as Unreal's details do on
-     * {@code OnPostCompile} and on a new asset ({@code StateTreeReferenceDetails.cpp:139-200}).
+     * {@code OnPostCompile} and on a new asset ({@code StateTreeReferenceDetails.cpp:139-200}). Then the linked state tree
+     * overrides ({@link #linkedRows}).
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
@@ -791,6 +813,12 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         group.setId("es_st_component_parameters");
         StateTree[] shown = {resolveTree()};
         parameterRows(group, shown[0]);
+        ConfiguratorGroup linked = new ConfiguratorGroup("es.state_tree.component.linked_state_tree_overrides", false);
+        linked.setId("es_st_component_linked_overrides");
+        linked.setTips("es.state_tree.component.linked_state_tree_overrides.tips");
+        linkedHeader(linked);
+        List<Object> linkedShown = new ArrayList<>(linkedShape());
+        linkedRows(linked);
         // on the component's own rows: a hidden group (no parameters yet) is not ticked
         father.addEventListener(UIEvents.TICK, e -> {
             StateTree now = resolveTree();
@@ -798,127 +826,167 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                 shown[0] = now;
                 parameterRows(group, now);
             }
+            List<Object> shape = linkedShape();
+            if (!shape.equals(linkedShown)) {
+                linkedShown.clear();
+                linkedShown.addAll(shape);
+                linkedRows(linked);
+            }
         });
-        father.addConfigurators(group);
+        father.addConfigurators(group, linked);
     }
 
     /** The group's rows for {@code tree}'s parameters, the overrides synced to them first; no group without any. */
     private void parameterRows(ConfiguratorGroup group, @Nullable StateTree tree) {
         group.removeAllConfigurators();
-        if (tree != null) {
-            syncParameters(tree);
-            for (StateTreePropertyBag.Entry parameter : tree.defaultParameters().entries()) {
-                group.addConfigurators(overrideRow(parameter));
-            }
-        }
+        parameters.rows(group, tree, "");
         group.setDisplay(tree != null && tree.defaultParameters().size() > 0);
     }
 
-    private Configurator overrideRow(StateTreePropertyBag.Entry parameter) {
-        UUID id = parameter.id();
-        Configurator row = isPrefabReference(parameter.type()) ? referenceRow(parameter) : valueRow(parameter);
-        row.setId("es_st_override_" + parameter.name());
-        // a row of its own, so switching is a change of its own (Unreal's override toggle is one transaction, the value
-        // another) — an editor merging a row's run of changes would make the two one step
-        BooleanConfigurator overridden = new BooleanConfigurator("", () -> parameterOverrides.entry(id) != null, on -> {
-            StateTree tree = resolveTree();
-            StateTreePropertyBag.Entry asset = tree == null ? null : tree.defaultParameters().entry(id);
-            if (asset == null) {
-                return;
-            }
-            if (on) {
-                // Unreal's SetPropertyOverridden keeps the value shown: the asset's, now this component's
-                setOverride(asset, asset.value());
-            } else {
-                StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-                if (override != null) {
-                    parameterOverrides.remove(override.name());
-                }
-            }
-        }, false, true);
-        overridden.setId("es_st_override_switch_" + parameter.name());
-        overridden.toggle.style(style -> style.tooltips(Component.translatable("es.state_tree.component.override.tips")));
-        row.lineContainer.addChildAt(overridden, 0);
-        // the value is the asset's, and read only, until it is overridden
-        row.addEventListener(UIEvents.TICK, e -> {
-            boolean on = parameterOverrides.entry(id) != null;
-            row.inlineContainer.setActive(on);
-            if (row instanceof ConfiguratorGroup list) {
-                list.configuratorContainer.setActive(on);
-            }
-        });
-        return row;
-    }
-
-    private Configurator valueRow(StateTreePropertyBag.Entry parameter) {
-        UUID id = parameter.id();
-        StateTreePropertyType type = parameter.type();
-        Object fallback = type.defaultValue();
-        // the row is for the type the parameter had when it was made: one the asset has given another type since shows its
-        // type's default and writes nothing — LDLib2's list row throws on a value not a list
-        return StateTreeParameterRows.valueRow(parameter.name(), type, () -> {
-            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-            if (override != null) {
-                return override.type().equals(type) ? override.value() : fallback;
-            }
-            StateTree tree = resolveTree();
-            StateTreePropertyBag.Entry asset = tree == null ? null : tree.defaultParameters().entry(id);
-            return asset == null || !asset.type().equals(type) ? fallback : asset.value();
-        }, value -> {
-            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-            if (override != null && override.type().equals(type)) {
-                parameterOverrides.set(override.name(), value);
-            }
-        });
+    /** What the linked overrides' rows were made for — each row, its tag, its tree and that compiled now. */
+    private List<Object> linkedShape() {
+        List<Object> shape = new ArrayList<>();
+        for (LinkedStateTreeOverride item : linkedStateTreeOverrides) {
+            shape.add(item);
+            shape.add(item.stateTag);
+            shape.add(item.stateTree);
+            shape.add(item.resolve());
+        }
+        return shape;
     }
 
     /**
-     * An object or a component parameter's row: the "drag it here" slot a script's exposed variable of the kind has — an
-     * object off the Hierarchy, a component of the parameter's class off its bar in the Inspector. Empty until overridden,
-     * the asset having nothing to point at.
+     * Unreal's array header on the linked state tree overrides ({@code StateTreeReferenceOverridesDetails.cpp:36-40}): "+"
+     * adds a row, the empty button takes them all away — each a change the Inspector records.
      */
-    private Configurator referenceRow(StateTreePropertyBag.Entry parameter) {
-        UUID id = parameter.id();
-        Class<?> wanted = parameter.type().type();
-        if (ESObject.class.isAssignableFrom(wanted)) {
-            return InspectorFields.objectRef(parameter.name(),
-                    () -> overrideValue(id) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
-                    object -> pointAt(id, new ESObjectRef(wanted.isInstance(object) ? object : null)), this::root);
+    private void linkedHeader(ConfiguratorGroup group) {
+        Button add = smallButton("+", "es.state_tree.component.linked_override.add", () -> {
+            linkedStateTreeOverrides.add(new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY));
+            group.notifyChanges();
+        });
+        add.setId("es_st_linked_override_add");
+        Button empty = smallButton("✕", "es.state_tree.component.linked_override.empty", () -> {
+            linkedStateTreeOverrides.clear();
+            group.notifyChanges();
+        });
+        empty.setId("es_st_linked_override_empty");
+        int at = group.lineContainer.getChildren().indexOf(group.tip);
+        group.lineContainer.addChildAt(empty, at < 0 ? group.lineContainer.getChildren().size() : at);
+        group.lineContainer.addChildAt(add, at < 0 ? group.lineContainer.getChildren().size() - 1 : at);
+    }
+
+    /**
+     * Unreal's linked state tree overrides in Details ({@code StateTreeReferenceOverridesDetails.cpp:36-66}): a row each —
+     * its tag, its tree (of this component's kind only: {@link #fitsSchema}), the tree's parameters under it as the
+     * component's own are — and the array element's menu on it: Insert, Delete, Duplicate.
+     */
+    private void linkedRows(ConfiguratorGroup group) {
+        group.removeAllConfigurators();
+        for (int i = 0; i < linkedStateTreeOverrides.size(); i++) {
+            LinkedStateTreeOverride item = linkedStateTreeOverrides.get(i);
+            int index = i;
+            ConfiguratorGroup row = new ConfiguratorGroup("", false);
+            // Unreal's element row is named by its tag (StateTreeReferenceOverridesDetails.cpp:55-59)
+            row.setLabel(Component.literal(item.stateTag.isValid() ? item.stateTag.name() : "None"));
+            row.setId("es_st_linked_override_" + i);
+            row.addConfigurators(InspectorFields.gameplayTag("es.state_tree.component.linked_state_tag",
+                    () -> item.stateTag.isValid() ? item.stateTag.name() : "", value -> {
+                        GameplayTag tag = value == null || value.isEmpty() ? null : GameplayTag.tryOf(value);
+                        item.stateTag = tag == null ? GameplayTag.NONE : tag;
+                    }));
+            row.addConfigurators(InspectorFields.assetRef("es.state_tree.component.linked_state_tree",
+                    ESAssetKinds.STATE_TREE, () -> item.stateTree.ref(), value -> {
+                        AssetRef picked = value == null || value.isEmpty() ? AssetRef.EMPTY : AssetRef.of(value);
+                        // of its kind by the asset, compiling or not, as Unreal's picker filters by the schema
+                        if (!picked.isEmpty() && !fitsSchema(schemaClassOf(picked.ref()))) {
+                            log().warning("AddLinkedStateTreeOverrides: Trying to set the linked overrides with the wrong "
+                                    + "schema. " + picked.ref() + ".");
+                            return;
+                        }
+                        item.stateTree = picked;
+                    }));
+            item.parameters.rows(row, item.resolve(), "linked_" + i + "_");
+            row.addMenuContributor((clicked, menu) -> {
+                if (clicked != row) {
+                    return;
+                }
+                menu.crossLine();
+                menu.leaf(Component.translatable("es.state_tree.component.linked_override.insert"), () -> {
+                    linkedStateTreeOverrides.add(index, new LinkedStateTreeOverride(GameplayTag.NONE, AssetRef.EMPTY));
+                    group.notifyChanges();
+                });
+                menu.leaf(Component.translatable("es.state_tree.component.linked_override.delete"), () -> {
+                    linkedStateTreeOverrides.remove(item);
+                    group.notifyChanges();
+                });
+                menu.leaf(Component.translatable("es.state_tree.component.linked_override.duplicate"), () -> {
+                    linkedStateTreeOverrides.add(linkedStateTreeOverrides.indexOf(item) + 1, item.copy());
+                    group.notifyChanges();
+                });
+            });
+            group.addConfigurators(row);
         }
-        return InspectorFields.componentRef(parameter.name(), wanted.asSubclass(ESComponent.class),
-                () -> overrideValue(id) instanceof ESComponentRef ref ? ref : new ESComponentRef(),
-                component -> pointAt(id, new ESComponentRef(component)), this::root);
     }
 
-    @Nullable
-    private Object overrideValue(UUID id) {
-        StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-        return override == null ? null : override.value();
+    private static Button smallButton(String glyph, String tooltipKey, Runnable onClick) {
+        Button button = new Button();
+        button.setText(glyph);
+        button.layout(l -> {
+            l.width(12);
+            l.height(12);
+        });
+        button.style(style -> style.tooltips(Component.translatable(tooltipKey)));
+        button.setOnClick(e -> onClick.run());
+        // a header button must not also fold the group it sits on
+        button.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        button.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        button.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        return button;
     }
 
-    /** An overridden object or component parameter pointed at what {@code ref} names; nothing while not overridden. */
-    private void pointAt(UUID id, Object ref) {
-        StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-        if (override != null && override.type().type() == ref.getClass()) {
-            parameterOverrides.set(override.name(), ref);
-        }
-    }
-
+    /**
+     * What is saved beside the fields: the parameters set here under their ids, and — under {@code linked}, a list, in order:
+     * an override found by a tag can be under another's ({@link StateTreeExecutionContext#getLinkedStateTreeOverrideForTag})
+     * — each linked state tree override's tag, tree and parameters.
+     */
     @Override
     public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
-        return StateTreeCodec.writeOverrides(parameterOverrides);
+        CompoundTag tag = parameters.write();
+        if (!linkedStateTreeOverrides.isEmpty()) {
+            ListTag linked = new ListTag();
+            for (LinkedStateTreeOverride item : linkedStateTreeOverrides) {
+                CompoundTag row = new CompoundTag();
+                row.putString("tag", item.stateTag.isValid() ? item.stateTag.name() : "");
+                row.putString("tree", item.stateTree.ref());
+                row.put("parameters", item.parameters.write());
+                linked.add(row);
+            }
+            tag.put(LINKED_KEY, linked);
+        }
+        return tag;
     }
 
     @Override
     public void beforeDeserialize() {
-        parameterOverrides.clear();
+        parameters.clear();
+        linkedStateTreeOverrides.clear();
     }
 
     @Override
     public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
         beforeDeserialize();
         if (tag instanceof CompoundTag compound) {
-            StateTreeCodec.readOverrides(compound, parameterOverrides);
+            // a parameter is under its id, which is never the list's key
+            parameters.read(compound);
+            for (Tag read : compound.getList(LINKED_KEY, Tag.TAG_COMPOUND)) {
+                CompoundTag row = (CompoundTag) read;
+                GameplayTag stateTag = GameplayTag.tryOf(row.getString("tag"));
+                String tree = row.getString("tree");
+                LinkedStateTreeOverride item = new LinkedStateTreeOverride(stateTag == null ? GameplayTag.NONE : stateTag,
+                        tree.isEmpty() ? AssetRef.EMPTY : AssetRef.of(tree));
+                item.parameters.read(row.getCompound("parameters"));
+                linkedStateTreeOverrides.add(item);
+            }
         }
     }
 
@@ -1063,10 +1131,16 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     }
 
     /**
+     * Unreal's {@code UStateTreeComponent::SetContextRequirements} ({@code StateTreeComponent.cpp:88-93}): the linked state
+     * tree overrides handed over — none to hand, nothing to do: a context starts with none — then
      * {@code StateTreeComponentSchema::SetContextRequirements} (:155-208): the owner of the class the tree's schema expects,
      * and the external data found by {@link #collectExternalData}.
      */
     private boolean setContextRequirements(StateTreeExecutionContext context, boolean logErrors) {
+        StateTreeReferenceOverrides overrides = linkedOverridesForContext(context);
+        if (overrides != null) {
+            context.setLinkedStateTreeOverrides(overrides);
+        }
         if (!context.isValid()) {
             return false;
         }
@@ -1187,7 +1261,7 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     }
 
     /** The log, each message saying whose — Unreal's {@code UE_VLOG} names the owner its messages are about. */
-    private StateTreeLog log() {
+    StateTreeLog log() {
         return log;
     }
 

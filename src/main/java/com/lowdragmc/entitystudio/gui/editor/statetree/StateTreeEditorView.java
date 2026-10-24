@@ -531,6 +531,30 @@ public class StateTreeEditorView extends View {
     }
 
     /**
+     * {@link #focusFound(UUID, UUID)} for a line Find found in {@code tree}, a tree this one links: that tree opened in a tab of
+     * its own — the one it has brought forward — and the line focused there. ⚠️ Unreal's brings it into focus in that tree's
+     * view model and opens nothing (D6).
+     */
+    void focusFound(@Nullable String tree, @Nullable UUID stateId, @Nullable UUID nodeId) {
+        if (tree == null) {
+            focusFound(stateId, nodeId);
+            return;
+        }
+        openTree(tree);
+        Editor editor = getEditor();
+        if (editor == null) {
+            return;
+        }
+        for (var open : editor.rootWindow.getAllViews()) {
+            if (open instanceof StateTreeEditorView view && view.assetPath() != null
+                    && tree.equals(view.assetPath().getPathWithType())) {
+                view.focusFound(stateId, nodeId);
+                return;
+            }
+        }
+    }
+
+    /**
      * Find's double-click — Unreal's {@code BringNodeToFocus} ({@code SStateTreeFind.cpp:570-599}): the state selected — none
      * for what is global, which clears the selection — and the node, if there is one, lit in Details (a global one in Asset
      * Details).

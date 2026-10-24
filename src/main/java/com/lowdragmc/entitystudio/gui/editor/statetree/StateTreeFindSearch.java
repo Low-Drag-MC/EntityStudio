@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import net.minecraft.client.resources.language.I18n;
@@ -24,9 +25,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * <b>Find's search</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose
@@ -34,6 +38,9 @@ import java.util.UUID;
  * transitions' as its own, a node's settings and its data's values, the parameters, the schema's, the global tasks'
  * completion, the theme colours' names): Asset ▸ its states, nested ▸ their nodes ▸ {@code Name = Value}. A value that says
  * nothing is not looked at. (Unreal looks at every property a struct reflects, ids and folding included — doc 52 §3.9.)
+ *
+ * <p>Then the trees its Linked Asset states run, and theirs, each a line of its own ({@code SStateTreeFind.cpp:399-412}) —
+ * each once, where Unreal's lists a tree linked twice twice (doc 52 §3.9) — as they are saved.
  */
 final class StateTreeFindSearch {
 
@@ -47,15 +54,20 @@ final class StateTreeFindSearch {
         VALUE
     }
 
-    /** One line of the results: its kind, what it says, the state and node it is under, its lines. */
+    /**
+     * One line of the results: its kind, what it says, the tree it was found in — null for the one searched, else the
+     * reference of a tree it links — the state and node it is under, its lines.
+     */
     static final class Row implements ITreeNode<Integer, Row> {
         final Kind kind;
         final String text;
         @Nullable
+        final String tree;
+        @Nullable
         final UUID stateId;
         @Nullable
         final UUID nodeId;
-        /** The node's icon and its colour, for a node's line. */
+        /** A node's icon and its colour, a state's selection glyph. */
         final String icon;
         final int iconColor;
         @Nullable
@@ -63,12 +75,13 @@ final class StateTreeFindSearch {
         private final int key;
         private final List<Row> children = new ArrayList<>();
 
-        private Row(@Nullable Row parent, int key, Kind kind, String text, @Nullable UUID stateId, @Nullable UUID nodeId,
-                    String icon, int iconColor) {
+        private Row(@Nullable Row parent, int key, Kind kind, String text, @Nullable String tree, @Nullable UUID stateId,
+                    @Nullable UUID nodeId, String icon, int iconColor) {
             this.parent = parent;
             this.key = key;
             this.kind = kind;
             this.text = text;
+            this.tree = tree;
             this.stateId = stateId;
             this.nodeId = nodeId;
             this.icon = icon;
@@ -114,51 +127,87 @@ final class StateTreeFindSearch {
 
     /** No results: the hidden root alone. */
     static Row empty() {
-        return new Row(null, 0, Kind.ASSET, "", null, null, "", 0);
+        return new Row(null, 0, Kind.ASSET, "", null, null, null, "", 0);
     }
 
-    /** The results: a hidden root, the asset's line its one child (none when nothing was found). */
-    static Row search(StateTreeEditorData data, String assetName, String query) {
-        Search search = new Search(data, query.toLowerCase(Locale.ROOT));
+    /**
+     * The results: a hidden root; the line of the tree searched — called {@code assetName}, {@code assetRef} its asset — then
+     * one for each tree its Linked Asset states run and theirs, found by {@code linked}: a tree's line only when something was
+     * found in it.
+     */
+    static Row search(StateTreeEditorData data, String assetName, @Nullable String assetRef, String query,
+                      Function<String, StateTreeEditorData> linked) {
+        Search search = new Search(query.toLowerCase(Locale.ROOT));
         Row root = search.row(null, Kind.ASSET, "", null, null);
-        Row asset = search.row(root, Kind.ASSET, assetName, null, null);
-        if (data.schema != null) {
-            search.fields(asset, data.schema, null, null, false);
+        search.tree(root, data, assetName, null);
+        Set<String> seen = new HashSet<>();
+        if (assetRef != null) {
+            seen.add(assetRef);
         }
-        search.bag(asset, data.rootParameters, null, null);
-        for (StateTreeEditorNode<?> node : data.evaluators) {
-            search.node(asset, node, null);
-        }
-        for (StateTreeEditorNode<?> node : data.globalTasks) {
-            search.node(asset, node, null);
-        }
-        search.value(asset, "es.state_tree.editor.details.tasks_completion", search.text(data.globalTasksCompletion), null,
-                null);
-        // a theme colour's name (Unreal's DisplayName); its colour is not words
-        for (StateTreeEditorColor color : data.colors) {
-            search.value(asset, "es.state_tree.find.display_name", color.name, null, null);
-        }
-        for (StateTreeEditorState state : data.subTrees) {
-            if (state != null) {
-                search.state(asset, state);
+        List<String> queue = linkedTrees(data, seen);
+        for (int i = 0; i < queue.size(); i++) {
+            StateTreeEditorData tree = linked.apply(queue.get(i));
+            if (tree != null) {
+                search.tree(root, tree, AssetLookup.displayName(queue.get(i)), queue.get(i));
+                queue.addAll(linkedTrees(tree, seen));
             }
         }
-        search.keep(root, asset);
         return root;
     }
 
+    /** The trees {@code data}'s Linked Asset states run that are not {@code seen} yet — seen now. */
+    private static List<String> linkedTrees(StateTreeEditorData data, Set<String> seen) {
+        List<String> refs = new ArrayList<>();
+        data.forEachState(state -> {
+            if (state.type == StateType.LINKED_ASSET && state.linkedAsset != null && seen.add(state.linkedAsset)) {
+                refs.add(state.linkedAsset);
+            }
+        });
+        return refs;
+    }
+
     private static final class Search {
-        private final StateTreeEditorData data;
         private final String query;
         private int keys;
+        /** The tree being looked through, and its asset — null for the tree searched. */
+        private StateTreeEditorData data;
+        @Nullable
+        private String tree;
 
-        Search(StateTreeEditorData data, String query) {
-            this.data = data;
+        Search(String query) {
             this.query = query;
         }
 
+        /** A tree's line under {@code root}, kept when anything was found in it. */
+        void tree(Row root, StateTreeEditorData data, String name, @Nullable String ref) {
+            this.data = data;
+            this.tree = ref;
+            Row asset = row(root, Kind.ASSET, name, null, null);
+            if (data.schema != null) {
+                fields(asset, data.schema, null, null, false);
+            }
+            bag(asset, data.rootParameters, null, null);
+            for (StateTreeEditorNode<?> node : data.evaluators) {
+                node(asset, node, null);
+            }
+            for (StateTreeEditorNode<?> node : data.globalTasks) {
+                node(asset, node, null);
+            }
+            value(asset, "es.state_tree.editor.details.tasks_completion", text(data.globalTasksCompletion), null, null);
+            // a theme colour's name (Unreal's DisplayName); its colour is not words
+            for (StateTreeEditorColor color : data.colors) {
+                value(asset, "es.state_tree.find.display_name", color.name, null, null);
+            }
+            for (StateTreeEditorState state : data.subTrees) {
+                if (state != null) {
+                    state(asset, state);
+                }
+            }
+            keep(root, asset);
+        }
+
         Row row(@Nullable Row parent, Kind kind, String text, @Nullable UUID stateId, @Nullable UUID nodeId) {
-            return new Row(parent, keys++, kind, text, stateId, nodeId, "", 0);
+            return new Row(parent, keys++, kind, text, tree, stateId, nodeId, "", 0);
         }
 
         /** {@code child} kept under {@code parent} when anything was found in it. */
@@ -169,7 +218,8 @@ final class StateTreeFindSearch {
         }
 
         void state(Row parent, StateTreeEditorState state) {
-            Row row = row(parent, Kind.STATE, StateTreeTexts.stateName(state).getString(), state.id, null);
+            Row row = new Row(parent, keys++, Kind.STATE, StateTreeTexts.stateName(state).getString(), tree, state.id, null,
+                    StateTreeStateRow.selectionGlyphText(state), 0);
             value(row, "es.state_tree.editor.details.name", state.name, state.id, null);
             value(row, "es.state_tree.editor.details.tag", state.tag.isValid() ? state.tag.name() : "", state.id, null);
             value(row, "es.state_tree.editor.details.color", colorName(state), state.id, null);
@@ -178,6 +228,8 @@ final class StateTreeFindSearch {
             value(row, "es.state_tree.editor.details.selection_behavior", text(state.selectionBehavior), state.id, null);
             if (state.type == StateType.LINKED) {
                 value(row, "es.state_tree.editor.details.linked_subtree", text(state.linkedSubtree), state.id, null);
+            } else if (state.type == StateType.LINKED_ASSET) {
+                value(row, "es.state_tree.editor.details.linked_asset", StateTreeTexts.linkedName(state), state.id, null);
             }
             value(row, "es.state_tree.editor.details.has_custom_tick_rate", text(state.hasCustomTickRate), state.id, null);
             value(row, "es.state_tree.editor.details.custom_tick_rate", text(state.customTickRate), state.id, null);
@@ -238,7 +290,7 @@ final class StateTreeFindSearch {
                 return;
             }
             String name = StateTreeTexts.text(StateTreeEditorDescriptions.nodeName(node)).getString();
-            Row row = new Row(parent, keys++, Kind.NODE, name, stateId, node.id,
+            Row row = new Row(parent, keys++, Kind.NODE, name, tree, stateId, node.id,
                     node.getNode() == null ? "" : StateTreeNodeIcons.glyph(node.getNode()),
                     node.getNode() == null ? 0xFFFFFFFF : node.getNode().getIconColor());
             if (node.getNode() != null) {
@@ -328,7 +380,7 @@ final class StateTreeFindSearch {
                 return;
             }
             if (value.toLowerCase(Locale.ROOT).contains(query) || label.toLowerCase(Locale.ROOT).contains(query)) {
-                parent.children.add(new Row(parent, keys++, Kind.VALUE, label + " = " + value, stateId, nodeId, "", 0));
+                parent.children.add(new Row(parent, keys++, Kind.VALUE, label + " = " + value, tree, stateId, nodeId, "", 0));
             }
         }
 

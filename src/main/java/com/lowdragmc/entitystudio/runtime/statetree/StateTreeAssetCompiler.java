@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -14,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.List;
 
 /**
  * <b>A state tree asset, compiled</b> — how {@code ESAssetKinds.COMPILED_STATE_TREE} is derived: once per asset instance and
@@ -70,16 +73,50 @@ public final class StateTreeAssetCompiler {
     }
 
     /**
-     * The tree the asset {@code linked} compiles to on this side now — none while it is being compiled further up this
-     * thread, a loop of linked assets: Unreal's compiler manager says so and goes on ({@code StateTreeCompilerManager.cpp:573});
-     * its runtime refuses to enter the loop.
+     * The tree the asset {@code linked} compiles to on this side now. Asked as a tree compiles, it is depended on
+     * ({@link #readsTheSame}): the tree is compiled again once that one reads otherwise. One being compiled further up this
+     * thread — a loop of linked assets — is said, as Unreal's compiler manager says it and goes on
+     * ({@code StateTreeCompilerManager.cpp:571-573}), and is handed over as it last compiled (none the first time,
+     * {@link ESAssets#dependency}), as Unreal's compile reads the linked asset as it is ({@code StateTreeCompiler.cpp:1565-1588}):
+     * depended on all the same, this tree compiles again once that one is done. A tree linking itself does not compile.
      */
     @Nullable
     private static StateTree linked(ESAssets library, String from, String linked) {
         if (COMPILING.get().contains(linked)) {
             EntityStudio.LOGGER.warn("[es] Circular dependency detected while processing {} and {}.", from, linked);
-            return null;
+            if (linked.equals(from)) {
+                // refused by the compiler, which says why: nothing of it to read
+                return null;
+            }
         }
-        return library.get(ESAssetKinds.COMPILED_STATE_TREE, linked);
+        return library.dependency(ESAssetKinds.COMPILED_STATE_TREE, linked, StateTreeAssetCompiler::readsTheSame);
+    }
+
+    /**
+     * Whether a tree compiled reads {@code now} as it read {@code was} of a tree it links — its schema's class (the
+     * compiler's checks) and its root parameters, laid out the same with the same values (its Linked Asset state's
+     * parameters are made of them), each compared as Unreal's {@code Identical} ({@link StateTreeStructs#valueEquals}): each
+     * compile makes its values anew. Unreal's linking state follows the linked asset's every compile
+     * ({@code StateTreeState.cpp:117-123}) and the tree compiles again once its data says something else
+     * ({@code StateTreeCompilerManager.cpp:363-377}). Anything else of the linked tree is read as the state is entered, so a
+     * save of it that changes none of this compiles nothing again and restarts no tree running.
+     */
+    private static boolean readsTheSame(StateTree was, StateTree now) {
+        if (schemaClass(was) != schemaClass(now) || !was.defaultParameters().sameStruct(now.defaultParameters())) {
+            return false;
+        }
+        List<StateTreePropertyBag.Entry> before = was.defaultParameters().entries();
+        List<StateTreePropertyBag.Entry> after = now.defaultParameters().entries();
+        for (int i = 0; i < before.size(); i++) {
+            if (!StateTreeStructs.valueEquals(before.get(i).value(), after.get(i).value())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Nullable
+    private static Class<?> schemaClass(StateTree tree) {
+        return tree.schema() == null ? null : tree.schema().getClass();
     }
 }
