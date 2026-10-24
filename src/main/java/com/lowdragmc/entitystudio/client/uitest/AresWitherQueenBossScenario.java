@@ -32,6 +32,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
@@ -45,12 +46,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * <b>The Wither Queen as a boss, phase one</b> (doc 52 §4.18.2, 1e): built, set down asleep, woken by a player walking up,
- * her entrance, her moves, her blows landing, and her death — the tree stopped, the bar gone, the death played out and
- * the body let go.
+ * <b>The Wither Queen as a boss</b> (doc 52 §4.18.2, §4.19.10): built, set down asleep, woken by a player walking up, her
+ * entrance, her moves, her blows landing; her ultimate handed to her at a point by its event (her brain's way to it), and
+ * started by its tag instead — aiming, which nobody puts down; her phases — struck to 55% she breaks off and turns, two
+ * wither skeletons standing up beside her, then phase two, and struck to a fifth her brain casts her ultimate at the
+ * player; and her death — the tree stopped, the bar gone, the death played out and the body let go.
  *
  * <p>What is read is the server's: her tree's active states, her ability system, her bar, the player's health. The player
  * has a thousand health for the length of it, so her blows are felt and none is the last.
@@ -92,6 +96,17 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final double ULTIMATE_ASIDE = 60;
     private static final String SPOT = "es.boss.ultimate_spot";
     private static final String TURNED_OFF = "es.boss.ultimate_turned_off";
+    /** The wither skeletons her turn to phase two stood up — taken away once seen, and as the scenario ends. */
+    private static final String SUMMONED = "es.boss.summoned";
+    /**
+     * How many abilities she had started as she was struck in her turn, and her health then; how many moves as her
+     * ultimate ended.
+     */
+    private static final String STRUCK_IN_TURN = "es.boss.struck_in_turn";
+    private static final String HEALTH_IN_TURN = "es.boss.health_in_turn";
+    private static final String PICKS_AFTER_ULTIMATE = "es.boss.picks_after_ultimate";
+    /** Where the player stood as her brain's ultimate began. */
+    private static final String CAST_AT = "es.boss.cast_at";
     private static final AresMoves.Move ULTIMATE = AresMoves.MOVES.stream()
             .filter(move -> "Ultimate".equals(move.name())).findFirst().orElseThrow();
     /** Where her ultimate's turn toward its point ends, seconds into it: its first warp window, the one that turns. */
@@ -122,11 +137,12 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
 
-        s.teardownServer("her body away, the player's health and the difficulty back", sc -> {
+        s.teardownServer("her body and her summons away, the player's health and the difficulty back", sc -> {
             Entity boss = boss(sc);
             if (boss != null) {
                 boss.discard();
             }
+            discardSummoned(sc);
             Double base = sc.get(HEALTH_BASE);
             if (base != null) {
                 sc.player().getAttribute(Attributes.MAX_HEALTH).setBaseValue(base);
@@ -211,7 +227,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
 
         s.timeoutMs(90_000).waitUntilServer("⭐ into the fight: one of her moves picked, playing", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(boss(sc));
-            return states(boss(sc)).contains(AresWitherQueenBoss.COMBAT) && !picks(sc).isEmpty() && system != null
+            return states(boss(sc)).contains(AresWitherQueenBoss.PHASE_ONE) && !picks(sc).isEmpty() && system != null
                     && system.hasTag(GameplayTag.of(AresMoves.ACTING));
         });
         s.screenshot("30_a_move");
@@ -297,7 +313,91 @@ public class AresWitherQueenBossScenario implements UIScenario {
             return Math.abs(at.y - spot.y) < 0.5 && horizontal(at, spot) < 1.0;
         });
         s.timeoutMs(20_000).waitUntilServer("the ultimate played out", sc -> !acting(sc) && ultimate(sc) < 0f);
-        s.server("her brain started again", sc -> tree(boss(sc)).startLogic());
+        s.server("her brain started again, her ultimate's cooldown taken off for it", sc -> {
+            AbilitySystems.of(boss(sc)).removeActiveEffectsWithGrantedTags(
+                    GameplayTagContainer.ofNames(List.of(ULTIMATE.cooldownTag())));
+            tree(boss(sc)).startLogic();
+        });
+
+        // ⭐ her phases (doc 52 §4.19.10, 2d-2): her own brain, from here on — the player back where she is in the picture
+        // (the vortex drew them off to one side)
+        s.server("back " + (int) WAKES_AT + " blocks off her, looking past her", sc -> standOff(sc, WAKES_AT));
+        s.timeoutMs(30_000).waitUntilServer("fighting again, in phase one, in the middle of a move", sc ->
+                states(boss(sc)).contains(AresWitherQueenBoss.PHASE_ONE) && acting(sc));
+        // a blow, as a player's would be: her stagger and her turn on the one tick
+        s.server("⭐ a blow takes her to 55% in the middle of it", sc -> {
+            LivingEntity boss = (LivingEntity) boss(sc);
+            boss.hurt(sc.level().damageSources().playerAttack(sc.player()),
+                    Math.max(1f, boss.getHealth() - boss.getMaxHealth() * 0.55f));
+        });
+        s.timeoutMs(5_000).waitUntilServer("⭐ she breaks off and turns: her turn playing", sc -> playing(boss(sc),
+                AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE));
+        // ⚠️ before its summons: a blow then must not stagger her out of it — her turn, once begun, is not begun again.
+        // A player's next swing, past the first blow's invulnerability: inside it Minecraft swallows a blow no bigger
+        // than the last, and a blow nothing hears staggers nobody
+        s.server("another blow, before the summons", sc -> {
+            LivingEntity boss = (LivingEntity) boss(sc);
+            sc.put(STRUCK_IN_TURN, sc.<List<String>>get(STARTED).size());
+            sc.put(HEALTH_IN_TURN, boss.getHealth());
+            boss.invulnerableTime = 0;
+            boss.hurt(sc.level().damageSources().playerAttack(sc.player()), 4f);
+        });
+        s.waitMs(250).checkServer("⭐ the blow landed, and did not stagger her out of her turn: no hit reaction, "
+                + "still turning", sc -> {
+            LivingEntity boss = (LivingEntity) boss(sc);
+            List<String> started = sc.<List<String>>get(STARTED);
+            List<String> since = started.subList(sc.<Integer>get(STRUCK_IN_TURN), started.size());
+            Map<String, String> moveOf = sc.get(MOVE_OF);
+            sc.log("her health " + sc.<Float>get(HEALTH_IN_TURN) + " -> " + boss.getHealth()
+                    + ", started since the blow: " + since);
+            return boss.getHealth() < sc.<Float>get(HEALTH_IN_TURN)
+                    && since.stream().noneMatch(id -> AresWitherQueenExample.HIT_REACT.equals(
+                    moveOf.get(id.toLowerCase(Locale.ROOT))))
+                    && playing(boss, AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE);
+        });
+        s.timeoutMs(5_000).waitUntilServer("⭐ two wither skeletons stand up beside her", sc -> {
+            List<Entity> two = summoned(sc);
+            // kept, to be taken away
+            sc.put(SUMMONED, two.stream().map(Entity::getUUID).toList());
+            return two.size() == 2;
+        });
+        s.checkServer("one either side of her", sc -> {
+            List<Entity> two = summoned(sc);
+            Vec3 her = boss(sc).position();
+            sc.log("she is at " + her + ", the skeletons at " + two.stream().map(Entity::position).toList());
+            return two.size() == 2 && two.stream().allMatch(one -> horizontal(one.position(), her) < 4.0)
+                    && horizontal(two.get(0).position(), two.get(1).position()) > 3.0;
+        });
+        s.waitMs(1_000).screenshot("36_her_turn");
+        // ⚠️ and taken away: what follows is hers — struck by her blade or her blast they turn on her, and at a fifth of
+        // her health two of them can end her before her ultimate is through (doc 52 §4.19.12, decision 4)
+        s.server("her summons taken away", AresWitherQueenBossScenario::discardSummoned);
+        s.timeoutMs(20_000).waitUntilServer("then phase two", sc -> states(boss(sc)).contains(AresWitherQueenBoss.PHASE_TWO));
+        s.server("struck to a fifth", sc -> {
+            LivingEntity boss = (LivingEntity) boss(sc);
+            boss.setHealth(boss.getMaxHealth() * 0.2f);
+        });
+        s.timeoutMs(120_000).waitUntilServer("⭐ berserk: her ultimate, her brain's own pick", sc -> {
+            // where the player stood as she cast it: what she casts at — they are knocked about after
+            sc.put(CAST_AT, sc.player().position());
+            return states(boss(sc)).contains(AresWitherQueenBoss.PHASE_THREE) && ultimate(sc) >= 0f;
+        });
+        s.timeoutMs(10_000).waitUntilServer("into its hover", sc -> ultimate(sc) > 2.6f);
+        s.checkServer("⭐ at the player: the vortex where they stood as she cast it", sc -> {
+            Vec3 castAt = sc.get(CAST_AT);
+            List<Entity> there = vortices(sc).stream()
+                    .filter(vortex -> horizontal(vortex.position(), castAt) < 1.0).toList();
+            sc.log("vortices at " + vortices(sc).stream().map(Entity::position).toList() + ", the player at "
+                    + castAt + " as she cast it");
+            return there.size() == 1;
+        });
+        s.screenshot("37_berserk");
+        s.timeoutMs(20_000).waitUntilServer("her ultimate played out", sc -> {
+            sc.put(PICKS_AFTER_ULTIMATE, picks(sc).size());
+            return ultimate(sc) < 0f;
+        });
+        s.timeoutMs(60_000).waitUntilServer("⭐ and she fights on after it: a move of hers picked",
+                sc -> picks(sc).size() > sc.<Integer>get(PICKS_AFTER_ULTIMATE));
 
         // back off to one side first, so that she falls beside the player in the picture rather than behind them
         s.server("step back from her", sc -> standOff(sc, FALLS_AT));
@@ -380,13 +480,40 @@ public class AresWitherQueenBossScenario implements UIScenario {
     /** The vortex her ultimate raised, on the server — the body carrying a Radial Force — or null. */
     @Nullable
     private static Entity vortex(ServerContext sc) {
+        List<Entity> all = vortices(sc);
+        return all.isEmpty() ? null : all.getFirst();
+    }
+
+    /** Every vortex standing, on the server. */
+    private static List<Entity> vortices(ServerContext sc) {
+        List<Entity> found = new ArrayList<>();
         for (Entity entity : sc.level().getAllEntities()) {
             if (entity instanceof StudioBodied body && !entity.isRemoved()
                     && ESEntityRuntime.find(body.esSelf(), RadialForceComponent.class) != null) {
-                return entity;
+                found.add(entity);
             }
         }
-        return null;
+        return found;
+    }
+
+    /** The wither skeletons her turn stood up ({@link #SUMMONED}), taken away. */
+    private static void discardSummoned(ServerContext sc) {
+        List<UUID> summoned = sc.get(SUMMONED);
+        if (summoned != null) {
+            for (UUID id : summoned) {
+                Entity one = sc.level().getEntity(id);
+                if (one != null) {
+                    one.discard();
+                }
+            }
+        }
+    }
+
+    /** Minecraft's wither skeletons standing within six blocks of her, on the server. */
+    private static List<Entity> summoned(ServerContext sc) {
+        Entity boss = boss(sc);
+        return boss == null ? List.of() : List.copyOf(sc.level().getEntities(EntityType.WITHER_SKELETON,
+                boss.getBoundingBox().inflate(6), Entity::isAlive));
     }
 
     /** {@code at} put down on the ground there — the world here is not flat. */

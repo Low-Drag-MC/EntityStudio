@@ -206,7 +206,7 @@ public class ClientCommands {
          * tags — see {@code AresWitherQueenExample}.
          */
         ARES_WITHER_QUEEN,
-        /** The Wither Queen as a boss, phase one: a state tree steering her moves — see {@code AresWitherQueenBoss}. */
+        /** The Wither Queen as a boss, three phases: a state tree steering her moves — see {@code AresWitherQueenBoss}. */
         ARES_WITHER_QUEEN_BOSS,
         /**
          * The snow-parting blade: the queen's construction on another rig — light, heavy and war-art chains, the
@@ -469,7 +469,8 @@ public class ClientCommands {
                         + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.FORGETS_AFTER
                         + " seconds: her chain and her slashes near, the dash and the "
                         + "scythe further, the big laser far, skill B's heal when she is hurt, each skill on its "
-                        + "cooldown. Her brain is the state tree "
+                        + "cooldown. At three fifths of her health she breaks off and summons two wither skeletons; "
+                        + "below a quarter she is berserk and casts her ultimate at you. Her brain is the state tree "
                         + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "Brain in the "
                         + built.queen().folder() + " folder — open it to see her states, scores and conditions, and the "
                         + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "* nodes it uses";
