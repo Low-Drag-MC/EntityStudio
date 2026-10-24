@@ -314,7 +314,7 @@ public class ClientCommands {
             // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and
             // the player's own keys stop moving them — right for every prefab here that carries the
             // controls, and wrong for one that does not: the ribbon would stand still for ever while
-            // W is held, because nothing on it is listening.
+            // W is held, because nothing on it is listening. None for an NPC, which is not to be worn.
             String mount = "replace";
             // ⚠️ How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts and
             // perception takes for a pawn. An NPC that is to feel a hit has to be the second
@@ -461,16 +461,22 @@ public class ClientCommands {
             } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {
                 var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.install();
                 prefab = built.prefabRef().toString();
+                mount = null;
                 spawn = "/es spawn alive ";
-                next = "spawn her alive, in survival — she passes creative and spectator players over, as Minecraft's "
-                        + "mobs do. She sleeps until she sees or hears a player within "
+                next = "spawn her alive, in survival, on Easy or harder — on Peaceful her blows do nothing and "
+                        + "Minecraft takes her skeletons away at once; she passes creative and spectator players over, "
+                        + "as Minecraft's mobs do. She sleeps until she sees or hears a player within "
                         + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.WAKE_RANGE
-                        + " blocks or is struck, rises, shows her bar, and fights — until she has known of nobody for "
+                        + " blocks or is struck, then shows her bar and makes her entrance — some twenty seconds, "
+                        + "nothing getting through to her — and fights until she has known of nobody for "
                         + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.FORGETS_AFTER
                         + " seconds: her chain and her slashes near, the dash and the "
                         + "scythe further, the big laser far, skill B's heal when she is hurt, each skill on its "
-                        + "cooldown. At three fifths of her health she breaks off and summons two wither skeletons; "
-                        + "below a quarter she is berserk and casts her ultimate at you. Her brain is the state tree "
+                        + "cooldown. No blow staggers her while she moves; "
+                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.MAX_POISE
+                        + " damage getting through breaks her, down five seconds. At three fifths of her health she "
+                        + "breaks off and summons two wither skeletons; below a quarter she is berserk and casts her "
+                        + "ultimate at you. Her brain is the state tree "
                         + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "Brain in the "
                         + built.queen().folder() + " folder — open it to see her states, scores and conditions, and the "
                         + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "* nodes it uses";
@@ -478,6 +484,7 @@ public class ClientCommands {
                 var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
                 prefab = built.prefabRef().toString();
+                mount = null;
                 spawn = "/es spawn alive ";
                 next = "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. It goes "
                         + "for players only. Walk into its view (" + (int) PerceptionExample.SIGHT_RADIUS + " blocks, "
@@ -492,9 +499,13 @@ public class ClientCommands {
                 next = "WASD walks, space jumps, left click attacks";
             }
             source.sendSystemMessage(Component.literal("[es] built " + prefab));
-            source.sendSystemMessage(Component.literal(
-                    "[es] wear it:  /es mount @s body " + prefab + " " + mount));
-            source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  " + spawn + prefab));
+            if (mount != null) {
+                source.sendSystemMessage(Component.literal(
+                        "[es] wear it:  /es mount @s body " + prefab + " " + mount));
+                source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  " + spawn + prefab));
+            } else {
+                source.sendSystemMessage(Component.literal("[es] spawn one:  " + spawn + prefab));
+            }
             source.sendSystemMessage(Component.literal("[es] then: " + next));
             return 1;
         } catch (RuntimeException e) {

@@ -1332,8 +1332,8 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>A reaction</b>: one clip, holding the body, with its committed window from the first frame on the
-     * Committed track — {@link AresMoves#HIT_STAGGER} over a stagger, {@link AresMoves#BROKEN_DAZED} over a
-     * broken guard's daze. The rest is the recovery a move or moving may cut.
+     * Committed track — {@link AresMoves#HIT_STAGGER} over a stagger. The rest is the recovery a move or moving may
+     * cut.
      */
     private static String writeReactionMontage(String prefix, String folder, String name, String clipRef,
                                                float committed, String window, float blendIn) {

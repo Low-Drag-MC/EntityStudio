@@ -65,7 +65,6 @@ import java.util.List;
  *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
  *     .firm.parry.swing  .firm.parry.starting a parry's — and for this
  *     .firm.hit.stagger  .firm.hit.starting   a blow's stagger — and for this; only the next blow cuts it
- *     .firm.broken.dazed .firm.broken.starting a broken guard's daze — and for this
  *     .reaction                             a dodge, a block or a parry waiting: a move goes after it
  *   state.ares.queued                       a move waiting: every other move is refused (first press wins)
  * </pre>
@@ -151,8 +150,7 @@ public final class AresMoves {
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
     /**
      * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, the
-     * dodge's, a parry's, a stagger's and a broken guard's — one tag, so that each of them waits on one
-     * thing.
+     * dodge's, a parry's and a stagger's — one tag, so that each of them waits on one thing.
      */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
     public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
@@ -758,8 +756,8 @@ public final class AresMoves {
     // what she does about it is the reactions' business, started by those events on the server and
     // mirrored on her player's client (Server Initiated).
 
-    // Her guard — the block's poise — is the vitals' stamina, twenty: a blocked blow costs its damage, from any side,
-    // and an empty guard blocks nothing, so every blow lands and staggers her until it has come back.
+    // Her guard is the vitals' stamina, twenty: a blocked blow costs its damage, from any side, and an empty guard
+    // blocks nothing, so every blow lands and staggers her until it has come back.
 
     /** How hard a blocked blow's striker is pushed back — a raised shield's push ({@code LivingEntity.blockedByShield}). */
     public static final float BLOCK_PUSH = 0.5f;

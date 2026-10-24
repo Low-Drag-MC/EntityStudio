@@ -53,12 +53,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>The Wither Queen as a boss</b> (doc 52 §4.18.2, §4.19.10): built, set down asleep, woken by a player walking up, her
- * entrance, her moves, her blows landing; her ultimate handed to her at a point by its event (her brain's way to it), and
- * started by its tag instead — aiming, which nobody puts down; her phases — struck to 55% she breaks off and turns, two
- * wither skeletons standing up beside her, then phase two, and struck to a fifth her brain casts her ultimate at the
- * player; her poise — a blow in the middle of a move staggers her not, the next past what is left of it breaks her, down
- * five seconds and fighting on after; and her death — the tree stopped, the bar gone, the death played out and the body
- * let go.
+ * entrance — no blow getting through — her moves, her blows landing; her ultimate handed to her at a point by its event
+ * (her brain's way to it), and started by its tag instead — aiming, which nobody puts down; her phases — struck to 55% she
+ * breaks off and turns, two wither skeletons standing up beside her, then phase two, and struck to a fifth her brain casts
+ * her ultimate at the player; her poise — a blow in the middle of a move staggers her not, the next past what is left of
+ * it breaks her, down five seconds and fighting on after; and her death — the tree stopped, the bar gone, the death
+ * played out and the body let go.
  *
  * <p>What is read is the server's: her tree's active states, her ability system, her bar, the player's health. The player
  * has a thousand health for the length of it, so her blows are felt and none is the last.
@@ -231,6 +231,16 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntil("and on this client: she is in sight, her bar drawn — the wither's darkened sky",
                 ctx -> clientBoss(ctx) != null && ctx.mc().gui.getBossOverlay().shouldDarkenScreen());
         s.waitMs(1_500).screenshot("20_entrance");
+        // nothing gets through to her while she makes her entrance — an Unreal boss's SetCanBeDamaged(false): not cut
+        // into, not worn down, not staggered out of it before she has fought
+        s.server("⭐ a blow in her entrance", sc -> blow(sc, 40f));
+        s.waitMs(250).checkServer("⭐ nothing got through: no health lost, her poise whole, no hit reaction, her "
+                + "entrance playing on", sc -> {
+            sc.log("her health down " + took(sc) + ", her poise " + poise(sc) + ", started since the blow: "
+                    + sinceBlow(sc));
+            return took(sc) == 0f && poise(sc) == AresWitherQueenBoss.MAX_POISE && sinceBlow(sc).isEmpty()
+                    && states(boss(sc)).contains(AresWitherQueenBoss.INTRO_STATE);
+        });
 
         s.timeoutMs(90_000).waitUntilServer("⭐ into the fight: one of her moves picked, playing", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(boss(sc));
@@ -337,7 +347,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
             blow(sc, Math.max(1f, boss.getHealth() - boss.getMaxHealth() * 0.55f));
         });
         s.timeoutMs(5_000).waitUntilServer("⭐ she breaks off and turns: her turn playing", sc -> playing(boss(sc),
-                AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE));
+                AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.TURN));
         s.checkServer("⭐ her break, which the blow started, cut by her turn: not down, her poise whole", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(boss(sc));
             sc.log("started since the blow: " + sinceBlow(sc) + ", her poise " + poise(sc));
@@ -346,15 +356,16 @@ public class AresWitherQueenBossScenario implements UIScenario {
                     && !playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.BREAK);
         });
         // ⚠️ before its summons: a blow then must not stagger her out of it — her turn, once begun, is not begun again.
-        // A player's next swing, past the first blow's invulnerability: inside it Minecraft swallows a blow no bigger
-        // than the last, and a blow nothing hears staggers nobody
+        // Refused here by her unflinching too, her turn holding acting as her moves do: its own refusal is the GameTest's
+        // (herTurnCutsAStaggerAndRefusesOne). A player's next swing, past the first blow's invulnerability: inside it
+        // Minecraft swallows a blow no bigger than the last, and a blow nothing hears staggers nobody
         s.server("another blow, before the summons", sc -> blow(sc, 4f));
         s.waitMs(250).checkServer("⭐ the blow landed, and did not stagger her out of her turn: no hit reaction, "
                 + "still turning", sc -> {
             float took = took(sc);
             sc.log("her health down " + took + ", started since the blow: " + sinceBlow(sc));
             return took > 0f && !staggeredSinceBlow(sc)
-                    && playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.RISE);
+                    && playing(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.TURN);
         });
         s.timeoutMs(5_000).waitUntilServer("⭐ two wither skeletons stand up beside her", sc -> {
             List<Entity> two = summoned(sc);
