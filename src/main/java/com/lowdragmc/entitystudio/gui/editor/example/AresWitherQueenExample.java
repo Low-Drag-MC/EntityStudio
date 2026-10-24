@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
@@ -123,6 +124,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.style.UIStyleNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
@@ -143,6 +145,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -444,6 +447,8 @@ public final class AresWitherQueenExample {
     static final int GUARD_BAR_THICKNESS = 6;
     /** Whether this run still holds the aiming keys. */
     static final String AIMING_VAR = "aiming";
+    /** Where this run of an aimed move goes — put down with the circle, or given by the event that started it. */
+    static final String AIM_POINT_VAR = "aimPoint";
 
     /**
      * What an aimed move's graph names beyond its montage — see {@link AresMoves.Aimed}: the context the two mouse
@@ -1355,14 +1360,15 @@ public final class AresWitherQueenExample {
     private static AbilitySettings moveSettings(AresMoves.Move move, String cooldownRef) {
         List<String> refuses = new ArrayList<>(List.of(AresMoves.QUEUED, move.committedTag()));
         refuses.addAll(move.refuses());
+        // an aimed move is also started at a point an event gives — Unreal's several triggers of one ability
+        List<AbilityTrigger> triggers = move.aimed() == null ? List.of(AbilityTrigger.onEvent(move.event()))
+                : List.of(AbilityTrigger.onEvent(move.event()), AbilityTrigger.onEvent(move.aimed().at()));
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(move.abilityTag())),
                 new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
                         GameplayTagContainer.ofNames(refuses), null),
                 GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
-                null, null, "", cooldownRef, null,
-                List.of(AbilityTrigger.onEvent(move.event())),
-                net(move.restarts()));
+                null, null, "", cooldownRef, null, triggers, net(move.restarts()));
     }
 
     /**
@@ -1529,10 +1535,14 @@ public final class AresWitherQueenExample {
      *
      * <pre>
      * Activate ─► Add Mapping Context(targeting) ─► Wait Target Data(Ground Trace, the player confirms, the circle)
-     *   Valid Data ─► Remove Mapping Context ─► Add Warp Target(Aim, where it was put down)
-     *                 ─► Add Warp Target(Aim Above, that point + her clip's rise) ─► (the move, as above)
-     *   Cancelled  ─► Cancel Ability
-     * On Notify Begin(Pull) ─► [server] Spawn Prefab(vortex, there, instigator = her)
+     *   Valid Data ─► Remove Mapping Context ─► aim point = where it was put down ─────────────┐
+     *   Cancelled  ─► Cancel Ability                                                          │
+     * Activate From Event ─► Branch(its target data has an end point)                         │
+     *   yes ─► aim point = that end point: no circle, no keys — her brain's way ──────────────┤
+     *   no  ─► (as Activate — the key held)                                                   │
+     *   ┌─────────────────────────────────────────────────────────────────────────────────────┘
+     *   └► Add Warp Target(Aim, the aim point) ─► Add Warp Target(Aim Above, + her clip's rise) ─► (the move, as above)
+     * On Notify Begin(Pull) ─► [server] Spawn Prefab(vortex, at the aim point, instigator = her)
      * On End ─► [still aiming] Remove Mapping Context
      * </pre>
      *
@@ -1654,8 +1664,8 @@ public final class AresWitherQueenExample {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** What {@link #aim} leaves for the rest of the graph: the step the move goes on from, and where it was put down. */
-    private record AimNodes(NodeModel warped, NodeModel point) {
+    /** What {@link #aim} leaves for the rest of the graph: the step the move goes on from, and where it aims. */
+    private record AimNodes(NodeModel warped, VariableDeclarationModelBase point) {
     }
 
     /**
@@ -1696,23 +1706,46 @@ public final class AresWitherQueenExample {
         wire(model, from, MemberNodes.RESULT, circle, spawned("startLocation"));
 
         // put down: the keys go back, and the point is where she is carried
+        VariableDeclarationModelBase aimPoint = (VariableDeclarationModelBase) model.createVariable(AIM_POINT_VAR,
+                Vector3f.class, new Vector3f(), VariableKind.LOCAL);
         NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(1080, -1500));
         setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, circle, "validData", keysOff, "trigger");
         NodeModel released = setFlag(model, keysOff, AIMING_VAR, false, 1320, -1500);
-        NodeModel point = addFunction(model, AbilitySystemLibrary.class, "getTargetDataEndPoint", new Vector2f(1080, -1200));
-        wire(model, circle, "data", point, "targetData");
+        NodeModel put = addFunction(model, AbilitySystemLibrary.class, "getTargetDataEndPoint", new Vector2f(1320, -1200));
+        wire(model, circle, "data", put, "targetData");
+        NodeModel putDown = setPoint(model, released, "next", put, 1560, -1500);
+
+        // started by an event that says where (Unreal's Activate Ability From Event, its payload's target data): there,
+        // with no circle and no keys — her brain's way; an event that does not, the key held, aims as Activate does
+        NodeModel fromEvent = addNode(model, EsAbilityGraphNodes.OnActivateFromEvent.class, new Vector2f(0, -2000));
+        NodeModel event = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(240, -1850));
+        wire(model, fromEvent, "eventData", event, MemberNodes.STRUCT);
+        NodeModel says = addFunction(model, AbilitySystemLibrary.class, "targetDataHasEndPoint", new Vector2f(480, -1850));
+        wire(model, event, "targetData", says, "targetData");
+        NodeModel given = addNode(model, BranchNode.class, new Vector2f(480, -2000));
+        wire(model, fromEvent, "next", given, "in");
+        wire(model, says, MemberNodes.RESULT, given, "cond");
+        wire(model, given, "falseExec", keysOn, "trigger");
+        NodeModel there = addFunction(model, AbilitySystemLibrary.class, "getTargetDataEndPoint", new Vector2f(720, -1850));
+        wire(model, event, "targetData", there, "targetData");
+        NodeModel givenPoint = setPoint(model, given, "trueExec", there, 1560, -2000);
+
+        // either way, the point is where she is carried
         NodeModel warp = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
-                new Vector2f(1560, -1500));
+                new Vector2f(1800, -1500));
         setInputConstant(warp, "name", AresMoves.WARP_TARGET);
-        wire(model, point, MemberNodes.RESULT, warp, "location");
-        wire(model, released, "next", warp, "trigger");
+        model.createWire(port(warp, "location", true),
+                model.createVariableNode(aimPoint, new Vector2f(1560, -1300), null, null).getOutputPort());
+        wire(model, putDown, "next", warp, "trigger");
+        wire(model, givenPoint, "next", warp, "trigger");
         // and the point over it, as high as her clip rises on the way there
-        NodeModel over = addNode(model, VectorNodes.Add.class, new Vector2f(1560, -1200));
-        wire(model, point, MemberNodes.RESULT, over, "a");
+        NodeModel over = addNode(model, VectorNodes.Add.class, new Vector2f(1800, -1200));
+        model.createWire(port(over, "a", true),
+                model.createVariableNode(aimPoint, new Vector2f(1560, -1100), null, null).getOutputPort());
         setInputConstant(over, "b", new Vector3f(0f, aiming.rise(), 0f));
         NodeModel above = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
-                new Vector2f(1800, -1500));
+                new Vector2f(2040, -1500));
         setInputConstant(above, "name", AresMoves.WARP_TARGET_ABOVE);
         wire(model, over, "out", above, "location");
         wire(model, warp, "next", above, "trigger");
@@ -1720,7 +1753,17 @@ public final class AresWitherQueenExample {
         // taken away: nothing happens, and the ability says it was cancelled
         wire(model, circle, "cancelled", cancelAbility(model,
                 new Vector2f(1080, -1000)), "trigger");
-        return new AimNodes(above, point);
+        return new AimNodes(above, aimPoint);
+    }
+
+    /** {@link #AIM_POINT_VAR} = {@code from}'s point, after {@code after}'s {@code port}. */
+    private static NodeModel setPoint(CustomGraphModelImpl model, NodeModel after, String port, NodeModel from,
+                                      float x, float y) {
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
+        setOption(set, "varName", AIM_POINT_VAR);
+        wire(model, from, MemberNodes.RESULT, set, "value");
+        wire(model, after, port, set, "trigger");
+        return set;
     }
 
     /**
@@ -1729,13 +1772,14 @@ public final class AresWitherQueenExample {
      * its pull leaves her alone.
      */
     private static void answerPull(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
-                                   Aiming aiming, NodeModel point, float x, float y) {
+                                   Aiming aiming, VariableDeclarationModelBase point, float x, float y) {
         NodeModel which = named(model, play, notified, port, AresMoves.PULL, x, y);
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(x + 240, y));
         wire(model, which, "trueExec", server, "trigger");
         NodeModel raise = addFunction(model, ESObject.class, "spawnPrefab", new Vector2f(x + 480, y));
         setOption(raise, "prefabClass", aiming.vortex().toString());
-        wire(model, point, MemberNodes.RESULT, raise, "location");
+        model.createWire(port(raise, "location", true),
+                model.createVariableNode(point, new Vector2f(x + 240, y + 400), null, null).getOutputPort());
         NodeModel her = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x + 240, y + 240));
         wire(model, her, MemberNodes.RESULT, raise, "instigator");
         wire(model, server, "authority", raise, "trigger");

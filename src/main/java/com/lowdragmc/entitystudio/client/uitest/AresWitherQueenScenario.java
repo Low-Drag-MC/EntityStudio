@@ -1567,12 +1567,13 @@ public class AresWitherQueenScenario implements UIScenario {
                 return once && !blasted.containsKey(ids.get(2)) && !blasted.containsKey(sc.player().getId());
             });
             watch(g, "past the slam", ctx -> position(ctx, "Ultimate") > 8.6f, 5_000);
+            // ⚠️ across the ground too: the clip drifts 2.4 back as it falls, which the last warp window takes out
             g.checkServer("⭐ and the slam brought her down onto it", sc -> {
                 net.minecraft.world.phys.Vec3 circle = sc.get(CIRCLE);
                 net.minecraft.world.phys.Vec3 at = sc.player().position();
                 sc.log("she is at " + at + ": " + (at.y - circle.y) + " over the circle's ground, "
                         + horizontal(at, circle) + " off it");
-                return Math.abs(at.y - circle.y) < 0.5;
+                return Math.abs(at.y - circle.y) < 0.5 && horizontal(at, circle) < 1.0;
             });
             g.checkServer("⭐ the vortex outlives her move, its burst still fading", sc -> vortexOn(sc.level()) != null);
             // it goes twelve seconds after it rose — its FX's last wave — which is some six after she lands
@@ -1696,9 +1697,10 @@ public class AresWitherQueenScenario implements UIScenario {
                 tap(g, "tap G", SKILL);
             }
             // ⚠️ the ultimate from past its own turn: it faces her to the circle over 1.25–1.55 s, which is its aim
-            // turning her and not the camera
+            // turning her and not the camera — on both sides: the server's copy plays a tick or two behind, and the
+            // last tick of that turn is the biggest (some 30°), which it once was still to make
             float from = held ? 1.6f : 0.5f;
-            watch(g, move + " plays", ctx -> position(ctx, move) > from);
+            watch(g, move + " plays", ctx -> position(ctx, move) > from && serverPosition(ctx, move) > from);
             g.step("note her facing, turn the camera a quarter and hold W", ctx -> {
                 ctx.put(FACING_BEFORE, facings(ctx));
                 ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 90f);
@@ -3344,6 +3346,19 @@ public class AresWitherQueenScenario implements UIScenario {
     private static float position(TestContext ctx, String move) {
         MontageInstance instance = instance(ctx, move);
         return instance == null ? -1f : instance.position();
+    }
+
+    /** The same on the server's copy of her, which plays a tick or two behind the client's. */
+    private static float serverPosition(TestContext ctx, String move) {
+        var blueprint = EsUiTest.blueprintOf(serverPlayer(ctx));
+        if (blueprint != null) {
+            for (MontageInstance instance : blueprint.montages().instances()) {
+                if ((AresWitherQueenExample.PREFIX + move).equals(instance.montage().name()) && instance.isActive()) {
+                    return instance.position();
+                }
+            }
+        }
+        return -1f;
     }
 
     private static String section(TestContext ctx, String move) {

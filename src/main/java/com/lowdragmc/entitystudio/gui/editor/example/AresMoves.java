@@ -500,9 +500,16 @@ public final class AresMoves {
      * puts it down, the right takes it away. Put down, the point is the move's warp target ({@link #WARP_TARGET}),
      * and the point over it another ({@link #WARP_TARGET_ABOVE}), and its clip's root motion is bent over each of
      * {@code warps} to arrive at one of them; and where it was put down, the {@code vortex} is raised and burst.
+     *
+     * <p>Or started by {@code at}, an event whose target data ends at the point — no circle, nobody's hand on it: what
+     * aims for her where no player does, the boss's brain (doc 52 §4.19.10). Unreal's ability started by a gameplay
+     * event with its payload.
      */
-    public record Aimed(float range, float radius, List<Warp> warps, Vortex vortex) {
+    public record Aimed(float range, float radius, List<Warp> warps, Vortex vortex, String at) {
     }
+
+    /** The ultimate, at the point its event's target data ends at: no circle — see {@link Aimed#at}. */
+    public static final String ULTIMATE_AT = "event.ares.ultimate.at";
 
     /**
      * <b>A stretch of the clip bent toward the aimed point</b> — a Motion Warping window over it (Unreal's
@@ -696,7 +703,7 @@ public final class AresMoves {
                                     new Warp(2.40f, 8.40f, true, false, false)),
                             new Vortex(2.40f, VORTEX_RADIUS, VORTEX_EYE, VORTEX_PULL, VORTEX_BLAST_AFTER,
                                     BLAST_RADIUS, BLAST_DAMAGE, BLAST_IMPULSE, BLAST_HEIGHT, VORTEX_LIFETIME,
-                                    VORTEX_FX)))
+                                    VORTEX_FX), ULTIMATE_AT))
                     .cooling(30f));
 
     // ---- the dodge ----
@@ -844,6 +851,7 @@ public final class AresMoves {
         row.accept(SKILL_HOLD, "The skill key, held past the hold threshold");
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
+        row.accept(ULTIMATE_AT, "The ultimate, at the point its target data ends at: no circle, nobody aiming it");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
         row.accept(BLOCKED_EVENT, "Her block took a blow: the block plays its hit");
         row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");

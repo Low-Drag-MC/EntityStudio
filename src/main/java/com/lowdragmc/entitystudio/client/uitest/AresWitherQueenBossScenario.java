@@ -1,10 +1,19 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -75,6 +84,19 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final int HELD_TICKS = 30;
     /** Her death clip, 2.83 s, and the half second after it: her body goes no sooner, ticks. */
     private static final int GONE_NO_SOONER = 60;
+    /**
+     * Where her ultimate is handed to her by its event: this far off her, blocks, and this far off where she faces,
+     * degrees — so its turn toward the point has something to turn.
+     */
+    private static final double ULTIMATE_AHEAD = 6;
+    private static final double ULTIMATE_ASIDE = 60;
+    private static final String SPOT = "es.boss.ultimate_spot";
+    private static final String TURNED_OFF = "es.boss.ultimate_turned_off";
+    private static final AresMoves.Move ULTIMATE = AresMoves.MOVES.stream()
+            .filter(move -> "Ultimate".equals(move.name())).findFirst().orElseThrow();
+    /** Where her ultimate's turn toward its point ends, seconds into it: its first warp window, the one that turns. */
+    private static final float TURN_ENDS = ULTIMATE.aimed().warps().stream().filter(AresMoves.Warp::turns)
+            .findFirst().orElseThrow().to();
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -203,6 +225,80 @@ public class AresWitherQueenBossScenario implements UIScenario {
                 com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT) == null);
         s.server("what she did", sc -> sc.log("her moves: " + picks(sc) + "; the player at " + sc.player().getHealth()));
 
+        // ⭐ her brain's way to the ultimate (doc 52 §4.19.10, 2d-1): the event whose target data ends where it goes
+        s.server("her brain stopped, to hand her the ultimate by hand", sc -> tree(boss(sc)).stopLogic("the test"));
+        s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
+        // started by its tag — no event, no point — it aims as a key held does: a circle nobody puts down on her
+        s.server("the ultimate started by its tag, with no event", sc -> AbilitySystems.of(boss(sc))
+                .tryActivateAbilitiesByTag(GameplayTagContainer.ofNames(List.of(ULTIMATE.abilityTag())), true));
+        s.timeoutMs(5_000).waitUntilServer("⭐ it aims: a targeting actor out for a circle nobody puts down, nothing "
+                + "played", sc -> AbilitySystems.of(boss(sc)).spawnedTargetActors().size() == 1 && acting(sc)
+                && ultimate(sc) < 0f);
+        s.server("its aim taken away", sc -> AbilitySystems.of(boss(sc)).targetCancel());
+        s.timeoutMs(5_000).waitUntilServer("cancelled: nothing running, nothing cooling, no warp target", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(boss(sc));
+            return !acting(sc) && !system.hasTag(GameplayTag.of(ULTIMATE.cooldownTag()))
+                    && system.spawnedTargetActors().isEmpty() && warping(sc).findWarpTarget(AresMoves.WARP_TARGET) == null;
+        });
+        s.server("⭐ the ultimate at a spot " + (int) ULTIMATE_AHEAD + " blocks off her, " + (int) ULTIMATE_ASIDE
+                + "° off her facing, by its event", sc -> {
+            Entity boss = boss(sc);
+            double way = Math.toRadians(facing(boss) + ULTIMATE_ASIDE);
+            Vec3 spot = ground(sc, boss.position().add(new Vec3(-Math.sin(way), 0, Math.cos(way)).scale(ULTIMATE_AHEAD)));
+            sc.put(SPOT, spot);
+            TargetDataHandle there = TargetDataHandle.fromLocations(TargetingLocation.of(boss),
+                    TargetingLocation.literal(spot));
+            AbilitySystems.of(boss).handleGameplayEvent(new GameplayEventData(
+                    GameplayTag.of(AresMoves.ULTIMATE_AT), boss, boss, 0f, null, null, null, there, null, null));
+        });
+        s.timeoutMs(5_000).waitUntilServer("⭐ it plays — with no circle, nobody aiming it", sc ->
+                ultimate(sc) >= 0f && AbilitySystems.of(boss(sc)).spawnedTargetActors().isEmpty());
+        s.checkServer("⭐ her warp targets: Aim at the spot, Aim Above straight over it", sc -> {
+            WarpTarget aim = warping(sc).findWarpTarget(AresMoves.WARP_TARGET);
+            WarpTarget above = warping(sc).findWarpTarget(AresMoves.WARP_TARGET_ABOVE);
+            Vec3 spot = sc.get(SPOT);
+            sc.log("Aim " + aim + ", Aim Above " + above + ", the spot " + spot);
+            return aim != null && above != null && Math.abs(aim.x() - spot.x) < 1e-3 && Math.abs(aim.y() - spot.y) < 1e-3
+                    && Math.abs(aim.z() - spot.z) < 1e-3 && Math.abs(above.x() - aim.x()) < 1e-3
+                    && Math.abs(above.z() - aim.z()) < 1e-3 && above.y() - aim.y() > 3.0;
+        });
+        // Unreal's Facing: the target as seen from where she is (RootMotionModifier.cpp GetTargetRotation) — she lunges
+        // some four blocks as she turns, so not as seen from where she stood. Read on the tick the window ends: after it
+        // she is carried on, not turned, and the point swings to her side
+        s.timeoutMs(5_000).waitUntilServer("her turn toward it over", sc -> {
+            if (ultimate(sc) < TURN_ENDS - 0.02f) {
+                return false;
+            }
+            sc.put(TURNED_OFF, offTheWay(sc));
+            sc.log("at " + ultimate(sc) + " s she faces " + offTheWay(sc) + "° off the spot, as seen from her");
+            return true;
+        });
+        s.checkServer("⭐ turned to it: facing the spot", sc -> sc.<Float>get(TURNED_OFF) < 10f);
+        s.timeoutMs(10_000).waitUntilServer("into the hover", sc -> ultimate(sc) > 2.6f);
+        s.checkServer("⭐ carried there: above the spot, high", sc -> {
+            Vec3 spot = sc.get(SPOT);
+            Vec3 at = boss(sc).position();
+            sc.log("she is at " + at + ", the spot " + spot + ": " + horizontal(at, spot) + " off it, "
+                    + (at.y - spot.y) + " above");
+            return horizontal(at, spot) < 1.0 && at.y - spot.y > 3.0;
+        });
+        s.checkServer("⭐ and the vortex rose at the spot", sc -> {
+            Entity vortex = vortex(sc);
+            sc.log("the vortex at " + (vortex == null ? null : vortex.position()));
+            return vortex != null && horizontal(vortex.position(), sc.get(SPOT)) < 0.5;
+        });
+        s.screenshot("35_ultimate_by_event");
+        // ⚠️ across the ground too: the clip drifts 2.4 back as it falls, which the last warp window takes out
+        s.timeoutMs(10_000).waitUntilServer("past the slam", sc -> ultimate(sc) > 8.6f);
+        s.checkServer("⭐ and the slam brought her down onto it", sc -> {
+            Vec3 spot = sc.get(SPOT);
+            Vec3 at = boss(sc).position();
+            sc.log("she is at " + at + ": " + (at.y - spot.y) + " over the spot, " + horizontal(at, spot) + " off it");
+            return Math.abs(at.y - spot.y) < 0.5 && horizontal(at, spot) < 1.0;
+        });
+        s.timeoutMs(20_000).waitUntilServer("the ultimate played out", sc -> !acting(sc) && ultimate(sc) < 0f);
+        s.server("her brain started again", sc -> tree(boss(sc)).startLogic());
+
         // back off to one side first, so that she falls beside the player in the picture rather than behind them
         s.server("step back from her", sc -> standOff(sc, FALLS_AT));
         s.server("strike her down", sc -> {
@@ -264,6 +360,74 @@ public class AresWitherQueenBossScenario implements UIScenario {
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss, AnimationBlueprintComponent.class);
         return blueprint != null && blueprint.montages().instances().stream()
                 .anyMatch(instance -> instance.isActive() && montage.equals(instance.montage().name()));
+    }
+
+    /** How far into her ultimate's montage she is on the server, seconds — or -1 when it is not playing. */
+    private static float ultimate(ServerContext sc) {
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss(sc), AnimationBlueprintComponent.class);
+        String name = AresWitherQueenExample.PREFIX + "Ultimate";
+        return blueprint == null ? -1f : blueprint.montages().instances().stream()
+                .filter(instance -> instance.isActive() && name.equals(instance.montage().name()))
+                .map(instance -> instance.position()).findFirst().orElse(-1f);
+    }
+
+    /** Whether a move of hers is running on the server. */
+    private static boolean acting(ServerContext sc) {
+        AbilitySystemComponent system = AbilitySystems.of(boss(sc));
+        return system != null && system.hasTag(GameplayTag.of(AresMoves.ACTING));
+    }
+
+    /** The vortex her ultimate raised, on the server — the body carrying a Radial Force — or null. */
+    @Nullable
+    private static Entity vortex(ServerContext sc) {
+        for (Entity entity : sc.level().getAllEntities()) {
+            if (entity instanceof StudioBodied body && !entity.isRemoved()
+                    && ESEntityRuntime.find(body.esSelf(), RadialForceComponent.class) != null) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    /** {@code at} put down on the ground there — the world here is not flat. */
+    private static Vec3 ground(ServerContext sc, Vec3 at) {
+        int bx = Mth.floor(at.x), bz = Mth.floor(at.z);
+        sc.level().getChunk(bx >> 4, bz >> 4);
+        return new Vec3(at.x, sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz), at.z);
+    }
+
+    private static double horizontal(Vec3 a, Vec3 b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
+    }
+
+    private static MotionWarpingComponent warping(ServerContext sc) {
+        MotionWarpingComponent warping = ESEntityRuntime.find(boss(sc), MotionWarpingComponent.class);
+        if (warping == null) {
+            throw new IllegalStateException("no motion warping on her");
+        }
+        return warping;
+    }
+
+    /** How far, degrees, she faces off the spot her ultimate was handed, as seen from where she is. */
+    private static float offTheWay(ServerContext sc) {
+        Vec3 spot = sc.get(SPOT);
+        Vec3 at = boss(sc).position();
+        float wanted = (float) Math.toDegrees(Math.atan2(-(spot.x - at.x), spot.z - at.z));
+        return Math.abs(Mth.wrapDegrees(facing(boss(sc)) - wanted));
+    }
+
+    /** Where she faces, degrees — her mover's yaw, which her moves' root motion turns. */
+    private static float facing(Entity boss) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(boss);
+        return mover == null ? ((LivingEntity) boss).yBodyRot : mover.yaw();
+    }
+
+    private static StateTreeComponent tree(Entity boss) {
+        StateTreeComponent tree = ESEntityRuntime.find(boss, StateTreeComponent.class);
+        if (tree == null) {
+            throw new IllegalStateException("her brain is not on her");
+        }
+        return tree;
     }
 
     /**
