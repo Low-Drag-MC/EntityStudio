@@ -37,9 +37,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * <b>A real fight in single player, drawn as it happens</b> — the snow sword against the wither queen, with the player's
@@ -76,6 +80,17 @@ public class BossFightSyncScenario implements UIScenario {
     private static final String DIFFICULTY = "es.fight.difficulty";
     private static final String HEALTH_BASE = "es.fight.health_base";
     private static final String FIGHT = "es.fight.fight";
+    /**
+     * ⚠️ The player kept alive through the fight: her big laser burns on every tick, with no grace between hits, and a second
+     * in it empties even this health bar before the heal below comes round. A dead player is a fight that stops — and a
+     * shard whose next scenarios have nobody to play them (seen once: twelve of them red after it). The blow still lands, its
+     * shove and its flinch with it; only what would kill is held back.
+     */
+    private static final Consumer<LivingDamageEvent.Pre> KEEP_ALIVE = event -> {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            event.setNewDamage(Math.min(event.getNewDamage(), Math.max(0f, player.getHealth() - 1f)));
+        }
+    };
     /** Forty-five seconds: five rounds of the keys below. */
     private static final int FIGHT_TICKS = 900;
     /** A drawn body moving this much further in one frame than its velocity carries it is a jump a person sees. */
@@ -151,7 +166,7 @@ public class BossFightSyncScenario implements UIScenario {
             }
             if (TRAIL.on) {
                 TRAIL.on = false;
-                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(TRAIL);
+                NeoForge.EVENT_BUS.unregister(TRAIL);
             }
         });
         s.teardownServer("her away, the sword off, the world back", sc -> {
@@ -169,6 +184,7 @@ public class BossFightSyncScenario implements UIScenario {
             if (was != null) {
                 sc.server().setDifficulty(was, true);
             }
+            NeoForge.EVENT_BUS.unregister(KEEP_ALIVE);
         });
         s.setGameMode(GameType.SURVIVAL)
                 .server("open ground, normal, a deep health bar", sc -> {
@@ -184,6 +200,7 @@ public class BossFightSyncScenario implements UIScenario {
                     sc.put(HEALTH_BASE, health.getBaseValue());
                     health.setBaseValue(1000);
                     player.setHealth(1000);
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.Pre.class, KEEP_ALIVE);
                 })
                 .server("wear the sword", sc -> command(sc, "es mount @s body " + sc.<String>get(SWORD_PREFAB) + " replace"));
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -225,7 +242,7 @@ public class BossFightSyncScenario implements UIScenario {
             TRAIL.at.clear();
             TRAIL.bossId = ctx.<Integer>get(BOSS);
             TRAIL.on = true;
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(TRAIL);
+            NeoForge.EVENT_BUS.register(TRAIL);
             ctx.put(FIGHT, new Fight(System.nanoTime(), EsUiTest.playerMover(ctx)));
         });
         s.timeoutMs(FIGHT_TICKS * 50L + 120_000).waitUntil("forty-five seconds of it", BossFightSyncScenario::fight);
