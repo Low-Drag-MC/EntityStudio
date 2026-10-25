@@ -215,7 +215,8 @@ public final class PlayerControlGameTest {
                 prediction.backlog() > 0 && prediction.backlog() < queued);
 
         // generously more than the depth, because draining is the property and how long it takes is
-        // MAX_CREDIT's business
+        // MAX_CREDIT's business. ⚠️ Longer than the driver may stay quiet (ServerPrediction.SILENCE_TICKS):
+        // a queue Unreal's size outlasts it, and going quiet must not leave what was received unrun
         for (int i = 0; i < queued * 2 + 4; i++) {
             ESGameTestHelpers.tick(entity);
         }

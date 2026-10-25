@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import org.junit.jupiter.api.Test;
 
@@ -13,31 +12,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>What the server keeps when a client's requests arrive faster than it can spend them.</b>
- *
- * <p>Trimming the queue is right for <i>intent</i> — a stick position four ticks old is worth
- * nothing, and Unreal's own prediction backend trims the same way. It is wrong for a <i>decision</i>:
- * a montage START is said once and nothing downstream ever says it again, while a position has a
- * correction to repair it.
+ * <b>What the server keeps when a client's requests arrive faster than it spends them</b> — Unreal's fixed-tick input
+ * buffer (doc 54 §11): every move a server that fell behind received is run as it catches up, only a client more than
+ * the buffer ahead loses its oldest, and a backlog that stands is caught up on a tenth faster, as Unreal's time
+ * dilation drains its buffer to two.
  *
  * <h2>⚠️ The play this is taken from</h2>
  *
- * <p>The first play of a montage decodes its clip on the spot (~190 ms, four ticks). The client's
- * game loop is frozen for it, sends nothing, then bursts the ticks it missed. The burst overran the
- * queue and the oldest request — the one carrying the START — was discarded. The server then had
- * neither the montage nor its travel, so the body was driven by the walking mode with the movement
- * key held: the animation played on the spot while the player walked through it, and the server
- * corrected the client back by 0.87 blocks.
- *
- * <p>⚠️ Nothing was lost on the wire. Minecraft's channel is TCP and every request is repeated three
- * times over ({@code MoveBatch.REDUNDANCY}); the server received it and then threw it away.
+ * <p>The boss fight's first seconds: the server stalled for 214 ms, the driver's moves kept coming, and the queue — then
+ * four long, dropping the oldest — threw two of them away. The server ran two steps fewer than the client and pulled the
+ * player back by 0.86 blocks.
  */
 class ServerPredictionTest {
-
-    /** Longer than the queue is allowed to be, so the oldest are certain to be trimmed. */
-    private static final int BURST = 8;
-
-    private static final String REF = "montage/light.es_montage.nbt";
 
     /** One request, with a stick position so that it is never empty for the wrong reason. */
     private static MoveIntent walking(int seq) {
@@ -46,98 +32,69 @@ class ServerPredictionTest {
         return move;
     }
 
-    private static MoveBatch batchOf(List<MoveIntent> moves) {
+    private static MoveBatch batchOf(int from, int to) {
+        List<MoveIntent> moves = new ArrayList<>();
+        for (int seq = from; seq <= to; seq++) {
+            moves.add(walking(seq));
+        }
         return new MoveBatch(1, moves, 0, 0, 0, 0f, "es:walking", MoveBatch.NO_TRACK, 0);
     }
 
-    @Test
-    void aTrimmedRequestHandsItsMontageDecisionToTheOldestSurvivor() {
-        ServerPrediction stream = new ServerPrediction();
-        List<MoveIntent> burst = new ArrayList<>();
-        for (int seq = 1; seq <= BURST; seq++) {
-            MoveIntent move = walking(seq);
-            if (seq == 1) {
-                // the press that started the montage, on the first tick of the burst — the one the
-                // trim reaches first
-                move.block(MontageMoveIntentBlock.TYPE).start(REF, 0.4f, 1f, 17);
-            }
-            burst.add(move);
-        }
-
-        stream.receive(batchOf(burst));
-
-        assertTrue(stream.backlog() < BURST, "the queue was trimmed at all: " + stream.backlog());
-        MoveIntent oldest = stream.oldestPending();
-        assertNotNull(oldest, "something survived");
-        assertTrue(oldest.seq() > 1, "and the request that carried it did not: seq " + oldest.seq());
-
-        MontageMoveIntentBlock decision = oldest.peek(MontageMoveIntentBlock.TYPE);
-        assertNotNull(decision, "the decision came with it rather than being discarded");
-        assertTrue(decision.isStart());
-        assertEquals(REF, decision.montageRef);
-        // ⚠️ The position too. A decision that arrived without its anchor would start the travel
-        // from the montage's beginning, which for a combo's later stage is a different animation.
-        assertEquals(0.4f, decision.startPosition, 1e-4f, "anchored where the client played it");
-        assertEquals(1f, decision.playRate, 1e-4f);
-        // ⚠️ And the play it belongs to: the server holds a START to its own play under this key and
-        // refuses one under none, so a decision carried without it would be carried only to be refused.
-        assertEquals(17, decision.predictionKey, "the key came with it");
-    }
-
     /**
-     * ⚠️ The survivor's own word is the newer one and wins — the same rule
-     * {@code MovementComponent.requestMontageMove} applies to two decisions made on one tick, where
-     * a START "replaces whatever is running" and therefore subsumes an older one.
+     * A server that stalled a fifth of a second — twelve moves arrived before it ran again — runs every one of them,
+     * in order, as it catches up its ticks.
      */
     @Test
-    void aSurvivorThatMadeItsOwnDecisionKeepsIt() {
+    void aServerThatFellBehindRunsEveryMoveItReceived() {
         ServerPrediction stream = new ServerPrediction();
-        // the trimmed request says one thing; every survivor after it says another. The carry walks
-        // the older one down the queue and must stop at the first survivor, which has its own.
-        List<MoveIntent> burst = new ArrayList<>();
-        for (int seq = 1; seq <= BURST; seq++) {
-            MoveIntent move = walking(seq);
-            if (seq == 1) {
-                move.block(MontageMoveIntentBlock.TYPE).start("montage/old.es_montage.nbt", 0f, 1f, 5);
-            } else {
-                move.block(MontageMoveIntentBlock.TYPE).start(REF, 2.5f, 1f, 6);
-            }
-            burst.add(move);
+        stream.receive(batchOf(1, 12));
+        assertEquals(12, stream.backlog(), "nothing thrown away for arriving together");
+
+        List<Integer> ran = new ArrayList<>();
+        for (int tick = 0; tick < 12; tick++) {
+            stream.dueThisTick().forEach(move -> ran.add(move.seq()));
         }
-
-        stream.receive(batchOf(burst));
-
-        MoveIntent oldest = stream.oldestPending();
-        assertNotNull(oldest, "something survived");
-        MontageMoveIntentBlock held = oldest.peek(MontageMoveIntentBlock.TYPE);
-        assertNotNull(held);
-        assertEquals(REF, held.montageRef,
-                "the survivor's own decision is the newer word and is not overwritten");
-        assertEquals(2.5f, held.startPosition, 1e-4f);
-        assertEquals(6, held.predictionKey, "under its own play's key, not the trimmed one's");
+        List<Integer> every = new ArrayList<>();
+        for (int seq = 1; seq <= 12; seq++) {
+            every.add(seq);
+        }
+        assertEquals(every, ran, "every move run, none skipped");
     }
 
-    /**
-     * The control: with nothing to carry, trimming behaves exactly as it did — the queue is bounded
-     * and stale stick positions are dropped, which is what it is for. Without this, "the decision
-     * survived" could be true of a change that simply stopped trimming.
-     */
+    /** Past Unreal's buffer the oldest go: a client a second and a half ahead is corrected, as Unreal's is. */
     @Test
-    void ordinaryIntentIsStillTrimmedAway() {
+    void pastUnrealsBufferTheOldestGo() {
         ServerPrediction stream = new ServerPrediction();
-        List<MoveIntent> burst = new ArrayList<>();
-        for (int seq = 1; seq <= BURST; seq++) {
-            burst.add(walking(seq));
-        }
-
-        stream.receive(batchOf(burst));
-
-        int kept = stream.backlog();
-        assertTrue(kept > 0 && kept < BURST, "still bounded, and not emptied: " + kept);
+        stream.receive(batchOf(1, 40));
+        assertEquals(32, stream.backlog());
         MoveIntent oldest = stream.oldestPending();
         assertNotNull(oldest);
-        assertTrue(oldest.seq() > 1, "the newest requests are the ones kept, not the oldest");
-        MontageMoveIntentBlock decision = oldest.peek(MontageMoveIntentBlock.TYPE);
-        assertTrue(decision == null || decision.isEmpty(), "and nothing was invented to carry");
+        assertEquals(9, oldest.seq(), "the newest thirty-two kept");
+    }
+
+    /**
+     * ⚠️ A client that stalled longer than the server had credit for leaves a backlog behind it, and with one move
+     * arriving and one spent each tick it would stand for ever — the body permanently late for everybody watching. It is
+     * caught up on a tenth faster, down to two, and no faster: one move more every ten ticks.
+     */
+    @Test
+    void aStandingBacklogIsCaughtUpOnATenthFaster() {
+        ServerPrediction stream = new ServerPrediction();
+        stream.receive(batchOf(1, 7));
+        int next = 8;
+        List<Integer> ran = new ArrayList<>();
+        int mostInATick = 0;
+        for (int tick = 0; tick < 60; tick++) {
+            stream.receive(batchOf(next, next));
+            next++;
+            List<MoveIntent> due = stream.dueThisTick();
+            mostInATick = Math.max(mostInATick, due.size());
+            due.forEach(move -> ran.add(move.seq()));
+        }
+        assertTrue(stream.backlog() <= 2, "drained to two: " + stream.backlog());
+        assertTrue(mostInATick <= 2, "a tenth faster, not a burst: " + mostInATick);
+        for (int i = 0; i < ran.size(); i++) {
+            assertEquals(i + 1, ran.get(i), "in order and none skipped");
+        }
     }
 }

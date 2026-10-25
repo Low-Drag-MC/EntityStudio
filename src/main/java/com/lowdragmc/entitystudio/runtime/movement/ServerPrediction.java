@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
-import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -41,24 +40,33 @@ public final class ServerPrediction {
     private static final int SILENCE_TICKS = 10;
 
     /**
-     * Requests held at once. Older than this and the client is too far ahead to be worth catching.
+     * Requests held at once — Unreal's: the fixed-tick input buffer Mover runs on by default holds 32 of a client's frames
+     * and drops the oldest only past that ({@code NetworkPredictionInstanceData.h:126-127},
+     * {@code NetworkPredictionService_Input.inl:134-139}); a server that fell behind runs them all as it catches up.
      *
-     * <p>⚠️⚠️⚠️ <b>Do not tune this to chase a correction.</b> It was tried, with numbers:
-     * {@code es_mp_withered_combo} costs one correction a chain because a burst overruns this and
-     * {@link #carryDecisionForward} can rescue the montage decision but not the <i>tick</i> it was
-     * made on. Raising it looks like the fix and is not — measured over single runs, 4 gave one
-     * correction, <b>8 gave two</b>, and 16 gave none. A dial whose effect is not monotonic is not
-     * the mechanism.
-     *
-     * <p>⭐ What the mechanism is, from the same logs: the correction lands on the <b>first</b>
-     * montage of the session and never on the later ones, which is the first play decoding its clip
-     * on the spot (~190 ms — {@link #carryDecisionForward} measured the same stall). The client
-     * misses ticks, bursts them, and the burst is what overruns this. The cure is warming the clip,
-     * not widening the queue; widening it only trades a correction for a standing backlog, which is
-     * the fault {@link #MAX_CREDIT} exists to prevent — and anything past {@link #SILENCE_TICKS}
-     * cannot even drain, because the prediction stops before it gets there.
+     * <p>⚠️ It was 4, dropping the oldest — and a server that stalls for a fifth of a second (the boss fight's first
+     * seconds, measured: 214 ms between two server ticks) threw away two of the driver's moves it had received, so it
+     * ended two steps behind the client and pulled the player back by 0.86 blocks. Nothing is lost for that here. What
+     * the small queue also did — keep a backlog from standing after a client's own stall — is {@link #TARGET_BACKLOG}'s
+     * now, as it is Unreal's time dilation's.
      */
-    private static final int MAX_PENDING = 4;
+    private static final int MAX_PENDING = 32;
+
+    /**
+     * The requests a stream is let lie waiting before the server catches up on them — Unreal's time dilation aims the
+     * server's buffer at two ({@code NetworkPredictionSerialization.h:504-538}: {@code LastConsumed - LastRecv + 2}).
+     *
+     * <p>⚠️ A client that stalls for longer than the server has credit banked bursts more moves than one tick spends,
+     * and with moves arriving one a tick and spent one a tick, what is left over would wait for ever: the body's path
+     * right and permanently late for everybody watching it. Unreal slows the client by up to a tenth until its buffer is
+     * back to two ({@code np.TimeDilation.Max = 1.1}); a Minecraft client ticks twenty times a second whatever it is
+     * told, so here the server runs the stream up to a tenth faster instead ({@link #CATCH_UP_EVERY}) — the moves the
+     * same, only spent sooner, and the driver's own prediction untouched.
+     */
+    private static final int TARGET_BACKLOG = 2;
+
+    /** One move more every this many ticks while the backlog is above {@link #TARGET_BACKLOG}: Unreal's tenth. */
+    private static final int CATCH_UP_EVERY = 10;
 
     /**
      * The most simulation one tick may spend, in moves.
@@ -97,6 +105,8 @@ public final class ServerPrediction {
 
     /** Simulation earned and not yet spent, in ticks. Starts at zero: no spending time not yet taken. */
     private int credit;
+    /** Ticks the backlog has stood above {@link #TARGET_BACKLOG} toward the next catch-up move. */
+    private int behind;
 
     /**
      * Where the client claims it ended up, by the move it was claiming that for.
@@ -148,63 +158,6 @@ public final class ServerPrediction {
     }
 
     /**
-     * <b>Hands a trimmed request's montage decision to the oldest one that survived.</b>
-     *
-     * <p>⚠️⚠️⚠️ <b>Trimming is right for intent and wrong for a decision, and the queue holds both.</b>
-     * Dropping a stale stick position costs nothing — the next request carries a newer one, and
-     * simulating four ticks of where the stick <i>was</i> is work nobody wants. A montage START is
-     * not that: it is said <b>once</b>, and nothing downstream ever says it again. Position has a
-     * correction to repair it; this has nothing.
-     *
-     * <p>Measured: a client that stalls (the first play of a montage decodes its clip on the spot,
-     * 190 ms) sends nothing, then bursts the ticks it missed. The burst overran {@link #MAX_PENDING}
-     * and {@code pollFirstEntry} discarded the oldest — which is exactly the one carrying the START.
-     * The server then had no montage and no travel at all, so the body was driven by the walking
-     * mode with the movement key held: the montage played on the spot while the player walked
-     * through it, and the server corrected the client back by 0.87 blocks. ⚠️ The packet was never
-     * lost — Minecraft's channel is TCP and {@code MoveBatch.REDUNDANCY} repeats each request three
-     * times over. <b>We threw it away ourselves, after receiving it.</b>
-     *
-     * <p>⚠️ <b>The survivor's own decision wins</b>, and only an empty slot inherits. That is the
-     * rule {@code MovementComponent.requestMontageMove} already applies within one tick — a START
-     * replaces whatever is running, so an older one it subsumes is not worth keeping — and applying
-     * it here keeps the two from disagreeing. Dropping several in a row chains: each hands forward
-     * to the new oldest, so the newest decision in the trimmed window is the one that lands.
-     *
-     * <p>⚠️ What this does <b>not</b> fix: the decision is applied on the surviving request's tick
-     * rather than the one it was made on, so the server's travel still starts late by however much
-     * was trimmed. It is anchored at the montage position the client sent, so it starts in the right
-     * <i>place</i> — it is the tick that slips, and the correction machinery absorbs that. Late is a
-     * different thing from never.
-     */
-    private void carryDecisionForward(@Nullable MoveIntent dropped) {
-        MontageMoveIntentBlock decision = dropped == null
-                ? null : dropped.peek(MontageMoveIntentBlock.TYPE);
-        if (decision == null || decision.isEmpty()) {
-            return;
-        }
-        var survivor = pending.firstEntry();
-        if (survivor == null) {
-            // nothing left to hand it to: the trim emptied the queue, which MAX_PENDING >= 1
-            // makes unreachable, and a silent loss here would be the very fault this exists for
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                    "[es] a montage decision was trimmed with no request left to carry it: op={} ref={}",
-                    decision.op, decision.montageRef);
-            return;
-        }
-        MontageMoveIntentBlock onto = survivor.getValue().block(MontageMoveIntentBlock.TYPE);
-        if (!onto.isEmpty()) {
-            return;   // the survivor said something of its own, and it is the newer word
-        }
-        // the whole decision, prediction key included: a START without its key is one the server refuses
-        onto.copyFrom(decision);
-        if (MoveDebug.logCorrections) {
-            MoveDebug.montageEvent("server carried forward", survivor.getKey(),
-                    decision.op, decision.montageRef, decision.startPosition);
-        }
-    }
-
-    /**
      * Records what a client asked for.
      *
      * <p>Sanitised here and only here: this is the boundary every request crosses however it was
@@ -235,9 +188,10 @@ public final class ServerPrediction {
                 move.sanitise();
                 pending.put(move.seq(), move);
             }
+            // past Unreal's buffer the oldest go, and what they decided with them — a client a second and a half ahead
+            // of the server is corrected, as Unreal's is
             while (pending.size() > MAX_PENDING) {
-                var dropped = pending.pollFirstEntry();
-                carryDecisionForward(dropped == null ? null : dropped.getValue());
+                pending.pollFirstEntry();
             }
             // the claim belongs to the newest move in the message, because that is the one the
             // client had applied when it measured itself
@@ -257,9 +211,9 @@ public final class ServerPrediction {
     /**
      * Requests waiting to be simulated.
      *
-     * <p>A standing backlog is the fault {@link #MAX_CREDIT} exists to prevent, and it is invisible
-     * from anywhere else — the server runs the right moves at the wrong time, so the correction check
-     * agrees with the client perfectly while every other player watches the past.
+     * <p>A standing backlog is the fault {@link #MAX_CREDIT} and {@link #TARGET_BACKLOG} exist to prevent, and it is
+     * invisible from anywhere else — the server runs the right moves at the wrong time, so the correction check agrees
+     * with the client perfectly while every other player watches the past.
      */
     public int backlog() {
         synchronized (this) {
@@ -268,11 +222,9 @@ public final class ServerPrediction {
     }
 
     /**
-     * The request at the head of {@link #backlog()} — the next one that will be simulated, and the
-     * one {@link #carryDecisionForward} hands a trimmed decision to.
+     * The request at the head of {@link #backlog()} — the next one that will be simulated.
      *
-     * <p>Package-private: it is the only way from outside to see <b>which</b> requests survived a
-     * trim rather than how many, and that is what the test guarding the carry-forward has to ask.
+     * <p>Package-private: the only way from outside to see <b>which</b> requests are kept rather than how many.
      */
     @Nullable
     MoveIntent oldestPending() {
@@ -321,6 +273,7 @@ public final class ServerPrediction {
         everCorrected = false;
         lastCorrectionSeq = 0;
         credit = 0;
+        behind = 0;
         numbering = false;
     }
 
@@ -334,7 +287,8 @@ public final class ServerPrediction {
      * along than the client predicting it, by one step per gap, and the driver is yanked backwards to
      * pay for smoothness somebody else saw. A gap costs nothing: the entity stands still for that
      * tick and covers the ground when the moves arrive, which is exactly the ground the client
-     * covered.
+     * covered. ⚠️ Not Unreal's: its fixed tick runs a starved frame on the previous input and corrects the client after
+     * ({@code NetworkPredictionService_Input.inl:141-165}) — a known difference (doc 54 §11).
      */
     public void tick(MovementComponent mover) {
         boolean renumber;
@@ -346,7 +300,9 @@ public final class ServerPrediction {
         if (renumber) {
             mover.startNumberingByRequests();
         }
-        if (++quiet > SILENCE_TICKS) {
+        // ⚠️ quiet AND nothing left to run: moves received are run first, as Unreal's buffer is spent before it starves —
+        // with Unreal's thirty-two waiting, a driver gone quiet would otherwise leave most of them never run
+        if (++quiet > SILENCE_TICKS && backlog() == 0) {
             if (!stopped) {
                 stopped = true;
                 mover.state().stop();
@@ -363,16 +319,7 @@ public final class ServerPrediction {
         // drained under the lock and simulated outside it: a request arrives on the network thread,
         // and running the solver — which moves an entity through the world — inside a lock a packet
         // handler takes is how a deadlock gets built
-        List<MoveIntent> due = new ArrayList<>(MAX_CREDIT);
-        synchronized (this) {
-            credit = Math.min(MAX_CREDIT, credit + 1);
-            while (credit > 0 && !pending.isEmpty()) {
-                Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
-                credit--;
-                lastAppliedSeq = next.getKey();
-                due.add(next.getValue());
-            }
-        }
+        List<MoveIntent> due = dueThisTick();
         MoveDebug.drained(due);
         for (MoveIntent move : due) {
             move.applyTo(mover);
@@ -381,6 +328,33 @@ public final class ServerPrediction {
             mover.simulateAsFrame(move.seq());
             mover.tickMovement();
         }
+    }
+
+    /**
+     * The requests this tick spends, oldest first, taken off the queue: one a tick, and what was banked while none
+     * came ({@link #MAX_CREDIT}) — and one more every {@link #CATCH_UP_EVERY} ticks while a backlog stands above
+     * {@link #TARGET_BACKLOG}.
+     */
+    List<MoveIntent> dueThisTick() {
+        List<MoveIntent> due = new ArrayList<>(MAX_CREDIT);
+        synchronized (this) {
+            credit = Math.min(MAX_CREDIT, credit + 1);
+            if (pending.size() > TARGET_BACKLOG) {
+                if (++behind >= CATCH_UP_EVERY) {
+                    behind = 0;
+                    credit++;
+                }
+            } else {
+                behind = 0;
+            }
+            while (credit > 0 && !pending.isEmpty()) {
+                Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
+                credit--;
+                lastAppliedSeq = next.getKey();
+                due.add(next.getValue());
+            }
+        }
+        return due;
     }
 
     /** Whether the mover has been told its frames are this stream's request numbers. */

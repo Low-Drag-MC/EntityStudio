@@ -203,11 +203,11 @@ public class WallWalkScenario implements UIScenario {
                 return darker - lighter > 8000;
             });
             // ⚠️ NOT "and the server never corrected it". One process is two clocks here, and the
-            // client's catches up in bursts: seven requests arrived in one server tick, the server
-            // keeps four (ServerPrediction.MAX_PENDING) and the three it dropped were three ticks of
-            // walk the server never ran — a correction of exactly three ticks of travel, with both
-            // sides' sweeps agreeing on every tick they did run. That the two sweeps agree is what
-            // es_mp_wall_walk measures, across a real connection with a client ticking on its own.
+            // client's catches up in bursts: seven requests once arrived in one server tick when the
+            // server kept only four and dropped the rest — three ticks of walk it never ran. It keeps
+            // Unreal's thirty-two now (ServerPrediction.MAX_PENDING), but a burst is still run later than
+            // the client ran it. That the two sweeps agree is what es_mp_wall_walk measures, across a
+            // real connection with a client ticking on its own.
         });
 
         s.teardown("the keyboard and the camera back", ctx -> {

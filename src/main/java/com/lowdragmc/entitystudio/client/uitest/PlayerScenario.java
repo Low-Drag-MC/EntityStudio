@@ -222,10 +222,9 @@ public class PlayerScenario implements UIScenario {
             // ⚠️ A WAIT, not a single sample, and the difference is the whole meaning of the check.
             // The backlog is a jittery quantity — the client and the server tick on two threads, so
             // the client is routinely a tick or two ahead of the moment the assertion happens to
-            // read. What is being asserted is that it comes back down, which is exactly what a
-            // standing backlog never does: ServerPrediction trims to MAX_PENDING and a real pile-up
-            // sits pegged there for ever. Sampling once measured thread scheduling and reported it
-            // as a movement fault.
+            // read. What is being asserted is that it comes back down, which a standing backlog does only as
+            // fast as ServerPrediction catches up on it (a tenth faster, TARGET_BACKLOG). Sampling once
+            // measured thread scheduling and reported it as a movement fault.
             g.timeoutMs(10_000).waitUntil("with nothing piling up", ctx -> {
                 var server = ctx.mc().getSingleplayerServer();
                 LocalPlayer player = ctx.mc().player;

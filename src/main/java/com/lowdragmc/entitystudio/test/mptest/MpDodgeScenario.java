@@ -39,10 +39,9 @@ import org.jetbrains.annotations.Nullable;
  * <h2>⚠️ The warm-up roll is not padding</h2>
  *
  * <p>The first montage of a session decodes its clips on the spot — about 190 ms, long enough that
- * the client misses ticks and then bursts them, which overruns the server's request queue
- * ({@code ServerPrediction.MAX_PENDING}) and makes the server start the travel several ticks late.
- * That is a real fault and a different one, and it would land on whichever roll happened to be
- * first. Rolling once before the counters are reset pays the decode, so what is measured afterwards
+ * the client misses ticks and then bursts them, and the server runs the burst later than the client
+ * ran it. That is a real effect and a different one, and it would land on whichever roll happened to
+ * be first. Rolling once before the counters are reset pays the decode, so what is measured afterwards
  * is the montage clock and nothing else.
  *
  * <h2>⚠️ The two cameras are not the same, and neither is a preference</h2>
