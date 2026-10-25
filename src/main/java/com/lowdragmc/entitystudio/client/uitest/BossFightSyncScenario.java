@@ -81,10 +81,10 @@ public class BossFightSyncScenario implements UIScenario {
     private static final String HEALTH_BASE = "es.fight.health_base";
     private static final String FIGHT = "es.fight.fight";
     /**
-     * ⚠️ The player kept alive through the fight: her big laser burns on every tick, with no grace between hits, and a second
-     * in it empties even this health bar before the heal below comes round. A dead player is a fight that stops — and a
-     * shard whose next scenarios have nobody to play them (seen once: twelve of them red after it). The blow still lands, its
-     * shove and its flinch with it; only what would kill is held back.
+     * ⚠️ The player kept alive through the fight, whatever lands: a dead player is a fight that stops — and a shard whose
+     * next scenarios have nobody to play them (seen once: twelve of them red after it, when the deep health bar had not
+     * held and the player fought on the sword's twenty). The blow still lands, its shove and its flinch with it; only what
+     * would kill is held back.
      */
     private static final Consumer<LivingDamageEvent.Pre> KEEP_ALIVE = event -> {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -170,6 +170,9 @@ public class BossFightSyncScenario implements UIScenario {
             }
         });
         s.teardownServer("her away, the sword off, the world back", sc -> {
+            // first: should anything below throw, a damage clamp left on every player would make the shard's later
+            // scenarios about damage pass for nothing
+            NeoForge.EVENT_BUS.unregister(KEEP_ALIVE);
             Entity boss = boss(sc);
             if (boss != null) {
                 boss.discard();
@@ -184,10 +187,9 @@ public class BossFightSyncScenario implements UIScenario {
             if (was != null) {
                 sc.server().setDifficulty(was, true);
             }
-            NeoForge.EVENT_BUS.unregister(KEEP_ALIVE);
         });
         s.setGameMode(GameType.SURVIVAL)
-                .server("open ground, normal, a deep health bar", sc -> {
+                .server("open ground, normal", sc -> {
                     ServerPlayer player = sc.player();
                     double x = player.getX() + 300, z = player.getZ() + 300;
                     int bx = Mth.floor(x), bz = Mth.floor(z);
@@ -196,13 +198,22 @@ public class BossFightSyncScenario implements UIScenario {
                     player.connection.teleport(x, y, z, 0f, 0f);
                     sc.put(DIFFICULTY, sc.server().getWorldData().getDifficulty());
                     sc.server().setDifficulty(Difficulty.NORMAL, true);
-                    var health = player.getAttribute(Attributes.MAX_HEALTH);
-                    sc.put(HEALTH_BASE, health.getBaseValue());
-                    health.setBaseValue(1000);
-                    player.setHealth(1000);
+                    sc.put(HEALTH_BASE, player.getAttribute(Attributes.MAX_HEALTH).getBaseValue());
                     NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.Pre.class, KEEP_ALIVE);
                 })
-                .server("wear the sword", sc -> command(sc, "es mount @s body " + sc.<String>get(SWORD_PREFAB) + " replace"));
+                .server("wear the sword", sc -> command(sc, "es mount @s body " + sc.<String>get(SWORD_PREFAB) + " replace"))
+                // ⚠️ after the sword, not before: its ability system starts the body at its sets' health — 20 — the first
+                // time it is worn ("有属性集就以属性集为准"), over whatever was set; set after, the sets take Minecraft's
+                .timeoutMs(10_000).waitUntilServer("a deep health bar, held", sc -> {
+                    // set again until it holds: the sets start the body on the system's first tick, not at the mount
+                    var health = sc.player().getAttribute(Attributes.MAX_HEALTH);
+                    if (health.getBaseValue() < 1000 || sc.player().getHealth() < 1000) {
+                        health.setBaseValue(1000);
+                        sc.player().setHealth(1000);
+                        return false;
+                    }
+                    return true;
+                });
         s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(20_000).waitUntil("the client steering its own body", ctx -> EsUiTest.playerMover(ctx) != null
                 && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
