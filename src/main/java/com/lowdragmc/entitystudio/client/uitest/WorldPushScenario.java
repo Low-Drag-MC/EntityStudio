@@ -26,9 +26,9 @@ import java.util.List;
  * through — was gated on {@code role == AUTHORITY}, and <b>a player's own copy is
  * {@code AUTONOMOUS}</b>. So on the client nothing the world did was ever absorbed; the player was
  * supposed to find out from the server's correction. Every test of that channel was a GameTest,
- * where the player <i>is</i> the authority, so none of them could see this. (Today the world's
- * shoves go through {@code absorbWorldPush} on every copy that simulates, and the rest are the
- * server's — doc 54 §9.)
+ * where the player <i>is</i> the authority, so none of them could see this. (Today what the body's
+ * own move meets — this column — goes through {@code absorbWorldPush} on every copy that simulates,
+ * and everything written between ticks is the server's — doc 54 §9.)
  *
  * <p>⚠️ This scenario exists to <b>reproduce</b> first. Reading the code gives a plausible story for
  * both symptoms and this project has a scar from acting on plausible stories — the climbing chain

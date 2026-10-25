@@ -3649,16 +3649,16 @@ public abstract class MovementComponent extends ESComponent
      * Additive and one tick long — a push adds to whatever the mode decided, and it is an event
      * rather than a force applied over time.
      *
-     * <h2>⭐ Whose shove it is (doc 54 §9)</h2>
+     * <h2>⭐ Whose shove it is: one rule, by where it is written (doc 54 §9, §11)</h2>
      *
-     * <p>What the <b>world</b> does to the body — the blocks it stands in, the current it swims in — is not here:
-     * {@code EntityMixin} hands those over where vanilla writes them ({@link #absorbWorldPush}), and every copy that
-     * runs the solver takes them, because every such copy sees the same world. What is left in this difference, written
-     * between two of the body's ticks, comes from <b>outside its own simulation</b>: another body walking into it
-     * ({@code Entity.push}), a blow ({@code LivingEntity.knockback}), a blast, a rocket, a trident — and, on the client
-     * steering the body, the server's own velocity echoed back on every hurt ({@code ServerEntity.sendChanges}'s
-     * {@code hurtMarked} branch sends it to the player it belongs to). Each is decided from other bodies, and the only
-     * copy that sees the other bodies as they are is the server's. So:
+     * <p>What is written <b>inside the body's own move</b> — the blocks it stands in and lands on, a bubble column, a
+     * slime block, a mod's block alike — is part of the frame: {@code EntityMixin} hands it over where vanilla writes
+     * it ({@link #absorbWorldPush}), every copy that runs the solver takes it, and a replay of the frame takes it again.
+     * <b>Everything written between two of the body's ticks</b> — another body walking into it ({@code Entity.push}),
+     * a blow ({@code LivingEntity.knockback}), a blast, a rocket, a current ({@code baseTick}), a trident, whatever a
+     * mod adds — is outside its simulation, and, on the client steering the body, so is the server's own velocity
+     * echoed back on every hurt ({@code ServerEntity.sendChanges}'s {@code hurtMarked} branch sends it to the player it
+     * belongs to). The copy that has the world as it is, other bodies included, is the server's. So:
      *
      * <ul>
      *   <li><b>The server</b> takes it. For a body a client is steering ({@link #isSteeredByRequests}) it is put on the
@@ -3669,7 +3669,11 @@ public abstract class MovementComponent extends ESComponent
      *       other body a tenth of a second late ({@code ProxyTimeline}), so a shove it worked out from where it saw
      *       the boss is a shove the server, which has the boss where it is, did not make. ⚠️ Measured before this
      *       rule: four in five of a boss fight's corrections were the two ends shoving the player against two
-     *       different bosses (doc 54 §6).</li>
+     *       different bosses (doc 54 §6). What it could have worked out for itself — a current, its own riptide —
+     *       reaches it a tenth of a second later this way, and on the same frame as on the server: the price of one
+     *       rule for everything vanilla and every mod writes there, chosen over making exceptions (the user's ruling,
+     *       2026-10-25, doc 54 §11). A shove that has to land at once belongs in the simulation itself, as a mode or a
+     *       layered move, the way gliding and levitation do.</li>
      *   <li><b>A proxy</b> runs no solver ({@link #mayAbsorbPushes}): it is drawn from the server's frames, which
      *       write its {@code deltaMovement} every tick, and it would read every one of them as a push.</li>
      *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was shoved. It does not
@@ -3686,8 +3690,10 @@ public abstract class MovementComponent extends ESComponent
      * player sinking while the server rose. The cure taken was "a copy that simulates takes every shove", on the
      * reasoning that a push the server decides is written by server code and a client-side difference cannot see it.
      * That reasoning was wrong twice over — {@code Entity.push} runs on the client, from the client's late copy of the
-     * other body, and the hurt echo reaches the client's own player — and the cure that holds is the split above: the
-     * world's shoves on every copy that simulates, everybody else's on the server.
+     * other body, and the hurt echo reaches the client's own player — and the cure that holds is the split above: what
+     * the body's own move meets on every copy that simulates, everything else on the server. ⚠️ The current and the
+     * riptide were made exceptions once, worked out by the steering client too, and the current's exception is what a
+     * replay lost: it was put on the body between frames, where nothing a replay re-runs carries it.
      *
      * <p>Which leaves one real obligation on the suppression: every vanilla write to {@code deltaMovement} that we have
      * <b>reimplemented</b> must actually be suppressed, or the server will take it for a shove. That is what
@@ -3798,19 +3804,19 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>A shove the world gave the body</b> — handed over by {@code EntityMixin} where vanilla writes it, the one
-     * place it can be told apart from everything else: what the blocks it stands in do inside {@code Entity.move}
-     * ({@code checkInsideBlocks}), what the block it lands on does ({@code EntityMovementTarget.landOn}), and the
-     * current it is in ({@code updateInWaterStateAndDoFluidPushing}, between ticks).
+     * <b>A shove the body's own move met</b> — handed over by {@code EntityMixin} where vanilla writes it inside
+     * {@code Entity.move}, the one place it can be told apart from everything else: what the blocks it stands in do
+     * ({@code checkInsideBlocks}) and what the block it lands on does ({@code EntityMovementTarget.landOn}).
      *
      * <p>The same channel as {@link #absorbExternalPush} — an additive, one-tick layered move — for the same reason: a
      * replayed tick is reproduced from a snapshot, a {@code MoveInput} and the world, and a velocity written in from
      * the side is in none of them.
      *
-     * <p>⭐ <b>Taken by every copy that simulates, the client steering the body included</b>: the world is the same on
-     * both ends, so the same shove on the same frame is what prediction <i>is</i> — where a shove from another body is
-     * the server's alone ({@link #absorbExternalPush}). And counted as this body's own velocity from here on, so the
-     * difference read at the next tick does not take a current for a second, foreign shove.
+     * <p>⭐ <b>Taken by every copy that simulates, the client steering the body included</b>: it is met during the
+     * frame's own move, so the same frame meets it on both ends and again on a replay — what prediction <i>is</i>.
+     * Everything written between ticks is the server's ({@link #absorbExternalPush}). Counted as this body's own
+     * velocity from here on, so the difference read at the next tick does not take it for a second, foreign shove —
+     * which matters only for a move vanilla makes between ticks itself (a riptide's lift).
      *
      * <p>Gated the same way: {@link #pushedByTheWorld} is the author's switch, and a copy that does not run the solver
      * is told the answer rather than working one out.

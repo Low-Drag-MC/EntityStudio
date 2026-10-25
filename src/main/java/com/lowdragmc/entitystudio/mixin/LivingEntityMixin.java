@@ -44,11 +44,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * as modes and {@code MoveEnv} facts (README §6.8), so what is left is the block-slipperiness curve
  * (which {@code WalkingMode} models as a grip term rather than transcribing) and anything that
  * writes {@code deltaMovement} from the side — and that last one is no longer a gap either: such a
- * write becomes a layered move ({@code MovementComponent.absorbWorldPush} for the world's —
- * currents, bubble columns — and {@code absorbExternalPush} for the rest), so knockback, fireworks,
- * explosions and one entity shoving another all reach a driven body again, the last four put on the
- * steering client's frames by the server (doc 54 §9). It is why this class no longer carries a
- * knockback injection.
+ * write becomes a layered move ({@code MovementComponent.absorbWorldPush} for what the body's own
+ * move meets — bubble columns, slime — and {@code absorbExternalPush} for everything written between
+ * ticks), so knockback, fireworks, explosions, currents and one entity shoving another all reach a
+ * driven body again, put on the steering client's frames by the server (doc 54 §9). It is why this
+ * class no longer carries a knockback injection.
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {

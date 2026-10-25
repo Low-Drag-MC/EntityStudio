@@ -22,8 +22,7 @@
     "ServerInteractReachMixin",
     "ServerLevelPartsAccessor",
     "ThrowableProjectileMixin",
-    "TrapDoorBlockAccessor",
-    "TridentItemMixin"
+    "TrapDoorBlockAccessor"
   ],
   "client": [
     "client.CameraAccessor",

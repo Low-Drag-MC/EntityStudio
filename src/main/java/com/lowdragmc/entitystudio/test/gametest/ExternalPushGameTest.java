@@ -23,11 +23,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * {@code Entity.push}, {@code updateFluidHeightAndDoFluidPushing}, {@code onInsideBubbleColumn},
  * and every block that bounces or grabs.
  *
- * <p><b>They share one mechanism</b> — a one-tick layered move — reached two ways: what the world does
- * (the blocks a body stands in, the current it swims in) is handed over where vanilla writes it
- * ({@code MovementComponent.absorbWorldPush}), and everything else written between the body's ticks is
- * read off the difference ({@code MovementComponent.absorbExternalPush}) — which, for a body a client is
- * predicting, is the server's alone to decide (doc 54 §9). So what these tests are really about is that
+ * <p><b>They share one mechanism</b> — a one-tick layered move — reached two ways: what the body's own
+ * move meets (the blocks it stands in and lands on) is handed over where vanilla writes it
+ * ({@code MovementComponent.absorbWorldPush}), and everything written between the body's ticks — a
+ * current too — is read off the difference ({@code MovementComponent.absorbExternalPush}), which, for a
+ * body a client is predicting, is the server's alone to decide (doc 54 §9). So what these tests are really about is that
  * the mechanism is <i>general</i>: unrelated sources, none of which the mover knows anything about, all
  * landing as a layered move, on the copies they belong to. The knockback case stayed where it was
  * ({@code MovementGameTest}), because its assertion is a comparison against a plain pig and it is now
@@ -269,8 +269,9 @@ public final class ExternalPushGameTest {
      * written by server code, so a client-side difference cannot see one. It can: {@code Entity.push} runs on the
      * client too, from the client's copy of the other body — drawn a tenth of a second late — and the server echoes the
      * player's own velocity back to it on every hurt. In a boss fight four in five of the corrections were the two ends
-     * shoving the player against two different bosses. The world's shoves are another matter, and every copy takes
-     * those ({@link #aCurrentCarriesAPredictingCopyAsItCarriesTheServers}, {@link #aBubbleColumnLiftsADrivenBody}).
+     * shoving the player against two different bosses. What the body's own move meets is another matter, and every
+     * copy takes that ({@link #aBubbleColumnLiftsADrivenBody}); a current is written between ticks and is the server's
+     * ({@link #aCurrentIsTheServersAsEverythingBetweenTicksIs}).
      *
      * <p>⚠️ Asserted as displacement: an absorbed push is a one-tick layered move, so a list looked at afterwards is
      * empty whatever the rule — which is how a test of this once passed under both rules.
@@ -297,10 +298,11 @@ public final class ExternalPushGameTest {
     }
 
     /**
-     * <b>A current is the world's, and carries a predicting copy as it carries the server's</b> — handed over where
-     * vanilla writes it ({@code EntityMixin}, {@code updateInWaterStateAndDoFluidPushing}) rather than read out of the
-     * difference between ticks, which is everybody else's. And once only: the copy that also reads that difference does
-     * not take the current a second time.
+     * <b>A current is written between the body's ticks, so it is the server's like everything else there</b> (doc 54
+     * §11): it carries the copy nobody predicts, and the client steering a body does not take it from its own reading —
+     * it is put on that client's frames by the server, as a blow is. ⚠️ The current was once an exception the predicting
+     * copy worked out for itself, and that exception is what a replay lost — it was put on the body between frames,
+     * where nothing a replay re-runs carries it.
      *
      * <p>Two lanes of real flowing water, a source at one end and the stream running down to nothing at the other, held
      * between walls so it runs one way. ⚠️ Laid as water lies once it has spread, a level a block, so the fluid's own
@@ -308,7 +310,7 @@ public final class ExternalPushGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aCurrentCarriesAPredictingCopyAsItCarriesTheServers(GameTestHelper helper) {
+    public static void aCurrentIsTheServersAsEverythingBetweenTicksIs(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         int[] lanes = {1, 5};
         for (int x : lanes) {
@@ -328,20 +330,21 @@ public final class ExternalPushGameTest {
             pigs[i].setNoAi(true);   // a pig's own float goal jumps it in water
             MoverPrefabs.give(pigs[i]);
         }
-        tickBoth(pigs, 3);
+        // ⚠️ Predicting from the first tick: a copy settled as the server's takes the current while it settles, and
+        // the way that leaves it with reads afterwards as carried by its own reading (measured: 0.129).
         var predicting = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0]);
         predicting.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
         double predictingZ = pigs[0].getZ();
+        tickBoth(pigs, 3);
         double serverZ = pigs[1].getZ();
 
         tickBoth(pigs, 40);
 
-        double carried = pigs[0].getZ() - predictingZ;
+        double carried = Math.abs(pigs[0].getZ() - predictingZ);
         double carriedOnTheServer = pigs[1].getZ() - serverZ;
-        assertTrue(helper, "the current carried the server's copy (" + carriedOnTheServer + ")",
+        assertTrue(helper, "the current carried the copy nobody predicts (" + carriedOnTheServer + ")",
                 carriedOnTheServer > 0.3);
-        assertTrue(helper, "and the predicting copy (" + carried + ")", carried > 0.3);
-        assertEq(helper, "the same way, taken once on each", (float) carriedOnTheServer, (float) carried, 0.05f);
+        assertTrue(helper, "and not the predicting copy, by its own reading (" + carried + ")", carried < 0.05);
         helper.succeed();
     }
 
