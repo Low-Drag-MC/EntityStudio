@@ -130,6 +130,18 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
 
         /** Where this side has the body {@code entityId}, into {@code at} (x, y, z); false when it has none such. */
         boolean locate(int entityId, double[] at);
+
+        /**
+         * Whether this side's body would let go of {@code target} where the client has it — a {@code Cancel Warping}
+         * switch-off condition on its name holds there ({@code SwitchOffConditions.wouldCancel}).
+         */
+        boolean letsGo(WarpTarget target);
+
+        /**
+         * Whether this side's body has anything to let go of a target of that name at — a {@code Cancel Warping}
+         * condition on it ({@code SwitchOffConditions.canLetGo}): what a place it has none of is held to.
+         */
+        boolean bounds(String name);
     }
 
     /**
@@ -140,16 +152,26 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
     public static final double OFFSET_SLACK = 2.0;
 
     /**
-     * <b>The client's targets as a server takes them</b> (doc 54 §4):
+     * <b>The client's targets as a server takes them</b> (doc 54 §4, §10):
      * <ul>
      *   <li>one this side has its own of the same name is taken when it is no further from ours than
      *       {@link Judge#margin} — else ours stands;</li>
-     *   <li>one this side has none of yet — the client's script ran ahead of the server's — is taken only when it
-     *       follows a body this side has and lies within the margin plus {@link #OFFSET_SLACK} of it; else it is
-     *       dropped, and its window plays as authored;</li>
+     *   <li>one this side has none of — what the steering client aimed at, which only it looks for (doc 54 §10) — is
+     *       taken when it follows a body this side has and lies within the margin plus {@link #OFFSET_SLACK} of it, or
+     *       when it is a place under a name this side's body can let go of ({@link Judge#bounds}); a body this side has
+     *       not got, one the client put somewhere else, and a place nothing bounds are dropped, and their windows play
+     *       as authored;</li>
+     *   <li>and either is dropped where this side's body would let go of it ({@link Judge#letsGo}): no further than
+     *       the move goes for a target, as its author put it — the snow sword's give-up distance;</li>
      *   <li>one only this side has is dropped: the client's set is what it simulated, and a target the server puts on
      *       the body by itself reaches the client and comes back in its request a round trip later.</li>
      * </ul>
+     *
+     * <p>⚠️ <b>A place used to be dropped</b> whenever the server had none of its name: nothing to hold it to. That was
+     * right while each end aimed for itself, and it is what put two ends of one lunge on two headings whenever the
+     * client found nothing to go for and the server found something (doc 54 §10, 2026-10-25: all eight of a fight's aim
+     * corrections). Now the client aims, and the move's own bound is what a place is held to — where a move has none, a
+     * place is still dropped: a target that follows nothing, held to nothing, would carry the body anywhere it said.
      */
     public static void hold(WarpTargetSet theirs, WarpTargetSet ours, Judge judge, WarpTargetSet out) {
         out.removeAll();
@@ -157,11 +179,20 @@ public final class MotionWarpingIntentBlock implements MoveIntentBlock {
         for (int i = 0; i < theirs.size(); i++) {
             WarpTarget them = theirs.get(i);
             WarpTarget own = ours.find(them.name());
+            WarpTarget taken;
             if (own != null) {
-                out.addOrUpdate(within(them, own.x(), own.y(), own.z(), judge.margin(own.entityId())) ? them : own);
-            } else if (them.entityId() > 0 && judge.locate(them.entityId(), at)
-                    && within(them, at[0], at[1], at[2], judge.margin(them.entityId()) + OFFSET_SLACK)) {
-                out.addOrUpdate(them);
+                taken = within(them, own.x(), own.y(), own.z(), judge.margin(own.entityId())) ? them : own;
+            } else if (them.entityId() <= 0) {
+                taken = judge.bounds(them.name()) ? them : null;
+            } else {
+                taken = judge.locate(them.entityId(), at)
+                        && within(them, at[0], at[1], at[2], judge.margin(them.entityId()) + OFFSET_SLACK) ? them : null;
+            }
+            if (taken == them && judge.letsGo(them)) {
+                taken = own;
+            }
+            if (taken != null) {
+                out.addOrUpdate(taken);
             }
         }
     }

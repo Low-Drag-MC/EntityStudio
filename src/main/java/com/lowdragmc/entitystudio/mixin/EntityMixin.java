@@ -78,8 +78,9 @@ public abstract class EntityMixin implements IESEntity {
      * <h2>⚠️ Why here and not at the tick boundary</h2>
      *
      * <p>{@code MovementComponent.absorbExternalPush} already diffs {@code deltaMovement} across the
-     * tick, and it catches knockback, explosions and fireworks — everything written <i>between</i>
-     * ticks. It could never catch these, because they are written <b>inside the mover's own
+     * tick, and it catches knockback, explosions and fireworks — what other bodies and the server write
+     * <i>between</i> ticks, the server's to decide (doc 54 §9); the world's current is told apart there too,
+     * by {@link #entitystudio$absorbWhatTheCurrentDid}. It could never catch these, because they are written <b>inside the mover's own
      * {@code Entity.move}</b>: the mover published a velocity, vanilla edited it, and the baseline
      * taken afterwards recorded the edit as the mover's own. The push was absorbed into the
      * comparison instead of into the body. Measured: a player in a bubble column <b>sank</b>.
@@ -338,7 +339,43 @@ public abstract class EntityMixin implements IESEntity {
         Entity self = (Entity) (Object) this;
         MovementComponent mover = ESEntityRuntime.drivingMover(self);
         if (mover != null) {
-            mover.absorbBlockPush(self.getDeltaMovement().subtract(before));
+            mover.absorbWorldPush(self.getDeltaMovement().subtract(before));
+        }
+    }
+
+    /**
+     * <b>The current a driven body is in</b> — the one shove from the world that is written <i>between</i> the body's
+     * ticks ({@code baseTick}), where {@code MovementComponent.absorbExternalPush} reads everything else that wrote
+     * there, and everything else is somebody else's: another body, a blow, a blast, which only the server decides. A
+     * current is the world's, the same water on both ends, so it is told apart here, where vanilla writes it, and
+     * handed over as {@link #entitystudio$absorbWhatTheBlocksDid} hands over what the blocks did.
+     *
+     * <p>Without it the client steering a swimmer would take no current at all, since it takes nothing else written
+     * between its ticks, while the server took it as a shove and corrected the client downstream.
+     */
+    @Unique
+    private net.minecraft.world.phys.Vec3 entitystudio$beforeTheCurrent;
+
+    @Inject(method = "updateInWaterStateAndDoFluidPushing", at = @At("HEAD"))
+    private void entitystudio$rememberBeforeTheCurrent(
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        Entity self = (Entity) (Object) this;
+        entitystudio$beforeTheCurrent =
+                com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(self) ? self.getDeltaMovement() : null;
+    }
+
+    @Inject(method = "updateInWaterStateAndDoFluidPushing", at = @At("RETURN"))
+    private void entitystudio$absorbWhatTheCurrentDid(
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        net.minecraft.world.phys.Vec3 before = entitystudio$beforeTheCurrent;
+        if (before == null) {
+            return;
+        }
+        entitystudio$beforeTheCurrent = null;
+        Entity self = (Entity) (Object) this;
+        MovementComponent mover = ESEntityRuntime.drivingMover(self);
+        if (mover != null) {
+            mover.absorbWorldPush(self.getDeltaMovement().subtract(before));
         }
     }
 }

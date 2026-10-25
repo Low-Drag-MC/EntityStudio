@@ -23,11 +23,15 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * {@code Entity.push}, {@code updateFluidHeightAndDoFluidPushing}, {@code onInsideBubbleColumn},
  * and every block that bounces or grabs.
  *
- * <p><b>They share one mechanism</b> — {@code MovementComponent.absorbExternalPush} — so what these
- * tests are really about is that the mechanism is <i>general</i>: three unrelated sources, none of
- * which the mover knows anything about, all landing as a layered move. The knockback case stayed
- * where it was ({@code MovementGameTest}), because its assertion is a comparison against a plain pig
- * and it is now that mechanism's best regression test.
+ * <p><b>They share one mechanism</b> — a one-tick layered move — reached two ways: what the world does
+ * (the blocks a body stands in, the current it swims in) is handed over where vanilla writes it
+ * ({@code MovementComponent.absorbWorldPush}), and everything else written between the body's ticks is
+ * read off the difference ({@code MovementComponent.absorbExternalPush}) — which, for a body a client is
+ * predicting, is the server's alone to decide (doc 54 §9). So what these tests are really about is that
+ * the mechanism is <i>general</i>: unrelated sources, none of which the mover knows anything about, all
+ * landing as a layered move, on the copies they belong to. The knockback case stayed where it was
+ * ({@code MovementGameTest}), because its assertion is a comparison against a plain pig and it is now
+ * that mechanism's best regression test.
  *
  * <p>⚠️ <b>Every one of these compares against a control that is driven too.</b> "The pig moved" is
  * also true of a pig that walked, fell, or was nudged by the one beside it; the only assertion worth
@@ -258,50 +262,143 @@ public final class ExternalPushGameTest {
     }
 
     /**
-     * <b>A copy that runs the solver simulates the push itself</b> — including a client predicting
-     * its own body.
+     * ⭐ <b>A client predicting its own body takes no shove from another body</b> — the server decides those, and puts
+     * them on one of that client's frames (doc 54 §9). The same shove, given the copy nobody predicts, moves it.
      *
-     * <p>⚠️ <b>This used to assert the opposite, and it was wrong twice over.</b> The rule was
-     * "a predicting copy does not guess, it waits for the correction", on the grounds that a guess
-     * the server has not made is a guess the correction has to undo. But a current, a bubble column
-     * or a firework is not a guess: it is the same block, on the same tick, running the same vanilla
-     * method on both sides, and arriving at the same answer is what prediction <i>is</i>. Excluding
-     * it did not make the client cautious — it made the client wrong on purpose and left the
-     * correction to drag it back, which measured as <b>58 blocks of correction in 60 ticks</b> with
-     * a player sinking in a bubble column that was lifting the server's copy.
+     * <p>⚠️ <b>This asserted the opposite until 2026-10-25</b>, on the reasoning that a shove the server decides is
+     * written by server code, so a client-side difference cannot see one. It can: {@code Entity.push} runs on the
+     * client too, from the client's copy of the other body — drawn a tenth of a second late — and the server echoes the
+     * player's own velocity back to it on every hurt. In a boss fight four in five of the corrections were the two ends
+     * shoving the player against two different bosses. The world's shoves are another matter, and every copy takes
+     * those ({@link #aCurrentCarriesAPredictingCopyAsItCarriesTheServers}, {@link #aBubbleColumnLiftsADrivenBody}).
      *
-     * <p>⚠️ <b>And the old test could not have caught the change either way.</b> It asserted
-     * {@code layered.size() == 0} five ticks after the shove — but an absorbed push is a
-     * <i>one-tick</i> layered move, so the list is empty by then whatever the rule is. It passed
-     * before this change and passed after it. Asserting the displacement is what makes it a test:
-     * the body either moved or it did not.
-     *
-     * <p>What a client genuinely cannot predict is a push the <b>server decided</b> from information
-     * the client does not have. Those never reach this path and not by a rule — they are written by
-     * server-side code, so a client-side diff cannot see one.
+     * <p>⚠️ Asserted as displacement: an absorbed push is a one-tick layered move, so a list looked at afterwards is
+     * empty whatever the rule — which is how a test of this once passed under both rules.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPredictingCopySimulatesThePushItself(GameTestHelper helper) {
-        ESGameTestHelpers.buildFloor(helper);
-        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
-        pig.setNoAi(true);
-        CharacterMovementComponent mover = MoverPrefabs.give(pig);
-        for (int i = 0; i < 3; i++) {
-            ESGameTestHelpers.tick(pig);
-        }
-        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
-        double startZ = pig.getZ();
+    public static void aPredictingCopyLeavesAShoveFromAnotherBodyToTheServer(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        var predicting = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0]);
+        predicting.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        double startZ = pigs[0].getZ();
+        double controlZ = pigs[1].getZ();
 
-        pig.push(0.0, 0.0, 0.5);
-        for (int i = 0; i < 5; i++) {
-            ESGameTestHelpers.tick(pig);
-        }
+        pigs[0].push(0.0, 0.0, 0.5);
+        pigs[1].push(0.0, 0.0, 0.5);
+        tickBoth(pigs, 10);
 
-        assertEq(helper, "it owns the body it is driving", true, mover.ownsTarget());
-        double shoved = pig.getZ() - startZ;
-        assertTrue(helper, "and the shove moved it (" + shoved + ")", shoved > 0.5);
+        assertEq(helper, "it owns the body it is driving", true, predicting.ownsTarget());
+        double held = Math.abs(pigs[0].getZ() - startZ);
+        double shoved = pigs[1].getZ() - controlZ;
+        assertTrue(helper, "the copy nobody predicts was shoved (" + shoved + ")", shoved > 0.5);
+        assertTrue(helper, "and the predicting copy was not (" + held + ")", held < 0.05);
         helper.succeed();
+    }
+
+    /**
+     * <b>A current is the world's, and carries a predicting copy as it carries the server's</b> — handed over where
+     * vanilla writes it ({@code EntityMixin}, {@code updateInWaterStateAndDoFluidPushing}) rather than read out of the
+     * difference between ticks, which is everybody else's. And once only: the copy that also reads that difference does
+     * not take the current a second time.
+     *
+     * <p>Two lanes of real flowing water, a source at one end and the stream running down to nothing at the other, held
+     * between walls so it runs one way. ⚠️ Laid as water lies once it has spread, a level a block, so the fluid's own
+     * ticks find nothing to change.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCurrentCarriesAPredictingCopyAsItCarriesTheServers(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        int[] lanes = {1, 5};
+        for (int x : lanes) {
+            for (int z = -1; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x - 1, 2, z), net.minecraft.world.level.block.Blocks.STONE);
+                helper.setBlock(new BlockPos(x + 1, 2, z), net.minecraft.world.level.block.Blocks.STONE);
+            }
+            helper.setBlock(new BlockPos(x, 2, -1), net.minecraft.world.level.block.Blocks.STONE);
+            for (int z = 0; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x, 2, z), net.minecraft.world.level.block.Blocks.WATER.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, z));
+            }
+        }
+        Pig[] pigs = new Pig[lanes.length];
+        for (int i = 0; i < lanes.length; i++) {
+            pigs[i] = ESGameTestHelpers.pig(helper, new BlockPos(lanes[i], 2, 2));
+            pigs[i].setNoAi(true);   // a pig's own float goal jumps it in water
+            MoverPrefabs.give(pigs[i]);
+        }
+        tickBoth(pigs, 3);
+        var predicting = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pigs[0]);
+        predicting.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        double predictingZ = pigs[0].getZ();
+        double serverZ = pigs[1].getZ();
+
+        tickBoth(pigs, 40);
+
+        double carried = pigs[0].getZ() - predictingZ;
+        double carriedOnTheServer = pigs[1].getZ() - serverZ;
+        assertTrue(helper, "the current carried the server's copy (" + carriedOnTheServer + ")",
+                carriedOnTheServer > 0.3);
+        assertTrue(helper, "and the predicting copy (" + carried + ")", carried > 0.3);
+        assertEq(helper, "the same way, taken once on each", (float) carriedOnTheServer, (float) carried, 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A shove the server decides for a body a client steers lands on a frame that client has not run</b> —
+     * Unreal's {@code Schedule Layered Move (Authority)}: two past the newest request the client sent, with no round
+     * trip to wait on here, and not on the frame after it was shoved as it would on a body nobody steers. The client is
+     * sent the same frame, so both ends run it there and neither is corrected.
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShoveOnABodyAClientSteersLandsOnAFrameThatClientHasNotRun(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(
+                    helper.absolutePos(new BlockPos(1, 2, 1)));
+            player.setPos(at.x, at.y, at.z);
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var stream = mover.prediction();
+            for (int seq = 1; seq <= 3; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            // the client is two requests further on than the server has run
+            stream.receive(request(4, player, mover));
+            stream.receive(request(5, player, mover));
+            double startZ = player.getZ();
+
+            player.push(0.0, 0.0, 0.5);
+            for (int frame = 4; frame <= 6; frame++) {
+                stream.tick(mover);
+                assertEq(helper, "frame " + frame + " ran", frame, stream.lastAppliedSeq());
+                assertTrue(helper, "and the shove waited (" + (player.getZ() - startZ) + ")",
+                        Math.abs(player.getZ() - startZ) < 0.05);
+                stream.receive(request(frame + 2, player, mover));
+            }
+            stream.tick(mover);
+            assertEq(helper, "frame 7 ran", 7, stream.lastAppliedSeq());
+            assertTrue(helper, "and on it the shove landed, five heard + two (" + (player.getZ() - startZ) + ")",
+                    player.getZ() - startZ > 0.3);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** A request that asks for nothing, with a claim that agrees with the server: nothing here is about correcting. */
+    private static com.lowdragmc.entitystudio.runtime.movement.MoveBatch request(int seq,
+            net.minecraft.world.entity.Entity body, CharacterMovementComponent mover) {
+        var state = mover.state();
+        return new com.lowdragmc.entitystudio.runtime.movement.MoveBatch(1,
+                java.util.List.of(new com.lowdragmc.entitystudio.core.movement.MoveIntent(seq)),
+                body.getX(), body.getY(), body.getZ(), state.yaw, state.modeId,
+                com.lowdragmc.entitystudio.runtime.movement.MoveBatch.trackOf(state),
+                com.lowdragmc.entitystudio.runtime.movement.MoveBatch.modifiersOf(state));
     }
 
     /**
@@ -310,8 +407,9 @@ public final class ExternalPushGameTest {
      * <p>The other side of the same predicate, and the one that has to stay: a proxy is drawn from
      * the server's frames, which write its {@code deltaMovement} every tick, so it would read every
      * one of them as a shove and push itself. {@code MovementRole.simulates()} is the whole condition
-     * — "does this copy run the solver" — where it used to be "is this copy the server", which
-     * excluded the predicting client for no reason that survived contact with a bubble column.
+     * — "does this copy run the solver" — where it once was "is this copy the server", which excluded
+     * the predicting client from the bubble column too; which shoves a predicting copy takes is now a
+     * question of where they come from ({@link #aPredictingCopyLeavesAShoveFromAnotherBodyToTheServer}).
      *
      * <p>And a shove that reaches a proxy from this side moves it nowhere: the shove is the server's
      * to apply, and it arrives in the frames.
@@ -369,7 +467,7 @@ public final class ExternalPushGameTest {
      * everything in a straight line above this passed.
      *
      * <p>{@code EntityMixin} brackets that one method and hands the difference to
-     * {@code MovementComponent.absorbBlockPush}. Asserted as displacement rather than as a queued
+     * {@code MovementComponent.absorbWorldPush}. Asserted as displacement rather than as a queued
      * move: an absorbed push is a one-tick layered move, so a list checked afterwards is empty
      * whatever the answer — which is exactly how the old prediction test managed to pass under both
      * rules.

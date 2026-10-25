@@ -404,7 +404,7 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * <b>The block a body has just landed on has its say</b> ({@code updateEntityAfterFallOn}): a slime
      * block turns the fall round, a bed turns part of it round, anything else stops it. What it did
-     * <i>beyond</i> stopping the fall goes to the mover as a push ({@code absorbBlockPush}) — the
+     * <i>beyond</i> stopping the fall goes to the mover as a push ({@code absorbWorldPush}) — the
      * solver stops a landing body by itself, and anything more written into {@code deltaMovement}
      * from inside the sweep is otherwise recorded as the mover's own and written over the next tick.
      * Measured before this: a driven pig dropped four blocks onto slime rose 0.0.
@@ -435,7 +435,7 @@ public final class EntityMovementTarget implements IMovementTarget {
         }
         MovementComponent mover = DrivenEntities.drivingMover(entity);
         if (mover != null) {
-            mover.absorbBlockPush(new Vec3(push.x, push.y, push.z));
+            mover.absorbWorldPush(new Vec3(push.x, push.y, push.z));
         }
     }
 

@@ -151,15 +151,17 @@ public final class MoveDebug {
      * happened but <b>what it was</b>: a body walking on flat ground with nothing near it should
      * produce none at all, and when it produces one every tick the difference between what we left
      * and what we found is the whole diagnosis.
+     *
+     * @param verdict what became of it: taken next tick, put on a frame for the driving client, or left to the server
      */
-    static void push(MovementComponent mover, float ourX, float ourY, float ourZ,
+    static void push(MovementComponent mover, String verdict, float ourX, float ourY, float ourZ,
                      float nowX, float nowY, float nowZ) {
         if (traceTicks <= 0) {
             return;
         }
         Entity host = mover.hostEntity();
-        EntityStudio.LOGGER.info("[es][{}] absorbed push: we left {},{},{} and found {},{},{}",
-                host != null && host.level().isClientSide ? "trace client" : "trace server",
+        EntityStudio.LOGGER.info("[es][{}] push {}: we left {},{},{} and found {},{},{}",
+                host != null && host.level().isClientSide ? "trace client" : "trace server", verdict,
                 round(ourX), round(ourY), round(ourZ), round(nowX), round(nowY), round(nowZ));
     }
 

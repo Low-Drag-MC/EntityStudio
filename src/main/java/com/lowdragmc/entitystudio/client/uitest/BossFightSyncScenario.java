@@ -58,7 +58,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li><b>The player's own body, as drawn</b> — the lerp across the tick plus the correction offset, which is what
  *       {@code EntityRenderDispatcherMixin} draws — against where its own simulation went between the two frames, and
  *       each correction's size. What the server corrects is soaked up by that offset as long as no correction is past
- *       what it spends; before, the warps aimed at her guessed copy and the corrections reached 3.9 blocks.</li>
+ *       what it spends; before, the warps aimed at her guessed copy and the corrections reached 3.9 blocks. And how
+ *       seldom it is corrected at all: both ends run one fight — the shoves on frames the client has not run (doc 54
+ *       §9), the aim the client's alone (§10) — so what is left is a handful as she is brought up against it.</li>
  * </ul>
  *
  * <p>⚠️ A frame longer than {@link #HITCH_SECONDS} is not held to it: a client that stalled draws everything — vanilla's
@@ -83,10 +85,20 @@ public class BossFightSyncScenario implements UIScenario {
      * offset for two ticks at once.
      */
     private static final double HITCH_SECONDS = 0.05;
-    /** Past this a correction is not soaked up by the offset but drawn as a jump ({@code MovementComponent.MAX_OFFSET}, with room). */
-    private static final double LARGEST_SMOOTHED_CORRECTION = 1.5;
-    /** Forty-five seconds of this fight drew about six with the targets on the request, and about seventy without. */
-    private static final int MAX_FACING_CORRECTIONS = 25;
+    /**
+     * The largest correction the fight may draw, blocks. ⚠️ Well inside what the offset soaks up
+     * ({@code MovementComponent.MAX_OFFSET}): forty-five seconds of it measured 0.22 with the shoves on the client's
+     * frames and the aim the client's (doc 54 §9, §10), 0.86 with each end aiming for itself, and 1.0 with both ends
+     * shoving the player against two different bosses.
+     */
+    private static final double LARGEST_CORRECTION = 0.6;
+    /**
+     * How many corrections the fight may draw. Measured 4 — all four as she is brought up against the player, before
+     * anybody swings — against 12 with each end aiming for itself and about 56 with both ends shoving.
+     */
+    private static final int MAX_CORRECTIONS = 8;
+    /** Of them, blamed on the facing: measured 0, against 5 with each end aiming for itself and about 70 without the targets on the request. */
+    private static final int MAX_FACING_CORRECTIONS = 3;
 
     private static final KeySpec LIGHT = KeySpec.raw(SnowSwordInput.LIGHT_KEY);
     private static final KeySpec HEAVY = KeySpec.raw(SnowSwordInput.HEAVY_KEY);
@@ -196,11 +208,15 @@ public class BossFightSyncScenario implements UIScenario {
                 return false;
             }
             system.addLooseTag(GameplayTag.of(AresWitherQueenBoss.ENTERED));
-            Vec3 near = sc.player().position().add(0, 0, 5);
+            // ⚠️ Clear of the player, who walks up to her: put down five blocks off, the player was corrected two blocks
+            // back, away from her, as she arrived — before this client had drawn her there — and that was counted
+            // against the fight (measured twice)
+            Vec3 near = sc.player().position().add(0, 0, 8);
             boss.teleportTo(near.x, near.y, near.z);
             return true;
         });
-        s.timeoutMs(20_000).waitUntil("her copy here, drawn from the server's frames", ctx -> {
+        // and a second for whatever arriving next to her settled, before anything is counted
+        s.timeoutMs(20_000).settleMs(1000).waitUntil("her copy here, drawn from the server's frames", ctx -> {
             MovementComponent mover = mover(clientBoss(ctx));
             return mover != null && mover.isInterpolating();
         });
@@ -226,11 +242,13 @@ public class BossFightSyncScenario implements UIScenario {
         s.check("and never moved further between two frames than the server moved her", ctx ->
                 ctx.<Fight>get(FIGHT).bossStepBeyondServer < 1e-3);
         s.check("the player's own body never jumped", ctx -> ctx.<Fight>get(FIGHT).player.jumps == 0);
-        s.check("no correction too big for the offset to soak up", ctx ->
-                ctx.<Fight>get(FIGHT).largestCorrection < LARGEST_SMOOTHED_CORRECTION);
+        // ⭐ What the shoves on the client's frames and the client's aim removed (doc 54 §9, §10): the two ends running
+        // the same fight differently — pushed against two bosses, aimed at two things
+        s.check("hardly corrected at all", ctx -> ctx.<Fight>get(FIGHT).corrections <= MAX_CORRECTIONS);
+        s.check("and never by much", ctx -> ctx.<Fight>get(FIGHT).largestCorrection < LARGEST_CORRECTION);
         // ⭐ What the warp targets on the request removed: the body turning toward her where the two ends had her in
         // different places. With each end resolving its own, ninety seconds of this fight drew 136 of them; with the
-        // client's targets on its request, 13
+        // client's targets on its request, 13; with only the client aiming, none
         s.check("hardly a correction for facing her differently", ctx -> {
             int facing = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.facingCorrections();
             ctx.log("corrections blamed on the facing: " + facing);
@@ -260,6 +278,8 @@ public class BossFightSyncScenario implements UIScenario {
     private static final class Fight {
         final long started;
         final int correctionsBefore;
+        /** How many the fight drew, counted when it ends. */
+        int corrections;
         int lastCorrections;
         double lastCorrectionDistance;
         double largestCorrection;
@@ -281,8 +301,9 @@ public class BossFightSyncScenario implements UIScenario {
         }
 
         void report(TestContext ctx, MovementComponent playerMover) {
-            ctx.log(String.format("%d ticks: player corrected %d times, the largest %.2f blocks", ticks,
-                    playerMover.correctionsApplied() - correctionsBefore, largestCorrection));
+            corrections = playerMover.correctionsApplied() - correctionsBefore;
+            ctx.log(String.format("%d ticks: player corrected %d times, the largest %.2f blocks", ticks, corrections,
+                    largestCorrection));
             ctx.log(String.format("%s as drawn: %d frames, %d moved more than %.2f beyond where it went itself, biggest "
                             + "%.2f (frames past %.0f ms, and frames a correction landed in, not held to it)", player.name,
                     player.frames, player.jumps, JUMP_BLOCKS, player.biggest, HITCH_SECONDS * 1000));
@@ -365,7 +386,7 @@ public class BossFightSyncScenario implements UIScenario {
      * This frame's drawn position against the last frame's carried on by what the simulation itself did between them —
      * vanilla's lerp across the tick. What is left over is the correction offset spending itself; a frame a correction
      * landed in is not read, since there the offset is what hides the correction (and its size is held to
-     * {@link #LARGEST_SMOOTHED_CORRECTION}). One sample per drawn frame — a poll is not a frame.
+     * {@link #LARGEST_CORRECTION}). One sample per drawn frame — a poll is not a frame.
      */
     private static void drawn(TestContext ctx, Drawn drawn, Entity entity, @Nullable MovementComponent mover) {
         int frame = ESFrameDriver.frame();

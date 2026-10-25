@@ -2369,10 +2369,27 @@ public abstract class MovementComponent extends ESComponent
         }
         boolean changed = action.takeBack()
                 ? cancelTravelOf(action.ref())
-                : startMontageTravel(action.ref(), action.position(), action.rate(), action.mix());
+                : startMontageTravel(action.ref(), travelledAt(action.ref(), action.rate(), action.position()),
+                action.rate(), action.mix());
         if (changed) {
             markStateDirty();
         }
+    }
+
+    /**
+     * Where the travel of {@code ref} the body carries has got to, had it gone at {@code rate} from where it started —
+     * what a re-anchor goes on from, on the travel's own clock ({@code MontageClaims.review} says why). Read off the move
+     * itself, which counts every frame it ran, where the claims count server ticks; {@code otherwise} when the body
+     * carries none.
+     */
+    private float travelledAt(String ref, float rate, float otherwise) {
+        var moves = state.layered.moves();
+        for (int i = 0; i < moves.size(); i++) {
+            if (moves.get(i) instanceof MontageRootMotionMove montage && ref.equals(montage.montageRef)) {
+                return montage.startPosition + montage.elapsed * rate;
+            }
+        }
+        return otherwise;
     }
 
     /**
@@ -3632,39 +3649,49 @@ public abstract class MovementComponent extends ESComponent
      * Additive and one tick long — a push adds to whatever the mode decided, and it is an event
      * rather than a force applied over time.
      *
-     * <p><b>Every copy that runs the solver</b> — {@link MovementRole#simulates()} — which is the
-     * server and the client predicting its own player, and not a proxy.
+     * <h2>⭐ Whose shove it is (doc 54 §9)</h2>
+     *
+     * <p>What the <b>world</b> does to the body — the blocks it stands in, the current it swims in — is not here:
+     * {@code EntityMixin} hands those over where vanilla writes them ({@link #absorbWorldPush}), and every copy that
+     * runs the solver takes them, because every such copy sees the same world. What is left in this difference, written
+     * between two of the body's ticks, comes from <b>outside its own simulation</b>: another body walking into it
+     * ({@code Entity.push}), a blow ({@code LivingEntity.knockback}), a blast, a rocket, a trident — and, on the client
+     * steering the body, the server's own velocity echoed back on every hurt ({@code ServerEntity.sendChanges}'s
+     * {@code hurtMarked} branch sends it to the player it belongs to). Each is decided from other bodies, and the only
+     * copy that sees the other bodies as they are is the server's. So:
      *
      * <ul>
-     *   <li>A <b>proxy</b> is drawn from the server's frames ({@code SimulatedBackend}), which
-     *       write its {@code deltaMovement} every tick, so it would read every one of them as a
-     *       push. That is the whole of what this condition excludes.</li>
-     *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was
-     *       shoved. It does not need its own check: {@link #adoptProxyRoleIfNotOurs}, one line
-     *       above the call site, has already demoted any mover that does not own what it is
-     *       attached to. ⚠️ There <i>was</i> an {@code ownsTarget} term here as well and mutation
-     *       testing found it dead — neither half could be removed without the other still passing
+     *   <li><b>The server</b> takes it. For a body a client is steering ({@link #isSteeredByRequests}) it is put on the
+     *       soonest frame that client has not run and the client is told — Unreal's {@code Schedule Layered Move
+     *       (Authority)}, see {@link #scheduleForTheDriver} — so both ends run it on the same frame and neither is
+     *       corrected. Any other body takes it next tick.</li>
+     *   <li><b>The client steering the body</b> ({@link MovementRole#AUTONOMOUS}) takes none of it. It draws every
+     *       other body a tenth of a second late ({@code ProxyTimeline}), so a shove it worked out from where it saw
+     *       the boss is a shove the server, which has the boss where it is, did not make. ⚠️ Measured before this
+     *       rule: four in five of a boss fight's corrections were the two ends shoving the player against two
+     *       different bosses (doc 54 §6).</li>
+     *   <li><b>A proxy</b> runs no solver ({@link #mayAbsorbPushes}): it is drawn from the server's frames, which
+     *       write its {@code deltaMovement} every tick, and it would read every one of them as a push.</li>
+     *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was shoved. It does not
+     *       need its own check: {@link #adoptProxyRoleIfNotOurs}, one line above the call site, has already demoted
+     *       any mover that does not own what it is attached to. ⚠️ There <i>was</i> an {@code ownsTarget} term here as
+     *       well and mutation testing found it dead — neither half could be removed without the other still passing
      *       every test, which is the shape of one condition written twice.</li>
      * </ul>
      *
-     * <h2>⚠️ It used to be {@code role == AUTHORITY}, and that was the bubble-column bug</h2>
+     * <h2>⚠️ The steering client used to take all of it, and before that none</h2>
      *
-     * <p>The argument for excluding a predicting client was that it "does not guess". But a bubble
-     * column is not a guess: it is the same block, on the same tick, running the same vanilla method
-     * on both sides, and reaching the same answer is what prediction <i>is</i>. Excluding it did not
-     * make the client cautious, it made the client <b>wrong on purpose</b> — and then the correction
-     * had to drag it back, which measured as <b>58 blocks of correction in 60 ticks</b> with the
-     * player sinking while the server rose.
+     * <p>None was the bubble-column bug: a column is the same block, on the same tick, running the same vanilla method
+     * on both ends, and refusing it made the client wrong on purpose — <b>58 blocks of correction in 60 ticks</b>, the
+     * player sinking while the server rose. The cure taken was "a copy that simulates takes every shove", on the
+     * reasoning that a push the server decides is written by server code and a client-side difference cannot see it.
+     * That reasoning was wrong twice over — {@code Entity.push} runs on the client, from the client's late copy of the
+     * other body, and the hurt echo reaches the client's own player — and the cure that holds is the split above: the
+     * world's shoves on every copy that simulates, everybody else's on the server.
      *
-     * <p>What a client genuinely cannot predict is a push the <i>server decided</i> from information
-     * the client does not have — combat knockback. Those never appear here, and not by a rule: they
-     * are written into {@code deltaMovement} by server-side code, so a client-side diff cannot see
-     * one. The distinction falls out of where the write happens rather than having to be maintained.
-     *
-     * <p>Which leaves one real obligation on the suppression: every vanilla write to
-     * {@code deltaMovement} that we have <b>reimplemented</b> must actually be suppressed, or the
-     * client will now absorb it as a push. That is what {@code PlayerMixin} and
-     * {@code LocalPlayerMixin} are for, and it is why they use the same predicate this does.
+     * <p>Which leaves one real obligation on the suppression: every vanilla write to {@code deltaMovement} that we have
+     * <b>reimplemented</b> must actually be suppressed, or the server will take it for a shove. That is what
+     * {@code PlayerMixin} and {@code LocalPlayerMixin} are for, and it is why they use the same predicate this does.
      */
     private void absorbExternalPush(Entity entity) {
         if (!mayAbsorbPushes()) {
@@ -3701,31 +3728,101 @@ public abstract class MovementComponent extends ESComponent
         if (dx * dx + dy * dy + dz * dz < PUSH_EPSILON * PUSH_EPSILON) {
             return;
         }
-        MoveDebug.push(this, ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
-                (float) now.x, (float) now.y, (float) now.z);
+        if (role == MovementRole.AUTONOMOUS) {
+            // the server's to decide, and it puts it on one of this copy's frames — see above
+            MoveDebug.push(this, "left to the server", ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
+                    (float) now.x, (float) now.y, (float) now.z);
+            return;
+        }
         // per tick out there, per second in here
-        queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+        var push = com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
                 new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f,
-                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY);
+        int frame = scheduleForTheDriver(push);
+        MoveDebug.push(this, frame == NO_FRAME_YET ? "taken" : "put on frame " + frame,
+                ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z, (float) now.x, (float) now.y, (float) now.z);
+        if (frame == NO_FRAME_YET) {
+            queueLayeredMove(push);
+        }
     }
 
     /**
-     * A shove written by a block the body is standing in, handed over by {@code EntityMixin} at the
-     * one moment it can be told apart from everything else vanilla does inside {@code Entity.move}.
+     * <b>Puts a shove the server decided on onto the soonest frame the client steering this body has not run</b>, and
+     * tells that client — Unreal's {@code Schedule Layered Move (Authority)} ({@code ChaosMoverBlueprintLibrary.h:73-86}):
+     * both ends run it on that frame, so the client is not corrected for a shove it could not have seen coming.
      *
-     * <p>The same channel as {@link #absorbExternalPush} — an additive, one-tick layered move — for
-     * the same reason: a replayed tick is reproduced from a snapshot, a {@code MoveInput} and the
-     * world, and a velocity written in from the side is in none of them.
+     * <p>⚠️ <b>Which frame is ours, not Unreal's.</b> Unreal puts an authority's event a fixed
+     * {@code EventSchedulingMinDelaySeconds} ahead, 0.3 by default ({@code ChaosMoverBackend.cpp:459-487}), because
+     * its proxies resimulate on the same frames and every client's round trip has to fit inside it. Ours are drawn
+     * from the server's frames and simulate nothing, so only the steering client has to be in time, and its own round
+     * trip is the whole of the wait: a shove lands as late as vanilla's own knockback packet would have, a tenth of a
+     * second in single player, rather than three tenths — and never later than Unreal's three tenths, which is
+     * {@link #eventSchedulingMinDelay}, as the scheduling a script asks for still is.
      *
-     * <p>Gated the same way, too: {@link #pushedByTheWorld} is the author's switch, and a copy that
-     * does not run the solver is told the answer rather than working one out.
-     *
-     * @param push the difference the blocks made, per tick, in world space
+     * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with — no client steering, no frame
+     *         run yet, or a full queue — and the shove is this copy's alone, next tick
      */
-    public void absorbBlockPush(Vec3 push) {
+    private int scheduleForTheDriver(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove push) {
+        if (role != MovementRole.AUTHORITY || !isSteeredByRequests() || lastSimFrame == NO_FRAME_YET
+                || !(hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver)) {
+            return NO_FRAME_YET;
+        }
+        int frame = soonestFrameItsDriverHasNotRun(driver);
+        long origin = nextAuthorityOrigin++;
+        if (!scheduled.schedule(origin, frame, push)) {
+            return NO_FRAME_YET;
+        }
+        MoveNetwork.sendScheduled(driver, origin, frame, null, push);
+        return frame;
+    }
+
+    /**
+     * The soonest of this body's frames that the client steering it can still run on time if it is told now.
+     *
+     * <p>Counted from the newest request it has sent, which is the frame it had run when it last said anything: it
+     * runs one frame for every tick this takes to reach it — a round trip, since that request was sent half of one
+     * ago — and it may be part-way through one more when this arrives. Two frames past what it last sent in single
+     * player. Never sooner than the next frame this copy runs. One that arrives late anyway is put in its place by a
+     * replay ({@link #applyReceivedScheduled}) — still not a correction.
+     *
+     * <p>⚠️ <b>Never later than Unreal would put it</b> — {@link #eventSchedulingMinDelay} past the frame this copy last
+     * ran. Both numbers it is counted from are the client's to say: the round trip is its answer to the keep-alive, and
+     * the newest request is whatever number it last sent. A client that said a request a thousand frames on, or answered
+     * the keep-alive late, would otherwise have every blow it was dealt put where it never arrives.
+     */
+    private int soonestFrameItsDriverHasNotRun(net.minecraft.server.level.ServerPlayer driver) {
+        int heard = prediction.newestHeard();
+        int from = heard == ServerPrediction.NONE_HEARD ? lastSimFrame : Math.max(lastSimFrame, heard);
+        int roundTrip = (int) Math.ceil(Math.max(0, driver.connection.latency()) / 50.0);
+        return (int) Math.min((long) from + roundTrip + 2, (long) lastSimFrame + schedulingDelayFrames());
+    }
+
+    /**
+     * <b>A shove the world gave the body</b> — handed over by {@code EntityMixin} where vanilla writes it, the one
+     * place it can be told apart from everything else: what the blocks it stands in do inside {@code Entity.move}
+     * ({@code checkInsideBlocks}), what the block it lands on does ({@code EntityMovementTarget.landOn}), and the
+     * current it is in ({@code updateInWaterStateAndDoFluidPushing}, between ticks).
+     *
+     * <p>The same channel as {@link #absorbExternalPush} — an additive, one-tick layered move — for the same reason: a
+     * replayed tick is reproduced from a snapshot, a {@code MoveInput} and the world, and a velocity written in from
+     * the side is in none of them.
+     *
+     * <p>⭐ <b>Taken by every copy that simulates, the client steering the body included</b>: the world is the same on
+     * both ends, so the same shove on the same frame is what prediction <i>is</i> — where a shove from another body is
+     * the server's alone ({@link #absorbExternalPush}). And counted as this body's own velocity from here on, so the
+     * difference read at the next tick does not take a current for a second, foreign shove.
+     *
+     * <p>Gated the same way: {@link #pushedByTheWorld} is the author's switch, and a copy that does not run the solver
+     * is told the answer rather than working one out.
+     *
+     * @param push the difference the world made, per tick, in world space
+     */
+    public void absorbWorldPush(Vec3 push) {
         if (!mayAbsorbPushes()) {
             return;
         }
+        // ours from here: the next tick's difference is everything else that wrote since
+        ourLastVelocity.add((float) push.x, (float) push.y, (float) push.z);
         if (push.lengthSqr() < PUSH_EPSILON * PUSH_EPSILON) {
             return;
         }
@@ -4406,8 +4503,10 @@ public abstract class MovementComponent extends ESComponent
      * <b>The tick's warp targets are the ones its request carries</b>, when it carries any
      * ({@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}): on the steering client the
      * ones it resolved, on its replays the same, on the server running its requests the client's as
-     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock#hold} takes them — each held to this
-     * side's own of the same name, by as far as the body it follows went since the frame the client drew it at.
+     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock#hold} takes them — held to this side's own of
+     * the same name by as far as the body it follows went since the frame the client drew it at, to the body it follows
+     * when this side has none, and to where this side's body would let go of it ({@code Judge.letsGo}, its switch-off
+     * conditions; a place nothing here can let go of is not taken at all).
      *
      * <p>⚠️ <b>Stricter than Unreal</b>, which takes the client's targets as they come: a client could otherwise
      * warp its body toward any point it liked.
@@ -4449,6 +4548,19 @@ public abstract class MovementComponent extends ESComponent
                         at[1] = followed.getY();
                         at[2] = followed.getZ();
                         return true;
+                    }
+
+                    @Override
+                    public boolean letsGo(com.lowdragmc.entitystudio.core.warp.WarpTarget target) {
+                        var warping = warpComponent;
+                        return warping != null && warping.switchOffConditions().wouldCancel(target, env.position,
+                                state.yaw, warpLocator(host));
+                    }
+
+                    @Override
+                    public boolean bounds(String name) {
+                        var warping = warpComponent;
+                        return warping != null && warping.switchOffConditions().canLetGo(name);
                     }
                 }, heldTargets);
         if (MoveDebug.logCorrections && !heldTargets.equals(asked.targets)) {

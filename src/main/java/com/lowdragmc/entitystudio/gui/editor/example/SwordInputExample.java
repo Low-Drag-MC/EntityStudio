@@ -810,9 +810,10 @@ public final class SwordInputExample {
         NodeModel jump = InputExample.montageFunction(model, "montageJumpToSection", montages.light(), 760, y);
         wire(model, lightRequest, EventParams.portId(1), jump, "sectionName");
         wire(model, which, "trueExec", jump, "trigger");
-        // ⚠️ Aimed here too, by the server's own search: the client's target was its prediction, and
-        // the one the component replicates back — to every client, the predicting one included — is
-        // this one. A client cannot lunge onto anything the server did not find near it.
+        // ⚠️ Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
+        // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes the
+        // server's, and one the server did not find is taken only on a body the server has where the client says.
+        // The snow sword's moves look on the steering client alone instead (ComboGraphs.aim, doc 54 §10).
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
         NodeModel serveLight = InputExample.playMontage(model, montages.light(), 1980, y + 200);
         wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");

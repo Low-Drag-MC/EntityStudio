@@ -42,8 +42,11 @@ import java.util.List;
  * ({@code MotionWarpingIntentBlock}, Unreal Mover's {@code FMoverMotionWarpingInputs}), because the
  * client draws the bodies its targets follow a few frames behind the server, and two ends resolving
  * their own warped toward two places. The server holds each one to its own of the same name — no
- * further off than the body it follows can have gone since — so a target is still not a way to ask
- * the server to move you anywhere you like ({@code MotionWarpingIntentBlock.hold}).
+ * further off than the body it follows can have gone since — to the body it follows when it has
+ * none, and to where this body would let go of it (its switch-off conditions; a place nothing here
+ * can let go of is not taken), so a target is still not a way to ask the server to move you anywhere
+ * you like ({@code MotionWarpingIntentBlock.hold}). A move that aims on the steering client alone —
+ * the snow sword's (doc 54 §10) — leaves the server's copy of these with nothing of its own.
  *
  * <h2>Following targets are read every tick</h2>
  *

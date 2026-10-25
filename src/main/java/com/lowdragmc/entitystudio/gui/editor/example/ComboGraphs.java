@@ -619,13 +619,13 @@ final class ComboGraphs {
      *
      * <pre>
      * Sequence ─1─► Remove Warp Target(target, face, way) ─► Extract Root Motion From Animation(montage, 0, lands by)
-     *               ─► aimed = false
-     *          ─2─► Branch(|Last Input Vector| > threshold AND Dot(key, facing) < cos(ahead cone))
+     *               ─► aimed = false ─► Add Switch Off Condition(target, face, way: give up past) — on every copy
+     *          ─2─► Is Locally Controlled
+     *                 yes: Branch(|Last Input Vector| > threshold AND Dot(key, facing) < cos(ahead cone))
      *                 yes: along the key  — Branch(Nearest Entity(where it lands, radius).found)
      *                                          yes: Add Or Update Warp Target From Entity(target, follow,
      *                                                   stop short: min(stop short, how far it is))
-     *                                               ─► give up past ─► the same for face, no offset ─► give up past
-     *                                               ─► aimed = true
+     *                                               ─► the same for face, no offset ─► aimed = true
      *                                          no:  Add Or Update Warp Target From Location And Yaw(way,
      *                                                   where it lands, To Rotation(key).yaw) ─► aimed = true
      *                 no:  along the facing — the same, but with nothing found it plays as drawn
@@ -634,7 +634,8 @@ final class ComboGraphs {
      * </pre>
      *
      * <p>Unreal's own idiom, as the sword example's ({@code SwordInputExample.aim}): the ability sets the target before
-     * the montage plays and the windows do the rest; both copies of the ability aim, each in its own world (doc 34 Q1).
+     * the montage plays and the windows do the rest; the copy the body is steered from aims, and the server warps by
+     * what that copy put in its requests (below).
      * ⚠️ The key with nothing found still sets a target — the point it would land at, that way, under its own name —
      * so the move goes the way it was asked to; the facing with nothing found sets none, and the move plays as drawn.
      * ⚠️ A key within the ahead cone is no direction: it walks the body forward, and with the mouse it steers the move —
@@ -652,11 +653,14 @@ final class ComboGraphs {
      * chained move aims before the move it cuts has ended, so an On End that took the targets away would take the new
      * move's. A target left over from the last move does nothing — no window of a montage not playing reads it.
      *
-     * <p>⚠️ <b>Each copy reads its own key</b> to pick what it aims at: the server's is the last input of the client's
-     * it has run, a tick behind. A key pressed in the same tick as the button can be the client's and not yet the
-     * server's, and the two copies pick two ways. What the body then warps toward is the client's pick, held to the
-     * server's own of the same name (doc 54 — the warp targets ride the request since 2026-10-25, overturning doc 34
-     * Q1): a pick of the same thing goes the client's way, one too far from the server's goes the server's.
+     * <p>⭐ <b>Only the copy the body is steered from looks</b> — Unreal's way with an aim, whose result the server takes
+     * rather than finding its own (doc 54 §10, the user's ruling of 2026-10-25, "客户端瞄、服务端用"). The steering
+     * client's pick rides the request it simulated with, and is what the server warps by
+     * ({@code MotionWarpingIntentBlock.hold}); a body no player steers is steered from the server, and looks there.
+     * ⚠️ Each copy used to look for itself, and they picked two ways: the server read the last input of the client's
+     * it had run, a tick behind, and had the enemy where it was rather than where the client drew it — measured, all
+     * eight of a forty-five second fight's aim corrections. What a pick is let go of at — the give-up — is put on the
+     * three names first, on every copy, and the server holds the client's pick to it.
      *
      * @return the sequence; what follows goes on its third pin ({@code PortIds.out(3)})
      */
@@ -682,10 +686,20 @@ final class ComboGraphs {
         setInputConstant(travel, "startTime", 0f);
         setInputConstant(travel, "endTime", aim.landsBy());
         wire(model, last, lastPin, travel, "trigger");
-        setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
+        NodeModel unaimed = setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
         NodeModel reach = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(x + 640, y + 600));
         wire(model, travel, MemberNodes.RESULT, reach, "in");
+
+        // ⭐ Where each of the three is let go of, on every copy, before anything is looked for: the steering client's
+        // own aim is held to it, and so is the client's aim on the server, which looks for nothing of its own
+        // (MotionWarpingIntentBlock.hold). ⚠️ The give-up for the place too, not the travel to it: a client can already
+        // pick any body that near to go for, so a tighter bound on a place guards nothing — and the bound a server holds
+        // a pick to is the last aim's until its own copy of this move aims, a frame or two after the client's, which
+        // for a place bounded by the travel would be a lunge's worth too short whenever a dash followed a jab
+        NodeModel bounded = letGoPast(model, unaimed, "next", aim.target(), aim.giveUp(), x + 1440, y - 120);
+        bounded = letGoPast(model, bounded, "next", aim.face(), aim.giveUp(), x + 1680, y - 120);
+        letGoPast(model, bounded, "next", aim.way(), aim.giveUp(), x + 1920, y - 120);
 
         // what is asked for: the movement key, read as the press is — across the ground, so a key that only asks to
         // rise or sink (flying) is no way to aim
@@ -725,8 +739,14 @@ final class ComboGraphs {
                 new Vector2f(x + 1040, y + 300));
         wire(model, held, "out", asked, PortIds.in(1));
         wire(model, aside, "out", asked, PortIds.in(2));
+        // ⭐ Looked for where the body is steered from and nowhere else — Unreal's way with an aim, whose result the
+        // server takes rather than finding its own (doc 54 §10). The steering client puts what it found in the request
+        // it simulated with; a body no player steers is steered here, and looks here
+        NodeModel steered = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes
+                .IsLocallyControlled.class, new Vector2f(x + 120, y));
+        wire(model, sequence, PortIds.out(2), steered, "trigger");
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(x + 240, y));
-        wire(model, sequence, PortIds.out(2), which, "in");
+        wire(model, steered, "trueExec", which, "in");
         wire(model, asked, "out", which, "cond");
 
         lookAlong(model, which, "trueExec", along, reach, aim, true, x + 800, y);
@@ -788,8 +808,8 @@ final class ComboGraphs {
                 new Vector2f(x + 1400, y + 240));
         wire(model, stop, "out", offset, "x");
 
-        NodeModel carried = lockOn(model, found, "trueExec", nearest, aim.target(), offset, aim, x + 240, y);
-        NodeModel faced = lockOn(model, carried, "next", nearest, aim.face(), null, aim, x + 720, y);
+        NodeModel carried = lockOn(model, found, "trueExec", nearest, aim.target(), offset, x + 240, y);
+        NodeModel faced = lockOn(model, carried, "next", nearest, aim.face(), null, x + 720, y);
         setFlag(model, faced, AIMED_VAR, true, x + 1200, y);
         if (orThere) {
             NodeModel way = addNode(model,
@@ -808,13 +828,13 @@ final class ComboGraphs {
 
     /**
      * {@code Add Or Update Warp Target From Entity(name, the thing found, follow, offset along the line back to the
-     * body)} then {@code Add Switch Off Condition(name, farther than give up ⇒ cancel)}.
+     * body)} — what it is let go of at was put on the name before anything was looked for ({@link #letGoPast}).
      *
      * @param offset a node whose {@code out} is the offset, or null for none
-     * @return the switch-off node, to go on from its {@code next}
+     * @return the node, to go on from its {@code next}
      */
     private static NodeModel lockOn(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel nearest,
-                                    String name, @Nullable NodeModel offset, Aim aim, float x, float y) {
+                                    String name, @Nullable NodeModel offset, float x, float y) {
         NodeModel add = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
                 "addOrUpdateWarpTargetFromEntity", new Vector2f(x, y));
         setInputConstant(add, "name", name);
@@ -825,18 +845,28 @@ final class ComboGraphs {
         }
         wire(model, nearest, "out", add, "entity");
         wire(model, from, fromPin, add, "trigger");
+        return add;
+    }
+
+    /**
+     * {@code Add Switch Off Condition(name, farther than distance across the ground ⇒ cancel)}.
+     *
+     * @return the add, to go on from its {@code next}
+     */
+    private static NodeModel letGoPast(CustomGraphModelImpl model, NodeModel from, String fromPin, String name,
+                                       float distance, float x, float y) {
         NodeModel tooFar = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
                 "createSwitchOffDistanceCondition", new Vector2f(x, y + 120));
         setInputConstant(tooFar, "effect", com.lowdragmc.entitystudio.core.warp.SwitchOffEffect.CANCEL_WARPING);
         setInputConstant(tooFar, "operator", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Op.GREATER_THAN);
         setInputConstant(tooFar, "axes", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Axes.IGNORE_VERTICAL);
-        setInputConstant(tooFar, "distance", aim.giveUp());
-        NodeModel giveUp = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+        setInputConstant(tooFar, "distance", distance);
+        NodeModel letGo = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
                 "addSwitchOffCondition", new Vector2f(x + 240, y));
-        setInputConstant(giveUp, "targetName", name);
-        wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
-        wire(model, add, "next", giveUp, "trigger");
-        return giveUp;
+        setInputConstant(letGo, "targetName", name);
+        wire(model, tooFar, MemberNodes.RESULT, letGo, "condition");
+        wire(model, from, fromPin, letGo, "trigger");
+        return letGo;
     }
 
     /**
@@ -885,6 +915,10 @@ final class ComboGraphs {
      * leaves the facing where it was. Unreal's own lever is the character's
      * {@code bAllowPhysicsRotationDuringAnimRootMotion}, flipped by gameplay; a play's own setting keeps it with the
      * play, predicted with it, rather than on a component both copies would have to flip in step.
+     *
+     * <p>⚠️ Only the copy that aims knows: the server's copy of a player's move looks for nothing (doc 54 §10), so its
+     * play turns as the move's own setting says, and the lock reaches the server with the travel the client asked for —
+     * {@code MontageClaims} takes the stricter of the two turns.
      */
     static NodeModel aimedTurn(CustomGraphModelImpl model, VariableDeclarationModelBase aimed,
                                com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn otherwise,

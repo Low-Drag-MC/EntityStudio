@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
@@ -18,7 +19,9 @@ import java.util.function.Predicate;
  *
  * <ul>
  *   <li>under no key, or a key whose play is another montage — refused;</li>
- *   <li>the rate is always the server play's, and so is how it mixes in ({@link RootMotionMix});</li>
+ *   <li>the rate is always the server play's, and so is how it mixes in ({@link RootMotionMix#mixMode}) — and the
+ *       turn is the stricter of the play's and the client's ({@link #held}): a client may lock itself, as an aimed
+ *       move does on the client that aimed it, and may not unlock what the server's play locks;</li>
  *   <li>the position has to be within {@link #POSITION_TOLERANCE} of the server play's.</li>
  * </ul>
  *
@@ -93,6 +96,8 @@ final class MontageClaims {
     private float position;
     private float rate;
     private RootMotionMix mix = RootMotionMix.DEFAULT;
+    /** How the client's own START said it mixes in — what the play's is {@link #held} to. */
+    private RootMotionMix claimed = RootMotionMix.DEFAULT;
     private boolean pending;
     private int age;
     private int orphaned;
@@ -120,7 +125,7 @@ final class MontageClaims {
             return refuse(Refusal.OTHER_MONTAGE);
         }
         if (play != null && agrees(play, claim.startPosition)) {
-            begin(claim, play.rate(), play.mix(), false);
+            begin(claim, play.rate(), held(play.mix(), claim.mix()), false);
             confirmed++;
             strict = false;
             return play.rate();
@@ -131,8 +136,34 @@ final class MontageClaims {
         // not borne out yet: on the client's word, no faster than the montage's own pace — and
         // mixed in as it says, until the play turns up to say otherwise (review)
         float provisional = play != null ? play.rate() : Math.max(-1f, Math.min(1f, claim.playRate));
-        begin(claim, provisional, play != null ? play.mix() : claim.mix(), true);
+        begin(claim, provisional, play != null ? held(play.mix(), claim.mix()) : claim.mix(), true);
         return provisional;
+    }
+
+    /**
+     * <b>How a claimed travel mixes in</b>: as the server's play does, turning no more freely than either side says.
+     *
+     * <p>⚠️ The turn is not simply the play's, because on a client-steered body the play's turn can be made of a
+     * decision only the client makes: an aimed move locks its turning on the copy that found something to aim at
+     * ({@code ComboGraphs.aimedTurn}), and only the steering client aims (doc 54 §10). Taken as the play has it, the
+     * server ran the lunge with the body free to turn while the client ran it locked — measured, the travel restarted a
+     * tick behind and the two ends parted (doc 54 §10, 2026-10-25). Locking is the client's to ask; unlocking is not.
+     */
+    static RootMotionMix held(RootMotionMix play, RootMotionMix claim) {
+        return new RootMotionMix(play.mixMode(), stricter(play.turn(), claim.turn()));
+    }
+
+    /** The turn that lets the mode turn the body least: locked, then the mover's own rule, then allowed. */
+    private static RootMotionTurn stricter(RootMotionTurn a, RootMotionTurn b) {
+        return strictness(a) >= strictness(b) ? a : b;
+    }
+
+    private static int strictness(RootMotionTurn turn) {
+        return switch (turn) {
+            case LOCKED -> 2;
+            case MOVER_SETTING -> 1;
+            case ALLOWED -> 0;
+        };
     }
 
     /** How the START {@link #admit} last let through mixes in — the server play's, or the client's word while it waits. */
@@ -158,6 +189,7 @@ final class MontageClaims {
         position = claim.startPosition;
         rate = runningRate;
         mix = runningMix;
+        claimed = claim.mix();
         pending = waiting;
         age = 0;
         orphaned = 0;
@@ -188,15 +220,22 @@ final class MontageClaims {
         Play play = server.find(key);
         age++;
         if (pending) {
-            if (play != null && play.ref().equals(ref) && agrees(play, position + age * TICK * rate)) {
+            float travelled = position + age * TICK * rate;
+            if (play != null && play.ref().equals(ref) && agrees(play, travelled)) {
                 pending = false;
                 confirmed++;
-                if (play.rate() != rate || !play.mix().equals(mix)) {
-                    // borne out at another pace, or mixed in another way, than it ran at: from
-                    // here, as the play has it
+                RootMotionMix played = held(play.mix(), claimed);
+                if (play.rate() != rate || !played.equals(mix)) {
+                    // Borne out at another pace, or mixed in another way, than it ran at: on from where the travel
+                    // has got to, as the play has it. ⚠️ The travel's place, not the play's: the play runs on this
+                    // side's clock and started when its RPC was read, a tick or two after the request that started
+                    // the travel — re-anchored there, the server's travel ran that far behind the client's for the
+                    // rest of the montage (doc 54 §10). Where the travel has got to at the play's pace is where the
+                    // client's is, which ran at it from the start; the mover reads it off the travel itself.
+                    float from = position + age * TICK * play.rate();
                     rate = play.rate();
-                    mix = play.mix();
-                    return new Action(ref, false, play.position(), rate, key, null, mix);
+                    mix = played;
+                    return new Action(ref, false, from, rate, key, null, mix);
                 }
                 return null;
             }

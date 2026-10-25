@@ -127,21 +127,53 @@ class MontageClaimsTest {
         assertEquals(0, claims.cancelled());
     }
 
-    /** Borne out, but the play goes at another pace than the provisional one: re-anchored at the play's. */
+    /**
+     * Borne out, but the play goes at another pace than the provisional one — a play faster than the montage's own,
+     * which the provisional run is held below: re-anchored at the play's pace, on from where the travel has got to at
+     * it, which is where the client's travel is. ⚠️ Not where the server's play is: that started when its RPC was
+     * read, here a tick after the request, and anchored there the server's travel ran a tick behind the client's for
+     * the rest of the montage (doc 54 §10).
+     */
     @Test
-    void aProvisionalStartBorneOutAtAnotherPaceIsReanchoredAtThePlays() {
-        admit(start(REF, 0f, 1f, 9));
+    void aProvisionalStartBorneOutAtAnotherPaceIsReanchoredOnTheTravelsOwnClock() {
+        admit(start(REF, 0f, 1.5f, 9));
         reviewTicks(2);
-        plays.put(9, new MontageClaims.Play(REF, 2 * TICK, 0.5f));
+        // the play turns up a tick behind the travel
+        plays.put(9, new MontageClaims.Play(REF, TICK * 1.5f, 1.5f));
 
         MontageClaims.Action action = reviewTicks(1);
 
         assertNotNull(action);
         assertFalse(action.takeBack());
         assertEquals(REF, action.ref());
-        assertEquals(0.5f, action.rate(), 0f, "the play's pace");
-        assertEquals(2 * TICK + 0.5f * TICK, action.position(), 1e-5f, "from where the play is now");
+        assertEquals(1.5f, action.rate(), 0f, "the play's pace");
+        assertEquals(3 * TICK * 1.5f, action.position(), 1e-5f,
+                "three ticks at the play's pace from where the travel started, not the play's 2 ticks' worth");
         assertEquals(1, claims.confirmed());
+    }
+
+    /**
+     * ⭐ <b>A client may lock its own turning, as an aimed move does on the copy that aimed it</b> — the turn is the
+     * stricter of the claim's and the play's. The server's play of an aimed move is made by a copy that does not aim,
+     * so it locks nothing (doc 54 §10); taken as the play has it, the server's travel turned freely under the client's
+     * locked one, and restarted to do so.
+     */
+    @Test
+    void aClaimLockingItsTurnKeepsItWhereThePlayWouldLetItTurn() {
+        RootMotionMix locked = new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED);
+        plays.put(7, new MontageClaims.Play(REF, 0f, 1f,
+                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING)));
+        admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 7, locked));
+        assertEquals(locked, claims.admittedMix(), "borne out on arrival: locked as the client locked it");
+        assertNull(reviewTicks(40), "and nothing to restart");
+
+        // the same, its play arriving after it: borne out without a restart
+        admit(new MontageMoveIntentBlock().start(REF, 0f, 1f, 9, locked));
+        reviewTicks(2);
+        plays.put(9, new MontageClaims.Play(REF, 2 * TICK, 1f,
+                new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.ALLOWED)));
+        assertNull(reviewTicks(1), "a play that lets it turn does not unlock it");
+        assertEquals(2, claims.confirmed());
     }
 
     /** How the travel mixes in is the play's too — a client cannot unlock a finisher by saying so. */

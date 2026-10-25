@@ -117,6 +117,42 @@ class SwitchOffConditionsTest {
         assertFalse(conditions.remove("paused"));
     }
 
+    /**
+     * <b>Whether a body would let go of a target, asked without letting go</b> — what a server holds the steering
+     * client's aim to ({@code MotionWarpingIntentBlock.hold}): a {@code Cancel Warping} condition that holds there, and
+     * nothing else; nothing is cancelled, frozen or marked by asking.
+     */
+    @Test
+    void wouldLetGoIsAskedWithoutLettingGo() {
+        SwitchOffConditions conditions = new SwitchOffConditions();
+        conditions.add("Target", new DistanceCondition(SwitchOffEffect.CANCEL_WARPING,
+                DistanceCondition.Op.GREATER_THAN, DistanceCondition.Axes.IGNORE_VERTICAL, 12f));
+        conditions.add("Target", new DistanceCondition(SwitchOffEffect.PAUSE_WARPING,
+                DistanceCondition.Op.GREATER_THAN, DistanceCondition.Axes.ALL, 1f));
+        conditions.add("Target", new ScriptCondition(SwitchOffEffect.CANCEL_WARPING, "stop"));
+
+        conditions.add("Paused", new DistanceCondition(SwitchOffEffect.PAUSE_WARPING,
+                DistanceCondition.Op.GREATER_THAN, DistanceCondition.Axes.ALL, 1f));
+        // judged once for real, so what asking would mark has something to overwrite
+        WarpTargetSet near = new WarpTargetSet();
+        near.addOrUpdate(WarpTarget.at("Target", 0.5f, 0f, 0f));
+        conditions.evaluate(near, ORIGIN, 0f, EntityLocator.NONE, null);
+        java.util.List<SwitchOffConditions.Judged> before = conditions.judged();
+
+        assertFalse(conditions.wouldCancel(WarpTarget.at("Target", 11f, 40f, 0f), ORIGIN, 0f, EntityLocator.NONE),
+                "eleven across the ground, whatever the height: kept — and a pause is no letting go");
+        assertTrue(conditions.wouldCancel(WarpTarget.at("Target", 13f, 0f, 0f), ORIGIN, 0f, EntityLocator.NONE),
+                "thirteen: let go of");
+        assertFalse(conditions.wouldCancel(WarpTarget.at("Way", 13f, 0f, 0f), ORIGIN, 0f, EntityLocator.NONE),
+                "a name with no conditions: kept");
+        assertEquals(3, conditions.of("Target").size(), "nothing was removed by asking");
+        assertEquals(before, conditions.judged(), "nor marked");
+
+        assertTrue(conditions.canLetGo("Target"), "a Cancel Warping on it: something can let go of it");
+        assertFalse(conditions.canLetGo("Paused"), "a pause alone cannot");
+        assertFalse(conditions.canLetGo("Way"), "nor nothing");
+    }
+
     @Test
     void aConditionMayMeasureAgainstAnotherEntity() {
         WarpTargetSet targets = new WarpTargetSet();

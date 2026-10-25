@@ -21,12 +21,14 @@ import java.util.List;
  * <b>What the world does to a body its own mover is driving</b> — on a real client, which is the only
  * place these two questions have a different answer than they do on a server.
  *
- * <p>Two things a player reported, and one structural reason they might be the same thing:
- * {@code MovementComponent.absorbExternalPush} — the channel every shove reaches a driven body
- * through — is gated on {@code role == AUTHORITY}, and <b>a player's own copy is
- * {@code AUTONOMOUS}</b>. So on the client nothing the world does is ever absorbed; the player is
- * supposed to find out from the server's correction. Every existing test of that channel is a
- * GameTest, where the player <i>is</i> the authority, so none of them can see this.
+ * <p>Two things a player reported, and one structural reason they might have been the same thing:
+ * {@code MovementComponent.absorbExternalPush} — then the channel every shove reached a driven body
+ * through — was gated on {@code role == AUTHORITY}, and <b>a player's own copy is
+ * {@code AUTONOMOUS}</b>. So on the client nothing the world did was ever absorbed; the player was
+ * supposed to find out from the server's correction. Every test of that channel was a GameTest,
+ * where the player <i>is</i> the authority, so none of them could see this. (Today the world's
+ * shoves go through {@code absorbWorldPush} on every copy that simulates, and the rest are the
+ * server's — doc 54 §9.)
  *
  * <p>⚠️ This scenario exists to <b>reproduce</b> first. Reading the code gives a plausible story for
  * both symptoms and this project has a scar from acting on plausible stories — the climbing chain

@@ -89,6 +89,12 @@ public final class ServerPrediction {
     /** The move the entity last simulated, which is the one a correction would be about. */
     private int lastAppliedSeq = -1;
 
+    /** What {@link #newestHeard()} answers before a request of this session has arrived. */
+    public static final int NONE_HEARD = Integer.MIN_VALUE;
+
+    /** The newest request this session has heard, simulated or not. */
+    private int newestHeard = NONE_HEARD;
+
     /** Simulation earned and not yet spent, in ticks. Starts at zero: no spending time not yet taken. */
     private int credit;
 
@@ -219,6 +225,7 @@ public final class ServerPrediction {
             int newest = Integer.MIN_VALUE;
             for (MoveIntent move : batch.moves()) {
                 newest = Math.max(newest, move.seq());
+                newestHeard = Math.max(newestHeard, move.seq());
                 if (move.seq() <= lastAppliedSeq) {
                     continue;   // already simulated; one of the redundant copies
                 }
@@ -281,6 +288,18 @@ public final class ServerPrediction {
     }
 
     /**
+     * The newest request heard from the client, simulated or not — the frame it had run when it last said anything,
+     * which is what a frame it has not run yet is counted from ({@code MovementComponent.soonestFrameItsDriverHasNotRun}).
+     *
+     * @return {@link #NONE_HEARD} before this session's first request
+     */
+    public int newestHeard() {
+        synchronized (this) {
+            return newestHeard;
+        }
+    }
+
+    /**
      * Which of the client's predictions the requests belong to — see {@link MoveBatch#session}. The
      * numbers mean something only within one.
      */
@@ -298,6 +317,7 @@ public final class ServerPrediction {
         pending.clear();
         claims.clear();
         lastAppliedSeq = -1;
+        newestHeard = NONE_HEARD;
         everCorrected = false;
         lastCorrectionSeq = 0;
         credit = 0;

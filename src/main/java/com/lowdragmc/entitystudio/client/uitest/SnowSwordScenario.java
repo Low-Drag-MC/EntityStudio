@@ -1013,7 +1013,8 @@ public class SnowSwordScenario implements UIScenario {
                 ctx.put(AIM_FROM, new double[]{ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw()});
                 HeldKeys.left(ctx.mc().player);
             });
-            // ⚠️ the key a moment ahead of the press, so the server has it too when its copy of the move aims
+            // ⚠️ the key a moment ahead of the press, as a player's comes: the press reads the key the body is already
+            // walking with (the server's copy no longer aims — it takes this client's pick, doc 54 §10)
             g.settleMs(AIM_KEY_AHEAD_MS).step("tap the side button", ctx -> ClientKeys.hold(SKILL, 1f));
             g.settleMs(100).step("let go of everything", ctx -> release(ctx));
             watch(g, "the dash is through", ctx -> position(ctx, "Skill1") > 0.85f);
@@ -1070,7 +1071,7 @@ public class SnowSwordScenario implements UIScenario {
                 return ids != null && ids.stream().allMatch(id -> ctx.mc().level.getEntity(id) != null);
             });
             if (key != null) {
-                // ⚠️ a moment ahead of the press, so the server has the key too when its copy of the move aims
+                // ⚠️ a moment ahead of the press, as a player's comes (the server's copy takes this client's pick)
                 g.step("hold the key", ctx -> key.accept(ctx.mc().player));
                 g.settleMs(AIM_KEY_AHEAD_MS).step("and press", ctx -> ClientKeys.hold(press, 1f));
             } else {

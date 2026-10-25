@@ -103,6 +103,25 @@ public abstract class PlayerMixin {
     }
 
     /**
+     * <b>A blow one player strikes another stays struck on the server</b> when the one struck is a driven body.
+     *
+     * <p>{@code Player.attack} knocks a struck player back, sends that player its velocity and then puts the server's
+     * copy back as it was ({@code Player.java:1341-1345}): vanilla leaves the knockback to the struck player's client.
+     * A client steering a driven body takes no shove it did not work out from its own world — the server decides those
+     * and puts them on one of its frames ({@code MovementComponent.absorbExternalPush}, doc 54 §9) — so with the server's
+     * copy put back, the blow moved nobody on either end. Left in place, the server's mover takes it as the shove it is.
+     */
+    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void entitystudio$theBlowStaysStruck(net.minecraft.world.entity.Entity target, Vec3 before,
+                                                Operation<Void> original) {
+        if (target != (Object) this && DrivenEntities.isDriven(target)) {
+            return;
+        }
+        original.call(target, before);
+    }
+
+    /**
      * <b>A driven player's stance is its mover's, whatever the shift key says.</b>
      *
      * <p>{@code Player.updatePlayerPose} decides between standing, crouching, swimming and

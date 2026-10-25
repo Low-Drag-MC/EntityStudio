@@ -22,9 +22,28 @@ class MotionWarpingIntentBlockTest {
     private record Body(double x, double travel) {
     }
 
-    /** A server with these bodies, by entity id, on the z = 0 line. */
+    /** A server with these bodies, by entity id, on the z = 0 line, whose own body lets go of nothing. */
     private static MotionWarpingIntentBlock.Judge server(Map<Integer, Body> bodies) {
+        return server(bodies, Double.POSITIVE_INFINITY);
+    }
+
+    /**
+     * The same, its own body standing at the origin and letting go of any target further from it than {@code letGoAt}
+     * — a give-up distance, as {@code SwitchOffConditions.wouldCancel} answers one; with an infinite one it has nothing
+     * to let go of anything at ({@code SwitchOffConditions.canLetGo}).
+     */
+    private static MotionWarpingIntentBlock.Judge server(Map<Integer, Body> bodies, double letGoAt) {
         return new MotionWarpingIntentBlock.Judge() {
+            @Override
+            public boolean letsGo(WarpTarget target) {
+                return Math.hypot(target.x(), target.z()) > letGoAt;
+            }
+
+            @Override
+            public boolean bounds(String name) {
+                return Double.isFinite(letGoAt);
+            }
+
             @Override
             public double margin(int entityId) {
                 Body body = bodies.get(entityId);
@@ -128,9 +147,9 @@ class MotionWarpingIntentBlockTest {
     }
 
     /**
-     * <b>A target the server has none of yet is the client's only on the body it follows</b>: within the margin and an
-     * offset's worth of where the server has that body — else dropped, not trusted; and one the client claims follows
-     * nothing is dropped outright.
+     * <b>A target the server has none of is the client's only on the body it follows</b> — what the steering client
+     * aimed at, which only it looks for: within the margin and an offset's worth of where the server has that body,
+     * else dropped, not trusted.
      */
     @Test
     void aTargetTheServerHasNoneOfIsHeldToItsBody() {
@@ -146,9 +165,45 @@ class MotionWarpingIntentBlockTest {
 
         MotionWarpingIntentBlock.hold(set(following("Target", 8, 19.0)), ours, judge, out);
         assertNull(out.find("Target"), "a body the server does not have: dropped");
+    }
 
-        MotionWarpingIntentBlock.hold(set(WarpTarget.at("Way", 30, 0, 0, 0f)), ours, judge, out);
-        assertNull(out.find("Way"), "a fixed place the server has no answer for: dropped");
+    /**
+     * ⭐ <b>A place the client aimed at is taken as it says, as far as the body would go for it</b> (doc 54 §10) — the
+     * way a key asked for, where nothing was found to go for. It used to be dropped, there being nothing to hold it to,
+     * and that put the two ends of a lunge on two headings whenever only the server found something. Where the body has
+     * nothing to let go of a target of that name at, it still is: held to nothing, it would carry the body anywhere.
+     */
+    @Test
+    void aPlaceIsTheClientsAsFarAsTheBodyWouldGoForIt() {
+        WarpTargetSet ours = new WarpTargetSet();
+        WarpTargetSet out = new WarpTargetSet();
+
+        MotionWarpingIntentBlock.hold(set(WarpTarget.at("Way", 3, 0, 4, 37f)), ours, server(Map.of(), 6.0), out);
+        WarpTarget way = out.find("Way");
+        assertNotNull(way, "five blocks off, the body goes as far as six for it: taken");
+        assertEquals(3.0, way.x(), 0.0);
+        assertEquals(37f, way.yaw(), 0f);
+
+        MotionWarpingIntentBlock.hold(set(WarpTarget.at("Way", 30, 0, 0, 0f)), ours, server(Map.of(), 6.0), out);
+        assertNull(out.find("Way"), "thirty blocks off: past where the body lets go, dropped");
+
+        MotionWarpingIntentBlock.hold(set(WarpTarget.at("Way", 3, 0, 4, 37f)), ours, server(Map.of()), out);
+        assertNull(out.find("Way"), "and a place nothing here can let go of, however near: dropped");
+    }
+
+    /** <b>Whatever the client's target, it goes no further than the body would go for one</b> — ours stands, if any. */
+    @Test
+    void aTargetPastWhereTheBodyLetsGoIsNotTheClients() {
+        MotionWarpingIntentBlock.Judge judge = server(Map.of(7, new Body(20.0, 2.0)), 10.0);
+        WarpTargetSet out = new WarpTargetSet();
+
+        MotionWarpingIntentBlock.hold(set(following("Target", 7, 19.0)), new WarpTargetSet(), judge, out);
+        assertNull(out.find("Target"), "beside its body, but its body nineteen blocks out and let go at ten: dropped");
+
+        // ours 8.1 out, theirs 10.6: within the margin of ours, but past where the body lets go
+        WarpTargetSet ours = set(following("Target", 7, 9.5));
+        MotionWarpingIntentBlock.hold(set(following("Target", 7, 12.0)), ours, judge, out);
+        assertEquals(9.5 - 1.4, out.find("Target").x(), 1e-6, "ours");
     }
 
     /** <b>A target only the server has is not the tick's</b>: the client simulated without it. */

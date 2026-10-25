@@ -202,6 +202,48 @@ public final class SwitchOffConditions {
         });
     }
 
+    /**
+     * <b>Whether this body would let go of {@code target} where it stands</b> — a {@code CANCEL_WARPING} condition on
+     * its name holds there — asked without judging anything: nothing is cancelled, latched or marked. What a server
+     * holds a target the steering client picked to: no further than the move goes for one, as its author put it
+     * ({@code MotionWarpingIntentBlock.hold}). Script conditions are not asked — a server does not run the client's
+     * scripts on its targets.
+     */
+    public boolean wouldCancel(WarpTarget target, Vector3d owner, float ownerYaw, EntityLocator locator) {
+        Attached attached = byTarget.get(target.name());
+        if (attached == null) {
+            return false;
+        }
+        double[] other = new double[4];
+        for (SwitchOffCondition condition : attached.conditions) {
+            if (condition.effect != SwitchOffEffect.CANCEL_WARPING || !condition.isValid()) {
+                continue;
+            }
+            ConditionContext ctx = contextFor(condition, target, owner, ownerYaw, locator, null, other);
+            if (ctx != null && condition.check(ctx)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether anything on the target of that name can let go of it at all — a valid {@code CANCEL_WARPING} condition:
+     * what a server holds a place the steering client picked to, a place being bounded by nothing else.
+     */
+    public boolean canLetGo(String targetName) {
+        Attached attached = byTarget.get(targetName);
+        if (attached == null) {
+            return false;
+        }
+        for (SwitchOffCondition condition : attached.conditions) {
+            if (condition.effect == SwitchOffEffect.CANCEL_WARPING && condition.isValid()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Nullable
     private static ConditionContext contextFor(SwitchOffCondition condition, WarpTarget target, Vector3d owner,
                                                float ownerYaw, EntityLocator locator,
