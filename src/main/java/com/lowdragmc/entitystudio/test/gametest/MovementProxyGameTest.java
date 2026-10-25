@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -13,9 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -27,22 +26,21 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 /**
  * <b>Somebody else's mover, seen from here.</b>
  *
- * <p>What a copy that is not simulating anything reads instead of guessing: the replicated velocity
- * it carries forward, the floor state it is told about, the host it watches rather than pushes, and
- * where it stops guessing when nobody confirms it.
+ * <p>A copy that is not simulating anything is <b>told</b>: drawn as the server had it at a frame of
+ * the one timeline every watched body is on ({@code ProxyTimeline}, Unreal's interpolated simulated
+ * proxy) — the position, the velocity, the floor and the mode all that frame's — and never guessed
+ * past what it was told. A mover that only watches its host reads the host instead and pushes
+ * nothing.
  *
- * <p>This file used to hold the server half of client prediction as well — a mock player remotely
- * driving a {@code studio_entity}. That case does not exist any more: a player drives their own
- * body, and a prefab is what makes that body a fox. The pipeline those tests covered
- * ({@code ServerPrediction}) survives and is <b>uncovered</b> until the input milestone gives it a
- * real client; see {@code docs/design/21}.
+ * <p>⚠️ These run on the GameTest server, where a proxy is made by hand: a client copy is the same
+ * class taking the same path, but a client is not something a GameTest has. What arrives is what a
+ * real message carries ({@link ESGameTestHelpers#tellProxy}).
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementProxyGameTest {
 
     private MovementProxyGameTest() {
     }
-
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
@@ -51,114 +49,137 @@ public final class MovementProxyGameTest {
         return entity;
     }
 
-
-
-    /**
-     * The queue of requests waiting on this entity's mover, made if this is the first.
-     *
-     * <p>There is no driver here any more, and that is the point: what a client asked for is state
-     * on the mover, like Unreal's {@code FNetworkPredictionData_Server_Character}. Who is allowed to
-     * ask is a question for whatever owns the connection, and asking it does not belong to movement.
-     */
-
-    /** Whether the server and the client disagree about where this entity ended up. */
-    @Nullable
-
-    /**
-     * <b>A proxy reads the replicated velocity, and carries the body forward with it.</b>
-     *
-     * <p>This is what a client's copy of an entity somebody else is driving does. The number is not
-     * new and not extra: {@code EntityMovementTarget} already writes it to {@code deltaMovement}
-     * every tick and vanilla already broadcasts it, because {@code studio_entity} is not on
-     * {@code EntityType.trackDeltas}'s exclusion list.
-     *
-     * <p><b>The moving half replaced a version that deliberately moved nothing</b>, on the reasoning
-     * that vanilla's interpolation already owned the position and a second thing pushing it would
-     * fight. Measured, that reasoning cost 150 ms: interpolation alone can only ever sit behind the
-     * position it was given. Now the drift covers the ground and the interpolation corrects it, and
-     * what is left is the transport delay. See {@link SimulatedBackend}.
-     *
-     * <p>Asserted as "moved by the replicated delta", not "moved a bit": the whole claim is that the
-     * guess is the server's own per-tick displacement rather than an approximation of it.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aProxyCarriesTheReplicatedVelocityForward(GameTestHelper helper) {
-        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+    /** The entity's mover made a proxy of the body it drives, and settled as one by a tick. */
+    private static CharacterMovementComponent watched(GameTestHelper helper, StudioEntity entity) {
         CharacterMovementComponent mover = entity.movement();
         mover.setRole(MovementRole.SIMULATED);
         mover.setBackend(SimulatedBackend.INSTANCE);
+        mover.tickMovement();
+        assertTrue(helper, "a proxy of a body its mover drives is drawn from the server's frames",
+                mover.isInterpolating());
+        return mover;
+    }
 
-        // what the server's own sweep would have set, and what vanilla replicates
-        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
-        double startZ = entity.getZ();
-        double startX = entity.getX();
+    /**
+     * <b>A watched body is drawn as the server had it at the timeline's frame</b> — two behind the
+     * newest it heard — with that frame's velocity and facing, and the next tick the next frame.
+     *
+     * <p>Nothing of this copy's own goes into it: input pushed in locally is dropped, as a proxy is
+     * not steered from here.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWatchedBodyIsDrawnAsTheServerHadItAtTheTimelinesFrame(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = watched(helper, entity);
+        Vec3 start = entity.position();
+        long base = ESGameTestHelpers.clearFrame(entity.level());
+        ProxyTimeline timeline = null;
+        for (int n = 0; n < 6; n++) {
+            double z = start.z + 0.2 * n;
+            timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + n, said -> {
+                said.setLocationWorld(start.x, start.y, z);
+                said.velocity.set(0f, 0f, 4f);
+                said.yaw = 30f;
+            });
+        }
+        timeline.advance();
+        assertTrue(helper, "the timeline runs two frames behind the newest it heard, at " + (timeline.frame() - base),
+                timeline.frame() == base + 5 - ProxyTimeline.DESIRED_FRAMES);
 
         mover.addInputVector(1f, 0f, 0f);   // a proxy is not steered from here; this must be dropped
         mover.tickMovement();
-
-        assertEq(helper, "the velocity is the replicated one, per second", 4.0f,
-                mover.state().velocity.z, 1e-4f);
-        assertEq(helper, "and horizontal speed agrees", 4.0f, mover.horizontalSpeed(), 1e-4f);
-        assertEq(helper, "one tick of it must have been travelled", 0.2f,
-                (float) (entity.getZ() - startZ), 1e-6f);
+        long frame = timeline.frame();
+        assertEq(helper, "drawn where the server had it at that frame", (float) (start.z + 0.2 * (frame - base)),
+                (float) entity.getZ(), 1e-6f);
         assertEq(helper, "and nothing sideways, which is where the local intent pointed",
-                0f, (float) (entity.getX() - startX), 1e-9f);
+                (float) start.x, (float) entity.getX(), 1e-9f);
+        assertEq(helper, "with that frame's velocity, per second", 4f, mover.state().velocity.z, 1e-6f);
+        assertEq(helper, "and the entity's motion, per tick", 0.2f, (float) entity.getDeltaMovement().z, 1e-6f);
+        assertEq(helper, "and that frame's facing", 30f, mover.yaw(), 1e-6f);
 
+        timeline.advance();
         mover.tickMovement();
-        assertEq(helper, "and local intent must not have been banked for later", 4.0f,
-                mover.state().velocity.z, 1e-4f);
-        assertEq(helper, "a second tick carries it a second time", 0.4f,
-                (float) (entity.getZ() - startZ), 1e-6f);
+        assertEq(helper, "the next tick, the next frame", (float) (start.z + 0.2 * (frame + 1 - base)),
+                (float) entity.getZ(), 1e-6f);
         helper.succeed();
     }
 
     /**
-     * <b>A guess stops being made once nobody is confirming it.</b>
+     * <b>Out of frames, a watched body stays at the newest — it is not carried on past it.</b>
      *
-     * <p>Carrying a velocity forward is estimation while the thing being estimated keeps saying
-     * where it is, and invention once it stops. A connection that stalls would otherwise walk the
-     * drawn body out of the world at four blocks a second and leave it there, and the first packet
-     * back would arrive as a teleport across everything it invented.
-     *
-     * <p>The velocity is zeroed along with the motion, and that is the half worth asserting
-     * separately: a body standing still with a run cycle playing under it is a worse lie than a body
-     * standing still, and the animation reads {@code horizontalSpeed()} rather than the position.
+     * <p>Unreal's interpolation never extrapolates: "if we under run an interpolation buffer we just
+     * use latest state ('cap at 100%')". The copy this replaced carried a body on by its last velocity
+     * for ten ticks and then stopped it, and the first packet back took it all back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aProxyStopsGuessingWhenNobodyConfirmsIt(GameTestHelper helper) {
+    public static void aWatchedBodyHoldsTheNewestFrameRatherThanGoingPastIt(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        CharacterMovementComponent mover = entity.movement();
-        mover.setRole(MovementRole.SIMULATED);
-        mover.setBackend(SimulatedBackend.INSTANCE);
-        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
-        double startZ = entity.getZ();
-
-        // ten ticks is the allowance, and all ten of them still move it
-        for (int i = 0; i < 10; i++) {
+        CharacterMovementComponent mover = watched(helper, entity);
+        Vec3 start = entity.position();
+        long base = ESGameTestHelpers.clearFrame(entity.level());
+        ProxyTimeline timeline = null;
+        for (int n = 0; n < 3; n++) {
+            double z = start.z + 0.2 * n;
+            timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + n, said -> {
+                said.setLocationWorld(start.x, start.y, z);
+                said.velocity.set(0f, 0f, 4f);
+            });
+        }
+        for (int i = 0; i < 6; i++) {
+            timeline.advance();
             mover.tickMovement();
         }
-        double travelled = entity.getZ() - startZ;
-        assertTrue(helper, "it must still be estimating throughout the allowance, got " + travelled,
-                travelled > 1.9);
-        double stoppedAt = entity.getZ();
+        assertTrue(helper, "the timeline waits at the newest frame, at " + (timeline.frame() - base),
+                timeline.frame() == base + 2);
+        assertEq(helper, "and the body with it, where the server last had it", (float) (start.z + 0.4),
+                (float) entity.getZ(), 1e-6f);
 
-        for (int i = 0; i < 5; i++) {
-            mover.tickMovement();
-        }
-        assertEq(helper, "and past the allowance it must stop rather than invent",
-                0f, (float) (entity.getZ() - stoppedAt), 1e-6f);
-        assertEq(helper, "with the velocity given up too, so nothing downstream animates a run",
-                0f, mover.horizontalSpeed(), 1e-6f);
-
-        // and a position arriving starts it again, which is what makes this a pause and not a death
-        mover.notePositionReplicated();
-        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
-        double before = entity.getZ();
+        // and the next frame heard carries it on from there
+        timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + 3, said -> {
+            said.setLocationWorld(start.x, start.y, start.z + 0.6);
+            said.velocity.set(0f, 0f, 4f);
+        });
+        timeline.advance();
         mover.tickMovement();
-        assertEq(helper, "being told where it is starts the estimate again", 0.2f,
-                (float) (entity.getZ() - before), 1e-6f);
+        assertEq(helper, "and goes on when the next one comes", (float) (start.z + 0.6), (float) entity.getZ(), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A body the server put more than five blocks away is drawn there, not slid there</b> —
+     * Unreal's teleport threshold for an interpolated body; a step of an ordinary size is lerped as
+     * every drawn body is.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportIsDrawnThereRatherThanSlidThere(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = watched(helper, entity);
+        Vec3 start = entity.position();
+        long base = ESGameTestHelpers.clearFrame(entity.level());
+        ProxyTimeline timeline = null;
+        double[] at = {0.0, 0.0, 0.0, 0.3, 12.3};
+        for (int n = 0; n < at.length; n++) {
+            double z = start.z + at[n];
+            timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), base + n, said ->
+                    said.setLocationWorld(start.x, start.y, z));
+        }
+        timeline.advance();   // at base + 2
+        mover.tickMovement();
+
+        entity.setOldPosAndRot();   // what vanilla does at the start of every entity tick
+        timeline.advance();
+        mover.tickMovement();
+        assertEq(helper, "an ordinary step is drawn from where it was", (float) start.z, (float) entity.zo, 1e-6f);
+        assertEq(helper, "to where it is now", (float) (start.z + 0.3), (float) entity.getZ(), 1e-6f);
+
+        entity.setOldPosAndRot();
+        timeline.advance();
+        mover.tickMovement();
+        assertEq(helper, "a teleport is where it went", (float) (start.z + 12.3), (float) entity.getZ(), 1e-6f);
+        assertEq(helper, "and drawn there, with nothing to slide from", (float) entity.getZ(), (float) entity.zo, 1e-6f);
         helper.succeed();
     }
 
@@ -171,10 +192,9 @@ public final class MovementProxyGameTest {
      * differencing an interpolated position.
      *
      * <p>What that mover must not do is move the pig, which is already being moved by its own AI on
-     * the server and by vanilla's interpolation on every client. Carrying the replicated velocity
-     * forward was added for {@code StudioEntity}, where the mover <i>is</i> what decides the position;
-     * applied to a mounted host it is a second thing pushing the same body, and the symptom is an
-     * entity travelling at roughly twice the speed its legs are animating at. Nothing throws.
+     * the server and by vanilla's interpolation on every client — a second thing pushing the same
+     * body, and the symptom is an entity travelling at roughly twice the speed its legs are animating
+     * at. Nothing throws.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -213,76 +233,32 @@ public final class MovementProxyGameTest {
         assertTrue(helper, "the tree really does carry one", mounted != null);
         assertEq(helper, "and it is a proxy, because the body is not its to move",
                 MovementRole.SIMULATED, mounted.role());
+        assertTrue(helper, "one that watches its host rather than drawing frames", !mounted.isInterpolating());
         assertEq(helper, "which still reads what the host is doing, per second", 4.0f,
                 mounted.horizontalSpeed(), 1e-4f);
         helper.succeed();
     }
 
     /**
-     * A guess cannot walk through a wall.
-     *
-     * <p>The drift goes through the ordinary sweep — {@code Entity.move(MoverType.SELF, …)} — for the
-     * same reason everything else here does: whatever stops the server stops this copy, at the same
-     * place, without either of them having to be told about the other. An extrapolation that ignored
-     * collision would put the drawn body inside the wall for as long as the guess lasted and then
-     * yank it out, which is precisely the artefact that gives client-side prediction its bad name.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aGuessCannotWalkThroughAWall(GameTestHelper helper) {
-        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        helper.setBlock(new BlockPos(1, 2, 3), Blocks.STONE);
-        helper.setBlock(new BlockPos(1, 3, 3), Blocks.STONE);
-        CharacterMovementComponent mover = entity.movement();
-        mover.setRole(MovementRole.SIMULATED);
-        mover.setBackend(SimulatedBackend.INSTANCE);
-
-        double wallFace = helper.absolutePos(new BlockPos(1, 2, 3)).getZ();
-        for (int i = 0; i < 9; i++) {
-            entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));   // the server still says "forward"
-            mover.tickMovement();
-        }
-
-        assertTrue(helper, "it must have set off, got " + entity.getZ(),
-                entity.getZ() > helper.absolutePos(new BlockPos(1, 2, 1)).getZ());
-        assertTrue(helper, "and stopped at the wall rather than inside it, front face at "
-                        + (entity.getZ() + entity.getBbWidth() / 2) + " vs wall at " + wallFace,
-                entity.getZ() + entity.getBbWidth() / 2 <= wallFace + 1e-6);
-        helper.succeed();
-    }
-
-    /**
      * <b>A proxy is told about the ground; it does not read vanilla's copy of it.</b>
      *
-     * <p>{@code onGround} does ride in every movement packet, and taking it from there is what this
-     * used to do. The problem is <i>when</i>: {@code ServerLevel.tick()} runs {@code ChunkMap.tick()}
-     * — where vanilla broadcasts position, rotation and {@code onGround} — <b>before</b> it ticks the
-     * entities that the mode and the ground normal come out of. So vanilla's answer is one tick older
-     * than the two values it would be read beside, and a landing seen as "walking, not grounded" for
-     * a tick is a blend that pops.
+     * <p>{@code onGround} does ride in every movement packet. The problem is <i>when</i>:
+     * {@code ServerLevel.tick()} runs {@code ChunkMap.tick()} — where vanilla broadcasts position,
+     * rotation and {@code onGround} — <b>before</b> it ticks the entities that the mode and the ground
+     * normal come out of. So vanilla's answer is one tick older than the two values it would be read
+     * beside, and a landing seen as "walking, not grounded" for a tick is a blend that pops.
      *
-     * <p>All three now arrive on the mover's own channel, from one tick. The one that could not have
-     * come from anywhere else is the normal: before this, {@code SimulatedBackend} allocated the
-     * floor block by writing {@code grounded} into it, which defeated the "no floor state, assume
-     * straight up" fallback — so every proxy in the game reported a <b>zero vector</b> as the
-     * direction of the ground it was standing on, and {@code Get Ground Normal} read it.
+     * <p>All three arrive on the mover's own channel, in one frame. The one that could not have come
+     * from anywhere else is the normal: a proxy that allocated the floor block by writing
+     * {@code grounded} into it defeated the "no floor state, assume straight up" fallback, and every
+     * proxy in the game reported a <b>zero vector</b> as the direction of the ground under it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aProxyIsToldAboutTheGroundRatherThanReadingVanillas(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 3, 1));
-        CharacterMovementComponent mover = entity.movement();
-        mover.setRole(MovementRole.SIMULATED);
-        mover.setBackend(SimulatedBackend.INSTANCE);
-
-        // what the authority's tick produced when it landed: three facts, one tick
-        CharacterMovementComponent authority = new CharacterMovementComponent();
-        authority.settleState();
-        authority.state().modeId = MovementModes.WALKING;
-        authority.state().block(CharacterMoveBlock.TYPE).land(1f);
-        var schema = authority.stateSchema();
-        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
-        schema.write(authority, schema.netMask(), wire);
+        CharacterMovementComponent mover = watched(helper, entity);
+        Vec3 at = entity.position();
 
         // start it where a real proxy starts: nothing on this side ever runs a mode, so the only
         // way the floor state can be anything but empty is that it arrived. Without this the test
@@ -291,58 +267,70 @@ public final class MovementProxyGameTest {
         assertEq(helper, "a proxy that has been told nothing has no floor under it", 0f,
                 mover.groundNormal(new Vector3f()).y(), 1e-6f);
 
-        // vanilla still says airborne, because its packet was assembled a tick earlier
+        // what the authority's tick produced when it landed: three facts, one frame — while vanilla
+        // still says airborne, because its packet was assembled a tick earlier
         entity.setOnGround(false);
-        schema.read(mover, schema.netMask(),
-                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        long frame = ESGameTestHelpers.clearFrame(entity.level());
+        ProxyTimeline timeline = ESGameTestHelpers.tellProxy(mover, entity.level(), frame, said -> {
+            said.setLocationWorld(at.x, at.y, at.z);
+            said.modeId = MovementModes.WALKING;
+            said.block(CharacterMoveBlock.TYPE).land(1f);
+        });
+        timeline.advance();
         mover.tickMovement();
 
         assertTrue(helper, "grounded because it was told, not because vanilla had caught up yet",
                 mover.isGrounded());
-        assertEq(helper, "in the mode that came from the same tick", MovementModes.WALKING,
+        assertEq(helper, "in the mode that came from the same frame", MovementModes.WALKING,
                 mover.modeId());
         Vector3f normal = mover.groundNormal(new Vector3f());
         assertEq(helper, "standing on a real direction rather than a zero vector", 1f, normal.y(),
                 0.02f);
 
         // and it stays told: a later tick must not quietly overwrite it from the older source
+        timeline.advance();
         mover.tickMovement();
         assertTrue(helper, "which survives the next tick", mover.isGrounded());
         helper.succeed();
     }
 
     /**
-     * An autonomous copy ignores the position vanilla is interpolating toward.
+     * <b>Vanilla's position packet moves no driven body</b> — not the one steering it, and not one
+     * watching it.
      *
-     * <p>It computed its own this tick; the server's is a round trip old. Applying both means the
-     * body is dragged backwards every time a movement packet lands, which reads as the entity
-     * fighting the player. Corrections arrive on their own channel carrying the move they refer to,
-     * and a position with no sequence attached cannot be told from one that has been superseded.
+     * <p>An autonomous copy computed its own position this tick; the server's is a round trip old,
+     * and applying it drags the body backwards every time a packet lands. A watching copy is drawn
+     * from the server's frames, which the packet is a frame older than. What the packet still carries
+     * that nothing of ours does is where the body is <b>looking</b>, and a watching copy eases toward
+     * that over the steps it asks for.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anAutonomousCopyIgnoresTheInterpolationTarget(GameTestHelper helper) {
+    public static void vanillasPositionPacketMovesNoDrivenBody(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         entity.movement().assumeRole(MovementRole.AUTONOMOUS);
         double startZ = entity.getZ();
+        entity.setYRot(0f);
+        entity.setXRot(0f);
 
-        entity.lerpTo(entity.getX(), entity.getY(), startZ + 10.0, 0f, 0f, 3);
+        entity.lerpTo(entity.getX(), entity.getY(), startZ + 10.0, 90f, 30f, 3);
         for (int i = 0; i < 5; i++) {
             entity.movement().clientLerpStep(entity);
         }
-
-        assertEq(helper, "a stale target must not drag an autonomous body",
+        assertEq(helper, "a stale position must not drag an autonomous body",
                 0f, (float) (entity.getZ() - startZ), 1e-9f);
+        assertEq(helper, "nor turn the look it is steering", 0f, entity.getYRot(), 1e-6f);
 
-        // and it starts obeying again the moment it stops being the one deciding — immediately,
-        // because a copy with a mover is placed where the server says rather than eased toward it
         entity.movement().assumeRole(MovementRole.SIMULATED);
-        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 3);
-        assertEq(helper, "a proxy takes the server's position at once",
-                1f, (float) (entity.getZ() - startZ), 1e-6f);
-        entity.movement().clientLerpStep(entity);
-        assertEq(helper, "and the interpolation does not then drag it somewhere else",
-                1f, (float) (entity.getZ() - startZ), 1e-6f);
+        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 90f, 30f, 3);
+        assertEq(helper, "a watching copy does not take it either",
+                0f, (float) (entity.getZ() - startZ), 1e-9f);
+        for (int i = 0; i < 3; i++) {
+            entity.movement().clientLerpStep(entity);
+        }
+        assertEq(helper, "but it does look where the packet says, in the steps it asked for", 90f,
+                entity.getYRot(), 1e-4f);
+        assertEq(helper, "pitch included", 30f, entity.getXRot(), 1e-4f);
         helper.succeed();
     }
 

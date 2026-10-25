@@ -124,6 +124,14 @@ public final class ESStateWire {
      *         this copy is behind and should ask for the whole thing again
      */
     public static boolean apply(List<ESComponent> slots, ESStateBytes in) {
+        return apply(slots, in, ProxyTimeline.NONE);
+    }
+
+    /**
+     * The same, for a message the server says is true at {@code frame} — which each component that
+     * took a slot is told once it has read it ({@link ESComponent#stateReceived}).
+     */
+    public static boolean apply(List<ESComponent> slots, ESStateBytes in, long frame) {
         int header = in.varInt();
         boolean full = (header & 1) != 0;
         int count = header >>> 1;
@@ -137,9 +145,11 @@ public final class ESStateWire {
             if (component == null) {
                 complete = false;
             } else {
-                int frame = in.pushLimit(length);
-                readSlot(component, full, in, slotIndex);
-                in.popLimit(frame);
+                int limit = in.pushLimit(length);
+                if (readSlot(component, full, in, slotIndex)) {
+                    component.stateReceived(frame);
+                }
+                in.popLimit(limit);
             }
             // trusted or not, the length is the frame: a component that read the wrong number of
             // bytes must not shift every slot after it
@@ -162,11 +172,12 @@ public final class ESStateWire {
         }
     }
 
-    private static void readSlot(ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
+    /** @return whether the component took the slot */
+    private static boolean readSlot(ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
         if (!component.acceptsState()) {
             // predicting these values itself; see ESComponent.acceptsState. Stepped over by its
             // frame, so the components after it are unaffected
-            return;
+            return false;
         }
         ESStateSchema<ESComponent> schema = component.stateSchema();
         if (full) {
@@ -179,9 +190,10 @@ public final class ESStateWire {
                 EntityStudio.LOGGER.error("[es] slot {} ({}) was written with {} fields whose shape "
                                 + "this build does not share — skipping it rather than decoding it "
                                 + "into the wrong fields", slotIndex, component.type(), fieldCount);
-                return;
+                return false;
             }
         }
         schema.read(component, in.varLong(), in);
+        return true;
     }
 }

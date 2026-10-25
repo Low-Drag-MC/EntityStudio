@@ -200,14 +200,14 @@ public class StudioEntity extends Entity implements StudioBodied {
 
     // ---- client-side smoothing: NOT HERE ANY MORE ----
     //
-    // Taking a replicated position is `EntityMixin.lerpTo` and `LivingEntityMixin.lerpTo`; spending
-    // it is `ESEntityTicker.smoothProxy`. All three apply to every entity rather than to this class.
+    // Keeping vanilla's replicated position off a driven body is `EntityMixin.lerpTo` and
+    // `LivingEntityMixin.lerpTo`; drawing a watched body is `MovementComponent.presentReplicated`, from
+    // the server's frames; spending a correction's offset is `ESEntityTicker.smoothProxy`. All of them
+    // apply to every entity rather than to this class.
     //
     // ⚠️ Keeping a copy here was not merely redundant — it was the reason the generic path was never
     // written. A mover is a component on a prefab, so a *player* wearing a character is the ordinary
-    // case, and on every watching client that player's mover was never told where the server said it
-    // was: `drift` stopped guessing, `SimulatedBackend` zeroed the velocity, and a third party saw an
-    // idle animation slide past at running speed with nothing logged. See EntityMixin.
+    // case, and on every watching client that player's mover was drawn by a path only this class had.
 
     // ---- server-side behaviour
 

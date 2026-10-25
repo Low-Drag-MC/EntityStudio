@@ -541,6 +541,42 @@ public final class ESGameTestHelpers {
     }
 
     /**
+     * <b>Tells a watched copy what the server's mover said at {@code frame}</b>, the way a message
+     * arrives: an authority's state as {@code said} leaves it, written as the broadcast is (its
+     * {@code NET} fields), read into {@code proxy} and filed under the frame — and the frame heard by
+     * the level's timeline, which is what the copy is drawn from.
+     *
+     * <p>⚠️ A fresh authority each call, so anything {@code said} does not set is that mover's
+     * default — the location included, which is the origin. Say where the body is.
+     *
+     * <p>⚠️ The timeline is the level's, and GameTests share a level. Do the hearing, the advancing
+     * and the ticking in one synchronous run, and start {@link #clearFrame} past whatever an earlier
+     * test left.
+     */
+    public static com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline tellProxy(
+            com.lowdragmc.entitystudio.runtime.movement.MovementComponent proxy, net.minecraft.world.level.Level level,
+            long frame, java.util.function.Consumer<com.lowdragmc.entitystudio.core.movement.MoveState> said) {
+        var authority = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+        authority.settleState();
+        said.accept(authority.state());
+        var schema = authority.stateSchema();
+        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        schema.write(authority, schema.netMask(), wire);
+        var into = proxy.stateSchema();
+        into.read(proxy, into.netMask(), com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+        proxy.stateReceived(frame);
+        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.of(level).timeline();
+        timeline.heard(frame);
+        return timeline;
+    }
+
+    /** A frame clear of anything an earlier test told {@code level}'s timeline — see {@link #tellProxy}. */
+    public static long clearFrame(net.minecraft.world.level.Level level) {
+        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.of(level).timeline();
+        return Math.max(timeline.latest(), level.getGameTime()) + 100;
+    }
+
+    /**
      * Attaches a prefab playing a real, compiled graph that declares {@code variables}.
      *
      * <p>The way an entity gets a blueprint in the world — a prefab carrying an

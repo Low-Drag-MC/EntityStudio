@@ -302,6 +302,26 @@ public final class ESLevelRuntime {
         return pending;
     }
 
+    // ---- the timeline watched bodies are drawn on, client side ----
+
+    @Nullable
+    private ProxyTimeline timeline;
+
+    /** This level's interpolation timeline, made on first use — see {@link ProxyTimeline}. Client side. */
+    public ProxyTimeline timeline() {
+        if (timeline == null) {
+            timeline = new ProxyTimeline();
+        }
+        return timeline;
+    }
+
+    /** {@code level}'s timeline, or null when it has never heard anything. Never makes one — see {@link #existing}. */
+    @Nullable
+    public static ProxyTimeline timelineOf(Level level) {
+        ESLevelRuntime runtime = existing(level);
+        return runtime == null ? null : runtime.timeline;
+    }
+
     // ---- teardown ----
 
     /**

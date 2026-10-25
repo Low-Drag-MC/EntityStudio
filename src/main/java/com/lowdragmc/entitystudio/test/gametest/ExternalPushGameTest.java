@@ -307,12 +307,14 @@ public final class ExternalPushGameTest {
     /**
      * <b>A copy that is told the answer does not invent one.</b>
      *
-     * <p>The other side of the same predicate, and the one that has to stay: a proxy takes its
-     * velocity <i>from</i> {@code deltaMovement} ({@code SimulatedBackend}), so it would read every
-     * one of its own readings as a shove and accelerate itself. {@code MovementRole.simulates()} is
-     * the whole condition — "does this copy run the solver" — where it used to be
-     * "is this copy the server", which excluded the predicting client for no reason that survived
-     * contact with a bubble column.
+     * <p>The other side of the same predicate, and the one that has to stay: a proxy is drawn from
+     * the server's frames, which write its {@code deltaMovement} every tick, so it would read every
+     * one of them as a shove and push itself. {@code MovementRole.simulates()} is the whole condition
+     * — "does this copy run the solver" — where it used to be "is this copy the server", which
+     * excluded the predicting client for no reason that survived contact with a bubble column.
+     *
+     * <p>And a shove that reaches a proxy from this side moves it nowhere: the shove is the server's
+     * to apply, and it arrives in the frames.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -325,28 +327,33 @@ public final class ExternalPushGameTest {
             ESGameTestHelpers.tick(pig);
         }
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "a proxy of the body it drives is drawn from the server's frames",
+                mover.isInterpolating());
 
-        // ⚠️ Not "it did not move" — a proxy IS moved by deltaMovement; replaying what it is told is
-        // its entire job. What absorbing its own readings would do is COMPOUND them: every tick it
-        // would read the velocity it just applied as a fresh shove and add it again, so the body
-        // would accelerate away instead of coasting to a stop. That is the falsifiable difference,
-        // and the first version of this test asserted a bound on total drift instead — which the
-        // correct behaviour also fails, because coasting five ticks covers two blocks.
-        pig.push(0.0, 0.0, 0.5);
-        double[] perTick = new double[5];
-        double last = pig.getZ();
-        for (int i = 0; i < perTick.length; i++) {
+        // what the server says, frame after frame: standing where it is, moving at a walk — every
+        // one of those frames writes the walk into deltaMovement, which is what a proxy that
+        // absorbed its own readings would take for a shove and add again
+        net.minecraft.world.phys.Vec3 at = pig.position();
+        long base = ESGameTestHelpers.clearFrame(pig.level());
+        com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline = null;
+        for (int n = 0; n < 8; n++) {
+            timeline = ESGameTestHelpers.tellProxy(mover, pig.level(), base + n, said -> {
+                said.setLocationWorld(at.x, at.y, at.z);
+                said.velocity.set(0f, 0f, 2f);
+            });
+        }
+        pig.push(0.0, 0.0, 0.5);   // and a shove from this side, which is not this side's to apply
+        for (int i = 0; i < 5; i++) {
+            timeline.advance();
             ESGameTestHelpers.tick(pig);
-            perTick[i] = pig.getZ() - last;
-            last = pig.getZ();
         }
 
         assertTrue(helper, "a proxy replays what it is told rather than working it out",
                 !mover.role().simulates());
-        assertTrue(helper, "the shove reached it (" + perTick[0] + ")", perTick[0] > 0.1);
-        assertTrue(helper, "and it coasted rather than compounding ("
-                        + java.util.Arrays.toString(perTick) + ")",
-                perTick[perTick.length - 1] < perTick[0]);
+        assertEq(helper, "it is where the server says, shoved or not", (float) at.z, (float) pig.getZ(), 1e-6f);
+        assertEq(helper, "and its velocity is the server's, not that plus its own readings", 2f,
+                mover.state().velocity.z, 1e-6f);
         helper.succeed();
     }
 

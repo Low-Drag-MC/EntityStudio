@@ -55,15 +55,10 @@ public final class ESEntityTicker {
     }
 
     /**
-     * One step of a watching client's interpolation, for <b>any</b> entity carrying a mover.
+     * The drawing's own clock, for <b>any</b> entity carrying a mover: a correction's offset spent a
+     * little, and a watched body's look eased toward what vanilla said ({@code EntityMixin}).
      *
-     * <p>The other half of the fix described on {@code EntityMixin}: a replicated position arriving
-     * is useless if nothing consumes it. This lived on {@code StudioEntity.tick} and so ran for our
-     * own entity class alone, which stopped being the only thing that can carry a mover the moment
-     * movement became a component on a prefab.
-     *
-     * <p>The autonomous copy is skipped because it is not being told anything — it simulates, and
-     * corrections reach it on their own channel naming the move they refer to.
+     * <p>The autonomous copy's look is skipped because it is not being told it — it steers it.
      */
     private static void smoothProxy(Entity entity) {
         var mover = ESEntityRuntime.drivingMover(entity);

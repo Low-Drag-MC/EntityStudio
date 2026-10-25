@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation;
  *
  * <p>The message is bytes rather than a decoded structure because decoding needs the entity's tree,
  * which the client has not necessarily built yet — see {@code ESStateReceiver}. The wire inside is
+ * {@code varLong frame} — the server level's game time the state is true at — then
  * {@code varint entityCount} then, per entity, {@code varint entityId} followed by
  * {@link ESStateWire}'s layout.
  *

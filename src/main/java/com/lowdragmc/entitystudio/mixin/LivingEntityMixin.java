@@ -134,9 +134,8 @@ public abstract class LivingEntityMixin {
      * every entity anybody actually wears a character prefab on. It is the identical trap
      * {@code EntityMixin}'s own javadoc records for {@code Entity.tick}, met a second time.
      *
-     * <p>What it costs when it is missing is on {@code EntityMixin}: the proxy is never told where
-     * the server says it is, {@code drift} stops guessing, {@code SimulatedBackend} zeroes the
-     * velocity, and every third party watches an idle animation slide past at walking speed.
+     * <p>What it costs when it is missing is on {@code EntityMixin}: vanilla eases a body we draw
+     * from the server's frames toward a position a frame older than those.
      */
     @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
     private void entitystudio$moverTakesTheReplicatedPosition(
@@ -144,8 +143,8 @@ public abstract class LivingEntityMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(self);
         if (mover != null) {
-            // the mover decides, and refusing is one of its answers - vanilla gets no say either way
-            mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);
+            // the mover decides what of it to take - vanilla gets no say either way
+            mover.absorbReplicatedPosition(self, x, y, z, yRot, xRot, steps);
             callback.cancel();
         }
     }

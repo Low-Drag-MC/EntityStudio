@@ -44,6 +44,10 @@ public final class ESStateReceiver {
         Level level = context.player().level();
         byte[] message = payload.message();
         ESStateBytes in = ESStateBytes.reading(message);
+        // the frame all of it is true at — the heartbeat the watched bodies' timeline runs on, and
+        // what each of them files what it is told under (ESStateSync.flush)
+        long frame = in.varLong();
+        ESLevelRuntime.of(level).timeline().heard(frame);
         int count = in.varInt();
         for (int n = 0; n < count; n++) {
             int entityId = in.varInt();
@@ -58,10 +62,10 @@ public final class ESStateReceiver {
                 continue;
             }
             ESEntityRuntime handle = ESLevelRuntime.forIncomingState(entity);
-            if (handle.hasPendingMessages() || !applyOne(handle, in, start, end)) {
+            if (handle.hasPendingMessages() || !applyOne(handle, in, start, end, frame)) {
                 // either something older is still waiting — and a difference is only meaningful
                 // after the ones before it — or this side is not describing the same tree yet
-                handle.receive(Arrays.copyOfRange(message, start, end));
+                handle.receive(frame, Arrays.copyOfRange(message, start, end));
             }
         }
     }
@@ -93,11 +97,12 @@ public final class ESStateReceiver {
      * @return true when at least one message could not be applied, so this copy is behind
      */
     public static boolean drain(ESEntityRuntime handle) {
-        byte[] message;
+        ESEntityRuntime.Held held;
         boolean stuck = false;
-        while ((message = handle.pollMessage()) != null) {
+        while ((held = handle.pollMessage()) != null) {
+            byte[] message = held.message();
             ESStateBytes in = ESStateBytes.reading(message);
-            if (!applyOne(handle, in, 0, message.length)) {
+            if (!applyOne(handle, in, 0, message.length, held.frame())) {
                 stuck = true;
             }
         }
@@ -107,17 +112,18 @@ public final class ESStateReceiver {
     /**
      * Reads one entity's part, if this side is describing the same tree.
      *
+     * @param frame the server frame it is true at
      * @return false when it was not applied at all — either the shape disagrees or a slot is missing
      */
     private static boolean applyOne(ESEntityRuntime handle, ESStateBytes in, int start,
-                                    int end) {
+                                    int end, long frame) {
         in.readerIndex(start);
         short shape = (short) in.i16();
         if (shape != handle.shapeHash() || handle.replicating().isEmpty()) {
             in.readerIndex(end);
             return false;
         }
-        boolean complete = ESStateWire.apply(handle.replicating(), in);
+        boolean complete = ESStateWire.apply(handle.replicating(), in, frame);
         in.readerIndex(end);
         return complete;
     }

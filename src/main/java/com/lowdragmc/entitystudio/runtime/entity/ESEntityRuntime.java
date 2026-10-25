@@ -1030,7 +1030,11 @@ public final class ESEntityRuntime {
      * arrive that way; this is only about not reordering them ourselves.
      */
     @Nullable
-    private ArrayDeque<byte[]> inbox;
+    private ArrayDeque<Held> inbox;
+
+    /** A message waiting, and the server frame it is true at ({@code ProxyTimeline.NONE} when it came with none). */
+    public record Held(long frame, byte[] message) {
+    }
 
     /** Ticks before this copy may ask the server for its whole state again. */
     private int resyncCooldown;
@@ -1045,7 +1049,12 @@ public final class ESEntityRuntime {
      */
     private int resyncedShape = -1;
 
+    /** Holds a message that came with no frame — a test's. */
     public void receive(byte[] message) {
+        receive(ProxyTimeline.NONE, message);
+    }
+
+    public void receive(long frame, byte[] message) {
         if (inbox == null) {
             inbox = new ArrayDeque<>(2);
         }
@@ -1054,10 +1063,11 @@ public final class ESEntityRuntime {
             // the newest, and the slot that could not be applied will ask for a resync
             inbox.pollFirst();
         }
-        inbox.addLast(message);
+        inbox.addLast(new Held(frame, message));
     }
 
-    public byte @Nullable [] pollMessage() {
+    @Nullable
+    public Held pollMessage() {
         return inbox == null ? null : inbox.pollFirst();
     }
 

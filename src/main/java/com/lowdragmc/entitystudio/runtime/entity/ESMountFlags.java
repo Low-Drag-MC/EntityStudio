@@ -38,7 +38,7 @@ import java.util.Locale;
  * {@code CONTROL} still ticks, still fills in its velocity, its angles and its mode from the host,
  * and still answers every query — it simply does not <i>push the body</i>. That is the whole reason
  * a pair of wings on a pig can run an Animation Blueprint that blends on the pig's real speed
- * (see {@code SimulatedBackend}, which fills the state and then returns before {@code drift}).
+ * (see {@code SimulatedBackend.observe}, which fills the state from the host and moves nothing).
  *
  * <p>So do not "optimise" a mount without {@code CONTROL} by skipping its tick. Every observing
  * graph in the world would read zero, blend an idle over a running body, and report nothing.

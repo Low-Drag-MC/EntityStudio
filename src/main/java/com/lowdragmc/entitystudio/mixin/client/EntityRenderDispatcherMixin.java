@@ -27,11 +27,11 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  *
  * <h2>⚠️⚠️⚠️ What this fixes, and why it looked like a movement bug</h2>
  *
- * <p>A mover takes vanilla out of the smoothing loop: {@code EntityMixin} cancels {@code lerpTo} and
- * hands the packet to {@code MovementComponent.absorbReplicatedPosition}, which <b>snaps</b> the
- * body to the server's answer and puts the difference on a decaying visual offset. That is the right
- * shape — the simulation should be where the server says it is and only the drawing should take its
- * time — and it is what Unreal does.
+ * <p>A mover takes vanilla out of the smoothing loop ({@code EntityMixin} cancels {@code lerpTo}), and
+ * a correction <b>snaps</b> the body to the server's answer and puts the difference on a decaying
+ * visual offset ({@code MovementComponent.noteVisualDisplacement}). That is the right shape — the
+ * simulation should be where the server says it is and only the drawing should take its time — and
+ * it is what Unreal does.
  *
  * <p>But the offset was read by exactly one renderer, {@code StudioEntityRenderer}. So a prefab on a
  * <b>player</b>, or a mover lent to a <b>vanilla mob</b>, got vanilla's smoothing removed and nothing

@@ -318,7 +318,9 @@ public final class AttackWindow {
      *       {@code tolerance}, plus five ticks of the attacker's speed — the ticks the server's copy of a body a client
      *       steers runs behind it (doc 32 §10.1 measured up to four). Not refused for it but
      *       {@link Verdict#OUT_OF_REACH}: the volumes may swing further yet, and the body catch up;</li>
-     *   <li><b>the target is there</b>: within {@code tolerance} of the reported point, this side's own query — the
+     *   <li><b>the target is there</b>: within {@code tolerance} of the reported point, plus five ticks of the
+     *       target's own speed — the client draws a body it watches a few frames behind this side
+     *       ({@code ProxyTimeline}) — this side's own query — the
      *       window's object type, who it leaves out, the only types it may cut — finds the same body. The part and
      *       whether it blocks are what this side finds: the volume reported if it is among them, else one that blocks
      *       as the report says;</li>
@@ -358,7 +360,13 @@ public final class AttackWindow {
                 return Verdict.OUT_OF_REACH;
             }
         }
-        around.radius = (float) slack;
+        // and the target as far again as it went in those ticks: the client drew it as this side had it a few frames
+        // ago — every body it only watches is drawn on a timeline that runs behind (ProxyTimeline) — so a body that
+        // was moving is that much further on here. A margin rather than a look back at where it was, as decided for
+        // doc 32 §10 (Unreal has neither)
+        Entity struck = target instanceof Entity entity ? entity : null;
+        around.radius = (float) (slack + (struck == null ? 0.0
+                : com.lowdragmc.entitystudio.runtime.movement.MovementComponent.travelOver(struck, BEHIND_TICKS)));
         query.asking(tracked.source.collider());
         HitResult found = sameTarget(query.overlap(around, point.x, point.y, point.z, UPRIGHT), target, said);
         if (found == null) {

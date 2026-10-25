@@ -275,23 +275,56 @@ public final class ESStateSync {
     }
 
     /**
-     * Sends the tick's changes, one message per player. Called at the end of the level tick, before
+     * Sends the tick's changes, one message per player — and a message to <b>every</b> player in the
+     * level, whether anything changed for them or not. Called at the end of the level tick, before
      * anything sweeps the handles.
+     *
+     * <p>⭐ Every message carries the frame it is true at (the level's game time), and the empty ones
+     * are the point: a watching client draws other bodies on one timeline that runs a fixed number of
+     * frames behind the newest frame it has heard of ({@code ProxyTimeline}), and a tick in which
+     * nothing it watches changed is still a frame it has to hear of. Without it the timeline stalls
+     * through every quiet spell and resumes that much further behind — Unreal's interpolation asks
+     * for "consistent replication rate" for the same reason
+     * ({@code NetworkPredictionService_Interpolate.inl:17}).
      */
     public static void flush(Level level) {
         ESLevelRuntime runtime = ESLevelRuntime.existing(level);
         Pending pending = runtime == null ? null : runtime.pendingOrNull();
-        // ⚠️ Either list: a tick where only an owner-only field moved (a prediction acknowledged, an owner's
-        // count) has nothing shared to send, and returning on the shared list alone left those unsent — and
-        // piling up — until something shared happened to move in the same level
-        if (pending == null || pending.entities.isEmpty() && pending.ownedEntities.isEmpty()) {
-            return;
-        }
         if (!(level instanceof ServerLevel serverLevel)) {
-            pending.clear();
+            if (pending != null) {
+                pending.clear();
+            }
             return;
         }
         Map<ServerPlayer, Outbox> outboxes = new HashMap<>();
+        if (pending != null) {
+            collect(serverLevel, pending, outboxes);
+        }
+        long frame = level.getGameTime();
+        ESStateBytes message = SCRATCH.get();
+        for (Map.Entry<ServerPlayer, Outbox> entry : outboxes.entrySet()) {
+            send(entry.getKey(), frame, entry.getValue().count, entry.getValue().bodies, message);
+        }
+        for (ServerPlayer player : serverLevel.players()) {
+            if (!outboxes.containsKey(player)) {
+                send(player, frame, 0, null, message);
+            }
+        }
+    }
+
+    private static void send(ServerPlayer player, long frame, int count,
+                             @org.jetbrains.annotations.Nullable ESStateBytes bodies, ESStateBytes message) {
+        message.clear();
+        message.varLong(frame);
+        message.varInt(count);
+        if (bodies != null) {
+            message.writeAll(bodies);
+        }
+        ESPackets.sendTo(player, new ESStatePayload(message.toByteArray()));
+    }
+
+    /** Sorts the tick's messages into one outbox per player who is told them, and empties {@code pending}. */
+    private static void collect(ServerLevel serverLevel, Pending pending, Map<ServerPlayer, Outbox> outboxes) {
         for (int i = 0; i < pending.entities.size(); i++) {
             Entity entity = pending.entities.get(i);
             for (ServerPlayer watcher : recipients(serverLevel, entity)) {
@@ -317,14 +350,6 @@ public final class ESStateSync {
             outbox.count++;
         }
         pending.clear();
-
-        ESStateBytes message = SCRATCH.get();
-        for (Map.Entry<ServerPlayer, Outbox> entry : outboxes.entrySet()) {
-            message.clear();
-            message.varInt(entry.getValue().count);
-            message.writeAll(entry.getValue().bodies);
-            ESPackets.sendTo(entry.getKey(), new ESStatePayload(message.toByteArray()));
-        }
     }
 
     /**
@@ -444,6 +469,8 @@ public final class ESStateSync {
             return null;
         }
         ESStateBytes message = new ESStateBytes(128);
+        // the frame it is true at, as every message is — see flush
+        message.varLong(target.level().getGameTime());
         message.varInt((any ? 1 : 0) + (anyOwned ? 1 : 0));
         if (any) {
             message.varInt(target.getId());

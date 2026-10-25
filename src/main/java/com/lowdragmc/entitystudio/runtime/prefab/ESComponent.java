@@ -1024,6 +1024,23 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * <b>A replicated message was just read into this component</b>, and the server frame it is true
+     * at — client side, straight after the read.
+     *
+     * <p>For state a copy shows on the timeline watched bodies are drawn on ({@code ProxyTimeline})
+     * rather than the moment it arrives: a mover files the state under its frame and draws it when
+     * the timeline gets there, and so does a blueprint's montages, so a body's swing and its travel
+     * are drawn at the same moment. {@code ProxyTimeline.NONE} when the message came with no frame.
+     */
+    protected void onStateReceived(long frame) {
+    }
+
+    /** Public so the wire layer can call it — see {@link #onStateReceived}. */
+    public final void stateReceived(long frame) {
+        onStateReceived(frame);
+    }
+
+    /**
      * Says this component has missed things and needs the whole state again.
      *
      * <p>For the moment a component stops {@linkplain #acceptsState() refusing}: everything that

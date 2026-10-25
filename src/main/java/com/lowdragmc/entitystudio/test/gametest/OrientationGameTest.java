@@ -391,14 +391,20 @@ public final class OrientationGameTest {
             return;
         }
         mover.assumeRole(MovementRole.SIMULATED);
+        ESLevelRuntime.tick(pig);
 
-        // what arriving over the wire looks like from in here: the state is written, and the entity's
-        // own look angle says something else entirely
+        // what arriving over the wire looks like from in here: a frame of the server's state, while
+        // the entity's own look angle says something else entirely
         pig.setYRot(15f);
         pig.setXRot(0f);
         pig.setDeltaMovement(Vec3.ZERO);
-        mover.state().yaw = -140f;
-        mover.state().roll = 25f;
+        Vec3 at = pig.position();
+        long frame = ESGameTestHelpers.clearFrame(pig.level());
+        ESGameTestHelpers.tellProxy(mover, pig.level(), frame, said -> {
+            said.setLocationWorld(at.x, at.y, at.z);
+            said.yaw = -140f;
+            said.roll = 25f;
+        }).advance();
 
         ESLevelRuntime.tick(pig);
 

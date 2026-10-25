@@ -49,15 +49,28 @@ public final class MoveDebug {
     private static volatile int serverCorrections;
     private static volatile int clientCorrections;
     private static volatile long lastServerTick;
+    /** Of {@link #serverCorrections}, the ones whose first difference upstream was the facing — see {@link #blame}. */
+    private static volatile int facingCorrections;
+
+    private static final String FACING = "FACING";
 
     public static void reset() {
         serverCorrections = 0;
         clientCorrections = 0;
+        facingCorrections = 0;
         lastServerTick = 0;
     }
 
     public static int serverCorrections() {
         return serverCorrections;
+    }
+
+    /**
+     * How many of the server's corrections were down to the two sides facing different ways with everything else
+     * upstream the same — a body turning toward something the two ends had in different places (doc 54).
+     */
+    public static int facingCorrections() {
+        return facingCorrections;
     }
 
     public static int clientCorrections() {
@@ -198,6 +211,11 @@ public final class MoveDebug {
     static void serverCorrecting(int seq, ServerPrediction.Claim claim, Entity entity,
                                  MovementComponent mover) {
         serverCorrections++;
+        MoveState state = mover.state();
+        float track = MoveBatch.trackOf(state);
+        if (blame(state, claim, track).equals(FACING)) {
+            facingCorrections++;
+        }
         if (!logCorrections) {
             return;
         }
@@ -205,8 +223,6 @@ public final class MoveDebug {
         double dx = entity.getX() - claim.x();
         double dy = entity.getY() - claim.y();
         double dz = entity.getZ() - claim.z();
-        MoveState state = mover.state();
-        float track = MoveBatch.trackOf(state);
         EntityStudio.LOGGER.info(
                 "[es][server] correct #{} seq={} tick={} (+{} since last) off by {} ({}, {}, {}) "
                         + "server=({}, {}, {}) client=({}, {}, {}) | BLAME {} | yaw {} vs {} | "
@@ -245,7 +261,7 @@ public final class MoveDebug {
             return isMontagePresence(track, claim.track()) ? "MONTAGE PRESENCE" : "MONTAGE PLAYHEAD";
         }
         if (Math.abs(net.minecraft.util.Mth.wrapDegrees(state.yaw - claim.yaw())) > 0.5f) {
-            return "FACING";
+            return FACING;
         }
         return "NOTHING UPSTREAM — same mode, same playhead, same facing, different answer";
     }

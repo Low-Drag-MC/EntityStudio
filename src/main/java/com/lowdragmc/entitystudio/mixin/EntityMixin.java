@@ -32,36 +32,26 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * silently did nothing forever. {@code EntityTickEvent.Post} fires at the call site in
  * {@code tickNonPassenger} instead, which reaches all of them — see {@code ESEntityTicker}.
  *
- * <h2>⚠️ The replicated position has to reach the mover, on any entity</h2>
+ * <h2>⚠️ Vanilla's replicated position must not move a driven body, on any entity</h2>
  *
  * <p>This used to be an {@code @Override} on {@code StudioEntity} and nowhere else — which was
  * correct while our own entity class was the only thing that could carry a mover, and became a
- * <b>silent, severe bug</b> the moment a prefab could be mounted on anything. Since a mover is now
- * just a component on a prefab, a <i>player</i> wearing a character is the ordinary case, and on
- * every watching client that player's mover was never told where the server said it was.
- *
- * <p>What that costs is not a little jitter. {@code MovementComponent.drift} carries a proxy forward
- * between packets and refuses to keep guessing once nothing has confirmed the position for a while;
- * with {@code notePositionReplicated} never called, it refused permanently, and
- * {@code SimulatedBackend} then did exactly what it says it does — zeroed the velocity and the
- * entity's {@code deltaMovement}. So every third party saw a mover reporting <b>0 b/s</b> for a body
- * visibly running past them, an Animation Blueprint blending an idle over it, and nothing logged.
- *
- * <p>It was invisible in single player for a structural reason: the only copy that is a proxy there
- * is the integrated server's client-side twin of an entity <i>it is itself moving</i>. It took a
- * second real client to see it.
+ * <b>silent, severe bug</b> the moment a prefab could be mounted on anything: a <i>player</i>
+ * wearing a character is the ordinary case. A driven body is drawn on a watching client from the
+ * server's frames on our own channel ({@code MovementComponent.presentReplicated}); vanilla's
+ * {@code lerpTo} running as well would ease the same body toward a position a frame older than
+ * that, every few ticks — two answers drawing one body.
  */
 @Mixin(Entity.class)
 public abstract class EntityMixin implements IESEntity {
 
     /**
-     * Hands a replicated position to whatever mover is driving this entity, which owns the
-     * smoothing, and takes vanilla out of the loop while it does.
+     * Hands a replicated position to whatever mover is driving this entity, and takes vanilla out of
+     * the loop while it does.
      *
-     * <p>Cancelled rather than followed, because the mover decides — and <b>refusing is one of its
-     * answers</b>: an autonomous copy has already simulated past what this packet describes.
-     * Letting vanilla's {@code lerpTo} also run would arm a smoothing target that drags the body
-     * back toward a round-trip-old position every tick.
+     * <p>Cancelled rather than followed, because the mover decides what of it to take: an
+     * autonomous copy has already simulated past what this packet describes, and a watching copy is
+     * drawn from the server's frames instead — only the look angles in it are news to either.
      *
      * <p>Falls through to vanilla when there is no mover, which is every entity in the world bar a
      * handful.
@@ -72,7 +62,7 @@ public abstract class EntityMixin implements IESEntity {
         Entity self = (Entity) (Object) this;
         MovementComponent mover = ESEntityRuntime.drivingMover(self);
         if (mover != null) {
-            mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);
+            mover.absorbReplicatedPosition(self, x, y, z, yRot, xRot, steps);
             callback.cancel();
         }
     }

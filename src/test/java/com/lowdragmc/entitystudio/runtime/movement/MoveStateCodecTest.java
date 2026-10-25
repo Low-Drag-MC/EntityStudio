@@ -100,24 +100,22 @@ class MoveStateCodecTest {
     }
 
     /**
-     * <b>Velocity is not broadcast and the orientation is</b>, and the asymmetry is the point.
+     * <b>Where the body is, how fast it goes and which way it points are all broadcast</b> — one
+     * frame's of each.
      *
-     * <p>Vanilla already sends {@code deltaMovement} for anything with {@code trackDeltas} and
-     * {@code SimulatedBackend} reads it straight off the entity, so sending it again would be a
-     * second answer that can disagree with the first.
+     * <p>A watching client draws the body as the server had it at a frame of its timeline
+     * ({@code ProxyTimeline}), and vanilla's position and motion packets cannot be that frame's: they
+     * leave before the entity ticks, every second or third tick, with no frame on them. So the
+     * location, the platform it is measured against and the velocity travel with the rest.
      *
-     * <p>The body's orientation has no such donor. What vanilla broadcasts is {@code yRot}, which is
-     * where the entity is <b>looking</b>; the body angle is {@code yBodyRot} and it is not
+     * <p>The body's orientation never had a vanilla donor. What vanilla broadcasts is {@code yRot},
+     * which is where the entity is <b>looking</b>; the body angle is {@code yBodyRot} and it is not
      * replicated at all — each client re-derives it from the direction it watches the entity travel
-     * in. That is the very behaviour this project replaces, so a receiver re-deriving it would
-     * reconstruct exactly what we are trying not to do: a strafing character facing its travel
+     * in, which is the very behaviour this project replaces: a strafing character facing its travel
      * direction on every screen except its own. Roll has no home on an entity in any form.
-     *
-     * <p>Both halves are asserted, because a mutation that flipped either one would look reasonable
-     * on its own and cost a whole quantity.
      */
     @Test
-    void theOrientationIsBroadcastAndTheVelocityIsNot() {
+    void theBodysFrameIsBroadcastWhole() {
         MoveState sent = walking();
         sent.roll = -31.5f;
         CharacterMovementComponent target = new CharacterMovementComponent();
@@ -134,10 +132,10 @@ class MoveStateCodecTest {
             String name = schema.field(i).name();
             boolean net = (schema.netMask() & (1L << i)) != 0;
             switch (name) {
-                case "velocity" -> {
+                case "velocity", "location", "movementBase" -> {
                     found++;
-                    assertTrue(!net, "vanilla's entity tracker already broadcasts deltaMovement; "
-                            + "replicating it again would be a second source of truth");
+                    assertTrue(net, name + " is part of the frame a watcher draws, and vanilla's "
+                            + "copy of it is a frame older than the rest");
                 }
                 case "yaw", "pitch", "roll" -> {
                     found++;
@@ -149,7 +147,7 @@ class MoveStateCodecTest {
                 }
             }
         }
-        assertEquals(4, found, "the schema must still contain the four fields this is about");
+        assertEquals(6, found, "the schema must still contain the six fields this is about");
     }
 
     /** A mover that never needed a block is told the block's defaults, not somebody else's state. */

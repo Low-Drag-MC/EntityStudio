@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.movement.ProxyNetworkLod;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -28,23 +27,22 @@ import java.util.List;
  * <b>A thrown body, watched from another machine</b> — and the one thing about a knock-up that no
  * amount of single-process testing can reach.
  *
- * <p>The arc is simulated by the <b>server</b>. What a <i>watching</i> client draws between packets
- * is a different question with its own answer ({@code ProxyNetworkLod}), and vanilla broadcasts a
- * mob's position every three ticks — so for two ticks in every three the watcher is drawing
- * something nobody told it.
+ * <p>The arc is simulated by the <b>server</b>. A <i>watching</i> client draws it from the server's
+ * frames, a few frames behind ({@code ProxyTimeline}, {@code MovementComponent.presentReplicated}) —
+ * Unreal's interpolated simulated proxy.
  *
  * <p>⚠️⚠️ <b>The subject is the WATCHER's copy of a pig.</b> The pig is nobody's avatar, so on that
- * client it is {@link MovementRole#SIMULATED} — the role that used to do nothing but hold the last
- * replicated velocity and be snapped back three times a second. A knock-up is the worst case for
- * that, because its speed changes fastest at the two moments a person is looking at: the throw and
- * the landing.
+ * client it is {@link MovementRole#SIMULATED}. A knock-up is the worst case for a watched body,
+ * because its speed changes fastest at the two moments a person is looking at: the throw and the
+ * landing. Before the timeline this copy carried the pig on by its last velocity and refused the
+ * server's positions while the move ran; it drew the climb a block and a half off, and a body being
+ * dragged back to a packet goes backwards on the way up.
  *
  * <h2>What it measures, and what it is for</h2>
  *
  * <p>Per <b>rendered frame</b> on the watcher: the largest single-frame jump in the pig's drawn
- * height, and how many frames it did not move at all. A body being snapped between packets produces
- * both — stalled frames while nothing carries it, then a jump when the packet lands. A body running
- * its own arc produces neither.
+ * height, how many frames it did not move at all, and how far it ever went backwards on the way up.
+ * A body drawn between frames the server said has no reason to do the last at all.
  *
  * <p>⚠️ <b>It is also meant to be watched.</b> Run it with windows
  * ({@code gradlew runMpTest -PldMpTest=es_mp_proxy_arc}) and the second client is looking straight
@@ -124,39 +122,21 @@ public class MpProxyArcScenario implements MPScenario {
                 })
                 .screenshot("60_before_the_throw"));
 
-        // ⚠️⚠️ <b>Both levels, in one run, on the same flight.</b> Without this the scenario can
-        // say "the new path is active" and nothing more — which is exactly as far as it got the
-        // first time, and left "is it actually smoother" resting on somebody's impression. The two
-        // halves are separated only by which level the proxies take, so anything that differs
-        // between them is that and nothing else.
-        for (ProxyNetworkLod lod : new ProxyNetworkLod[]{
-                ProxyNetworkLod.INTERPOLATED, ProxyNetworkLod.FORWARD_PREDICT}) {
-            // ⚠️ On every process. The default is read when a copy takes up a role, and the copy
-            // that matters is on the watcher — but the server builds movers too and a scenario that
-            // set this in one place would be comparing two different arrangements.
-            s.allClients("watch the next flights as " + lod, b -> b
-                    .step("set the level", ctx -> ProxyNetworkLod.setDefaultLod(lod)));
-            s.server("and the server agrees about it", sc -> ProxyNetworkLod.setDefaultLod(lod));
-            for (int throwIndex = 0; throwIndex < THROWS; throwIndex++) {
-                throwOnce(s, lod, throwIndex);
-            }
+        for (int throwIndex = 0; throwIndex < THROWS; throwIndex++) {
+            throwOnce(s, throwIndex);
         }
 
-        // ⚠️ The pig goes, and the level goes back to the one every process starts with. Left where
-        // it landed, the pig stands in the next scenario's space: es_mp_wall_walk's driver walked
-        // into it, was pushed by it on the server and not on its own client, and was corrected for
-        // it; and es_mp_warp, which looks for "the pig near the driver", found this one at the stage
-        // centre instead of its own, a step from where it stands.
+        // ⚠️ The pig goes. Left where it landed, it stands in the next scenario's space:
+        // es_mp_wall_walk's driver walked into it, was pushed by it on the server and not on its own
+        // client, and was corrected for it; and es_mp_warp, which looks for "the pig near the
+        // driver", found this one at the stage centre instead of its own, a step from where it stands.
         s.teardownServer("take the pig away", sc -> {
             Integer id = sc.get(PIG);
             Entity pig = id == null ? null : sc.server().overworld().getEntity(id);
             if (pig != null) {
                 pig.discard();
             }
-            ProxyNetworkLod.setDefaultLod(ProxyNetworkLod.FORWARD_PREDICT);
         });
-        s.teardownAllClients("and put the level back", b -> b
-                .step("default", ctx -> ProxyNetworkLod.setDefaultLod(ProxyNetworkLod.FORWARD_PREDICT)));
     }
 
     /**
@@ -168,8 +148,8 @@ public class MpProxyArcScenario implements MPScenario {
      * reading is taken — and the reading belongs there anyway, because what is in question is what
      * the client <b>draws</b>.
      */
-    private void throwOnce(MPScenarioBuilder s, ProxyNetworkLod lod, int index) {
-        s.server("throw it as " + lod + ", " + (index + 1) + " of " + THROWS, sc -> {
+    private void throwOnce(MPScenarioBuilder s, int index) {
+        s.server("throw it, " + (index + 1) + " of " + THROWS, sc -> {
             Entity pig = sc.server().overworld().getEntity(sc.<Integer>get(PIG));
             if (pig == null) {
                 return;
@@ -191,7 +171,7 @@ public class MpProxyArcScenario implements MPScenario {
             sc.log("threw it: started=" + TemporaryMovers.start(pig, move));
         });
 
-        s.client(EsMpStage.WATCHER, "what the watcher draws as " + lod + ", flight " + (index + 1), b -> {
+        s.client(EsMpStage.WATCHER, "what the watcher draws, flight " + (index + 1), b -> {
             b.step("open a window on the flight", ctx -> {
                 ctx.put(DRAWN, new ArrayList<Double>());
                 ctx.put(BIGGEST_STEP, 0.0);
@@ -231,31 +211,23 @@ public class MpProxyArcScenario implements MPScenario {
                         }
                     }
                     drawn.add(height);
-                    // ⚠️ The diagnostic that separates the three links in the chain: does the body
-                    // advance every tick (is prediction running), does the renderer have anything to
-                    // interpolate across (yOld != y), and is the smoothing carrying anything.
                     // ⚠️ The DRAWN height per frame, which is what a person sees — the same number
-                    // the checks use, so the trace and the verdict cannot disagree.
-                    // ⚠️ With the two things that decide whether anything is driving it: is a
-                    // layered move still running (so this copy predicts), and does it have a
-                    // velocity for drift() to carry it on with once that ends.
-                    MovementComponent m = proxyMover(ctx);
-                    ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
-                            m != null && m.hasLayeredMoves() ? "L" : "_",
-                            pig.getDeltaMovement().y));
+                    // the checks use, so the trace and the verdict cannot disagree — with whether a
+                    // layered move is running in the frame drawn, and its velocity.
                     MovementComponent mover = proxyMover(ctx);
+                    ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
+                            mover != null && mover.hasLayeredMoves() ? "L" : "_",
+                            pig.getDeltaMovement().y));
                     if (mover != null) {
-                        ctx.put(SAW_MOVER, mover.role() + "/" + mover.proxyNetworkLod()
-                                );
+                        ctx.put(SAW_MOVER, mover.role() + (mover.isInterpolating() ? "/interpolating" : ""));
                     }
                 }
                 return System.currentTimeMillis() >= ctx.<Long>get(WATCH_UNTIL);
             });
-            b.screenshot("6" + (lod == ProxyNetworkLod.INTERPOLATED ? "0" : "1")
-                    + (index + 1) + "_" + lod + "_mid_flight");
+            b.screenshot("6" + (index + 1) + "_mid_flight");
             b.check("the pig was thrown, seen from here", ctx -> {
                 double rise = rise(ctx.get(DRAWN));
-                ctx.log(lod + " flight " + (index + 1) + ": the watcher drew a rise of " + rise
+                ctx.log("flight " + (index + 1) + ": the watcher drew a rise of " + rise
                         + " blocks, biggest single-frame jump " + ctx.<Double>get(BIGGEST_STEP)
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
                         + " of " + ctx.<List<Double>>get(DRAWN).size() + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
@@ -284,21 +256,13 @@ public class MpProxyArcScenario implements MPScenario {
             // red for the wrong reason.
             //
             // What it is for is the run with windows, where a person can read the number beside
-            // what they are looking at. A proxy holding the last replicated velocity is carried by
-            // something arriving every third tick; one running the arc has a fresh position every
-            // frame.
-            // ⚠️ The level this HALF asked for, not a fixed one: the point of running both is
-            // that each half is what it says it is, and a check hard-coded to one of them goes red
-            // on the other for a reason that has nothing to do with the code under test.
+            // what they are looking at.
             // ⭐⭐ The reading that "it jitters" turned out to be. A body on the way up that is
-            // drawn going DOWN is not smoothing and not lag: it is this copy predicting forward and
-            // then being dragged back to where a packet says it was an update interval ago. It was
-            // measured at 1.66 blocks of backwards travel on a rise before the packet stopped
-            // overriding a predicted arc.
-            //
-            // ⚠️ Logged for both levels and only asserted for the one that claims to fix it:
-            // INTERPOLATED does not predict, so it has nothing to be dragged back from, and holding
-            // it to this would be asserting something it never promised.
+            // drawn going DOWN is not smoothing and not lag: it is a copy that guessed forward being
+            // dragged back to where a packet says it was — measured at 1.66 blocks of backwards
+            // travel on a rise when the guess was a straight line. Drawn from the server's own
+            // frames there is nothing to be dragged back from: every height drawn is between two
+            // the server had, and the server's climb only climbs.
             b.check("the drawn body does not travel backwards while it rises", ctx -> {
                 /*
                  * ⚠️⚠️⚠️ Bounded by the APEX, not by a fraction of the rise.
@@ -330,11 +294,11 @@ public class MpProxyArcScenario implements MPScenario {
                         worstBackwards = Math.max(worstBackwards, peak - y);
                     }
                 }
-                ctx.log(lod + ": worst backwards travel on the way up = " + worstBackwards);
-                return lod != ProxyNetworkLod.FORWARD_PREDICT || worstBackwards < 0.35;
+                ctx.log("worst backwards travel on the way up = " + worstBackwards);
+                return worstBackwards < 0.05;
             });
-            b.check("and this half ran as " + lod, ctx ->
-                    ("" + ctx.<String>get(SAW_MOVER)).contains(lod.name()));
+            b.check("and this client drew it from the server's frames", ctx ->
+                    ("" + ctx.<String>get(SAW_MOVER)).contains("interpolating"));
         });
 
         s.serverSettle(30);   // let it land and the lent mover go back before the next throw

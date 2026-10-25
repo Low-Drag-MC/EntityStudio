@@ -78,12 +78,13 @@ public final class MoveState {
      * perfectly in a correction and was <b>invisible</b> in the broadcast, silently, because only
      * one of the two was written to walk the registry.
      *
-     * <p><b>Velocity carries no {@code NET} flag and the orientation does.</b> That asymmetry is the
-     * point. Vanilla's entity tracker already broadcasts {@code deltaMovement} for anything with
-     * {@code trackDeltas} and {@code SimulatedBackend} reads it straight out of the entity, so
-     * sending it again would be paying for a second answer that can disagree with the first.
+     * <p><b>Where the body is, how fast it goes and which way it points all carry {@code NET}</b>: a
+     * watching client draws the body as the server had it at one frame of its timeline
+     * ({@code ProxyTimeline}), and all of that has to be the same frame's. Vanilla's position and
+     * motion packets cannot be: they leave before the entity ticks, every few ticks, with no frame
+     * on them.
      *
-     * <p>The orientation has no such donor. Vanilla broadcasts {@code yRot} — <b>where an entity is
+     * <p>The orientation never had a vanilla donor at all. Vanilla broadcasts {@code yRot} — <b>where an entity is
      * looking</b>, which is a different quantity from where its body points, and the one every
      * vanilla system means by "facing" (ray casts, aggro, {@code getLookAngle}). The body angle is
      * {@code yBodyRot}, it is <b>not replicated at all</b>, and each client re-derives it locally
@@ -131,20 +132,21 @@ public final class MoveState {
                 .filter(blocks::contains).toList();
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
-                .vec3f("velocity", 0, state -> state.velocity)
+                // ⭐ NET, with the location and the base below: a watching client draws this body as
+                // the server had it at a frame of the timeline (ProxyTimeline), and what it draws has
+                // to be one frame's — where it was, how fast it was going, in which mode — rather than
+                // vanilla's position packet, which leaves before the entity ticks and so is a frame
+                // older than everything else said here, every second or third tick, with no frame on
+                // it. Unreal's sync state carries location and velocity together for the same reason
+                // (FMoverDefaultSyncState). Not SAVE: vanilla saves an entity's position and motion.
+                .vec3f("velocity", ESStateField.NET, state -> state.velocity)
                 // ⚠️⚠️⚠️ DOUBLES, and that is why this is a custom field rather than three f32s.
                 // A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa:
                 // out there one float step is two blocks, so a correction written in floats would
                 // not only be imprecise, it would be a correction that moves a body that was
                 // already right. The plane constraint learned this the expensive way — see
                 // MovementUtils.offPlane.
-                //
-                // ⚠️ No NET and no SAVE, exactly like the velocity above and for the same reason:
-                // vanilla already broadcasts and saves an entity's position, so a second copy on
-                // those two channels could only disagree with the first. It travels in a
-                // CORRECTION, which asks for allMask() — and a correction is the one message where
-                // our number is the authority.
-                .custom("location", 0,
+                .custom("location", ESStateField.NET,
                         (state, out) -> {
                             out.f64(state.x);
                             out.f64(state.y);
@@ -158,8 +160,9 @@ public final class MoveState {
                 // What the body is standing on, and where that was when this location was measured.
                 // ⚠️ Without the captured transform the location above means nothing: it is an
                 // offset from a platform, and a receiver that read it against the platform's
-                // CURRENT position would apply the platform's travel twice.
-                .custom("movementBase", 0,
+                // CURRENT position would apply the platform's travel twice. NET with the location,
+                // which it is half of.
+                .custom("movementBase", ESStateField.NET,
                         (state, out) -> {
                             out.i32(state.baseId);
                             out.f64(state.baseX);
@@ -180,16 +183,13 @@ public final class MoveState {
                             // the correction.
                             state.base = null;
                         })
-                // ⚠️⚠️ NET, unlike the velocity above, and the asymmetry is the point: vanilla
-                // broadcasts deltaMovement so the velocity has a donor, and nothing anywhere
-                // broadcasts what a body is TRYING to do. A watcher's animation graph and its
-                // orientation warping both want this, and without it they read the velocity —
-                // which is zero for a character pushing against a wall.
+                // ⚠️⚠️ NET: nothing anywhere broadcasts what a body is TRYING to do. A watcher's
+                // animation graph and its orientation warping both want this, and without it they
+                // read the velocity — which is zero for a character pushing against a wall.
                 .vec3f("moveIntent", ESStateField.NET, state -> state.moveDirectionIntent)
-                // ⚠️ NET, and the asymmetry with the velocity above is the same one, reversed: no
-                // vanilla channel carries how fast a body is TURNING. A watcher blending a turn in
-                // place, and orientation warping deciding how far to counter-rotate the feet, both
-                // want the rate rather than a difference of two replicated angles — which is the
+                // ⚠️ NET: no vanilla channel carries how fast a body is TURNING. A watcher blending a
+                // turn in place, and orientation warping deciding how far to counter-rotate the feet,
+                // both want the rate rather than a difference of two replicated angles — which is the
                 // same number divided by however long the packets happened to be apart.
                 .vec3f("angularVelocity", ESStateField.NET, state -> state.angularVelocityDegrees)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
@@ -379,12 +379,9 @@ public final class MoveState {
      * request is never on the wire from a client — each end queues its own instant effects, and the
      * server's own decide the server's state — so a client cannot make one for the server.
      *
-     * <p>⚠️ <b>Broadcast</b>, and rolled back and corrected with the rest: a watcher forward-predicts
-     * a body carried by a layered move through the whole solver, rules included
-     * ({@code ForwardPredictBackend}), and without the flag every watcher took a montage's flight away
-     * on the first tick it predicted — the body rose for its owner and stayed down for everybody else.
-     * Not saved: a body reloaded mid-montage has no montage, so it comes back not requested and leaves
-     * by its rules.
+     * <p>⚠️ <b>Broadcast</b>, and rolled back and corrected with the rest: the mode a watcher draws
+     * comes with it. Not saved: a body reloaded mid-montage has no montage, so it comes back not
+     * requested and leaves by its rules.
      */
     public boolean modeRequested;
 

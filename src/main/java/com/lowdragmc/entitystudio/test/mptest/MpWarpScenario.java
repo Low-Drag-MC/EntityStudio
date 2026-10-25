@@ -35,9 +35,11 @@ import org.jetbrains.annotations.Nullable;
  *       too, and sees the driver's body arrive beside it;</li>
  *   <li>⚠️⚠️ <b>a target the client made up does not stick</b>: the driver replaces its own target
  *       with a point off to the left the moment it sees its stage play, and still ends up beside
- *       the pig where the server put it — the server's set overwrote the invention, and the server's
- *       path corrected the body. That is the whole of the "no cheat surface" the design asks for:
- *       a client can only ever <i>propose</i> where a lunge goes.</li>
+ *       the pig where the server put it. The driver's targets ride its requests now (doc 54), and
+ *       the server holds each to its own of the same name: three blocks off a pig that stands still
+ *       is past what the pig can have moved since the driver drew it, so the server's stands, the
+ *       server's path corrects the body, and the server's set overwrites the invention. A client
+ *       can only ever <i>propose</i> where a lunge goes.</li>
  * </ul>
  */
 @LDLRegister(name = "es_mp_warp", group = "entitystudio", registry = MPScenario.REGISTRY,

@@ -34,11 +34,16 @@ import java.util.List;
  *
  * <p>Each side's gameplay code sets its own targets from its own world: the server's script in the
  * handler of the attack's RPC, the owning client's script where it predicted the attack. The
- * server's are <b>authoritative</b> and replicated to every client ({@code custom("warp_targets")});
- * a client's own are its prediction, replaced whole when the server's arrive. <b>Nothing a client
- * sets ever reaches the server</b> — which is Unreal's model too (targets replicate
- * {@code COND_SimulatedOnly}, {@code .cpp:292-300}) and the reason a target is not a way to ask the
- * server to move you somewhere. Doc 34 §3.5.
+ * server's set is replicated to every client ({@code custom("warp_targets")}); a client's own is its
+ * prediction, replaced whole when the server's arrives.
+ *
+ * <p>⚠️ <b>What a steered body warps toward is the steering client's resolution of its targets</b>
+ * (doc 54, overturning doc 34's Q1 by the user's ruling of 2026-10-25): it rides each request
+ * ({@code MotionWarpingIntentBlock}, Unreal Mover's {@code FMoverMotionWarpingInputs}), because the
+ * client draws the bodies its targets follow a few frames behind the server, and two ends resolving
+ * their own warped toward two places. The server holds each one to its own of the same name — no
+ * further off than the body it follows can have gone since — so a target is still not a way to ask
+ * the server to move you anywhere you like ({@code MotionWarpingIntentBlock.hold}).
  *
  * <h2>Following targets are read every tick</h2>
  *

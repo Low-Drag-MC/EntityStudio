@@ -96,6 +96,9 @@ public final class OwnerStateGameTest {
         }
         int slot = ESEntityRuntime.of(entity).replicating().indexOf(component);
         ESStateBytes in = ESStateBytes.reading(message);
+        if (counted) {
+            in.varLong();   // the frame a whole message is true at
+        }
         int records = counted ? in.varInt() : 1;
         for (int r = 0; r < records; r++) {
             in.varInt();   // the entity id

@@ -231,18 +231,24 @@ public abstract class MovementComponent extends ESComponent
 
     private int rollbackEpoch;
 
-    /**
-     * Ticks since a replicated position last arrived, for a copy that is being told where it is.
-     *
-     * <p>Counted so that {@link SimulatedBackend} knows how long it has been guessing. Carrying a
-     * velocity forward is only sound while the thing it is guessing about keeps confirming itself;
-     * a connection that stalls would otherwise send the drawn body across the room and leave it
-     * there, and the first packet back would be a teleport rather than a nudge.
-     */
-    private int sinceAuthoritative;
+    // ---- a client's copy of a body somebody else moves (Unreal's interpolated simulated proxy) ----
 
-    /** Reused by {@link #drift}: one tick's displacement, allocated once per mover rather than per tick. */
-    private final Vector3f driftDelta = new Vector3f();
+    /**
+     * Everything the server has said about this body so far — what its next difference applies on
+     * top of. Only for a copy that {@linkplain #interpolating draws the server's frames}; see
+     * {@link #replicationTarget}.
+     */
+    private final MoveState received = new MoveState();
+
+    /** What {@link #received} was at each frame the server said something — see {@link ProxyStateBuffer}. */
+    private final ProxyStateBuffer replicated = new ProxyStateBuffer();
+
+    /**
+     * Whether this copy draws its body as the server had it at a frame of the timeline — a client's
+     * copy of a body this mover drives and somebody else moves. Settled at the top of each tick
+     * ({@link #settleInterpolating}).
+     */
+    private boolean interpolating;
 
     /** Whether the target is this mover's to move — see {@link #setTarget(IMovementTarget, boolean)}. */
     private boolean ownsTarget;
@@ -579,7 +585,24 @@ public abstract class MovementComponent extends ESComponent
         super.defineState(builder);
         builder.as(MovementComponent.class)
                 .embed("", moveStateSchema(), ESStateField.NET,
-                mover -> mover.state, mover -> mover.state);
+                MovementComponent::replicationTarget, mover -> mover.state);
+    }
+
+    /**
+     * <b>Where a replicated state is read into</b>: for a copy that {@linkplain #interpolating draws
+     * the server's frames}, what it has been told so far — filed under its frame once read
+     * ({@link #onStateReceived}) and drawn when the timeline gets there; for everything else, the
+     * state itself.
+     */
+    private MoveState replicationTarget() {
+        return interpolating ? received : state;
+    }
+
+    @Override
+    protected void onStateReceived(long frame) {
+        if (interpolating) {
+            replicated.put(frame, received);
+        }
     }
 
     /**
@@ -604,10 +627,16 @@ public abstract class MovementComponent extends ESComponent
      * table the first time the table is consulted. A mover asked to publish before it has ever
      * ticked — a full snapshot to a player who arrived on the same tick the entity did — would
      * otherwise send "undecided", which is not a mode.
+     *
+     * <p>And where the body stands, for the same reason: the location is read from the world at the
+     * top of a tick, so a mover asked before its first one would send the origin, and one asked after
+     * something moved its body between ticks (a teleport, the chunk map pairing it with a new
+     * watcher) would send where it was. A watcher draws its body from what it is told.
      */
     @Override
     protected void beforeStateWrite() {
         modes();
+        syncLocationFromWorld();
     }
 
     /**
@@ -1416,9 +1445,8 @@ public abstract class MovementComponent extends ESComponent
      * {@link #scheduleInstantEffectAsAuthority}.
      *
      * <p>⚠️⚠️ A proxy answers <b>false</b> and queues nothing. It does not simulate its own
-     * movement, so an effect applied there would be overwritten by the next packet — and worse,
-     * under {@link ProxyNetworkLod#FORWARD_PREDICT} it would be applied twice, once locally and
-     * once in the state that arrives.
+     * movement — it is drawn from the server's frames — so an effect applied there would be
+     * overwritten by the next one.
      *
      * @return whether it was queued
      */
@@ -3327,6 +3355,11 @@ public abstract class MovementComponent extends ESComponent
             montageRequest.reset();
             montageRequested = false;
         }
+        if (role == MovementRole.AUTONOMOUS) {
+            // the warp targets as this client sees the world, for its own run of the tick, its
+            // replays of it and the server's run of it alike — Unreal's FMoverMotionWarpingInputs
+            snapshotWarpTargets();
+        }
         // ⚠️ AFTER the producers rather than instead of them, which is not the same as Unreal's
         // placement and is deliberate: APawn::AddMovementInput is the one funnel every source goes
         // through there, and ours are components with their own bookkeeping — a producer skipped
@@ -3450,6 +3483,7 @@ public abstract class MovementComponent extends ESComponent
             refreshOwnership(entity);
         }
         adoptProxyRoleIfNotOurs(entity);
+        settleInterpolating(entity);
         // ⚠️ Here as well as inside solve(), because a proxy's backend never calls solve at all —
         // it is told where the body is — and a proxy's state still has to say where the body is
         // when anything asks it.
@@ -3466,6 +3500,7 @@ public abstract class MovementComponent extends ESComponent
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
         backend.tick(this, entity);
+        noteTravel(entity);
         frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
         rememberOurOwnVelocity(entity);
         applyOrientation();
@@ -3601,9 +3636,9 @@ public abstract class MovementComponent extends ESComponent
      * server and the client predicting its own player, and not a proxy.
      *
      * <ul>
-     *   <li>A <b>proxy</b> takes its velocity <i>from</i> {@code deltaMovement}
-     *       ({@code SimulatedBackend}), so it would read every one of its own readings as a push.
-     *       That is the whole of what this condition excludes.</li>
+     *   <li>A <b>proxy</b> is drawn from the server's frames ({@code SimulatedBackend}), which
+     *       write its {@code deltaMovement} every tick, so it would read every one of them as a
+     *       push. That is the whole of what this condition excludes.</li>
      *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was
      *       shoved. It does not need its own check: {@link #adoptProxyRoleIfNotOurs}, one line
      *       above the call site, has already demoted any mover that does not own what it is
@@ -3832,8 +3867,8 @@ public abstract class MovementComponent extends ESComponent
      * backend that goes with it already knows how to read a body instead of moving one.
      *
      * <p>The choke point is here rather than at each construction site because there is more than one
-     * of those, and the prefab-tree one has nobody to assign it anything. A host that does know —
-     * {@code StudioEntity} — seeds the role itself from {@link MovementRole#unclaimed}.
+     * of those, and the prefab-tree one has nobody to assign it anything. ({@code StudioBody} answers
+     * {@link MovementRole#unclaimed} for a body that has no mover yet.)
      */
     private void adoptProxyRoleIfNotOurs(Entity entity) {
         if (role == MovementRole.AUTHORITY && (entity.level().isClientSide || !ownsTarget)) {
@@ -3844,24 +3879,24 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>Nine vanilla entity types have their velocity withheld, and a proxy on one of them reads
-     * zero.</b>
+     * <b>Nine vanilla entity types have their velocity withheld, and a mover watching one of them
+     * reads zero.</b>
      *
      * <p>{@code EntityType.defaultTrackDeltasSupplier()} excludes {@code PLAYER}, {@code WITHER},
      * {@code BAT}, both item frames, {@code PAINTING}, {@code LEASH_KNOT}, {@code END_CRYSTAL} and
-     * {@code LLAMA_SPIT}. {@code SimulatedBackend} takes a proxy's velocity from
-     * {@code getDeltaMovement}, which for those is whatever this client last computed locally —
-     * nothing. So the mover reports a stationary entity, the animation graph blends an idle over a
-     * body that is moving, and {@code drift} has nothing to carry forward so the copy falls back to
-     * vanilla's smoothing window.
+     * {@code LLAMA_SPIT}. A mover that only watches its host ({@code SimulatedBackend.observe}) takes
+     * the velocity from {@code getDeltaMovement}, which for those is whatever this client last
+     * computed locally — nothing. So the mover reports a stationary entity and the animation graph
+     * blends an idle over a body that is moving. A mover that drives its body is told its velocity
+     * on its own channel, so this is only about the watching kind.
      *
      * <p><b>{@code PLAYER} is no longer one of them</b> — {@code ESPlayerVelocity} turns its
-     * broadcast on at setup, which is what the player-control milestone needed. The other eight are
-     * left alone, so this still fires for a mover mounted on a wither or a bat, and it still fires
-     * once rather than being silent: a velocity of zero looks exactly like standing still.
+     * broadcast on at setup. The other eight are left alone, so this still fires for a mover watching
+     * a wither or a bat, and it still fires once rather than being silent: a velocity of zero looks
+     * exactly like standing still.
      */
     private void warnIfVelocityIsNotBroadcast(Entity entity) {
-        if (!entity.level().isClientSide || entity.getType().trackDeltas()) {
+        if (!entity.level().isClientSide || ownsTarget || entity.getType().trackDeltas()) {
             return;
         }
         com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] a mover is watching a {} — vanilla "
@@ -3870,15 +3905,118 @@ public abstract class MovementComponent extends ESComponent
                 net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 
+    /**
+     * Settles whether this copy draws its body from the server's frames ({@link #interpolating}):
+     * a proxy of a body this mover drives — which is a client's copy of a body somebody else moves,
+     * since a server's proxy is always one that only watches its host ({@link #refreshOwnership}).
+     * Once a tick, before anything reads the state.
+     *
+     * <p>⚠️ What was said before it started is in {@link #state} — the snapshot of a mover whose
+     * control just went to somebody else, or one that has just been handed its body — and that is
+     * what the next difference applies on top of, so it is where {@link #received} starts. Nothing
+     * is filed under a frame until the server says something: until then the body is left where it
+     * is, rather than drawn at a frame it was never at.
+     *
+     * <p>⚠️⚠️ <b>With where the body stands</b>, taken from the entity first. A fresh mover's state
+     * is at the origin until its first tick reads the world, and the server sends a location only
+     * when it changes: a tree built on this side alone (a reload) or late (a prefab that took a
+     * retry to read) was told only the differences since, so the first of them — a turn, a mode —
+     * filed the origin, and the body was drawn there, into a chunk this client had not loaded,
+     * where nothing ticks it again (review, 2026-10-25).
+     */
+    private void settleInterpolating(Entity entity) {
+        boolean now = role == MovementRole.SIMULATED && ownsTarget;
+        if (now == interpolating) {
+            return;
+        }
+        interpolating = now;
+        replicated.clear();
+        if (now) {
+            state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
+            received.copyFrom(state);
+        }
+    }
+
+    /**
+     * <b>Draws a client's copy of a body somebody else moves as the server had it at this tick's
+     * frame of the timeline</b> ({@code ProxyTimeline}) — Unreal's interpolated simulated proxy
+     * ({@code TFixedInterpolateService::FinalizeFrame}, {@code NetworkPredictionService_Interpolate.inl:194-275}),
+     * which Mover itself recommends for every body this client does not steer: "Characters controlled
+     * by other players are typically poor candidates for forward prediction … Consider using
+     * Interpolated mode" ({@code Mover/README.md:203}).
+     *
+     * <p>Nothing is guessed. The state, the position and the velocity are all one frame's, the frame
+     * the server said them at; the timeline holds when it runs out of frames rather than carrying the
+     * body on past what was said, and between two ticks the drawing lerps from one frame to the next
+     * as it does for anything vanilla draws. A body the server put more than
+     * {@link #TELEPORT_BLOCKS} from where it was is drawn there rather than slid there.
+     */
+    void presentReplicated(Entity entity) {
+        com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline =
+                com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
+        MoveState told = timeline == null ? null : replicated.at(timeline.frame());
+        if (told == null) {
+            return;   // nothing said yet: where the spawn put it
+        }
+        double fromX = entity.getX();
+        double fromY = entity.getY();
+        double fromZ = entity.getZ();
+        state.copyFrom(told);
+        if (entity.isPassenger()) {
+            // a passenger is where its vehicle seats it, and the vehicle is drawn by vanilla's own
+            // interpolation, not by this timeline: the frame's position would put the rider ahead of
+            // the seat it is drawn in. The state is the frame's all the same
+            state.setLocationWorld(fromX, fromY, fromZ);
+            return;
+        }
+        double x = state.locationX();
+        double y = state.locationY();
+        double z = state.locationZ();
+        entity.setPos(x, y, z);
+        entity.setDeltaMovement(state.velocity.x / 20.0, state.velocity.y / 20.0, state.velocity.z / 20.0);
+        double dx = x - fromX;
+        double dy = y - fromY;
+        double dz = z - fromZ;
+        if (dx * dx + dy * dy + dz * dz > TELEPORT_BLOCKS * TELEPORT_BLOCKS) {
+            entity.setOldPosAndRot();
+            renderYawO = state.yaw;
+            renderPitchO = state.pitch;
+            renderRollO = state.roll;
+        }
+    }
+
+    /**
+     * Unreal's {@code TeleportThreshold} for an interpolated body, 500 cm
+     * ({@code MoverDataModelTypes.cpp:289-293}): two frames further apart than this are a teleport,
+     * drawn at the second rather than lerped across.
+     */
+    static final double TELEPORT_BLOCKS = 5.0;
+
+    /** The newest frame the server has said anything about this body at, or {@code Long.MIN_VALUE}. Tests and the debugger. */
+    public long newestReplicatedFrame() {
+        return replicated.newestFrame();
+    }
+
+    /** Whether this copy draws its body from the server's frames — see {@link #presentReplicated}. */
+    public boolean isInterpolating() {
+        return interpolating;
+    }
+
+    // ---- where a watched body is looking (client only) ----
+    //
+    // Vanilla's look angles, which vanilla sends and nothing of ours does: eased over the steps the
+    // packet asks for, as LivingEntity.lerpTo does with them. The body itself is not here — it is
+    // drawn from the server's frames (presentReplicated).
+
+    private float lerpYRot;
+    private float lerpXRot;
+    private int lerpSteps;
+
     // ---- the drawn body catching up with the simulated one (client only) ----
     //
     // These were fields on StudioEntity, which meant smoothing a corrected body was something one
     // entity class could do. It is a movement concern: it exists because a mover's answer and the
     // server's answer differ, and it is spent by the mover's own clock.
-
-    private double lerpX, lerpY, lerpZ;
-    private float lerpYRot;
-    private int lerpSteps;
 
     /** How far behind its own simulation the <b>drawn</b> body is, and shrinking. */
     private double offsetX, offsetY, offsetZ;
@@ -3931,181 +4069,48 @@ public abstract class MovementComponent extends ESComponent
         }
         setRole(role);
         if (role == MovementRole.AUTONOMOUS) {
-            // whatever vanilla was interpolating toward is a round trip old and this copy is now
-            // ahead of it; leaving the target armed would drag the body backwards on the next tick
+            // the look a watcher was easing toward is a round trip old and this copy now steers it;
+            // left armed, it would turn the head back toward it on the next tick
             lerpSteps = 0;
         }
         setBackend(switch (role) {
             case AUTHORITY -> StandaloneBackend.INSTANCE;
             case AUTONOMOUS -> new ReplayBackend();
-            // ⚠️ Chosen here rather than per tick: swapping what carries a body forward halfway
-            // through an arc is a discontinuity in the one place this exists to remove
-            case SIMULATED -> proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
-                    ? ForwardPredictBackend.INSTANCE : SimulatedBackend.INSTANCE;
+            case SIMULATED -> SimulatedBackend.INSTANCE;
         });
     }
 
     /**
-     * Takes a replicated position for {@code entity}, or declines it.
+     * <b>What vanilla's position packet is still good for here: where the body is looking.</b>
      *
-     * <p>Vanilla sends a position every {@code updateInterval} ticks and {@code Entity.lerpTo}
-     * applies it in one jump, which is visible as stutter the moment the entity moves fast.
+     * <p>The position is not taken, by anybody. A copy that steers the body has computed its own
+     * this tick, and the server's is a round trip behind with no sequence on it — its corrections
+     * arrive on their own channel, naming the move they refer to. A copy that watches the body
+     * draws it from the server's frames ({@link #presentReplicated}): vanilla's packet leaves before
+     * the entity ticks, every second or third tick, so it is a frame older than everything else the
+     * server says about the body and cannot be put on the timeline beside it.
      *
-     * <p>With a mover there is something carrying the position forward between packets, so the
-     * server's answer is <b>the</b> answer rather than a target to ease toward — easing toward it is
-     * pure lag, worth a measured 0.6 of a tick and no smoothness at all. The difference goes on the
-     * visual offset instead, which is the same mechanism a correction uses and for the same reason:
-     * the simulation should be where the server says it is, and only the drawing should take its
-     * time about agreeing.
-     *
-     * <p><b>Refusing is an answer, not a failure.</b> An autonomous copy computed its own position
-     * this tick and the server's is a round trip behind; a position with no sequence attached cannot
-     * be told from one that has already been superseded, so the only safe thing is to drop it.
-     * Corrections arrive on their own channel carrying the move they refer to.
+     * <p>The look angles are vanilla's alone — nothing of ours carries where a body looks — so a
+     * watching copy eases toward them over the packet's steps, as {@code LivingEntity.lerpTo} does.
      */
     public void absorbReplicatedPosition(Entity entity, double x, double y, double z,
-                                         float yRot, int steps) {
+                                         float yRot, float xRot, int steps) {
         if (role == MovementRole.AUTONOMOUS) {
             return;
         }
         lerpYRot = yRot;
+        lerpXRot = xRot;
         lerpSteps = Math.max(1, steps);
-        notePositionReplicated();
-        if (predictingItsOwnArc() && agreesWithPrediction(entity, x, y, z)) {
-            // ⚠️⚠️⚠️ Deliberately NOT taken. This packet describes where the body was when the
-            // server sent it — one update interval ago — and this copy has been computing the same
-            // arc forward from the last one. Taking the position would drag it BACK to that moment,
-            // and the next tick would predict forward again: measured, a body oscillating between
-            // −55.64 and −57.30 on a rise, which is what "it jitters" was.
-            //
-            // The offset machinery cannot save it either, and the reason is worth stating: that
-            // offset decays toward the packet, which is right when the prediction was WRONG and
-            // exactly wrong when the prediction was merely NEWER. The two cases are the same
-            // arithmetic and opposite intentions.
-            //
-            // ⭐ Unreal's forward-predicted proxy: authority state is compared against the frame it
-            // belongs to rather than written over the current one. `agreesWithPrediction` is the
-            // comparison — without it this is not a reconcile, it is a refusal, which is a
-            // different and much worse thing. See that method.
-            return;
-        }
-        double wasX = entity.getX();
-        double wasY = entity.getY();
-        double wasZ = entity.getZ();
-        entity.setPos(x, y, z);
-        noteVisualDisplacement(entity, wasX, wasY, wasZ);
-        // rotation keeps the interpolation: nothing computes an angular velocity yet, so there is
-        // nothing to carry it forward with and the packet really is the only source
     }
 
-    /**
-     * Whether this copy is computing the body's path itself right now, rather than being told it.
-     *
-     * <p>⚠️ All three terms matter. A proxy — an autonomous copy has already returned above. Set to
-     * predict, because {@link ProxyNetworkLod#INTERPOLATED} means "do not". And <b>actually running
-     * a layered move</b>, which is the only thing this copy can compute without the input it is
-     * never sent: a mode reacting to steering it cannot see is a guess, and a guess has no business
-     * refusing the server's answer.
-     */
-    private boolean predictingItsOwnArc() {
-        return role == MovementRole.SIMULATED
-                && proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
-                && hasLayeredMoves();
-    }
-
-    /**
-     * <b>Whether the server's position is close enough to this copy's to be the one it already
-     * predicted</b> — and therefore safe to drop.
-     *
-     * <h2>⚠️⚠️⚠️ Why refusing needs a test at all</h2>
-     *
-     * <p>Without one, "a predicted proxy declines the packet" has <b>no bound whatsoever</b>, and
-     * the three that look like they would catch it do not:
-     * {@link #notePositionReplicated} is called before the refusal, so {@code sinceAuthoritative}
-     * is reset by a packet that was then thrown away, and both {@code MAX_DRIFT_TICKS} and
-     * {@code ForwardPredictBackend.MAX_PREDICTED_TICKS} count ticks since a packet <i>arrived</i>.
-     * Packets keep arriving. So every one of those bounds sits at zero for as long as a layered
-     * move runs, and a body whose prediction has gone wrong — a block this copy has and the server
-     * does not, a montage that started a tick apart, a move nothing ever ends — can never be put
-     * back. A refusal with no test is not Unreal's forward predict; it is a client that has stopped
-     * listening.
-     *
-     * <h2>⚠️⚠️⚠️ One bound, and it is a fixed distance</h2>
-     *
-     * <p>This paragraph described <b>two</b> — a distance scaled by the body's own speed, and a
-     * re-anchor every {@code MAX_REFUSED_POSITIONS} packets that would make "the error is bounded
-     * by construction" true. Neither was ever written. {@link #mayKeepPrediction} is a constant
-     * eight blocks, that constant does not scale with anything, and there is no such field: the
-     * {@code @link} pointed at a member that has never existed, which is a javadoc error as well
-     * as a false claim.
-     *
-     * <p>So the honest statement is {@code mayKeepPrediction}'s own: this stops a proxy that has
-     * come off its arc <i>entirely</i>, and nothing else. A prediction that is wrong by less than
-     * eight blocks can keep refusing packets indefinitely — {@link #notePositionReplicated} runs
-     * before the refusal, so even the "how long since we listened" counter is reset by a packet
-     * that was thrown away. If that turns out to matter, the time bound above is the thing to
-     * write; it is described here because it was a good idea, not because it is there.
-     *
-     * <p>⭐ Both outcomes are smooth: taking the packet goes through
-     * {@link #noteVisualDisplacement}, so the simulation snaps and only the drawing eases.
-     */
-    private boolean agreesWithPrediction(Entity entity, double x, double y, double z) {
-        double dx = entity.getX() - x;
-        double dy = entity.getY() - y;
-        double dz = entity.getZ() - z;
-        return mayKeepPrediction(dx * dx + dy * dy + dz * dz);
-    }
-
-    /**
-     * Whether a prediction that far from the packet may still be preferred to it.
-     *
-     * <h2>⚠️⚠️⚠️ This is a safety valve, NOT a reconcile — read before tightening it</h2>
-     *
-     * <p>A forward-predicted proxy is <b>supposed</b> to disagree with the packet: the packet is an
-     * update interval old, so a correct prediction is ahead of it by exactly that much travel.
-     * There is therefore no threshold on the <i>current</i> gap that separates "predicted well"
-     * from "predicted wrong" — both look the same from here, and that is not a tuning problem, it
-     * is missing information.
-     *
-     * <p>Three tighter rules were built and measured on {@code es_mp_proxy_arc}, watcher-side,
-     * biggest single-frame step (lower is smoother; refusing everything scores <b>0.09</b>):
-     *
-     * <pre>{@code   take a packet every 5              1.66 / 1.61 / 1.16   worse than not predicting
-     *   gap vs entity deltaMovement × 4    1.48 / 1.55 / 0.12
-     *   gap vs mover velocity × 4          1.08 / 1.88 / 1.34   and a check went red }</pre>
-     *
-     * <p>Every one of them is a <b>backwards</b> jerk, because every packet taken is a body put
-     * back where it was an interval ago. So the allowance is set far outside anything an ordinary
-     * arc produces — a knock-up leads by about 1.5 blocks at its fastest — and catches only the
-     * case it is really for: a prediction that has genuinely come off, which cannot happen slowly
-     * because the gap is measured afresh against every packet rather than accumulated.
-     *
-     * <p>⭐ What would let this be a real reconcile is the thing Unreal has and we do not: a short
-     * history of predicted positions by frame, so the packet is compared against <b>the frame it
-     * describes</b> instead of against now. That is {@code FNetworkPredictionData}, and it is a
-     * mechanism rather than a threshold. Until then the honest description of this line is "stop a
-     * proxy that has come off its arc entirely", and it should not be tuned downward in the belief
-     * that it is doing more.
-     */
-    static boolean mayKeepPrediction(double gapSquared) {
-        return gapSquared <= RUNAWAY_PREDICTION_BLOCKS * RUNAWAY_PREDICTION_BLOCKS;
-    }
-
-    /**
-     * How far wrong a prediction has to be before the packet wins regardless.
-     *
-     * <p>Five times the lead an ordinary knock-up takes, so it cannot fire on a healthy arc, and
-     * far inside the distance at which a body being in the wrong place stops being cosmetic.
-     */
-    static final double RUNAWAY_PREDICTION_BLOCKS = 8;
-
-    /** One step of the rotation interpolation. Position is already where the server said. */
+    /** One step toward the look vanilla's packet asked for — see {@link #absorbReplicatedPosition}. */
     public void clientLerpStep(Entity entity) {
         if (lerpSteps <= 0) {
             return;
         }
         entity.setYRot(entity.getYRot()
                 + net.minecraft.util.Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
+        entity.setXRot(entity.getXRot() + (lerpXRot - entity.getXRot()) / lerpSteps);
         lerpSteps--;
     }
 
@@ -4342,16 +4347,190 @@ public abstract class MovementComponent extends ESComponent
         env.warpListener = events;
         var blueprint = warpBlueprint;
         env.skeleton = blueprint == null ? null : blueprint.montageSkeleton();
+        // ⚠️ not judged twice in one tick: a snapshot taken for this tick's request already judged the
+        // switch-off conditions, and a replay never does (resolveInto says why)
+        boolean judge = !replaying && !warpSnapshotTaken;
+        warpSnapshotTaken = false;
         if (warping == null) {
             env.warpTargets.removeAll();
         } else {
-            if (warpLocator == null || warpLocatorOf != entity.level()) {
-                warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
-                warpLocatorOf = entity.level();
-            }
-            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, events, !replaying);
+            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator(entity), events, judge);
         }
     }
+
+    private com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator(Entity entity) {
+        if (warpLocator == null || warpLocatorOf != entity.level()) {
+            warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
+            warpLocatorOf = entity.level();
+        }
+        return warpLocator;
+    }
+
+    /**
+     * <b>The warp targets as this client sees the world, into this tick's request</b> — what Unreal's
+     * backend does as it produces a locally controlled body's input ({@code ChaosMoverBackend.cpp:565-583}),
+     * and the reason the request carries them is {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}'s.
+     * Resolved from where the body stands at the start of the tick, as the sample about to be taken
+     * for the tick is, with the switch-off conditions judged here rather than there. Only for a body
+     * that warps at all: one with no warping component asks the request for nothing.
+     */
+    private void snapshotWarpTargets() {
+        Entity entity = hostEntity();
+        if (entity == null) {
+            return;
+        }
+        refreshWarpSources(com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity));
+        var warping = warpComponent;
+        if (warping == null) {
+            return;
+        }
+        var block = intentBuilder.block(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        warpOwner.set(entity.getX(), entity.getY(), entity.getZ());
+        var events = warpEvents();
+        events.muted = false;   // the live tick, whatever a correction replayed just before it
+        warping.resolveInto(block.targets, warpOwner, state.yaw, warpLocator(entity), events, true);
+        // the frame the bodies those targets follow were drawn at — what the server measures them against
+        var timeline = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(entity.level());
+        block.viewFrame = timeline == null || timeline.frame() == com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE
+                ? com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME : timeline.frame();
+        warpSnapshotTaken = true;
+    }
+
+    /** Where the body stands for {@link #snapshotWarpTargets}; reused. */
+    private final org.joml.Vector3d warpOwner = new org.joml.Vector3d();
+
+    /** Set by {@link #snapshotWarpTargets}, spent by the sample that follows it — see {@link #sampleWarping}. */
+    private transient boolean warpSnapshotTaken;
+
+    /**
+     * <b>The tick's warp targets are the ones its request carries</b>, when it carries any
+     * ({@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock}): on the steering client the
+     * ones it resolved, on its replays the same, on the server running its requests the client's as
+     * {@link com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock#hold} takes them — each held to this
+     * side's own of the same name, by as far as the body it follows went since the frame the client drew it at.
+     *
+     * <p>⚠️ <b>Stricter than Unreal</b>, which takes the client's targets as they come: a client could otherwise
+     * warp its body toward any point it liked.
+     */
+    private void takeWarpTargets(MoveInput input) {
+        var asked = input.peekIntentBlock(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        if (asked == null) {
+            return;   // nobody steering resolved any: the sample's own stand
+        }
+        if (prediction == null) {
+            env.warpTargets.copyFrom(asked.targets);
+            return;
+        }
+        Entity host = hostEntity();
+        if (host == null) {
+            return;
+        }
+        long now = host.level().getGameTime();
+        // how far behind the client drew the bodies it followed: the frame it drew them at, to the tick being run,
+        // and one more for where in that frame it drew them — its timeline's own furthest when it had none
+        int behind = asked.viewFrame == com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.NO_FRAME
+                ? com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.MAX_FRAMES + 1
+                : (int) Math.max(1, Math.min(TRAVEL_TICKS, now - asked.viewFrame + 1));
+        com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.hold(asked.targets, env.warpTargets,
+                new com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.Judge() {
+                    @Override
+                    public double margin(int entityId) {
+                        Entity followed = entityId <= 0 ? null : host.level().getEntity(entityId);
+                        return WARP_TOLERANCE_BLOCKS + (followed == null ? 0.0 : travelOver(followed, behind));
+                    }
+
+                    @Override
+                    public boolean locate(int entityId, double[] at) {
+                        Entity followed = host.level().getEntity(entityId);
+                        if (followed == null) {
+                            return false;
+                        }
+                        at[0] = followed.getX();
+                        at[1] = followed.getY();
+                        at[2] = followed.getZ();
+                        return true;
+                    }
+                }, heldTargets);
+        if (MoveDebug.logCorrections && !heldTargets.equals(asked.targets)) {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es][server] warp targets at frame {} held to ours: "
+                    + "theirs {} ours {} took {}", input.tick, asked.targets, env.warpTargets, heldTargets);
+        }
+        env.warpTargets.copyFrom(heldTargets);
+    }
+
+    /** Reused by {@link #takeWarpTargets}. */
+    private final com.lowdragmc.entitystudio.core.warp.WarpTargetSet heldTargets =
+            new com.lowdragmc.entitystudio.core.warp.WarpTargetSet();
+
+    /**
+     * <b>How far {@code entity} went in its last {@code ticks} game ticks</b>, blocks — the furthest a copy
+     * drawn that many ticks behind can have it from where it is now. Its driving mover's own count
+     * ({@link #travelOverLastTicks}); vanilla's motion that many times over when it has none.
+     *
+     * <p>⚠️ The way it went, not how fast it goes now: a body that dashed and stopped is as far from where a
+     * watcher still draws it as the dash took it, and its speed now says nothing of that.
+     */
+    public static double travelOver(Entity entity, int ticks) {
+        MovementComponent mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+        return mover != null ? mover.travelOverLastTicks(entity.level().getGameTime(), ticks)
+                : entity.getDeltaMovement().length() * ticks;
+    }
+
+    /**
+     * How far this mover's body went in each of the last {@link #TRAVEL_TICKS} game ticks, a ring by game time —
+     * everything that moved it, counted from where its last tick left it: its own moves (however many a server
+     * runs for its client in one tick), a teleport or a shove between ticks.
+     */
+    private final float[] travelByTick = new float[TRAVEL_TICKS];
+    /** The game tick the newest slot of {@link #travelByTick} is for; {@code Long.MIN_VALUE} before any. */
+    private long travelTick = Long.MIN_VALUE;
+    private double travelFromX;
+    private double travelFromY;
+    private double travelFromZ;
+
+    /** A second of ticks — further behind than any client draws a body. */
+    static final int TRAVEL_TICKS = 20;
+
+    private void noteTravel(Entity entity) {
+        long now = entity.level().getGameTime();
+        double travelled = 0;
+        if (travelTick != Long.MIN_VALUE) {
+            double dx = entity.getX() - travelFromX;
+            double dy = entity.getY() - travelFromY;
+            double dz = entity.getZ() - travelFromZ;
+            travelled = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        travelFromX = entity.getX();
+        travelFromY = entity.getY();
+        travelFromZ = entity.getZ();
+        if (now != travelTick) {
+            // the ticks in between moved nothing that was counted
+            long empty = travelTick == Long.MIN_VALUE ? TRAVEL_TICKS : Math.min(TRAVEL_TICKS, now - travelTick);
+            for (long n = 0; n < empty; n++) {
+                travelByTick[(int) Math.floorMod(now - n, (long) TRAVEL_TICKS)] = 0f;
+            }
+            travelTick = now;
+        }
+        travelByTick[(int) Math.floorMod(now, (long) TRAVEL_TICKS)] += (float) travelled;
+    }
+
+    /** How far the body went over the {@code ticks} game ticks up to {@code now} (at most {@link #TRAVEL_TICKS}), blocks. */
+    public double travelOverLastTicks(long now, int ticks) {
+        if (travelTick == Long.MIN_VALUE) {
+            return 0;
+        }
+        double sum = 0;
+        for (int n = 0; n < Math.min(ticks, TRAVEL_TICKS); n++) {
+            long tick = now - n;
+            if (tick <= travelTick && tick > travelTick - TRAVEL_TICKS) {
+                sum += travelByTick[(int) Math.floorMod(tick, (long) TRAVEL_TICKS)];
+            }
+        }
+        return sum;
+    }
+
+    /** How far a client's warp target may be from the server's own with nothing moving, blocks — {@code AttackRules.reportTolerance}'s default. */
+    static final double WARP_TOLERANCE_BLOCKS = 1.0;
 
     /** {@link MoveEnv#entities}: the host's level, asked by id. */
     private final com.lowdragmc.entitystudio.core.movement.EntityLocator entityLocator = (id, dest) -> {
@@ -4472,99 +4651,13 @@ public abstract class MovementComponent extends ESComponent
     private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets;
 
     /**
-     * Says that somebody authoritative just placed this mover, so the guessing can start again.
-     *
-     * <p>Called from wherever a replicated position lands — {@code StudioEntity.lerpTo} today.
-     */
-    public void notePositionReplicated() {
-        sinceAuthoritative = 0;
-    }
-
-    /** How many ticks a proxy has been carrying its own position forward unconfirmed. */
-    int ticksSinceAuthoritative() {
-        return sinceAuthoritative;
-    }
-
-    /**
      * Whether anything is layered over this body's movement right now.
      *
-     * <p>⚠️ The question a predicting proxy asks, and it is about <b>what can be computed without
-     * input</b> rather than about how busy the mover is — see {@link ForwardPredictBackend}.
-     *
      * <p>Public because it is an ordinary question about a body that callers outside this package
-     * legitimately ask — a scenario saying whether this copy was predicting at a given frame, for
-     * one. It was briefly a package-private method with a {@code ForTest} twin in front of it,
-     * which is a test fixture wearing the production API as a disguise.
+     * legitimately ask — a scenario saying whether a dash was running at a given frame, for one.
      */
     public boolean hasLayeredMoves() {
         return state.layered.size() > 0;
-    }
-
-    /**
-     * What this copy does with somebody else's body between packets — see {@link ProxyNetworkLod}.
-     *
-     * <p>⚠️ Takes effect the next time this copy takes up a role. A mover that is already a proxy
-     * keeps the backend it was given, which is what stops a setting changed mid-flight from
-     * swapping the thing carrying a body through an arc.
-     */
-    public ProxyNetworkLod proxyNetworkLod() {
-        return proxyNetworkLod;
-    }
-
-    public void setProxyNetworkLod(ProxyNetworkLod lod) {
-        this.proxyNetworkLod = lod;
-    }
-
-    private ProxyNetworkLod proxyNetworkLod = ProxyNetworkLod.defaultLod();
-
-    /**
-     * Carries the entity forward by the velocity it already has — <b>no mode, no intent, no
-     * gravity</b> — and returns whether it was allowed to.
-     *
-     * <p>What a proxy does between two replicated positions. Deliberately not a solve: a proxy has
-     * no idea what the thing it is drawing is trying to do, and a mode asked to move something with
-     * zero intent would apply friction and bring it to a halt between updates, which is a worse
-     * guess than "carry on". Gravity is left out for the same reason it is not added twice — the
-     * replicated velocity is a per-tick displacement that already has this tick's gravity in it.
-     *
-     * <p>The sweep is the ordinary one, so a guess still cannot walk through a wall: if the server
-     * is about to be stopped by something, this copy is stopped by the same thing at the same place.
-     *
-     * <p><b>Only call this if the target is yours</b> ({@link #ownsTarget}). There is no second guard
-     * here on purpose: two of them meant neither could be tested on its own, and a mutation that
-     * removed either one changed nothing anybody could observe.
-     */
-    boolean drift(Entity entity) {
-        if (target == null || ++sinceAuthoritative > MAX_UNCONFIRMED_TICKS) {
-            return false;
-        }
-        Vec3 velocity = entity.getDeltaMovement();
-        driftDelta.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
-        target.sweep(driftDelta, scratch.sweep);
-        return true;
-    }
-
-    /**
-     * How long a proxy may carry its own position forward without being told where it is, in ticks.
-     *
-     * <p>Half a second. A position arrives every {@code updateInterval} ticks while an entity is
-     * moving — two, for {@code studio_entity} — so ten is far outside anything a working connection
-     * produces and well inside the distance a guess stays worth making.
-     *
-     * <p>Shared with {@link ForwardPredictBackend} rather than restated there: both are the same
-     * question about the same counter, and two copies of a number whose whole content is a
-     * justification is two places for that justification to stop being true.
-     */
-    static final int MAX_UNCONFIRMED_TICKS = 10;
-
-    /**
-     * Says a predicting proxy computed this tick itself, so the unconfirmed count advances.
-     *
-     * <p>⚠️ Needed because {@link #drift} advances the counter as a side effect of drifting, and the
-     * predict path does not drift — see the call site.
-     */
-    void notePredictedTick() {
-        sinceAuthoritative++;
     }
 
     /**
@@ -5163,6 +5256,7 @@ public abstract class MovementComponent extends ESComponent
     private final InstantEffectQueue preSimulationEffects = new InstantEffectQueue();
 
     private void solveFrame(MoveInput input, MoveExecutor executor) {
+        takeWarpTargets(input);
         // Unreal's state machine enters the mode the state names at the top of the tick when it is
         // not the one it is in — at first, when that is none (MovementModeStateMachine.cpp:227-235):
         // so a fresh body's starting mode is entered, recorded and announced like any other

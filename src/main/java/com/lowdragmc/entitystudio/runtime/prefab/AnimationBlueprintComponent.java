@@ -2916,11 +2916,73 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private void readMontages(ESStateIn in) {
         var records = MontageReplication.read(in);
+        if (showsMontagesOnTheTimeline()) {
+            // filed under the frame they are true at once the message is read (onStateReceived)
+            montagesRead = records;
+            return;
+        }
+        applyMontages(records);
+    }
+
+    private void applyMontages(List<MontageReplication.Record> records) {
         MontageReplication.apply(records, montages,
                 ref -> assets().get(ESAssetKinds.MONTAGE, ref), replicatedMontages,
                 ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
                         "a replicated montage names '{}', which this side cannot resolve", ref),
                 predictsOwnMontages());
+    }
+
+    /**
+     * <b>Whether this copy plays the server's montages when the watched bodies' timeline reaches
+     * the frame they were said at</b> ({@code ProxyTimeline}) rather than the moment they arrive: a
+     * client's copy of a body whose montages it does not play itself.
+     *
+     * <p>Because the body is drawn there. A watched body is drawn as the server had it a few frames
+     * ago ({@code MovementComponent.presentReplicated}); a swing played on arrival would land those
+     * frames ahead of the lunge that carries it. Unreal keeps the two together by carrying the
+     * montage's state in the movement state an interpolated body is drawn from
+     * ({@code FLayeredMove_MontageStateProvider}, {@code CharacterMoverComponent.cpp:235-334}); ours
+     * travel in the same message, under the same frame, and are played at it.
+     */
+    private boolean showsMontagesOnTheTimeline() {
+        var level = level();
+        return level != null && level.isClientSide() && !predictsOwnMontages();
+    }
+
+    @Override
+    protected void onStateReceived(long frame) {
+        if (montagesRead != null) {
+            montagesDue.addLast(new DueMontages(frame, montagesRead));
+            montagesRead = null;
+        }
+    }
+
+    /** Plays the montage records whose frame the timeline has reached — see {@link #showsMontagesOnTheTimeline}. */
+    private void playDueMontages() {
+        if (montagesDue.isEmpty()) {
+            return;
+        }
+        var level = level();
+        var timeline = level == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(level);
+        long at = timeline == null ? com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE : timeline.frame();
+        while (!montagesDue.isEmpty()) {
+            DueMontages due = montagesDue.peekFirst();
+            if (at != com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline.NONE && due.frame() > at) {
+                return;
+            }
+            montagesDue.pollFirst();
+            applyMontages(due.records());
+        }
+    }
+
+    /** What a message said about the montages, waiting for its frame to be filed under. */
+    @Nullable
+    private transient List<MontageReplication.Record> montagesRead;
+    /** Montage records waiting for the timeline to reach their frame, oldest first. */
+    private final transient java.util.ArrayDeque<DueMontages> montagesDue = new java.util.ArrayDeque<>(2);
+
+    private record DueMontages(long frame, List<MontageReplication.Record> records) {
     }
 
     private void writeLayers(ESStateOut out) {
@@ -3022,6 +3084,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Override
     public void updateTick(float deltaSeconds) {
+        playDueMontages();
         tickMontages(deltaSeconds);
         // ⚠️⚠️⚠️ <b>This is how the SERVER learns which variables replicate, and it needs its own
         // way.</b> Everywhere else the projection is read off the back of resolving a blueprint —

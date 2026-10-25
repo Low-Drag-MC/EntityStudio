@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -221,8 +220,10 @@ public final class StudioEntityGameTest {
         assertTrue(helper, "but a new watcher is still told the lot", message != null);
 
         var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
+        assertTrue(helper, "true at this frame, as every message is", in.varLong() == entity.level().getGameTime());
         assertEq(helper, "one entity", 1, in.varInt());
         assertEq(helper, "this one", entity.getId(), in.varInt());
+        int bodyAt = in.readerIndex();
         assertEq(helper, "stamped with the tree", (int) ESEntityRuntime.of(entity).shapeHash(),
                 (int) (short) in.i16());
         int header = in.varInt();
@@ -236,20 +237,20 @@ public final class StudioEntityGameTest {
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(fresh, "Charge");
         ESGameTestHelpers.tick(fresh);
         var handle = ESLevelRuntime.forIncomingState(fresh);
-        handle.receive(java.util.Arrays.copyOfRange(message, 1 + varIntLength(entity.getId()),
-                message.length));
+        handle.receive(java.util.Arrays.copyOfRange(message, bodyAt, message.length));
         assertTrue(helper, "the snapshot applied", !ESStateReceiver.drain(handle));
         assertEq(helper, "and the value that was decided long ago arrived", 3.5f,
                 copy.animContext().getFloat("Charge", -1f), 1e-6f);
         helper.succeed();
     }
 
-    private static int varIntLength(int value) {
-        int length = 1;
-        for (int remaining = value; (remaining & ~0x7F) != 0; remaining >>>= 7) {
-            length++;
-        }
-        return length;
+    /** Where the one entity's part of a whole message starts: after its frame, its count and its id. */
+    private static int bodyOf(byte[] message) {
+        var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
+        in.varLong();
+        in.varInt();
+        in.varInt();
+        return in.readerIndex();
     }
 
     /**
@@ -272,8 +273,7 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.tick(entity);
 
         byte[] message = ESStateSync.fullMessage(entity);
-        int bodyAt = 1 + varIntLength(entity.getId());
-        byte[] body = java.util.Arrays.copyOfRange(message, bodyAt, message.length);
+        byte[] body = java.util.Arrays.copyOfRange(message, bodyOf(message), message.length);
 
         StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(other, "Charge");
@@ -473,44 +473,6 @@ public final class StudioEntityGameTest {
                 instance.getParam(instance.paramIndex("Charge")), 1e-6f);
         assertEq(helper, "and so did the bool", 1f,
                 instance.getParam(instance.paramIndex("IsRolling")), 1e-6f);
-        helper.succeed();
-    }
-
-    /**
-     * <b>The simulation goes where the server says immediately; only the drawing takes its time.</b>
-     *
-     * <p>The opposite of what vanilla does, and deliberately. {@code Entity.lerpTo} teleports and
-     * {@code LivingEntity} eases over three ticks, which is a low-pass filter on a body that has
-     * nothing carrying it forward. With a mover there <i>is</i> something carrying it forward, so
-     * easing toward the packet is pure lag — worth a measured 0.6 of a tick and no smoothness at all.
-     *
-     * <p>So the position is taken at once, and the distance the drawn body still owes goes on the
-     * visual offset, which decays. That is what Unreal does too, and the detail worth copying is
-     * which thing moves: {@code SmoothClientPosition_UpdateVisuals} offsets the mesh and leaves the
-     * capsule corrected.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aReplicatedPositionIsTakenAtOnceAndDrawnLate(GameTestHelper helper) {
-        ESGameTestHelpers.buildFloor(helper);
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        entity.setNoGravity(true);
-        var mover = MoverPrefabs.give(entity);
-        mover.assumeRole(MovementRole.SIMULATED);
-        double startZ = entity.getZ();
-
-        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, entity.getYRot(), 0f, 3);
-
-        assertEq(helper, "the simulation is where the server said, on the spot",
-                (float) (startZ + 1.0), (float) entity.getZ(), 1e-3f);
-        assertEq(helper, "and the drawn body still owes the whole distance",
-                -1f, (float) mover.visualOffset(1f).z, 1e-3f);
-
-        for (int i = 0; i < 12; i++) {
-            mover.decayVisualOffset();
-        }
-        assertTrue(helper, "which it pays off, got " + mover.visualOffset(1f).z,
-                Math.abs(mover.visualOffset(1f).z) < 0.05);
         helper.succeed();
     }
 

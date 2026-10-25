@@ -508,10 +508,11 @@ public final class EsMpClient {
      * Everything between "the server says it is moving" and "the graph says it is moving", in one
      * line, for when those two disagree.
      *
-     * <p>The chain is: vanilla broadcasts a motion packet -> {@code Entity.getDeltaMovement} ->
-     * {@code SimulatedBackend} scales it into {@code MoveState.velocity} -> the Event Graph reads
-     * the mover -> the blend space reads the variable. Four hand-offs, each of which reads as
-     * "standing still" when it fails, so a scenario that only prints the last one has to guess.
+     * <p>The chain is: the server's mover state carries its velocity under a frame ->
+     * {@code MovementComponent.presentReplicated} draws that frame into {@code MoveState.velocity} and
+     * {@code Entity.getDeltaMovement} -> the Event Graph reads the mover -> the blend space reads the
+     * variable. Four hand-offs, each of which reads as "standing still" when it fails, so a scenario
+     * that only prints the last one has to guess.
      */
     public static String velocityChain(TestContext ctx, String username, String variable) {
         Player player = playerNamed(ctx, username);

@@ -65,6 +65,25 @@ public final class ESClientRuntime {
         public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
         }
+
+        /**
+         * The watched bodies' timeline on by a tick ({@code ProxyTimeline}) — before the entities tick,
+         * so every body drawn from it this tick is drawn at the same frame, and not while paused, when
+         * they do not tick at all ({@code Minecraft.tick} runs {@code tickEntities} under
+         * {@code !pause}, after this event).
+         */
+        @SubscribeEvent
+        public static void onClientTickPre(net.neoforged.neoforge.client.event.ClientTickEvent.Pre event) {
+            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+            if (minecraft.level == null || minecraft.isPaused()) {
+                return;
+            }
+            com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline timeline =
+                    com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.timelineOf(minecraft.level);
+            if (timeline != null) {
+                timeline.advance();
+            }
+        }
     }
 
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)

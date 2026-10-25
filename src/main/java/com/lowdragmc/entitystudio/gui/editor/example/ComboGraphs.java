@@ -652,10 +652,11 @@ final class ComboGraphs {
      * chained move aims before the move it cuts has ended, so an On End that took the targets away would take the new
      * move's. A target left over from the last move does nothing — no window of a montage not playing reads it.
      *
-     * <p>⚠️ <b>Each copy reads its own key</b> (doc 34 Q1: the server trusts no target a client reports): the server's
-     * is the last input of the client's it has run, a tick behind. A key pressed in the same tick as the button can be
-     * the client's and not yet the server's — the two copies then go two ways, and the server's wins. A key held a
-     * moment before, as a key to the side is in play, is both's.
+     * <p>⚠️ <b>Each copy reads its own key</b> to pick what it aims at: the server's is the last input of the client's
+     * it has run, a tick behind. A key pressed in the same tick as the button can be the client's and not yet the
+     * server's, and the two copies pick two ways. What the body then warps toward is the client's pick, held to the
+     * server's own of the same name (doc 54 — the warp targets ride the request since 2026-10-25, overturning doc 34
+     * Q1): a pick of the same thing goes the client's way, one too far from the server's goes the server's.
      *
      * @return the sequence; what follows goes on its third pin ({@code PortIds.out(3)})
      */

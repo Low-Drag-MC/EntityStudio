@@ -101,8 +101,8 @@ public final class BlockColumnProbe implements GroundProbe {
      * never the physics flag, and so must this. Vanilla's {@code onGround} on a client's copy of a
      * body the mover moves is a tick older than the mover's own state and, measured, false on nine
      * frames in ten of a walk — it is broadcast by the chunk map before the entity ticks, and the
-     * mover's channel carries the real one ({@code CharacterMoveBlock.grounded}, see
-     * {@code SimulatedBackend}). Read that flag and the node hands the feet back to the animation
+     * mover's channel carries the real one ({@code CharacterMoveBlock.grounded}, drawn with the rest
+     * of that frame — {@code MovementComponent.presentReplicated}). Read that flag and the node hands the feet back to the animation
      * for most of every stride; the staircase scenario counts the frames. The host snapshots the
      * mover's answer here on the game thread ({@code AnimationBlueprintComponent}), because the
      * mover's state is a block the game thread swaps and not a thing to peek at from a worker.
