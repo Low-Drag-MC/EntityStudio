@@ -109,6 +109,9 @@ public class EntityStudio {
                     // id on the wire, and a client that has not registered one cannot show it. See
                     // ComponentReadings; what a client draws for them is ComponentDebuggers'.
                     com.lowdragmc.entitystudio.runtime.debug.ComponentReadings.bootstrap();
+                    // and what a debugger may ask the server to do with one — a state tree's breakpoints (doc 55); the
+                    // same on both sides, named on the wire as a reading is
+                    com.lowdragmc.entitystudio.runtime.debug.ComponentCommands.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

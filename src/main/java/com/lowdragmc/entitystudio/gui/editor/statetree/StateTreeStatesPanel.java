@@ -6,8 +6,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
-import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -197,6 +198,8 @@ final class StateTreeStatesPanel extends UIElement {
         Button add = new Button();
         add.setText("es.state_tree.editor.add_state").setOnClick(e -> addState()).setId("es_st_add_state");
         add.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.add_state.tips")));
+        // a tree that cannot be written has nothing to add to — the debugger's among them
+        add.setDisplay(host.document().writable);
         bar.addChild(add);
         // Unreal's view options, right-aligned after "+ Add State" (SStateTreeView.cpp:125-143)
         bar.addChild(new UIElement().layout(l -> l.flex(1)));
@@ -457,14 +460,14 @@ final class StateTreeStatesPanel extends UIElement {
      * item's Copy, Copy All, Paste, Duplicate, Delete and Delete All — what its Details menu does.
      */
     void openChipMenu(UIEvent event, UUID stateId, UUID itemId) {
-        Editor editor = host.getEditor();
         StateTreeEditorData data = host.document().data();
         StateTreeEditorState state = data.findState(stateId);
         StateTreeEditorOps.ItemHandle item = state == null ? null : StateTreeEditorOps.findItem(state, itemId);
-        if (editor == null || item == null) {
+        if (item == null) {
             return;
         }
         var menu = TreeBuilder.Menu.start();
+        StateTreeDebugSource debug = host.debugSource();
         if (item.isTransition()) {
             // there and greyed when the transition goes to no state (SStateTreeContextMenuButton.cpp:139-157)
             if (StateTreeEditorOps.navigationTarget(data, state, item.transition()) != null) {
@@ -472,16 +475,40 @@ final class StateTreeStatesPanel extends UIElement {
             } else {
                 menu.disabledLeaf(Icons.RIGHT, Component.translatable("es.state_tree.editor.chip.navigate"));
             }
-            menu.crossLine();
-            transitionActions.addEditLeaves(menu, stateId, itemId);
+            if (debug != null) {
+                // Unreal's Transition Debug Options (StateTreeDebuggerUIExtensions.cpp:880-926)
+                menu.crossLine();
+                breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_TRANSITION,
+                        "es.state_tree.debugger.break_on_transition");
+            } else {
+                menu.crossLine();
+                transitionActions.addEditLeaves(menu, stateId, itemId);
+            }
         } else {
             StateTreeNodeEditor.ListRef list = StateTreeNodeEditor.ListRef.forItem(item);
             if (list == null) {
                 return;
             }
-            nodeActions.addEditLeaves(menu, list, itemId);
+            if (debug != null) {
+                // Unreal's Task Debug Options (StateTreeDebuggerUIExtensions.cpp:625-723) — a task's only
+                if (item.node() != null && item.node().getNode() instanceof StateTreeTaskBase) {
+                    breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_ENTER,
+                            "es.state_tree.debugger.break_on_enter");
+                    breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_EXIT,
+                            "es.state_tree.debugger.break_on_exit");
+                }
+            } else {
+                nodeActions.addEditLeaves(menu, list, itemId);
+            }
         }
-        editor.openMenu(event.x, event.y, menu);
+        host.openMenu(this, event.x, event.y, menu);
+    }
+
+    /** A breakpoint's check item — ticked while it is set — for the debugger's menus. */
+    private void breakpointLeaf(TreeBuilder.Menu menu, StateTreeDebugSource debug, UUID element,
+                                StateTreeTrace.Breakpoint.Type type, String key) {
+        menu.leaf(debug.hasBreakpoint(element, type) ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, key,
+                keepKeys(() -> debug.toggleBreakpoint(element, type)));
     }
 
     /**
@@ -695,14 +722,19 @@ final class StateTreeStatesPanel extends UIElement {
 
     /** Unreal's context menu ({@code SStateTreeView.cpp:697-749}). */
     private void openMenu(UIEvent event) {
-        Editor editor = host.getEditor();
-        if (editor == null) {
-            return;
-        }
         StateTreeDocument document = host.document();
         StateTreeEditorState first = document.firstSelected();
         boolean writable = document.writable;
         var menu = TreeBuilder.Menu.start();
+        StateTreeDebugSource debug = host.debugSource();
+        if (debug != null && first != null) {
+            // Unreal's Break on Enter (F9) / Break on Exit (Shift+F9), there while a debugger is (SStateTreeView.cpp:742-746)
+            breakpointLeaf(menu, debug, first.id, StateTreeTrace.Breakpoint.Type.ON_ENTER,
+                    "es.state_tree.debugger.break_on_enter");
+            breakpointLeaf(menu, debug, first.id, StateTreeTrace.Breakpoint.Type.ON_EXIT,
+                    "es.state_tree.debugger.break_on_exit");
+            menu.crossLine();
+        }
         if (writable) {
             menu.branch(Icons.ADD, "es.state_tree.editor.menu.add_state", sub -> {
                 sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_sibling_state", keepKeys(() -> {
@@ -749,7 +781,7 @@ final class StateTreeStatesPanel extends UIElement {
                         "es.state_tree.editor.menu.state_enabled", keepKeys(() -> setEnabled(!allEnabled)));
             }
         }
-        editor.openMenu(event.x, event.y, menu);
+        host.openMenu(this, event.x, event.y, menu);
     }
 
     /** A menu entry done, the keys come back to the tree — the menu had them while it was open. */
@@ -808,7 +840,16 @@ final class StateTreeStatesPanel extends UIElement {
      * editor's Paste is Ctrl+V alone).
      */
     private void onKeyDown(UIEvent event) {
-        if (!host.document().writable || host.document().firstSelected() == null) {
+        StateTreeEditorState first = host.document().firstSelected();
+        StateTreeDebugSource debug = host.debugSource();
+        if (debug != null && first != null && event.keyCode == GLFW.GLFW_KEY_F9 && !event.isCtrlDown()) {
+            // Unreal's Break on Enter / Break on Exit (StateTreeEditorCommands.cpp:40-41)
+            debug.toggleBreakpoint(first.id, event.isShiftDown() ? StateTreeTrace.Breakpoint.Type.ON_EXIT
+                    : StateTreeTrace.Breakpoint.Type.ON_ENTER);
+            event.stopPropagation();
+            return;
+        }
+        if (!host.document().writable || first == null) {
             return;
         }
         if (event.keyCode == GLFW.GLFW_KEY_DELETE) {

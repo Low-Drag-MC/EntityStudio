@@ -53,6 +53,9 @@ final class StateTreeOutlinerPanel extends UIElement {
     /** Unreal's {@code Colors.StateLinkingIn} (yellow) and {@code Colors.StateLinkedOut} (green). */
     private static final IGuiTexture LINKING_IN = new ColorBorderTexture(1, 0xFFFFFF00);
     private static final IGuiTexture LINKED_OUT = new ColorBorderTexture(1, 0xFF00FF00);
+    /** A state active in the run the debugger shows: Unreal's yellow ring, and lit within. */
+    private static final IGuiTexture ACTIVE = com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup.of(
+            new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(0x33FFFF00), new ColorBorderTexture(2, 0xFFFFFF00));
     /**
      * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset
      * ({@code SCompactTreeView.cpp:246-266, 408-431}).
@@ -498,9 +501,11 @@ final class StateTreeOutlinerPanel extends UIElement {
                 l.paddingHorizontal(1);
                 l.gapAll(3);
             });
-            // the selection's links: yellow into it, green out of it — into wins
-            style(style -> style.overlayTexture(DynamicTexture.of(() -> links.in().contains(id) ? LINKING_IN
-                    : links.out().contains(id) ? LINKED_OUT : IGuiTexture.EMPTY)));
+            // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active states
+            // over both, as Unreal's compact debugger tree rings them (SCompactTreeView.cpp:141-182)
+            StateTreeDebugSource debug = host.debugSource();
+            style(style -> style.overlayTexture(DynamicTexture.of(() -> debug != null && debug.isStateActive(id) ? ACTIVE
+                    : links.in().contains(id) ? LINKING_IN : links.out().contains(id) ? LINKED_OUT : IGuiTexture.EMPTY)));
             addEventListener(UIEvents.TICK, e -> {
                 if (builtVersion != host.document().version() || !builtSearch.equals(applied)) {
                     build();

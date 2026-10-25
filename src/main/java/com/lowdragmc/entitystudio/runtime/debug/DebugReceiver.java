@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,6 +27,15 @@ public final class DebugReceiver {
 
     /** component → the newest reading of it. */
     private static final Map<ComponentAddress, ComponentReport> LATEST = new LinkedHashMap<>();
+    /**
+     * component → the readings that arrived lately, numbered — for a surface that keeps a history of them ({@link #since}).
+     * ⚠️ A client that stopped drawing for a moment (a screenshot taken, a world loaded) takes several in one frame, and the
+     * newest alone leaves the ones before it unseen.
+     */
+    private static final Map<ComponentAddress, ArrayDeque<NumberedReport>> RECENT = new HashMap<>();
+    /** Six seconds of readings a component — a client stopped for longer than that misses some, and says so. */
+    static final int RECENT_KEPT = 32;
+    private static long numbered;
     /** What the open surfaces want, together. */
     private static final Set<ComponentAddress> WANTED = new LinkedHashSet<>();
     /** What the server was last told, so an unchanged set is not re-sent every tick. */
@@ -37,6 +48,10 @@ public final class DebugReceiver {
     static final int IDLE_TICKS_BEFORE_DROP = 10;
 
     private DebugReceiver() {
+    }
+
+    /** A reading and its place among all that arrived. */
+    public record NumberedReport(long number, ComponentReport report) {
     }
 
     /** Whether the server declined the last subscription — every surface says so rather than waiting. */
@@ -58,6 +73,7 @@ public final class DebugReceiver {
         refused = payload.refused();
         if (refused) {
             LATEST.clear();
+            RECENT.clear();
             refusedTicks = 0;
         }
         payload.readings().forEach(DebugReceiver::accept);
@@ -76,6 +92,11 @@ public final class DebugReceiver {
     static void accept(ComponentReport reading) {
         if (sentSet.contains(reading.address())) {
             LATEST.put(reading.address(), reading);
+            ArrayDeque<NumberedReport> recent = RECENT.computeIfAbsent(reading.address(), address -> new ArrayDeque<>());
+            recent.addLast(new NumberedReport(++numbered, reading));
+            if (recent.size() > RECENT_KEPT) {
+                recent.removeFirst();
+            }
         }
     }
 
@@ -83,6 +104,24 @@ public final class DebugReceiver {
     @Nullable
     public static ComponentReport latest(ComponentAddress address) {
         return LATEST.get(address);
+    }
+
+    /**
+     * The readings of one component numbered after {@code after}, oldest first — at most the last {@value #RECENT_KEPT}. A
+     * surface keeping a history keeps the number of the last it took; 0 takes all there are.
+     */
+    public static List<NumberedReport> since(ComponentAddress address, long after) {
+        ArrayDeque<NumberedReport> recent = RECENT.get(address);
+        if (recent == null) {
+            return List.of();
+        }
+        List<NumberedReport> found = new ArrayList<>();
+        for (NumberedReport report : recent) {
+            if (report.number() > after) {
+                found.add(report);
+            }
+        }
+        return found;
     }
 
     /**
@@ -137,6 +176,7 @@ public final class DebugReceiver {
             }
             setSent(List.of());
             LATEST.clear();
+            RECENT.clear();
             return sent;
         }
         idleTicks = 0;
@@ -158,6 +198,7 @@ public final class DebugReceiver {
         setSent(wanted);
         // readings of components nobody is watching any more are stale the moment they stop arriving
         LATEST.keySet().retainAll(sentSet);
+        RECENT.keySet().retainAll(sentSet);
         return sent;
     }
 
@@ -169,6 +210,7 @@ public final class DebugReceiver {
     /** ⚠️ Leaving a world must not leave a subscription or a reading behind. */
     public static void reset() {
         LATEST.clear();
+        RECENT.clear();
         WANTED.clear();
         setSent(List.of());
         idleTicks = 0;

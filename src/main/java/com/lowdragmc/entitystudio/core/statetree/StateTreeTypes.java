@@ -115,16 +115,39 @@ public final class StateTreeTypes {
         NEXT_SELECTABLE_PARENT
     }
 
-    /** Unreal's {@code EStateTreeUpdatePhase}, the values its test fixtures and re-entrancy guard use. */
+    /**
+     * Unreal's {@code EStateTreeUpdatePhase} ({@code StateTreeExecutionTypes.h:25-48}), in its order: the three a run is in
+     * ({@link StateTreeExecutionState#currentPhase}) and the scopes the trace nests its events in ({@link StateTreeTrace}).
+     */
     public enum UpdatePhase {
-        UNSET,
-        START_TREE,
-        STOP_TREE,
-        TICK_STATE_TREE,
-        ENTER_STATES,
-        EXIT_STATES,
-        STATE_COMPLETED,
-        TRIGGER_TRANSITIONS
+        UNSET("Unset"),
+        START_TREE("Start Tree"),
+        STOP_TREE("Stop Tree"),
+        START_GLOBAL_TASKS("Start Global Tasks & Evaluators"),
+        START_GLOBAL_TASKS_FOR_SELECTION("Start Global Tasks & Evaluators for selection"),
+        STOP_GLOBAL_TASKS("Stop Global Tasks & Evaluators"),
+        STOP_GLOBAL_TASKS_FOR_SELECTION("Stop Global Tasks & Evaluators for selection"),
+        TICK_STATE_TREE("Tick State Tree"),
+        APPLY_TRANSITIONS("Transition"),
+        TICK_TRANSITIONS("Tick Transitions"),
+        TRIGGER_TRANSITIONS("Trigger Transitions"),
+        TICKING_GLOBAL_TASKS("Tick Global Tasks & Evaluators"),
+        TICKING_TASKS("Tick Tasks"),
+        TRANSITION_CONDITIONS("Transition conditions"),
+        STATE_SELECTION("Try Enter"),
+        TRY_SELECT_BEHAVIOR("Try Select Behavior"),
+        ENTER_CONDITIONS("Enter conditions"),
+        ENTER_STATES("Enter States"),
+        EXIT_STATES("Exit States"),
+        STATE_COMPLETED("State(s) Completed"),
+        EVALUATE_UTILITY("Evaluate Utility");
+
+        /** Unreal's display name — what its debugger writes on the phase's row. */
+        public final String displayName;
+
+        UpdatePhase(String displayName) {
+            this.displayName = displayName;
+        }
     }
 
     /** Unreal's {@code EStateTreeFinishTaskType}. */

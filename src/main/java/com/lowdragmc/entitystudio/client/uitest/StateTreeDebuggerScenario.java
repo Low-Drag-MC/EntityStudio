@@ -1,0 +1,294 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugHistory;
+import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugSection;
+import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeFrameEventRow;
+import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.CameraType;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * <b>The state tree debugger on the wither queen</b> (doc 55): her tree opened in the debugger window, read only, her Dormant
+ * state ringed as she sleeps and her run on the timeline; a breakpoint on her entrance freezing the world as she wakes, the
+ * window looking at it — the state selected, the tick's events — and Resume letting her go on; and the timeline looked back
+ * along to where she slept.
+ */
+@LDLRegisterClient(name = "es_state_tree_debugger", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class StateTreeDebuggerScenario implements UIScenario {
+
+    private static final String BUILT = "es.st_debugger.built";
+    private static final String BOSS = "es.st_debugger.boss";
+    private static final double ASLEEP_AT = 30;
+    private static final double WAKES_AT = 8;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "ai", "debugger").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.restorePlayerOnTeardown(s);
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.settleMs(1500).step("build the boss", ctx -> ctx.put(BUILT,
+                AresWitherQueenBoss.install().prefabRef().toString()));
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        EsUiTest.clearSubjects(s);
+        s.teardown("close any debugger window", ctx -> DebuggerWindow.closeAll());
+        s.teardownServer("her body away, the world never left frozen", sc -> {
+            Entity boss = boss(sc);
+            if (boss != null) {
+                boss.discard();
+            }
+            sc.server().tickRateManager().setFrozen(false);
+        });
+        // survival: a creative player is nobody she wakes for
+        s.setGameMode(GameType.SURVIVAL)
+                .server("open ground", sc -> {
+                    var player = sc.player();
+                    double x = player.getX() + 600, z = player.getZ() - 300;
+                    int bx = Mth.floor(x), bz = Mth.floor(z);
+                    sc.level().getChunk(bx >> 4, bz >> 4);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    player.connection.teleport(x, y, z, 0f, 0f);
+                })
+                .server("set her down " + (int) ASLEEP_AT + " blocks ahead", sc -> {
+                    var player = sc.player();
+                    StudioBodied body = ESEntities.STUDIO_LIVING.get().create(sc.level());
+                    if (body == null) {
+                        throw new IllegalStateException("no studio_living");
+                    }
+                    Entity self = body.esSelf();
+                    Vec3 at = player.position().add(0, 0, ASLEEP_AT);
+                    sc.level().getChunk(Mth.floor(at.x) >> 4, Mth.floor(at.z) >> 4);
+                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(at.x), Mth.floor(at.z));
+                    self.moveTo(at.x, y, at.z, 180f, 0f);
+                    ((LivingEntity) self).setYBodyRot(180f);
+                    self.setYHeadRot(180f);
+                    sc.level().addFreshEntity(self);
+                    body.setPrefabRef(ResourceLocation.parse(sc.get(BUILT)));
+                    sc.put(BOSS, self.getId());
+                });
+        s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.timeoutMs(30_000).waitUntilServer("asleep: her tree in Dormant", sc -> {
+            Entity boss = boss(sc);
+            StateTreeComponent tree = boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
+            return tree != null && tree.getActiveStateNames().contains(AresWitherQueenBoss.DORMANT);
+        });
+        s.timeoutMs(10_000).waitUntil("her copy on this client, her tree on it",
+                ctx -> clientTree(ctx) != null);
+
+        // ---- her tree in the debugger ---------------------------------------------------------------------
+        s.step("open the debugger window, as big as the game's", ctx -> {
+            DebuggerWindow.open();
+            DebuggerWindow.openDebuggers().getFirst().toggleMaximized();
+        });
+        EsUiTest.openInDebugger(s, "her state tree", StateTreeDebuggerScenario::clientTree);
+        s.timeoutMs(20_000).waitUntil("⭐ her tree opened read only in the state tree editor, Dormant ringed, recording",
+                ctx -> {
+                    StateTreeDebugSection section = section(ctx);
+                    StateTreeEditorView editor = section == null ? null : section.editorForTests();
+                    StateTreeEditorState dormant = state(section, AresWitherQueenBoss.DORMANT);
+                    StateTreeDebugSnapshot latest = section == null ? null : section.history().latest();
+                    return editor != null && !editor.document().writable && dormant != null
+                            && section.isStateActive(dormant.id) && latest != null && latest.since() >= 0;
+                });
+        s.timeoutMs(10_000).waitUntil("⭐ her run on the timeline: a window of the states she is in",
+                ctx -> section(ctx) != null && !section(ctx).history().windows().isEmpty());
+        s.settleMs(600).screenshotSurface("10_dormant_lit", ctx -> window().surface());
+        s.check("the tab's layout holds", ctx -> {
+            var problems = window().layoutProblemsForTests(address(ctx));
+            ctx.log("problems " + problems);
+            return problems.isEmpty();
+        });
+
+        // ---- a breakpoint on her entrance ---------------------------------------------------------------------
+        s.step("⭐ break on entering her Intro", ctx -> {
+            StateTreeDebugSection section = section(ctx);
+            StateTreeEditorState intro = state(section, AresWitherQueenBoss.INTRO_STATE);
+            ctx.require("her Intro state", intro != null);
+            section.toggleBreakpoint(intro.id, StateTreeTrace.Breakpoint.Type.ON_ENTER);
+        });
+        s.timeoutMs(5_000).waitUntilServer("the server holds it", sc -> {
+            StateTreeTrace trace = trace(sc);
+            return trace != null && trace.breakpoints().size() == 1;
+        });
+        s.server("walk up to her, to wake her", sc -> {
+            Entity boss = boss(sc);
+            double x = boss.getX() - WAKES_AT / Math.sqrt(2), z = boss.getZ() - WAKES_AT / Math.sqrt(2);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z));
+            float yaw = (float) Math.toDegrees(Math.atan2(-(boss.getX() - x), boss.getZ() - z));
+            sc.player().connection.teleport(x, y, z, yaw, 10f);
+        });
+        s.timeoutMs(30_000).waitUntilServer("⭐ she wakes into her Intro, and the world freezes there",
+                sc -> sc.server().tickRateManager().isFrozen());
+        s.timeoutMs(10_000).waitUntil("⭐ the window looks at it: stopped, the moment of it, Intro selected", ctx -> {
+            StateTreeDebugSection section = section(ctx);
+            StateTreeDebugSnapshot latest = section == null ? null : section.history().latest();
+            StateTreeEditorView editor = section == null ? null : section.editorForTests();
+            StateTreeEditorState intro = state(section, AresWitherQueenBoss.INTRO_STATE);
+            return latest != null && latest.hitSeq() != 0 && latest.frozen() && !section.live() && editor != null
+                    && intro != null && editor.document().selectedStates().contains(intro)
+                    && section.isStateActive(intro.id);
+        });
+        s.check("⭐ and the tick's events, the breakpoint's among them", ctx -> {
+            StateTreeFrameEventRow rows = section(ctx).eventsForTests().rowsForTests();
+            String outline = rows == null ? "" : rows.outline();
+            ctx.log(outline);
+            return rows != null && rows.find(section(ctx).history().latest().hitSeq()) != null;
+        });
+        s.check("⭐ nothing missed on the way, the screenshot's pause among it: Dormant's window runs to her entrance", ctx -> {
+            StateTreeDebugHistory history = section(ctx).history();
+            List<StateTreeDebugHistory.Window> windows = history.windows();
+            ctx.log("windows " + windows.stream().map(w -> w.path() + " " + w.start() + ".." + w.end()).toList()
+                    + " gaps " + history.gaps());
+            for (int i = 0; i + 1 < windows.size(); i++) {
+                if (windows.get(i).path().endsWith(AresWitherQueenBoss.DORMANT)
+                        && windows.get(i + 1).path().endsWith(AresWitherQueenBoss.INTRO_STATE)) {
+                    return history.gaps().isEmpty() && windows.get(i).end() == windows.get(i + 1).start();
+                }
+            }
+            return false;
+        });
+        s.settleMs(600).screenshotSurface("20_stopped_at_her_entrance", ctx -> window().surface());
+        s.step("⭐ Step: a tick on", ctx -> {
+            UIElement step = section(ctx).selectId("es_st_debugger_step").findFirst().orElse(null);
+            ctx.require("the Step button", step != null);
+            ctx.input(window()).moveTo(step).mouseDown(0).mouseUp(0);
+        });
+        s.timeoutMs(10_000).waitUntil("⭐ a tick on, still waiting — Resume and Step still there to press", ctx -> {
+            StateTreeDebugSnapshot latest = section(ctx).history().latest();
+            UIElement banner = section(ctx).selectId("es_st_debugger_breakpoint").findFirst().orElse(null);
+            return latest != null && latest.hitSeq() == 0 && latest.frozen() && banner != null && banner.isDisplayed();
+        });
+        s.timeoutMs(5_000).waitUntilServer("the world frozen again after the step", sc -> sc.server().tickRateManager()
+                .isFrozen());
+        s.step("⭐ Resume", ctx -> {
+            UIElement resume = section(ctx).selectId("es_st_debugger_resume").findFirst().orElse(null);
+            ctx.require("the Resume button", resume != null);
+            ctx.input(window()).moveTo(resume).mouseDown(0).mouseUp(0);
+        });
+        s.timeoutMs(10_000).waitUntilServer("⭐ the world goes on", sc -> !sc.server().tickRateManager().isFrozen());
+        s.timeoutMs(10_000).waitUntil("and the window says it is no longer stopped", ctx -> {
+            StateTreeDebugSnapshot latest = section(ctx).history().latest();
+            UIElement banner = section(ctx).selectId("es_st_debugger_breakpoint").findFirst().orElse(null);
+            return latest != null && latest.hitSeq() == 0 && !latest.frozen() && banner != null && !banner.isDisplayed();
+        });
+
+        // ---- looked back along the timeline ---------------------------------------------------------------------
+        s.step("⭐ back a state change at a time, to where she slept", ctx -> {
+            StateTreeDebugSection section = section(ctx);
+            UIElement back = section.selectId("es_st_debugger_previous_change").findFirst().orElse(null);
+            ctx.require("the Previous State Change button", back != null);
+            for (int i = 0; i < 6; i++) {
+                ctx.input(window()).moveTo(back).mouseDown(0).mouseUp(0);
+            }
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ Dormant ringed again, the view no longer following", ctx -> {
+            StateTreeDebugSection section = section(ctx);
+            StateTreeEditorState dormant = state(section, AresWitherQueenBoss.DORMANT);
+            return !section.live() && dormant != null && section.isStateActive(dormant.id);
+        });
+        s.settleMs(600).screenshotSurface("30_looked_back", ctx -> window().surface());
+        s.step("live again", ctx -> {
+            UIElement live = section(ctx).selectId("es_st_debugger_live").findFirst().orElse(null);
+            ctx.require("the Live button", live != null);
+            ctx.input(window()).moveTo(live).mouseDown(0).mouseUp(0);
+        });
+        s.timeoutMs(5_000).waitUntil("following the run again", ctx -> section(ctx).live());
+    }
+
+    private static DebuggerWindow window() {
+        return DebuggerWindow.openDebuggers().getFirst();
+    }
+
+    @Nullable
+    private static Entity clientBoss(TestContext ctx) {
+        Integer id = ctx.get(BOSS);
+        return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+    }
+
+    @Nullable
+    private static StateTreeComponent clientTree(TestContext ctx) {
+        Entity boss = clientBoss(ctx);
+        return boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
+    }
+
+    private static ComponentAddress address(TestContext ctx) {
+        return ComponentAddress.of(clientTree(ctx));
+    }
+
+    @Nullable
+    private static StateTreeDebugSection section(TestContext ctx) {
+        if (DebuggerWindow.openDebuggers().isEmpty() || clientTree(ctx) == null) {
+            return null;
+        }
+        for (var section : window().sectionsForTests(address(ctx))) {
+            if (section instanceof StateTreeDebugSection tree) {
+                return tree;
+            }
+        }
+        return null;
+    }
+
+    /** A state of the tree the section shows, by name. */
+    @Nullable
+    private static StateTreeEditorState state(@Nullable StateTreeDebugSection section, String name) {
+        StateTreeEditorView editor = section == null ? null : section.editorForTests();
+        if (editor == null) {
+            return null;
+        }
+        StateTreeEditorState[] found = new StateTreeEditorState[1];
+        editor.document().data().forEachState(state -> {
+            if (found[0] == null && name.equals(state.name)) {
+                found[0] = state;
+            }
+        });
+        return found[0];
+    }
+
+    @Nullable
+    private static Entity boss(ServerContext sc) {
+        Integer id = sc.get(BOSS);
+        return id == null ? null : sc.level().getEntity(id);
+    }
+
+    @Nullable
+    private static StateTreeTrace trace(ServerContext sc) {
+        Entity boss = boss(sc);
+        StateTreeComponent tree = boss == null ? null : ESEntityRuntime.find(boss, StateTreeComponent.class);
+        return tree == null ? null : tree.instanceData().trace();
+    }
+
+}

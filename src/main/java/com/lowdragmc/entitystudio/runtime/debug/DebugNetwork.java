@@ -66,6 +66,41 @@ public final class DebugNetwork {
                 DebugPayloads.Watch.STREAM_CODEC, DebugNetwork::watch);
         registrar.playToClient(DebugPayloads.Readings.TYPE,
                 DebugPayloads.Readings.STREAM_CODEC, DebugReceiver::receive);
+        registrar.playToServer(DebugPayloads.Command.TYPE,
+                DebugPayloads.Command.STREAM_CODEC, DebugNetwork::command);
+    }
+
+    /**
+     * A debugger's command, run on the server thread for a player who may debug — refused, as a subscription is, for one
+     * who may not ({@link ComponentCommand}).
+     */
+    private static void command(DebugPayloads.Command payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer asker)) {
+                return;
+            }
+            if (!mayDebug(asker)) {
+                ESPackets.sendTo(asker, refuse(asker));
+                return;
+            }
+            ComponentCommand<?, ?> command = ComponentCommands.byId(payload.command());
+            if (command == null) {
+                return;
+            }
+            if (!mayRun(asker, command)) {
+                asker.sendSystemMessage(Component.literal("[es] this debugger control needs operator level "
+                        + command.permission() + " — the level of the game's own command that does as much"));
+                return;
+            }
+            ComponentCommands.run(asker, payload.address(), command, payload.args());
+        });
+    }
+
+    /** ⚠️ Past the debugger's own bar, the level the vanilla command doing as much needs — a breakpoint freezes the world. */
+    private static boolean mayRun(ServerPlayer asker, ComponentCommand<?, ?> command) {
+        var server = asker.getServer();
+        return server != null && (server.isSingleplayerOwner(asker.getGameProfile())
+                || asker.hasPermissions(command.permission()));
     }
 
     private static void watch(DebugPayloads.Watch payload, IPayloadContext context) {

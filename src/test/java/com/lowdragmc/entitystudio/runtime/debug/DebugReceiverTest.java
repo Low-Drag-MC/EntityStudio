@@ -159,4 +159,30 @@ class DebugReceiverTest {
         }
         assertEquals(DebugPayloads.MAX_WATCHED, DebugReceiver.drainWanted().size());
     }
+
+    /**
+     * ⭐ Every reading is numbered, and a surface keeping a history takes each once — several at a time after a frame this
+     * client did not draw, where the newest alone would leave the ones before it unseen — the last few dozen of them.
+     */
+    @Test
+    void everyReadingThatArrivedIsTakenOnceInOrder() {
+        ComponentAddress mover = at(7, "body", MOVER);
+        DebugReceiver.want(mover);
+        DebugReceiver.drainWanted();
+        ComponentReport first = new ComponentReport(mover, true, Map.of());
+        ComponentReport second = new ComponentReport(mover, false, Map.of());
+        DebugReceiver.accept(first);
+        DebugReceiver.accept(second);
+        List<DebugReceiver.NumberedReport> taken = DebugReceiver.since(mover, 0);
+        assertEquals(List.of(first, second), taken.stream().map(DebugReceiver.NumberedReport::report).toList());
+        long last = taken.getLast().number();
+        assertEquals(List.of(), DebugReceiver.since(mover, last), "nothing new since the last taken");
+
+        for (int i = 0; i < DebugReceiver.RECENT_KEPT + 5; i++) {
+            DebugReceiver.accept(reading(mover));
+        }
+        assertEquals(DebugReceiver.RECENT_KEPT, DebugReceiver.since(mover, last).size(), "the oldest let go");
+        DebugReceiver.take(DebugPayloads.Readings.refusal());
+        assertEquals(List.of(), DebugReceiver.since(mover, 0), "and a refusal drops them all, as it does the newest");
+    }
 }

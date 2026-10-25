@@ -79,6 +79,7 @@ public final class ComponentReadings {
         register(com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading.INSTANCE);
         register(ScriptReading.INSTANCE);
         register(MotionWarpingReading.INSTANCE);
+        register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeReading.INSTANCE);
     }
 
     @Nullable

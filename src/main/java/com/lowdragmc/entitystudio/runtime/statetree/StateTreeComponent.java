@@ -17,6 +17,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeReferenceOverrides;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeScheduledTick;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
@@ -41,12 +43,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -450,7 +454,11 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
                     return;
                 }
             }
+            // ⚠️ the recording goes on into the new run, as it does across a reset: a debugger looking at this body is
+            // looking at it, whichever tree it runs — and a breakpoint the stop just hit has the world frozen on it
+            StateTreeTrace trace = instanceData.trace();
             instanceData = new StateTreeInstanceData();
+            instanceData.setTrace(trace);
             runningTree = tree;
         }
         runningRef = stateTree.ref();
@@ -1051,6 +1059,89 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         return instanceData;
     }
 
+    // =====================================================================================================================
+    // the debugger (doc 55) — the run recorded while somebody reads it
+    // =====================================================================================================================
+
+    /**
+     * Ten seconds without a debugger asking and its hold on the recording lapses. Each asks every second while its tab is
+     * open — in front or behind another — and lets go when the tab closes ({@link #stopRecording}); the lease is for one that
+     * went without a word, its client gone. ⚠️ Not two: a client that stops drawing for a moment (a screenshot taken, the
+     * window dragged) asks for nothing in it.
+     */
+    public static final int TRACE_LEASE_TICKS = 200;
+    /** How many debuggers may hold one recording — a tab is one; past it a new one is not taken. */
+    static final int MAX_TRACE_HOLDERS = 16;
+    /** Who holds the recording → the server tick their hold lapses after. */
+    private final transient Map<UUID, Long> traceHolders = new HashMap<>();
+
+    /**
+     * <b>Records the run for a debugger</b> while it holds on — its Record command, on the server thread. {@code holder} names
+     * the debugger (one tab), so that two looking at the same run do not let go of each other's. The first starts the
+     * recording with the states active now, as Unreal's first traced event of an instance sends them
+     * ({@code StateTreeTrace.cpp:547-579}); each holds it {@value #TRACE_LEASE_TICKS} ticks longer.
+     */
+    public StateTreeTrace traceForDebugger(UUID holder) {
+        StateTreeTrace trace = instanceData.trace();
+        if (trace == null) {
+            trace = new StateTreeTrace(this::gameTime, running ? 1 : 0);
+            if (running) {
+                trace.activeStates(instanceData.executionState().activeFrames());
+            }
+            StateTreeTrace recording = trace;
+            trace.onBreakpoint(event -> StateTreeDebugBreak.hit(this, recording));
+            instanceData.setTrace(trace);
+            StateTreeDebugBreak.tracing(this);
+        }
+        if (traceHolders.containsKey(holder) || traceHolders.size() < MAX_TRACE_HOLDERS) {
+            traceHolders.put(holder, serverTicks() + TRACE_LEASE_TICKS);
+        }
+        return trace;
+    }
+
+    /** A debugger letting go — its tab closed: the recording goes when nobody holds it, and a freeze it made with it. */
+    public void stopRecording(MinecraftServer server, UUID holder) {
+        if (traceHolders.remove(holder) != null && traceHolders.isEmpty()) {
+            releaseTrace(server);
+        }
+    }
+
+    /**
+     * Holds that lapsed let go; the recording with the last — and a freeze it made. The server's tick from the server, not
+     * through this component's level: its body may be gone.
+     */
+    void expireTrace(MinecraftServer server) {
+        long now = server.getTickCount();
+        traceHolders.values().removeIf(until -> now > until);
+        if (traceHolders.isEmpty()) {
+            releaseTrace(server);
+        }
+    }
+
+    private void releaseTrace(MinecraftServer server) {
+        traceHolders.clear();
+        StateTreeTrace trace = instanceData.trace();
+        if (trace != null) {
+            instanceData.setTrace(null);
+            StateTreeDebugBreak.released(server, trace);
+        }
+    }
+
+    /**
+     * ⚠️ The server's own count for the lease, not the game time: a world frozen at a breakpoint stops its game time, and a
+     * debugger closed there would otherwise hold the recording — and the freeze — for good.
+     */
+    private long serverTicks() {
+        Level level = level();
+        return level == null || level.getServer() == null ? 0L : level.getServer().getTickCount();
+    }
+
+    /** The game tick now — what the recording stamps its events with. */
+    public long gameTime() {
+        Level level = level();
+        return level == null ? 0L : level.getGameTime();
+    }
+
     private void broadcast(StateTreeRunStatus status) {
         runStatusChanged.broadcast(new RunStatusChanged(status));
     }
@@ -1263,21 +1354,35 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
         return log;
     }
 
-    /** Whose is worked out as a message is written, not for every context made. */
+    /**
+     * Whose is worked out as a message is written, not for every context made. While the debugger records the run, it
+     * hears them too (doc 55) — Unreal's Visual Logger, which this has not.
+     */
     private final transient StateTreeLog log = new StateTreeLog() {
         @Override
         public void warning(String message) {
             StateTreeLog.DEFAULT.warning(hostEntity() + ": " + message);
+            trace(StateTreeTraceEvent.Verbosity.WARNING, message);
         }
 
         @Override
         public void error(String message) {
             StateTreeLog.DEFAULT.error(hostEntity() + ": " + message);
+            trace(StateTreeTraceEvent.Verbosity.ERROR, message);
         }
 
         @Override
         public void info(String message) {
             StateTreeLog.DEFAULT.info(hostEntity() + ": " + message);
+            trace(StateTreeTraceEvent.Verbosity.LOG, message);
+        }
+
+        private void trace(StateTreeTraceEvent.Verbosity verbosity,
+                           String message) {
+            StateTreeTrace trace = instanceData.trace();
+            if (trace != null) {
+                trace.log(verbosity, message);
+            }
         }
     };
 }

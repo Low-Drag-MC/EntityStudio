@@ -115,6 +115,8 @@ public final class ComponentDebuggers {
         register(com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.class,
                 com.lowdragmc.entitystudio.client.debug.builtin.PerceptionDebugger.INSTANCE);
         register(ScriptComponent.class, ScriptDebugger.INSTANCE);
+        register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
+                com.lowdragmc.entitystudio.client.debug.builtin.StateTreeDebugger.INSTANCE);
         register(MotionWarpingComponent.class, MotionWarpingDebugger.INSTANCE);
         register(CameraComponent.class, CameraDebugger.INSTANCE);
         register(SpringArmComponent.class, SpringArmDebugger.INSTANCE);

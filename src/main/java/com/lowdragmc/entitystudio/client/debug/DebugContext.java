@@ -14,6 +14,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * <b>What a {@link ComponentDebugger} is looking at</b>: one component on one body, this client's copy
  * of it, and the newest reading the server took of it.
@@ -125,6 +127,15 @@ public final class DebugContext<C> {
     public <R> R reading(ComponentReading<? super C, R> reading) {
         ComponentReport readings = DebugReceiver.latest(address);
         return readings == null ? null : readings.get(reading);
+    }
+
+    /**
+     * <b>Every reading the server took of this component that arrived after number {@code after}</b>, oldest first — for a
+     * surface that keeps a history of them, where {@link #reading} is the newest alone: a client that stopped drawing for a
+     * moment takes several at once. The surface keeps the number of the last it took ({@link DebugReceiver#since}).
+     */
+    public List<DebugReceiver.NumberedReport> readingsAfter(long after) {
+        return DebugReceiver.since(address, after);
     }
 
     /** Where the server's answer stands. */

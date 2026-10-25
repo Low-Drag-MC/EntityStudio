@@ -86,4 +86,67 @@ public final class DebugPayloads {
             return TYPE;
         }
     }
+
+    /**
+     * <b>"Do this with that component"</b> — a {@link ComponentCommand} and what it is given (doc 55: a state tree's
+     * breakpoints, Resume, Step).
+     *
+     * <p>⚠️ What it is given is length-prefixed, as a reading is ({@link ComponentReport}): a command the server has not
+     * registered — another mod's, absent here — is skipped rather than the connection dropped. {@code args} is null then.
+     */
+    public record Command(ComponentAddress address, String command, @org.jetbrains.annotations.Nullable Object args)
+            implements CustomPacketPayload {
+
+        public static final Type<Command> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_command"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, Command> STREAM_CODEC =
+                StreamCodec.of(Command::write, Command::read);
+
+        private static void write(RegistryFriendlyByteBuf buffer, Command value) {
+            ComponentAddress.STREAM_CODEC.encode(buffer, value.address);
+            buffer.writeUtf(value.command);
+            ComponentCommand<?, ?> command = ComponentCommands.byId(value.command);
+            RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),
+                    buffer.registryAccess());
+            try {
+                if (command != null && value.args != null) {
+                    encode(command, body, value.args);
+                }
+                buffer.writeVarInt(body.readableBytes());
+                buffer.writeBytes(body);
+            } finally {
+                body.release();
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <A> void encode(ComponentCommand<?, A> command, RegistryFriendlyByteBuf into, Object args) {
+            command.codec().encode(into, (A) args);
+        }
+
+        private static Command read(RegistryFriendlyByteBuf buffer) {
+            ComponentAddress address = ComponentAddress.STREAM_CODEC.decode(buffer);
+            String id = buffer.readUtf(256);
+            io.netty.buffer.ByteBuf bytes = buffer.readSlice(buffer.readVarInt());
+            ComponentCommand<?, ?> command = ComponentCommands.byId(id);
+            Object args = null;
+            if (command != null) {
+                try {
+                    args = command.codec().decode(new RegistryFriendlyByteBuf(bytes, buffer.registryAccess()));
+                } catch (Exception e) {
+                    // a client's mistake costs its command, not its connection
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("debug-command-decode-" + id,
+                            "could not decode the debugger's '{}' command: {}", id, e);
+                    command = null;
+                }
+            }
+            return new Command(address, command == null ? "" : id, args);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
 }

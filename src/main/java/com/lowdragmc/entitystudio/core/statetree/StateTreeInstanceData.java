@@ -34,6 +34,9 @@ public final class StateTreeInstanceData {
      */
     private final Map<Long, StateTreePropertyBag> temporaryParameters = new HashMap<>();
     private int uniqueIdCounter;
+    /** The debugger's recording of the run, null while nobody debugs it — kept by Start and Stop, as the id counter is. */
+    @Nullable
+    StateTreeTrace trace;
 
     /** A transition asked for outside the transition pass — Unreal's {@code FStateTreeTransitionRequest}. */
     record TransitionRequest(int targetState, TransitionPriority priority, SelectionFallback fallback, int sourceFrameId,
@@ -51,6 +54,17 @@ public final class StateTreeInstanceData {
     @Nullable
     public StateTreePropertyBag globalParameters() {
         return globalParameters;
+    }
+
+    /** What the debugger records of the run, or null — see {@link StateTreeTrace}. */
+    @Nullable
+    public StateTreeTrace trace() {
+        return trace;
+    }
+
+    /** Starts recording the run for the debugger, or stops ({@code null}). */
+    public void setTrace(@Nullable StateTreeTrace trace) {
+        this.trace = trace;
     }
 
     /**

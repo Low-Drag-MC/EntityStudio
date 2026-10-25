@@ -105,6 +105,11 @@ public class StateTreeEditorView extends View {
     private final StateTreeAssetDetailsPanel assetDetails;
     private final StateTreeCompilerResultsPanel results;
     private final View resultsPane;
+    /** The run the views show, for the debugger's editor; null for one opened to edit. */
+    @Nullable
+    private final StateTreeDebugSource debugSource;
+    /** The stack under the States view. */
+    private final SplittableWindow bottomStack;
 
     @Nullable
     private IResourcePath assetPath;
@@ -121,9 +126,28 @@ public class StateTreeEditorView extends View {
     private int ticks;
 
     public StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave) {
+        this(document, onSave, null);
+    }
+
+    /**
+     * <b>The editor the state tree debugger shows a body's tree in</b> (doc 55) — read only, attached to its run, as Unreal
+     * debugs a tree in its asset editor: no toolbar (nothing to compile, save or make), the Outliner and the States view lit
+     * by the run, Details, and the debugger's own tabs under the States view ({@link #dockBelowStates}), where Unreal's
+     * Debugger tab is.
+     */
+    public static StateTreeEditorView debugView(StateTreeDocument document, StateTreeDebugSource source) {
+        if (document.writable) {
+            throw new IllegalArgumentException("the debugger shows a tree read only");
+        }
+        return new StateTreeEditorView(document, saved -> false, source);
+    }
+
+    private StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave,
+                                @Nullable StateTreeDebugSource debugSource) {
         super(VIEW_NAME, Icons.WIDGET_GROUP);
         this.document = document;
         this.onSave = onSave;
+        this.debugSource = debugSource;
         this.savedVersion = document.version();
         layout(l -> {
             l.widthPercent(100);
@@ -135,7 +159,9 @@ public class StateTreeEditorView extends View {
         this.assetDetails = new StateTreeAssetDetailsPanel(this);
         this.results = new StateTreeCompilerResultsPanel(this);
 
-        addChild(buildToolbar());
+        if (debugSource == null) {
+            addChild(buildToolbar());
+        }
 
         SplittableWindow root = new SplittableWindow().setImmortal(true);
         // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it
@@ -145,29 +171,42 @@ public class StateTreeEditorView extends View {
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow left = columns.getFirst().setImmortal(true);
         var rest = columns.getSecond().setImmortal(true)
-                .splitStyle(style -> style.percentage(63).minPercentage(30).maxPercentage(90))
+                .splitStyle(style -> style.percentage(debugSource == null ? 63 : 72).minPercentage(30).maxPercentage(90))
                 .splitNew(YogaEdge.LEFT);
+        // the debugger's tabs want more of the height than the compiler's results do
         var centre = rest.getFirst().setImmortal(true)
-                .splitStyle(style -> style.percentage(78).minPercentage(30).maxPercentage(95))
+                .splitStyle(style -> style.percentage(debugSource == null ? 78 : 58).minPercentage(25).maxPercentage(95))
                 .splitNew(YogaEdge.TOP);
         SplittableWindow right = rest.getSecond().setImmortal(true);
 
         View assetPane = pane("es.state_tree.editor.pane.asset_details", Icons.SETTINGS, assetDetails);
-        dock(left, assetPane);
-        // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it (StateTreeEditor.cpp:184-190);
-        // its Outliner shares the States tab's icon
-        dock(left, pane("es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP, new StateTreeOutlinerPanel(this, states)));
-        dock(left, pane("es.state_tree.editor.pane.statistics", Icons.SORT, new StateTreeStatisticsPanel(this)));
-        dock(centre.getFirst().setImmortal(true), pane("es.state_tree.editor.pane.states", Icons.WIDGET_GROUP, states));
         resultsPane = pane("es.state_tree.editor.pane.compiler_results", Icons.INFORMATION, results);
-        dock(centre.getSecond().setImmortal(true), resultsPane);
-        // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings (:204-210)
-        dock(centre.getSecond(), pane("es.state_tree.editor.pane.find", Icons.FILTER, new StateTreeFindPanel(this)));
-        dock(centre.getSecond(), pane("es.state_tree.editor.pane.bindings", Icons.LINK, new StateTreeBindingsPanel(this)));
+        View outliner = pane("es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP,
+                new StateTreeOutlinerPanel(this, states));
+        if (debugSource == null) {
+            dock(left, assetPane);
+            // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it (StateTreeEditor.cpp:184-190);
+            // its Outliner shares the States tab's icon
+            dock(left, outliner);
+            dock(left, pane("es.state_tree.editor.pane.statistics", Icons.SORT, new StateTreeStatisticsPanel(this)));
+        } else {
+            // the run read off the tree's outline at a glance, as Unreal's Rewind Debugger shows its compact tree
+            dock(left, outliner);
+            dock(left, assetPane);
+        }
+        dock(centre.getFirst().setImmortal(true), pane("es.state_tree.editor.pane.states", Icons.WIDGET_GROUP, states));
+        bottomStack = centre.getSecond().setImmortal(true);
+        if (debugSource == null) {
+            dock(bottomStack, resultsPane);
+            // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings (:204-210)
+            dock(bottomStack, pane("es.state_tree.editor.pane.find", Icons.FILTER, new StateTreeFindPanel(this)));
+            dock(bottomStack, pane("es.state_tree.editor.pane.bindings", Icons.LINK, new StateTreeBindingsPanel(this)));
+        }
         dock(right, pane("es.state_tree.editor.pane.details", Icons.SETTINGS, details));
         // the tabs Unreal keeps closed until its Window menu opens them are here behind the ones it shows (doc 52 §3.9)
-        if (assetPane.getViewContainer() != null) {
-            assetPane.getViewContainer().selectView(assetPane);
+        View front = debugSource == null ? assetPane : outliner;
+        if (front.getViewContainer() != null) {
+            front.getViewContainer().selectView(front);
         }
         if (resultsPane.getViewContainer() != null) {
             resultsPane.getViewContainer().selectView(resultsPane);
@@ -196,6 +235,59 @@ public class StateTreeEditorView extends View {
 
         // Unreal compiles a tree on opening when it has no good compile to show (StateTreeEditorModule.cpp:341-350)
         document.compile();
+    }
+
+    // ------------------------------------------------------------------ the debugger's editor (doc 55)
+
+    /** The run the views show, or null for an editor opened to edit. */
+    @Nullable
+    public StateTreeDebugSource debugSource() {
+        return debugSource;
+    }
+
+    /** One of the debugger's tabs, under the States view, in front. */
+    public void dockBelowStates(View view) {
+        dock(bottomStack, view);
+        ViewContainer container = view.getViewContainer();
+        if (container != null) {
+            container.selectView(view);
+        }
+    }
+
+    /**
+     * A state selected — and so opened to and brought into view, as a selection of one is — where a breakpoint stopped, as
+     * Unreal's debugger selects it ({@code SStateTreeDebuggerView.cpp:1003-1008}).
+     */
+    public void revealState(UUID state) {
+        if (document.data().findState(state) != null) {
+            document.select(List.of(state));
+        }
+    }
+
+    /**
+     * Opens a menu for {@code origin} wherever this view is shown: through the editor it is in, or — the debugger's window
+     * is not an editor — into its UI directly, as an editor's own menus are put.
+     */
+    void openMenu(UIElement origin, float x, float y, @Nullable TreeBuilder.Menu menu) {
+        Editor editor = getEditor();
+        if (editor != null) {
+            editor.openMenu(origin, x, y, menu);
+            return;
+        }
+        var ui = origin.getModularUI();
+        if (menu == null || menu.isEmpty() || ui == null) {
+            return;
+        }
+        UIElement root = ui.ui.rootElement;
+        var opened = new com.lowdragmc.lowdraglib2.gui.ui.elements.Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
+                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                .setOnNodeClicked(TreeBuilder.Menu::handle)
+                .setCloseOnClick(true);
+        opened.layout(l -> {
+            l.left(x - root.getContentX());
+            l.top(y - root.getContentY());
+        });
+        root.addChildren(opened);
     }
 
     // ------------------------------------------------------------------ construction

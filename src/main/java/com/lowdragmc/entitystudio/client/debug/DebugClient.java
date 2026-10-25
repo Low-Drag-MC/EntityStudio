@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentCommand;
 import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -40,6 +42,12 @@ public final class DebugClient {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         DebuggerWindow.quietTheUnseen();
+        for (Held held : List.copyOf(HELD)) {
+            if (--held.dueIn <= 0) {
+                held.dueIn = held.everyTicks;
+                held.send.run();
+            }
+        }
         List<ComponentAddress> watch = DebugReceiver.drainWanted();
         if (watch == null) {
             return;
@@ -53,11 +61,58 @@ public final class DebugClient {
     }
 
     /**
+     * Asks the server to do {@code command} with the component at {@code address} — a debugger's control (doc 55: a state
+     * tree's breakpoints, Resume, Step). Nothing while there is no connection.
+     */
+    public static <A> void command(ComponentAddress address,
+                                   ComponentCommand<?, A> command, A args) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            return;
+        }
+        PacketDistributor.sendToServer(new DebugPayloads.Command(address, command.id(), args));
+    }
+
+    /** The commands sent again and again while something holds them ({@link #hold}). Client thread. */
+    private static final List<Held> HELD = new ArrayList<>();
+
+    /** A command held — see {@link #hold}. */
+    public static final class Held {
+        private final Runnable send;
+        private final int everyTicks;
+        private int dueIn;
+
+        private Held(Runnable send, int everyTicks) {
+            this.send = send;
+            this.everyTicks = everyTicks;
+            this.dueIn = everyTicks;
+        }
+
+        /** No more of it. */
+        public void release() {
+            HELD.remove(this);
+        }
+    }
+
+    /**
+     * Sends {@code command} now and every {@code everyTicks} client ticks until {@link Held#release} — what keeps a server-side
+     * hold alive for as long as something here wants it, whether or not it is drawn (doc 55: a state tree's recording, held
+     * while its tab is open). ⚠️ Released with everything else on leaving the world.
+     */
+    public static <A> Held hold(ComponentAddress address, ComponentCommand<?, A> command,
+                                A args, int everyTicks) {
+        Held held = new Held(() -> command(address, command, args), Math.max(1, everyTicks));
+        HELD.add(held);
+        held.send.run();
+        return held;
+    }
+
+    /**
      * ⚠️ Leaving a world must not leave a subscription, a stale reading, or a window describing a
      * body that no longer exists.
      */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        HELD.clear();
         DebugReceiver.reset();
         DebuggerWindow.closeAll();
         com.lowdragmc.entitystudio.runtime.navigation.NavDebugView.reset();

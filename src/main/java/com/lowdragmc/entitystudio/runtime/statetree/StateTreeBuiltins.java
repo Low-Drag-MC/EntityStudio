@@ -189,6 +189,11 @@ public final class StateTreeBuiltins {
         StateTreeStructs.registerObjectType(Level.class);
         StateTreeStructs.registerObjectType(ESObject.class);
         StateTreeStructs.registerObjectType(ESComponent.class);
+        // how the debugger's trace writes them in a node's data (doc 55): by name, not by toString's whole line
+        com.lowdragmc.entitystudio.core.statetree.StateTreeTraceText.registerFormatter(Entity.class,
+                entity -> entity.getName().getString() + "#" + entity.getId());
+        com.lowdragmc.entitystudio.core.statetree.StateTreeTraceText.registerFormatter(Level.class,
+                level -> level.dimension().location().toString());
 
         StateTreeStructs.registerCopier(ItemStack.class, ItemStack::copy);
         StateTreeStructs.registerIdentical(ItemStack.class, ItemStack::matches);

@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
@@ -129,6 +131,10 @@ final class StateTreeStateRow extends UIElement {
             l.gapAll(4);
         });
         first.addChild(box(data, state));
+        StateTreeDebugSource debug = panel.host().debugSource();
+        if (debug != null) {
+            first.addChild(timeInState(debug, state.id));
+        }
         if (StateTreeEditorSettings.displayIds()) {
             // Unreal's id text after the state's box (SStateTreeViewRow.cpp:295-307)
             Label shownId = glyph(idText(state.id), 0xBFE6E6E6, null);
@@ -172,6 +178,21 @@ final class StateTreeStateRow extends UIElement {
             l.paddingHorizontal(3);
             l.gapAll(2);
         }).style(style -> style.backgroundTexture(new ColorRectTexture(state.enabled ? fill : 0xFF404040)));
+        StateTreeDebugSource debug = panel.host().debugSource();
+        if (debug != null) {
+            UUID stateId = state.id;
+            box.setId("es_st_row_box_" + stateId);
+            box.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTicks) -> {
+                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333)
+                if (debug.isStateActive(stateId)) {
+                    DrawerHelper.drawBorder(graphics, x - 1, y - 1, w + 2, h + 2, ACTIVE, 2);
+                }
+                // its breakpoint dot, at the box's top left (:313-328)
+                if (debug.hasAnyBreakpoint(stateId)) {
+                    breakpointDot(graphics, x, y);
+                }
+            }));
+        }
         if (top) {
             // Unreal's subtree marker: a light bar at the front of a top state's box
             box.addChild(new UIElement().layout(l -> {
@@ -340,7 +361,9 @@ final class StateTreeStateRow extends UIElement {
                     // Unreal's tooltip: the state's path, then the sentence (SStateTreeViewRow.cpp:1844-1851)
                     Component tooltip = Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data,
                             transition));
-                    chips.add(new Chip(id, transition.id, true, false, target, 0, tooltip));
+                    Chip chip = new Chip(id, transition.id, true, false, target, 0, tooltip);
+                    debugMarks(chip, transition.id, false);
+                    chips.add(chip);
                 }
             }
             if (chips.isEmpty() && completion && leaf
@@ -471,9 +494,69 @@ final class StateTreeStateRow extends UIElement {
             }
             Chip chip = new Chip(id, node.id, false, true, text, enabled ? CHIP : CHIP_DISABLED, tooltip);
             chip.layout(l -> l.height(height));
+            debugMarks(chip, node.id, node.getNode() instanceof StateTreeTaskBase);
             line.addChild(chip);
         }
         return line;
+    }
+
+    // ---- the debugger's marks (doc 55) ----
+
+    /** Unreal's ring round an active state: {@code FLinearColor::Yellow}. */
+    private static final int ACTIVE = 0xFFFFFF00;
+    /** Unreal's breakpoint dot: AccentRed. */
+    private static final int BREAKPOINT = 0xFFFF4040;
+    /** Unreal's debugger icons' green and red (StateTreeStyle.cpp:84-104), and a running task's yellow. */
+    private static final int SUCCEEDED = 0xFF8BC24A;
+    private static final int FAILED = 0xFFFF4040;
+    private static final int RUNNING = 0xFFFFDC1A;
+
+    /**
+     * A task's or a transition's chip marked while a run is shown: its breakpoint dot (Unreal's, {@code :526-543, 947-970}),
+     * and a task of an active state edged in what it last said — not Unreal's, whose States view marks no task.
+     */
+    private void debugMarks(Chip chip, UUID element, boolean task) {
+        StateTreeDebugSource debug = panel.host().debugSource();
+        if (debug == null) {
+            return;
+        }
+        chip.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
+            if (task) {
+                StateTreeRunStatus status = debug.taskStatus(element);
+                int colour = status == null ? 0 : switch (status) {
+                    case RUNNING -> RUNNING;
+                    case SUCCEEDED -> SUCCEEDED;
+                    case FAILED -> FAILED;
+                    default -> 0xFF909090;
+                };
+                if (colour != 0) {
+                    DrawerHelper.drawBorder(graphics, x, y, width, height, colour, 1);
+                    DrawerHelper.drawSolidRect(graphics, x, y, 2, height, colour);
+                }
+            }
+            if (debug.hasAnyBreakpoint(element)) {
+                breakpointDot(graphics, x - 1, y - 1);
+            }
+        }));
+    }
+
+    /** A red dot at a corner — a breakpoint is set here. */
+    private static void breakpointDot(net.minecraft.client.gui.GuiGraphics graphics, float x, float y) {
+        DrawerHelper.drawSolidRect(graphics, x - 1, y - 1, 5, 5, 0xFF000000);
+        DrawerHelper.drawSolidRect(graphics, x, y, 3, 3, BREAKPOINT);
+    }
+
+    /** How long an active state has been in, beside its box — not Unreal's, whose bar on the timeline is the only measure. */
+    private static Label timeInState(StateTreeDebugSource debug, UUID state) {
+        Label label = new Label();
+        label.setId("es_st_row_time_" + state);
+        label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> {
+            long ticks = debug.ticksInState(state);
+            return ticks < 0 ? Component.empty() : Component.literal(String.format(java.util.Locale.ROOT, "%.1fs",
+                    ticks / 20f));
+        }));
+        label.textStyle(style -> style.adaptiveWidth(true).textColor(ACTIVE).textAlignVertical(Vertical.CENTER));
+        return label;
     }
 
     /**

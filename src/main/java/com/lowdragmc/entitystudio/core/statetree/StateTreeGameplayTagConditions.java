@@ -45,6 +45,11 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:28-32)
+                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'" + tagText(data.left)
+                        + "' matches '" + exactText(exactMatch) + tagText(data.right) + "'");
+            }
             boolean matches = exactMatch ? data.left.matchesExact(data.right) : data.left.matches(data.right);
             return matches ^ invert;
         }
@@ -62,6 +67,39 @@ public final class StateTreeGameplayTagConditions {
         public String getIconName() {
             return ICON_TAG;
         }
+    }
+
+    /** A tag as the trace text writes it: its name, or empty for none (Unreal's {@code FGameplayTag::ToString}). */
+    static String tagText(GameplayTag tag) {
+        return tag.isValid() ? tag.name() : "";
+    }
+
+    /** Unreal's {@code GetExactMatchText} in plain text. */
+    static String exactText(boolean exact) {
+        return exact ? "exactly " : "";
+    }
+
+    /** Unreal's {@code GetGameplayTagContainerAsText} ({@code StateTreeNodeDescriptionHelpers.cpp:126-158}), 60 characters. */
+    static String containerText(GameplayTagContainer container) {
+        if (container.isEmpty()) {
+            return "Empty";
+        }
+        StringBuilder combined = new StringBuilder();
+        for (GameplayTag tag : container) {
+            String name = tag.name();
+            if (!combined.isEmpty()) {
+                combined.append(", ");
+            }
+            if (combined.length() + name.length() > 60) {
+                if (combined.isEmpty()) {
+                    combined.append(name, 0, 60);
+                }
+                combined.append("...");
+                break;
+            }
+            combined.append(name);
+        }
+        return combined.toString();
     }
 
     /** {@code [Not] left verb [exactly] right}, the verb subdued — every tag condition's description. */
@@ -96,6 +134,12 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:79-83)
+                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
+                        + containerText(data.tagContainer) + "' contains '" + exactText(exactMatch) + tagText(data.tag)
+                        + "'");
+            }
             boolean has = exactMatch ? data.tagContainer.hasTagExact(data.tag) : data.tagContainer.hasTag(data.tag);
             return has ^ invert;
         }
@@ -150,6 +194,13 @@ public final class StateTreeGameplayTagConditions {
                 case ALL -> exactMatch ? data.tagContainer.hasAllExact(data.otherContainer)
                         : data.tagContainer.hasAll(data.otherContainer);
             };
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:142-147): the match type as its value's name
+                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
+                        + containerText(data.tagContainer) + "' contains '" + (matchType == ContainerMatchType.ANY
+                        ? "EGameplayContainerMatchType::Any" : "EGameplayContainerMatchType::All") + " "
+                        + exactText(exactMatch) + containerText(data.otherContainer) + "'");
+            }
             return result ^ invert;
         }
 
@@ -199,6 +250,13 @@ public final class StateTreeGameplayTagConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeGameplayTagConditions.cpp:195-198)
+                String query = tagQuery.isEmpty() ? "Empty" : tagQuery.toString();
+                context.setNodeCustomTraceText(true, StateTreeCommonConditions.notText(invert) + "'"
+                        + containerText(data.tagContainer) + "' matches " + (query.length() > 120
+                        ? query.substring(0, 120) + "..." : query));
+            }
             return tagQuery.matches(data.tagContainer) ^ invert;
         }
 

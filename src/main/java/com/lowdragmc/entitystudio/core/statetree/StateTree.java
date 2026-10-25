@@ -300,6 +300,57 @@ public final class StateTree {
     }
 
     /**
+     * The other way round, made the first time it is asked — what the debugger names a state, a node and a transition by:
+     * Unreal looks its {@code IDToStateMappings} and the like up by index for the same.
+     */
+    @Nullable
+    private volatile UUID[][] idsByIndex;
+
+    /** The editor id of the state {@code handle}, or null. */
+    @Nullable
+    public UUID stateIdOf(int handle) {
+        return idAt(ids()[0], handle);
+    }
+
+    /** The editor id of the node at {@code index}, or null. */
+    @Nullable
+    public UUID nodeIdOf(int index) {
+        return idAt(ids()[1], index);
+    }
+
+    /** The editor id of the transition at {@code index}, or null. */
+    @Nullable
+    public UUID transitionIdOf(int index) {
+        return idAt(ids()[2], index);
+    }
+
+    @Nullable
+    private static UUID idAt(UUID[] ids, int index) {
+        return index >= 0 && index < ids.length ? ids[index] : null;
+    }
+
+    private UUID[][] ids() {
+        UUID[][] made = idsByIndex;
+        if (made == null) {
+            made = new UUID[][]{byIndex(idToState, states.length), byIndex(idToNode, nodes.length),
+                    byIndex(idToTransition, transitions.length)};
+            idsByIndex = made;
+        }
+        return made;
+    }
+
+    private static UUID[] byIndex(Map<UUID, Integer> map, int length) {
+        UUID[] ids = new UUID[length];
+        for (Map.Entry<UUID, Integer> entry : map.entrySet()) {
+            int index = entry.getValue();
+            if (index >= 0 && index < length) {
+                ids[index] = entry.getKey();
+            }
+        }
+        return ids;
+    }
+
+    /**
      * The state with this tag, matched exactly or hierarchically — Unreal's {@code GetStateHandleFromGameplayTag}
      * ({@code StateTree.cpp:100-150}): breadth first, each level in order.
      */

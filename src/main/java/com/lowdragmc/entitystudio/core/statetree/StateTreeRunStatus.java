@@ -43,4 +43,9 @@ public enum StateTreeRunStatus {
     public boolean isCompleted() {
         return this == SUCCEEDED || this == FAILED || this == STOPPED;
     }
+
+    /** Unreal's display name — Running, Stopped, Succeeded, Failed, Unset. */
+    public String displayName() {
+        return name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
 }

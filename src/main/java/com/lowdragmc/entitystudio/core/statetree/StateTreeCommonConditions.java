@@ -49,6 +49,26 @@ public final class StateTreeCommonConditions {
                 case GREATER -> left > right;
             };
         }
+
+        /** Unreal's plain-text operator ({@code StateTreeNodeDescriptionHelpers.cpp:36-58}). */
+        public String symbol() {
+            return switch (this) {
+                case LESS -> "<";
+                case LESS_OR_EQUAL -> "<=";
+                case EQUAL -> "==";
+                case NOT_EQUAL -> "!=";
+                case GREATER_OR_EQUAL -> ">=";
+                case GREATER -> ">";
+            };
+        }
+    }
+
+    /**
+     * Unreal's plain-text "Not" a test's trace text starts with when it is inverted — {@code GetInvertText}
+     * ({@code StateTreeNodeDescriptionHelpers.cpp:68-83}), two spaces after it as Unreal writes it.
+     */
+    static String notText(boolean invert) {
+        return invert ? "Not  " : "";
     }
 
     /** Unreal's {@code FStateTreeCompareIntCondition}. */
@@ -82,6 +102,11 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:58-62)
+                context.setNodeCustomTraceText(true, notText(invert) + data.left + " " + operator.symbol() + " "
+                        + data.right);
+            }
             return operator.compare(data.left, data.right) ^ invert;
         }
 
@@ -128,6 +153,11 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:114-118)
+                context.setNodeCustomTraceText(true, notText(invert) + StateTreeTraceText.number(data.left) + " "
+                        + operator.symbol() + " " + StateTreeTraceText.number(data.right));
+            }
             return operator.compare(data.left, data.right) ^ invert;
         }
 
@@ -172,6 +202,11 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:164-167)
+                context.setNodeCustomTraceText(true, notText(invert) + StateTreeTraceText.format(data.left) + " is "
+                        + StateTreeTraceText.format(data.right));
+            }
             return (data.left == data.right) ^ invert;
         }
 
@@ -250,6 +285,11 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:211-214)
+                context.setNodeCustomTraceText(true, notText(invert) + enumName(data.left) + " is "
+                        + enumName(data.right));
+            }
             return data.left.equals(data.right) ^ invert;
         }
 
@@ -267,6 +307,11 @@ public final class StateTreeCommonConditions {
         private static StateTreeText enumText(@Nullable StateTreeAnyEnum value) {
             return value == null || value.value == null ? StateTreeText.translatable("es.state_tree.desc.none")
                     : StateTreeText.literal(value.value.name());
+        }
+
+        /** The constant's name, or Unreal's "None" — what the trace text says (Unreal's {@code GetNameStringByValue}). */
+        private static String enumName(@Nullable StateTreeAnyEnum value) {
+            return value == null || value.value == null ? "None" : value.value.name();
         }
     }
 
@@ -308,6 +353,13 @@ public final class StateTreeCommonConditions {
             Data data = context.getInstanceData(this, Data.class);
             double left = data.source.distanceToSqr(data.target);
             double right = data.distance * data.distance;
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:329-335)
+                context.setNodeCustomTraceText(true, notText(invert) + "Distance "
+                        + StateTreeTraceText.number(Math.sqrt(left)) + " " + operator.symbol() + " "
+                        + StateTreeTraceText.number(data.distance) + " (from [" + data.source + "] to [" + data.target
+                        + "])");
+            }
             return operator.compare(left, right) ^ invert;
         }
 
@@ -367,6 +419,10 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:392-395)
+                context.setNodeCustomTraceText(true, notText(invert) + asName(data.left) + " is " + asName(data.right));
+            }
             return namesEqual(data.left, data.right) ^ invert;
         }
 
@@ -407,7 +463,13 @@ public final class StateTreeCommonConditions {
         @Override
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
-            return fRand() < data.threshold;
+            float value = fRand();
+            if (context.isTracing()) {
+                // Unreal's trace text (StateTreeCommonConditions.cpp:440-442)
+                context.setNodeCustomTraceText(true, "Random value " + StateTreeTraceText.number(value) + " < "
+                        + StateTreeTraceText.number(data.threshold));
+            }
+            return value < data.threshold;
         }
 
         /**
