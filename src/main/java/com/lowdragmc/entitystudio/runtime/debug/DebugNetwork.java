@@ -87,20 +87,13 @@ public final class DebugNetwork {
             if (command == null) {
                 return;
             }
-            if (!mayRun(asker, command)) {
+            if (!mayAt(asker, command.permission())) {
                 asker.sendSystemMessage(Component.literal("[es] this debugger control needs operator level "
                         + command.permission() + " — the level of the game's own command that does as much"));
                 return;
             }
             ComponentCommands.run(asker, payload.address(), command, payload.args());
         });
-    }
-
-    /** ⚠️ Past the debugger's own bar, the level the vanilla command doing as much needs — a breakpoint freezes the world. */
-    private static boolean mayRun(ServerPlayer asker, ComponentCommand<?, ?> command) {
-        var server = asker.getServer();
-        return server != null && (server.isSingleplayerOwner(asker.getGameProfile())
-                || asker.hasPermissions(command.permission()));
     }
 
     private static void watch(DebugPayloads.Watch payload, IPayloadContext context) {
@@ -152,11 +145,16 @@ public final class DebugNetwork {
      * the game already uses for commands that would reveal as much.
      */
     private static boolean mayDebug(ServerPlayer player) {
+        return mayAt(player, ComponentCommand.DEBUGGER_PERMISSION);
+    }
+
+    /**
+     * The singleplayer world's own player, or an operator of {@code level}. ⚠️ A command past the debugger's own bar needs
+     * the level the vanilla command doing as much needs — a breakpoint freezes the world, which is {@code /tick}'s, 3.
+     */
+    private static boolean mayAt(ServerPlayer player, int level) {
         var server = player.getServer();
-        if (server == null) {
-            return false;
-        }
-        return server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(2);
+        return server != null && (server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(level));
     }
 
     @SubscribeEvent

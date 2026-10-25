@@ -24,8 +24,9 @@ import java.util.WeakHashMap;
  * <p>⚠️ Only a freeze the debugger made is undone by it: a world an operator froze by hand stays frozen, and a breakpoint that
  * hits in it only stops the debugger's view there.
  *
- * <p>Also what lets recordings nobody reads go ({@link StateTreeComponent#expireTrace}) while their trees sleep — a sleeping
- * tree does not tick to notice — and a freeze with them: closing the debugger at a breakpoint lets the world go on.
+ * <p>Also what lets go of recordings whose debuggers stopped holding them without a word ({@link
+ * StateTreeComponent#expireTrace}, every second on the server's own tick, which runs while the world is frozen) — and of a
+ * freeze with them: a client gone at a breakpoint lets the world go on.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class StateTreeDebugBreak {
@@ -64,8 +65,8 @@ public final class StateTreeDebugBreak {
         }
     }
 
-    /** Whether the world is frozen at a breakpoint of {@code trace}. */
-    public static boolean frozenBy(StateTreeTrace trace) {
+    /** Whether the debugger holds the world frozen for {@code trace} — at its breakpoint, or a step on from it. */
+    public static boolean frozenFor(StateTreeTrace trace) {
         return frozeFor == trace;
     }
 
@@ -118,7 +119,8 @@ public final class StateTreeDebugBreak {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if ((TRACED.isEmpty() && frozeBy == null) || server.getTickCount() % SWEEP_TICKS != 0) {
+        // ⚠️ the component that froze the world is among the traced: held, it is never let go of by the weak set
+        if (TRACED.isEmpty() || server.getTickCount() % SWEEP_TICKS != 0) {
             return;
         }
         if (frozeBy != null && !server.tickRateManager().isFrozen()) {
@@ -129,9 +131,6 @@ public final class StateTreeDebugBreak {
         if (frozeBy != null && frozeBy.instanceData().trace() != frozeFor) {
             // the recording that froze it is gone without letting go — nothing would ever let the world go on
             unfreeze(server);
-        }
-        if (frozeBy != null) {
-            frozeBy.expireTrace(server);
         }
         for (StateTreeComponent component : new ArrayList<>(TRACED)) {
             component.expireTrace(server);

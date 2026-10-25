@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -15,6 +16,19 @@ import java.util.UUID;
  * <p>Asked every frame a row draws: answers are looked up, not worked out.
  */
 public interface StateTreeDebugSource {
+
+    /** Unreal's ring round an active state, {@code FLinearColor::Yellow} ({@code SStateTreeViewRow.cpp:1318-1333}). */
+    int ACTIVE = 0xFFFFFF00;
+    /** Unreal's debugger accents ({@code StateTreeStyle.cpp:84-104}): green for a success, red for a failure and a breakpoint. */
+    int GREEN = 0xFF8BC24A;
+    int RED = 0xFFFF4040;
+    /** …and yellow for a warning, a selected state, a task still running. */
+    int YELLOW = 0xFFFFDC1A;
+
+    /** How long a state has been in, as the debugger says it: in seconds, to the tenth. */
+    static String inState(long ticks) {
+        return String.format(Locale.ROOT, "%.1fs", ticks / 20f);
+    }
 
     /** Whether the state is active at the moment looked at — the live one, or the one scrubbed to. */
     boolean isStateActive(UUID state);

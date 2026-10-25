@@ -1559,25 +1559,10 @@ public class StateTreeExecutionContext {
         StringBuilder out = new StringBuilder();
         for (StateTreeEvent.Shared shared : storage.eventQueue.events()) {
             StateTreeEvent event = shared.get();
-            boolean hasTag = event.tag() != null && event.tag().isValid();
-            boolean hasPayload = event.payload() != null;
-            if (!hasTag && !hasPayload) {
-                continue;
+            String text = StateTreeTraceText.event(event.tag(), event.payload() == null ? null : event.payload().getClass());
+            if (!text.isEmpty()) {
+                out.append(out.isEmpty() ? "" : ", ").append(text);
             }
-            if (!out.isEmpty()) {
-                out.append(", ");
-            }
-            out.append('(');
-            if (hasTag) {
-                out.append("Tag: '").append(event.tag().name()).append('\'');
-            }
-            if (hasTag && hasPayload) {
-                out.append(", ");
-            }
-            if (hasPayload) {
-                out.append("Payload: '").append(event.payload().getClass().getSimpleName()).append('\'');
-            }
-            out.append(')');
         }
         return out.toString();
     }

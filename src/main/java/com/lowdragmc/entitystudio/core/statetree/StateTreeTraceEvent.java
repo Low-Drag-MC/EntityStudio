@@ -48,18 +48,15 @@ public record StateTreeTraceEvent(long seq, long tick, int execution, Kind kind,
         ACTIVE_STATES
     }
 
-    /** Unreal's {@code EStateTreeTransitionSourceType} ({@code StateTreeExecutionTypes.h:587-593}). */
+    /**
+     * Unreal's {@code EStateTreeTransitionSourceType} ({@code StateTreeExecutionTypes.h:587-593}); its display names are the
+     * debugger's lang keys ({@code es.state_tree.debugger.source.*}).
+     */
     public enum SourceType {
-        UNSET("Unset"),
-        ASSET("Asset"),
-        EXTERNAL_REQUEST("External Request"),
-        INTERNAL("Internal");
-
-        public final String displayName;
-
-        SourceType(String displayName) {
-            this.displayName = displayName;
-        }
+        UNSET,
+        ASSET,
+        EXTERNAL_REQUEST,
+        INTERNAL
     }
 
     /** The verbosities Unreal's debugger log events are written at, the ones its rows tell apart. */

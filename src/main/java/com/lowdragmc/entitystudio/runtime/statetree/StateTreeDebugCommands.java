@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
+import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommand;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommands;
@@ -26,11 +27,9 @@ public final class StateTreeDebugCommands {
     /** One breakpoint set ({@code on}) or taken off. */
     public record Toggle(StateTreeTrace.Breakpoint breakpoint, boolean on) {
         static final StreamCodec<RegistryFriendlyByteBuf, Toggle> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.idMapper(i -> StateTreeTrace.Breakpoint.Type.values()[i], Enum::ordinal),
-                toggle -> toggle.breakpoint().type(),
-                UUIDUtil.STREAM_CODEC, toggle -> toggle.breakpoint().element(),
+                StateTreeDebugSnapshot.BREAKPOINT_CODEC, Toggle::breakpoint,
                 ByteBufCodecs.BOOL, Toggle::on,
-                (type, element, on) -> new Toggle(new StateTreeTrace.Breakpoint(type, element), on));
+                Toggle::new);
     }
 
     /**
@@ -39,7 +38,7 @@ public final class StateTreeDebugCommands {
      */
     public static final ComponentCommand<StateTreeComponent, UUID> RECORD = ComponentCommand.of(
             "es:state_tree/record", StateTreeComponent.class, UUIDUtil.STREAM_CODEC,
-            (asker, component, holder) -> component.traceForDebugger(holder));
+            (asker, component, holder) -> component.startRecording(asker.server, holder));
 
     /** The tab closed: its hold let go — the recording, its breakpoints and a freeze they made with it, when it was the last. */
     public static final ComponentCommand<StateTreeComponent, UUID> STOP = ComponentCommand.of(

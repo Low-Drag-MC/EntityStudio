@@ -3,10 +3,12 @@ package com.lowdragmc.entitystudio.client.debug.statetree;
 import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugHistory.Gap;
 import com.lowdragmc.entitystudio.client.debug.statetree.StateTreeDebugHistory.Window;
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Event;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import com.lowdragmc.lowdraglib2.utils.ColorUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -203,8 +205,8 @@ public final class StateTreeTimelineView extends UIElement {
             }
             int row = Math.max(0, executions.indexOf(log.execution()));
             int colour = switch (log.verbosity()) {
-                case ERROR -> StateTreeFrameEventsView.RED;
-                case WARNING -> StateTreeFrameEventsView.YELLOW;
+                case ERROR -> StateTreeDebugSource.RED;
+                case WARNING -> StateTreeDebugSource.YELLOW;
                 default -> LOG;
             };
             diamond(graphics, xOf(log.tick()), rowsTop + row * ROW + ROW / 2, colour);
@@ -276,43 +278,8 @@ public final class StateTreeTimelineView extends UIElement {
         // Unreal's FRandomStream::FRand (RandomStream.h:115-124, 362-364)
         seed = seed * 196314165 + 907633515;
         float random = Float.intBitsToFloat(0x3F800000 | (seed >>> 9)) - 1f;
-        float hue = (int) (random * 255f) * 360f / 256f;
-        return hsv(hue, 196 / 255f, 196 / 255f);
-    }
-
-    private static int hsv(float hue, float saturation, float value) {
-        float c = value * saturation;
-        float x = c * (1 - Math.abs((hue / 60f) % 2 - 1));
-        float m = value - c;
-        float r;
-        float g;
-        float b;
-        if (hue < 60) {
-            r = c;
-            g = x;
-            b = 0;
-        } else if (hue < 120) {
-            r = x;
-            g = c;
-            b = 0;
-        } else if (hue < 180) {
-            r = 0;
-            g = c;
-            b = x;
-        } else if (hue < 240) {
-            r = 0;
-            g = x;
-            b = c;
-        } else if (hue < 300) {
-            r = x;
-            g = 0;
-            b = c;
-        } else {
-            r = c;
-            g = 0;
-            b = x;
-        }
-        return 0xFF000000 | Math.round((r + m) * 255) << 16 | Math.round((g + m) * 255) << 8 | Math.round((b + m) * 255);
+        // MakeFromHSV8: the hue a byte of the circle
+        return ColorUtils.HSBtoRGB((int) (random * 255f) / 256f, 196 / 255f, 196 / 255f, 1f);
     }
 
     /** The rows it wants: the ruler and one a run. */

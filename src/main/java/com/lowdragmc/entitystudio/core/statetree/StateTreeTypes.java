@@ -118,6 +118,11 @@ public final class StateTreeTypes {
     /**
      * Unreal's {@code EStateTreeUpdatePhase} ({@code StateTreeExecutionTypes.h:25-48}), in its order: the three a run is in
      * ({@link StateTreeExecutionState#currentPhase}) and the scopes the trace nests its events in ({@link StateTreeTrace}).
+     *
+     * <p>Two are never opened, as Unreal's default never writes them: {@link #TICKING_GLOBAL_TASKS} only when its cvar
+     * {@code bTickGlobalNodesFollowingTreeHierarchy} is off — on, the globals tick inside Tick Tasks, as here
+     * ({@code StateTreeExecutionContext.cpp:45, 1914-1929}); {@link #EVALUATE_UTILITY} only around considerations, which are not
+     * traced, so it never has anything in it ({@code :5294}).
      */
     public enum UpdatePhase {
         UNSET("Unset"),

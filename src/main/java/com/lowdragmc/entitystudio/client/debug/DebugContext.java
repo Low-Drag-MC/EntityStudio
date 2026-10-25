@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * <b>What a {@link ComponentDebugger} is looking at</b>: one component on one body, this client's copy
@@ -52,6 +53,8 @@ public final class DebugContext<C> {
     private final Class<?> componentClass;
     /** Whether any server reading applies — fixed by the component's class. */
     private final boolean asksServer;
+    /** Who this is to the server — see {@link #id}. */
+    private final UUID id = UUID.randomUUID();
 
     private DebugContext(Entity entity, ComponentAddress address, ESComponent local) {
         this.entity = entity;
@@ -85,6 +88,15 @@ public final class DebugContext<C> {
     /** Which component this is. */
     public ComponentAddress address() {
         return address;
+    }
+
+    /**
+     * Who looks — this surface, a window's tab — as something it holds on the server knows it (doc 55: a state tree's
+     * recording). ⚠️ The same across the component it follows being replaced: the sections are built again against the new
+     * one, and what they hold has to pass from the old ones to the new without being let go of in between.
+     */
+    public UUID id() {
+        return id;
     }
 
     /** This client's copy of the body. */

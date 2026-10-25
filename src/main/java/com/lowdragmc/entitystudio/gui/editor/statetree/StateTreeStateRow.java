@@ -9,12 +9,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
-import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -23,10 +23,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
@@ -185,7 +187,7 @@ final class StateTreeStateRow extends UIElement {
             box.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTicks) -> {
                 // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333)
                 if (debug.isStateActive(stateId)) {
-                    DrawerHelper.drawBorder(graphics, x - 1, y - 1, w + 2, h + 2, ACTIVE, 2);
+                    DrawerHelper.drawBorder(graphics, x - 1, y - 1, w + 2, h + 2, StateTreeDebugSource.ACTIVE, 2);
                 }
                 // its breakpoint dot, at the box's top left (:313-328)
                 if (debug.hasAnyBreakpoint(stateId)) {
@@ -500,16 +502,7 @@ final class StateTreeStateRow extends UIElement {
         return line;
     }
 
-    // ---- the debugger's marks (doc 55) ----
-
-    /** Unreal's ring round an active state: {@code FLinearColor::Yellow}. */
-    private static final int ACTIVE = 0xFFFFFF00;
-    /** Unreal's breakpoint dot: AccentRed. */
-    private static final int BREAKPOINT = 0xFFFF4040;
-    /** Unreal's debugger icons' green and red (StateTreeStyle.cpp:84-104), and a running task's yellow. */
-    private static final int SUCCEEDED = 0xFF8BC24A;
-    private static final int FAILED = 0xFFFF4040;
-    private static final int RUNNING = 0xFFFFDC1A;
+    // ---- the debugger's marks (doc 55), in its colours (StateTreeDebugSource) ----
 
     /**
      * A task's or a transition's chip marked while a run is shown: its breakpoint dot (Unreal's, {@code :526-543, 947-970}),
@@ -524,9 +517,9 @@ final class StateTreeStateRow extends UIElement {
             if (task) {
                 StateTreeRunStatus status = debug.taskStatus(element);
                 int colour = status == null ? 0 : switch (status) {
-                    case RUNNING -> RUNNING;
-                    case SUCCEEDED -> SUCCEEDED;
-                    case FAILED -> FAILED;
+                    case RUNNING -> StateTreeDebugSource.YELLOW;
+                    case SUCCEEDED -> StateTreeDebugSource.GREEN;
+                    case FAILED -> StateTreeDebugSource.RED;
                     default -> 0xFF909090;
                 };
                 if (colour != 0) {
@@ -541,21 +534,21 @@ final class StateTreeStateRow extends UIElement {
     }
 
     /** A red dot at a corner — a breakpoint is set here. */
-    private static void breakpointDot(net.minecraft.client.gui.GuiGraphics graphics, float x, float y) {
+    private static void breakpointDot(GuiGraphics graphics, float x, float y) {
         DrawerHelper.drawSolidRect(graphics, x - 1, y - 1, 5, 5, 0xFF000000);
-        DrawerHelper.drawSolidRect(graphics, x, y, 3, 3, BREAKPOINT);
+        DrawerHelper.drawSolidRect(graphics, x, y, 3, 3, StateTreeDebugSource.RED);
     }
 
     /** How long an active state has been in, beside its box — not Unreal's, whose bar on the timeline is the only measure. */
     private static Label timeInState(StateTreeDebugSource debug, UUID state) {
         Label label = new Label();
         label.setId("es_st_row_time_" + state);
-        label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(() -> {
+        label.bindDataSource(SupplierDataSource.of(() -> {
             long ticks = debug.ticksInState(state);
-            return ticks < 0 ? Component.empty() : Component.literal(String.format(java.util.Locale.ROOT, "%.1fs",
-                    ticks / 20f));
+            return ticks < 0 ? Component.empty() : Component.literal(StateTreeDebugSource.inState(ticks));
         }));
-        label.textStyle(style -> style.adaptiveWidth(true).textColor(ACTIVE).textAlignVertical(Vertical.CENTER));
+        label.textStyle(style -> style.adaptiveWidth(true).textColor(StateTreeDebugSource.ACTIVE)
+                .textAlignVertical(Vertical.CENTER));
         return label;
     }
 

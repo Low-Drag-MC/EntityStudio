@@ -7,7 +7,10 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Property;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,8 +38,8 @@ import java.util.UUID;
  *                    them apart
  * @param active      the active states now, root frame first
  * @param hitSeq      the event a breakpoint stopped at, or 0
- * @param frozen      whether the debugger has the world frozen at that breakpoint
- * @param breakpoints the breakpoints the server holds — the client resends its own when they differ
+ * @param frozen      whether the debugger holds the world frozen for this run — at its breakpoint, or a step on from it
+ * @param breakpoints the breakpoints the server holds, shared by every debugger looking at the run — what the client shows
  */
 public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running, boolean paused,
                                      StateTreeRunStatus runStatus, long since, long seq, int execution, List<Event> events,
@@ -96,6 +99,13 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
      */
     public static final StreamCodec<RegistryFriendlyByteBuf, StateTreeDebugSnapshot> STREAM_CODEC =
             StreamCodec.of(StateTreeDebugSnapshot::write, StateTreeDebugSnapshot::read);
+
+    /** A breakpoint on the wire — in a reading, and in the debugger's toggle of one. */
+    public static final StreamCodec<ByteBuf, StateTreeTrace.Breakpoint> BREAKPOINT_CODEC = StreamCodec.composite(
+            ByteBufCodecs.idMapper(i -> StateTreeTrace.Breakpoint.Type.values()[i], Enum::ordinal),
+            StateTreeTrace.Breakpoint::type,
+            UUIDUtil.STREAM_CODEC, StateTreeTrace.Breakpoint::element,
+            StateTreeTrace.Breakpoint::new);
 
     private static void write(RegistryFriendlyByteBuf buf, StateTreeDebugSnapshot s) {
         Map<Element, Integer> table = new LinkedHashMap<>();
@@ -162,8 +172,7 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
         buf.writeBoolean(s.frozen);
         buf.writeVarInt(s.breakpoints.size());
         for (StateTreeTrace.Breakpoint breakpoint : s.breakpoints) {
-            buf.writeByte(breakpoint.type().ordinal());
-            buf.writeUUID(breakpoint.element());
+            BREAKPOINT_CODEC.encode(buf, breakpoint);
         }
     }
 
@@ -216,8 +225,7 @@ public record StateTreeDebugSnapshot(long gameTime, String tree, boolean running
         int breakpointCount = buf.readVarInt();
         List<StateTreeTrace.Breakpoint> breakpoints = new ArrayList<>(breakpointCount);
         for (int i = 0; i < breakpointCount; i++) {
-            breakpoints.add(new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.values()[buf.readByte()],
-                    buf.readUUID()));
+            breakpoints.add(BREAKPOINT_CODEC.decode(buf));
         }
         return new StateTreeDebugSnapshot(gameTime, tree, running, paused, runStatus, since, lastSeq, execution,
                 List.copyOf(events), active, hitSeq, frozen, List.copyOf(breakpoints));

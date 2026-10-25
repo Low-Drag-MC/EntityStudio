@@ -178,7 +178,7 @@ class StateTreeTraceTest extends StateTreeTestBase {
                 .toString());
     }
 
-    /** Unreal's breakpoint on entering a state: stopped at B's Entered — after its task entered — once. */
+    /** Unreal's breakpoint on entering a state: stopped at B's Entered — after its task entered. */
     @Test
     void aBreakpointStopsAtTheEventItNames() {
         Tree tree = tree();
@@ -189,11 +189,11 @@ class StateTreeTraceTest extends StateTreeTestBase {
         List<StateTreeTraceEvent> stopped = new ArrayList<>();
         trace.onBreakpoint(stopped::add);
         UUID b = tree.b().id;
-        trace.setBreakpoints(List.of(new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b)));
+        trace.setBreakpoint(new StateTreeTrace.Breakpoint(StateTreeTrace.Breakpoint.Type.ON_ENTER, b), true);
         exec.tick(0.1f);
         exec.tick(0.1f);
 
-        assertEquals(1, stopped.size(), "once, until let go on");
+        assertEquals(1, stopped.size(), "B entered once: one hit");
         StateTreeTraceEvent hit = stopped.getFirst();
         assertEquals(Kind.STATE, hit.kind());
         assertEquals(StateTreeTraceEventType.ON_ENTERED, hit.type());

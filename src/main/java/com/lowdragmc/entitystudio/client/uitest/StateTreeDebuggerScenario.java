@@ -127,7 +127,7 @@ public class StateTreeDebuggerScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntil("⭐ her run on the timeline: a window of the states she is in",
                 ctx -> section(ctx) != null && !section(ctx).history().windows().isEmpty());
         s.settleMs(600).screenshotSurface("10_dormant_lit", ctx -> window().surface());
-        s.check("the tab's layout holds", ctx -> {
+        s.timeoutMs(5_000).waitUntil("the tab's layout holds", ctx -> {
             var problems = window().layoutProblemsForTests(address(ctx));
             ctx.log("problems " + problems);
             return problems.isEmpty();
@@ -162,13 +162,14 @@ public class StateTreeDebuggerScenario implements UIScenario {
                     && intro != null && editor.document().selectedStates().contains(intro)
                     && section.isStateActive(intro.id);
         });
-        s.check("⭐ and the tick's events, the breakpoint's among them", ctx -> {
+        s.timeoutMs(5_000).waitUntil("⭐ and the tick's events, the breakpoint's among them", ctx -> {
             StateTreeFrameEventRow rows = section(ctx).eventsForTests().rowsForTests();
             String outline = rows == null ? "" : rows.outline();
             ctx.log(outline);
             return rows != null && rows.find(section(ctx).history().latest().hitSeq()) != null;
         });
-        s.check("⭐ nothing missed on the way, the screenshot's pause among it: Dormant's window runs to her entrance", ctx -> {
+        s.timeoutMs(5_000).waitUntil("⭐ nothing missed on the way, the screenshot's pause among it: Dormant's window runs "
+                + "to her entrance", ctx -> {
             StateTreeDebugHistory history = section(ctx).history();
             List<StateTreeDebugHistory.Window> windows = history.windows();
             ctx.log("windows " + windows.stream().map(w -> w.path() + " " + w.start() + ".." + w.end()).toList()

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
@@ -27,11 +28,11 @@ import java.util.function.Function;
  */
 public final class StateTreeFrameEventRow implements ITreeNode<Integer, StateTreeFrameEventRow> {
 
-    /** Unreal's row colours ({@code StateTreeStyle.cpp:84-104}). */
-    static final int GREEN = 0xFF8BC24A;
-    static final int RED = 0xFFFF4040;
-    static final int YELLOW = 0xFFFFDC1A;
-    static final int FOREGROUND = 0xFFC0C0C0;
+    /** Unreal's row colours ({@code StateTreeStyle.cpp:84-104}): its accents the debugger's own, and the plain foreground. */
+    private static final int GREEN = StateTreeDebugSource.GREEN;
+    private static final int RED = StateTreeDebugSource.RED;
+    private static final int YELLOW = StateTreeDebugSource.YELLOW;
+    private static final int FOREGROUND = 0xFFC0C0C0;
 
     @Nullable
     final Event event;

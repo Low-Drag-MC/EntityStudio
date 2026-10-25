@@ -207,6 +207,13 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     @Override
     public void onDestroy() {
         stopLogic("Destroyed");
+        // ⚠️ a recording of a component that is gone — replaced by its prefab saved again, its body removed — is nobody's to
+        // look at: its breakpoints dropped, and a freeze one of them made let go of now rather than when its holds lapse
+        Level level = level();
+        if (level != null && level.getServer() != null) {
+            traceHolders.clear();
+            releaseTrace(level.getServer());
+        }
     }
 
     /** Unreal's {@code InitializeComponent} + {@code BeginPlay}. */
@@ -1080,23 +1087,23 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      * the debugger (one tab), so that two looking at the same run do not let go of each other's. The first starts the
      * recording with the states active now, as Unreal's first traced event of an instance sends them
      * ({@code StateTreeTrace.cpp:547-579}); each holds it {@value #TRACE_LEASE_TICKS} ticks longer.
+     *
+     * <p>⚠️ The lease counts the server's own ticks, not the game time: a world frozen at a breakpoint stops its game time,
+     * and a debugger closed there would otherwise hold the recording — and the freeze — for good.
      */
-    public StateTreeTrace traceForDebugger(UUID holder) {
-        StateTreeTrace trace = instanceData.trace();
-        if (trace == null) {
-            trace = new StateTreeTrace(this::gameTime, running ? 1 : 0);
+    public void startRecording(MinecraftServer server, UUID holder) {
+        if (instanceData.trace() == null) {
+            StateTreeTrace trace = new StateTreeTrace(this::gameTime, running ? 1 : 0);
             if (running) {
                 trace.activeStates(instanceData.executionState().activeFrames());
             }
-            StateTreeTrace recording = trace;
-            trace.onBreakpoint(event -> StateTreeDebugBreak.hit(this, recording));
+            trace.onBreakpoint(event -> StateTreeDebugBreak.hit(this, trace));
             instanceData.setTrace(trace);
             StateTreeDebugBreak.tracing(this);
         }
         if (traceHolders.containsKey(holder) || traceHolders.size() < MAX_TRACE_HOLDERS) {
-            traceHolders.put(holder, serverTicks() + TRACE_LEASE_TICKS);
+            traceHolders.put(holder, (long) server.getTickCount() + TRACE_LEASE_TICKS);
         }
-        return trace;
     }
 
     /** A debugger letting go — its tab closed: the recording goes when nobody holds it, and a freeze it made with it. */
@@ -1119,21 +1126,11 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
     }
 
     private void releaseTrace(MinecraftServer server) {
-        traceHolders.clear();
         StateTreeTrace trace = instanceData.trace();
         if (trace != null) {
             instanceData.setTrace(null);
             StateTreeDebugBreak.released(server, trace);
         }
-    }
-
-    /**
-     * ⚠️ The server's own count for the lease, not the game time: a world frozen at a breakpoint stops its game time, and a
-     * debugger closed there would otherwise hold the recording — and the freeze — for good.
-     */
-    private long serverTicks() {
-        Level level = level();
-        return level == null || level.getServer() == null ? 0L : level.getServer().getTickCount();
     }
 
     /** The game tick now — what the recording stamps its events with. */

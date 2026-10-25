@@ -475,13 +475,12 @@ final class StateTreeStatesPanel extends UIElement {
             } else {
                 menu.disabledLeaf(Icons.RIGHT, Component.translatable("es.state_tree.editor.chip.navigate"));
             }
+            menu.crossLine();
             if (debug != null) {
                 // Unreal's Transition Debug Options (StateTreeDebuggerUIExtensions.cpp:880-926)
-                menu.crossLine();
                 breakpointLeaf(menu, debug, itemId, StateTreeTrace.Breakpoint.Type.ON_TRANSITION,
                         "es.state_tree.debugger.break_on_transition");
             } else {
-                menu.crossLine();
                 transitionActions.addEditLeaves(menu, stateId, itemId);
             }
         } else {

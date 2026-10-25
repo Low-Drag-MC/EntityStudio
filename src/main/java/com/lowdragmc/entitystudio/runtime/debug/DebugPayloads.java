@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -94,8 +98,7 @@ public final class DebugPayloads {
      * <p>⚠️ What it is given is length-prefixed, as a reading is ({@link ComponentReport}): a command the server has not
      * registered — another mod's, absent here — is skipped rather than the connection dropped. {@code args} is null then.
      */
-    public record Command(ComponentAddress address, String command, @org.jetbrains.annotations.Nullable Object args)
-            implements CustomPacketPayload {
+    public record Command(ComponentAddress address, String command, @Nullable Object args) implements CustomPacketPayload {
 
         public static final Type<Command> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_command"));
@@ -107,11 +110,18 @@ public final class DebugPayloads {
             ComponentAddress.STREAM_CODEC.encode(buffer, value.address);
             buffer.writeUtf(value.command);
             ComponentCommand<?, ?> command = ComponentCommands.byId(value.command);
-            RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),
-                    buffer.registryAccess());
+            RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(), buffer.registryAccess());
             try {
                 if (command != null && value.args != null) {
-                    encode(command, body, value.args);
+                    try {
+                        encode(command, body, value.args);
+                    } catch (Exception | LinkageError e) {
+                        // as a reading that fails to encode: the command goes empty — the server drops it — not the
+                        // connection with it
+                        WarnOnce.warn("debug-command-encode-" + value.command,
+                                "could not encode the debugger's '{}' command: {}", value.command, e);
+                        body.clear();
+                    }
                 }
                 buffer.writeVarInt(body.readableBytes());
                 buffer.writeBytes(body);
@@ -128,16 +138,16 @@ public final class DebugPayloads {
         private static Command read(RegistryFriendlyByteBuf buffer) {
             ComponentAddress address = ComponentAddress.STREAM_CODEC.decode(buffer);
             String id = buffer.readUtf(256);
-            io.netty.buffer.ByteBuf bytes = buffer.readSlice(buffer.readVarInt());
+            ByteBuf bytes = buffer.readSlice(buffer.readVarInt());
             ComponentCommand<?, ?> command = ComponentCommands.byId(id);
             Object args = null;
             if (command != null) {
                 try {
+                    // ⚠️ an empty body is a command too — Resume's, Step's — and one whose encoding failed throws here
                     args = command.codec().decode(new RegistryFriendlyByteBuf(bytes, buffer.registryAccess()));
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     // a client's mistake costs its command, not its connection
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("debug-command-decode-" + id,
-                            "could not decode the debugger's '{}' command: {}", id, e);
+                    WarnOnce.warn("debug-command-decode-" + id, "could not decode the debugger's '{}' command: {}", id, e);
                     command = null;
                 }
             }

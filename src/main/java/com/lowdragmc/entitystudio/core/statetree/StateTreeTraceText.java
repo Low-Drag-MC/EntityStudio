@@ -139,6 +139,29 @@ public final class StateTreeTraceText {
         return text.length() > MAX_VALUE ? text.substring(0, MAX_VALUE - 1) + "…" : text;
     }
 
+    /**
+     * An event as Unreal's trace writes one — "(Tag: 'X', Payload: 'Y')", its double space before Payload left out — or empty
+     * with neither: a transition's required event, the events a pass is triggered with ({@code StateTreeTraceTypes.cpp
+     * :142-162}, EC:5433-5478).
+     */
+    static String event(@Nullable GameplayTag tag, @Nullable Class<?> payload) {
+        boolean hasTag = tag != null && tag.isValid();
+        if (!hasTag && payload == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("(");
+        if (hasTag) {
+            out.append("Tag: '").append(tag.name()).append('\'');
+        }
+        if (hasTag && payload != null) {
+            out.append(", ");
+        }
+        if (payload != null) {
+            out.append("Payload: '").append(payload.getSimpleName()).append('\'');
+        }
+        return out.append(')').toString();
+    }
+
     private static String formatted(Object value) {
         for (Map.Entry<Class<?>, Function<Object, String>> formatter : FORMATTERS) {
             if (formatter.getKey().isInstance(value)) {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Event;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateHandle;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Kind;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Property;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.SourceType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEventType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
@@ -168,7 +169,7 @@ public final class StateTreeDebugTexts {
     }
 
     /** A data row: "Name = Value", its depth as Unreal's four spaces ({@code SStateTreeFrameEventsView.cpp:168-266}). */
-    public static Component property(com.lowdragmc.entitystudio.core.statetree.StateTreeTraceEvent.Property property) {
+    public static Component property(Property property) {
         return Component.literal("    ".repeat(property.depth()) + property.name() + " = " + property.value());
     }
 

@@ -52,6 +52,6 @@ public final class StateTreeReading implements ComponentReading<StateTreeCompone
         long now = component.gameTime();
         return StateTreeTraceExport.snapshot(trace, component.instanceData(), component.getStateTree(),
                 component.isRunning(), component.isPaused(), now, now - WINDOW_TICKS, MAX_EVENTS,
-                trace != null && StateTreeDebugBreak.frozenBy(trace));
+                trace != null && StateTreeDebugBreak.frozenFor(trace));
     }
 }

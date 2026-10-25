@@ -22,6 +22,7 @@ import java.util.UUID;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.newEditorData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -199,8 +200,8 @@ class StateTreeTraceExportTest extends StateTreeTestBase {
         assertEquals(List.of("Root.A", "Root.A"), history.windows().stream().map(StateTreeDebugHistory.Window::path)
                 .toList(), "A before the gap and after it");
         assertEquals(20, history.windows().getLast().start());
-        history.accept(acrossTheWire(read(trace, storage, tick - 6)));
-        assertEquals(2, history.windows().size(), "the same reading again changes nothing");
+        assertFalse(history.accept(acrossTheWire(read(trace, storage, tick - 6))), "the same reading again changes nothing");
+        assertEquals(2, history.windows().size());
     }
 
     /**

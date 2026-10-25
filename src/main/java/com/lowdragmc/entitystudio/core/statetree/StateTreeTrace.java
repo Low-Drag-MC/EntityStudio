@@ -116,7 +116,7 @@ public final class StateTreeTrace {
         if (type == StateTreeTraceEventType.PUSH) {
             execution++;
         }
-        add(Kind.INSTANCE, type, UpdatePhase.UNSET, tree, StateTreeStateHandle.INVALID, StateTreeStateHandle.INVALID,
+        add(Kind.INSTANCE, type, tree, StateTreeStateHandle.INVALID, StateTreeStateHandle.INVALID,
                 StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET, Verbosity.LOG, null, null, null);
     }
 
@@ -151,7 +151,7 @@ public final class StateTreeTrace {
 
     /** A state event — Unreal's {@code UE_STATETREE_DEBUG_STATE_EVENT} and its scoped Push / Pop. */
     void state(StateTreeTraceEventType type, StateTree tree, int state) {
-        add(Kind.STATE, type, UpdatePhase.UNSET, tree, state, StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET,
+        add(Kind.STATE, type, tree, state, StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET,
                 TransitionPriority.NONE, SourceType.UNSET, Verbosity.LOG, null, null, null);
     }
 
@@ -178,7 +178,7 @@ public final class StateTreeTrace {
         customOverride = false;
         // Unreal's Override: the node's own words instead of its data (StateTreeTrace.cpp:604-607)
         List<Property> rows = override ? null : StateTreeTraceText.export(data);
-        add(kind, type, UpdatePhase.UNSET, tree, node, StateTreeStateHandle.INVALID, status, TransitionPriority.NONE,
+        add(kind, type, tree, node, StateTreeStateHandle.INVALID, status, TransitionPriority.NONE,
                 SourceType.UNSET, Verbosity.LOG, text, rows, null);
     }
 
@@ -188,7 +188,7 @@ public final class StateTreeTrace {
      */
     void transition(StateTreeTraceEventType type, SourceType source, StateTree tree, int transition, int target,
                     TransitionPriority priority) {
-        add(Kind.TRANSITION, type, UpdatePhase.UNSET, tree, transition, target, StateTreeRunStatus.UNSET, priority, source,
+        add(Kind.TRANSITION, type, tree, transition, target, StateTreeRunStatus.UNSET, priority, source,
                 Verbosity.LOG, null, null, null);
     }
 
@@ -197,7 +197,7 @@ public final class StateTreeTrace {
      * its Visual Logger: there is none here, and a warning the debugger did not show would be one nobody saw.
      */
     public void log(Verbosity verbosity, String message) {
-        add(Kind.LOG, StateTreeTraceEventType.UNSET, UpdatePhase.UNSET, null, StateTreeStateHandle.INVALID,
+        add(Kind.LOG, StateTreeTraceEventType.UNSET, null, StateTreeStateHandle.INVALID,
                 StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET, verbosity,
                 message, null, null);
     }
@@ -212,7 +212,7 @@ public final class StateTreeTrace {
             }
             active.add(new Frame(frame.tree, states));
         }
-        add(Kind.ACTIVE_STATES, StateTreeTraceEventType.UNSET, UpdatePhase.UNSET, null, StateTreeStateHandle.INVALID,
+        add(Kind.ACTIVE_STATES, StateTreeTraceEventType.UNSET, null, StateTreeStateHandle.INVALID,
                 StateTreeStateHandle.INVALID, StateTreeRunStatus.UNSET, TransitionPriority.NONE, SourceType.UNSET,
                 Verbosity.LOG, null, null, List.copyOf(active));
     }
@@ -226,12 +226,13 @@ public final class StateTreeTrace {
         customOverride = override;
     }
 
-    private void add(Kind kind, StateTreeTraceEventType type, UpdatePhase phase, @Nullable StateTree tree, int index,
-                     int target, StateTreeRunStatus status, TransitionPriority priority, SourceType source,
-                     Verbosity verbosity, @Nullable String text, @Nullable List<Property> data, @Nullable List<Frame> frames) {
+    /** Something that happened — not a phase's own open or close, which {@link #flushPhases} and {@link #phasePop} write. */
+    private void add(Kind kind, StateTreeTraceEventType type, @Nullable StateTree tree, int index, int target,
+                     StateTreeRunStatus status, TransitionPriority priority, SourceType source, Verbosity verbosity,
+                     @Nullable String text, @Nullable List<Property> data, @Nullable List<Frame> frames) {
         flushPhases();
-        StateTreeTraceEvent event = write(kind, type, phase, tree, index, target, status, priority, source, verbosity, text,
-                data, frames);
+        StateTreeTraceEvent event = write(kind, type, UpdatePhase.UNSET, tree, index, target, status, priority, source,
+                verbosity, text, data, frames);
         checkBreakpoints(event);
     }
 
@@ -265,11 +266,6 @@ public final class StateTreeTrace {
 
     /** As many breakpoints as a person sets in a tree, and then some: one more is not taken. */
     public static final int MAX_BREAKPOINTS = 256;
-
-    /** The breakpoints to stop at — the whole set, replacing the last. */
-    public void setBreakpoints(List<Breakpoint> breakpoints) {
-        this.breakpoints = List.copyOf(breakpoints.subList(0, Math.min(breakpoints.size(), MAX_BREAKPOINTS)));
-    }
 
     /**
      * One breakpoint set or taken off — the debugger's toggle. ⚠️ One at a time, not the debugger's whole set: two debuggers
@@ -359,11 +355,6 @@ public final class StateTreeTrace {
             found.add(event);
         }
         return found.reversed();
-    }
-
-    /** How many events are kept. */
-    public int size() {
-        return events.size();
     }
 
     @Override

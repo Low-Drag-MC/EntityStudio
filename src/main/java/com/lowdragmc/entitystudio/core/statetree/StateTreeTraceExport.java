@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * <b>A recorded run as the debugger reads it</b> — {@link StateTreeTrace}'s events with each state, node and transition they
@@ -29,7 +30,7 @@ public final class StateTreeTraceExport {
      * {@code maxEvents} of it.
      *
      * @param trace  the recording, or null when nobody records the run: then there are no events, and {@code since} is -1
-     * @param frozen whether the debugger has the world frozen at the trace's breakpoint
+     * @param frozen whether the debugger holds the world frozen for the trace — at its breakpoint, or a step on from it
      */
     public static StateTreeDebugSnapshot snapshot(@Nullable StateTreeTrace trace, StateTreeInstanceData data, String tree,
                                                   boolean running, boolean paused, long gameTime, long fromTick,
@@ -130,7 +131,7 @@ public final class StateTreeTraceExport {
                     tree.transitionIdOf(index), requiredEvent(transition.requiredEvent), "", transition.trigger));
         }
 
-        private Element made(StateTree tree, ElementKind kind, int index, java.util.function.Supplier<Element> make) {
+        private Element made(StateTree tree, ElementKind kind, int index, Supplier<Element> make) {
             return made.computeIfAbsent(tree, t -> new HashMap<>())
                     .computeIfAbsent(((long) kind.ordinal() << 32) | (index & 0xFFFFFFFFL), key -> make.get());
         }
@@ -180,22 +181,8 @@ public final class StateTreeTraceExport {
      * "(Tag: 'X', Payload: 'Y') ", its double space before Payload left out — or empty when it requires none.
      */
     static String requiredEvent(StateTreeEventDesc desc) {
-        boolean hasTag = desc.tag() != null && desc.tag().isValid();
-        boolean hasPayload = desc.payloadClass() != null;
-        if (!hasTag && !hasPayload) {
-            return "";
-        }
-        StringBuilder out = new StringBuilder("(");
-        if (hasTag) {
-            out.append("Tag: '").append(desc.tag().name()).append('\'');
-        }
-        if (hasTag && hasPayload) {
-            out.append(", ");
-        }
-        if (hasPayload) {
-            out.append("Payload: '").append(desc.payloadClass().getSimpleName()).append('\'');
-        }
-        return out.append(") ").toString();
+        String text = StateTreeTraceText.event(desc.tag(), desc.payloadClass());
+        return text.isEmpty() ? "" : text + " ";
     }
 
     /** An asset reference as a name: its file's, without folders or the type — {@code DebugText.shortId}'s rule. */

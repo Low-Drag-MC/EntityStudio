@@ -12,6 +12,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,15 @@ public final class DebugClient {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         DebuggerWindow.quietTheUnseen();
+        if (!LETTING_GO.isEmpty()) {
+            List<Held> gone = List.copyOf(LETTING_GO);
+            LETTING_GO.clear();
+            for (Held held : gone) {
+                if (held.letGo != null) {
+                    held.letGo.run();
+                }
+            }
+        }
         for (Held held : List.copyOf(HELD)) {
             if (--held.dueIn <= 0) {
                 held.dueIn = held.everyTicks;
@@ -74,22 +84,43 @@ public final class DebugClient {
 
     /** The commands sent again and again while something holds them ({@link #hold}). Client thread. */
     private static final List<Held> HELD = new ArrayList<>();
+    /** Holds let go of this tick, what letting go sends waiting for the next — see {@link Held#release}. Client thread. */
+    private static final List<Held> LETTING_GO = new ArrayList<>();
 
     /** A command held — see {@link #hold}. */
     public static final class Held {
+        private final ComponentAddress address;
+        private final String command;
+        private final Object args;
         private final Runnable send;
         private final int everyTicks;
         private int dueIn;
+        @Nullable
+        private Runnable letGo;
 
-        private Held(Runnable send, int everyTicks) {
+        private Held(ComponentAddress address, String command, Object args, Runnable send, int everyTicks) {
+            this.address = address;
+            this.command = command;
+            this.args = args;
             this.send = send;
             this.everyTicks = everyTicks;
             this.dueIn = everyTicks;
         }
 
-        /** No more of it. */
-        public void release() {
-            HELD.remove(this);
+        /**
+         * No more of it — and {@code letGo} on the next tick, unless the same is held again before then. ⚠️ A tab
+         * rebuilding its sections lets go and takes hold again within one call: told to let go, the server would drop
+         * what the tab is still looking at.
+         */
+        public void release(Runnable letGo) {
+            if (HELD.remove(this)) {
+                this.letGo = letGo;
+                LETTING_GO.add(this);
+            }
+        }
+
+        private boolean same(ComponentAddress address, String command, Object args) {
+            return this.address.equals(address) && this.command.equals(command) && this.args.equals(args);
         }
     }
 
@@ -100,7 +131,9 @@ public final class DebugClient {
      */
     public static <A> Held hold(ComponentAddress address, ComponentCommand<?, A> command,
                                 A args, int everyTicks) {
-        Held held = new Held(() -> command(address, command, args), Math.max(1, everyTicks));
+        // the same let go of this tick and held again: a hand-over, and the letting go never happens
+        LETTING_GO.removeIf(held -> held.same(address, command.id(), args));
+        Held held = new Held(address, command.id(), args, () -> command(address, command, args), Math.max(1, everyTicks));
         HELD.add(held);
         held.send.run();
         return held;
@@ -113,6 +146,7 @@ public final class DebugClient {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         HELD.clear();
+        LETTING_GO.clear();
         DebugReceiver.reset();
         DebuggerWindow.closeAll();
         com.lowdragmc.entitystudio.runtime.navigation.NavDebugView.reset();

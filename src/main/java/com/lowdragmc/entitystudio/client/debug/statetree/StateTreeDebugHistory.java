@@ -13,8 +13,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
 
 /**
  * <b>What the debugger has seen a state tree do</b> (doc 55) — Unreal's per-instance event collection
@@ -63,7 +64,7 @@ public final class StateTreeDebugHistory {
     private int windowsVersion = -1;
     private long windowsNow = Long.MIN_VALUE;
     /** state id → the ticks it was entered in, for how long it has been in. */
-    private final Map<UUID, TreeMap<Long, Integer>> entered = new HashMap<>();
+    private final Map<UUID, TreeSet<Long>> entered = new HashMap<>();
     private long since = Long.MIN_VALUE;
     private long lastSeq;
     private long lastTick = Long.MIN_VALUE;
@@ -175,7 +176,7 @@ public final class StateTreeDebugHistory {
         }
         if (event.kind() == Kind.STATE && event.type() == StateTreeTraceEventType.ON_ENTERED && event.element() != null
                 && event.element().id() != null) {
-            entered.computeIfAbsent(event.element().id(), id -> new TreeMap<>()).put(event.tick(), event.execution());
+            entered.computeIfAbsent(event.element().id(), id -> new TreeSet<>()).add(event.tick());
         }
     }
 
@@ -238,7 +239,7 @@ public final class StateTreeDebugHistory {
         if (before != null) {
             putChange(new Change(firstTick, before.execution(), before.frames(), before.path()));
         }
-        entered.values().forEach(ticks -> ticks.headMap(firstTick).clear());
+        entered.values().forEach(ticks -> ticks.headSet(firstTick).clear());
         gaps.removeIf(gap -> gap.to() <= firstTick);
         kept.forEach(this::put);
         keptChanges.forEach(this::putChange);
@@ -275,10 +276,6 @@ public final class StateTreeDebugHistory {
     @Nullable
     public StateTreeDebugSnapshot latest() {
         return latest;
-    }
-
-    public boolean isEmpty() {
-        return spans.isEmpty();
     }
 
     /** The server's now, as far as this side knows — the live end of the last window. */
@@ -330,29 +327,22 @@ public final class StateTreeDebugHistory {
 
     /** The last span at or before {@code tick}, or -1. */
     int spanIndexAt(long tick) {
-        int low = 0;
-        int high = spans.size() - 1;
-        int found = -1;
-        while (low <= high) {
-            int mid = (low + high) >>> 1;
-            if (spans.get(mid).tick() <= tick) {
-                found = mid;
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-        return found;
+        return lastAtOrBefore(spans, Span::tick, tick);
     }
 
     /** The last change at or before {@code tick}, or -1. */
     int changeIndexAt(long tick) {
+        return lastAtOrBefore(changes, Change::tick, tick);
+    }
+
+    /** The last of {@code list}, in tick order, at or before {@code tick}, or -1. */
+    private static <T> int lastAtOrBefore(List<T> list, ToLongFunction<T> tickOf, long tick) {
         int low = 0;
-        int high = changes.size() - 1;
+        int high = list.size() - 1;
         int found = -1;
         while (low <= high) {
             int mid = (low + high) >>> 1;
-            if (changes.get(mid).tick() <= tick) {
+            if (tickOf.applyAsLong(list.get(mid)) <= tick) {
                 found = mid;
                 low = mid + 1;
             } else {
@@ -422,8 +412,8 @@ public final class StateTreeDebugHistory {
      * -1 when that was not recorded. Not Unreal's: its timeline's bar is the only measure it gives.
      */
     public long ticksInState(UUID state, long tick) {
-        TreeMap<Long, Integer> ticks = entered.get(state);
-        Long at = ticks == null ? null : ticks.floorKey(tick);
+        TreeSet<Long> ticks = entered.get(state);
+        Long at = ticks == null ? null : ticks.floor(tick);
         if (at == null) {
             return -1;
         }
@@ -470,21 +460,12 @@ public final class StateTreeDebugHistory {
 
     /** Unreal's Previous Frame (§2.5): the span before the one at {@code tick}, or the last when past them all. */
     public long previousFrame(long tick) {
-        int at = spanIndexAt(tick);
-        if (at < 0) {
-            return tick;
-        }
-        if (spans.get(at).tick() < tick) {
-            return spans.get(at).tick();
-        }
-        return at > 0 ? spans.get(at - 1).tick() : tick;
+        return stepBack(spans, Span::tick, tick);
     }
 
     /** Unreal's Next Frame: the span after the one at {@code tick}, or the first when before them all. */
     public long nextFrame(long tick) {
-        int at = spanIndexAt(tick);
-        int next = at + 1;
-        return next < spans.size() ? spans.get(next).tick() : tick;
+        return stepOn(spans, Span::tick, tick);
     }
 
     /**
@@ -492,21 +473,31 @@ public final class StateTreeDebugHistory {
      * change before.
      */
     public long previousChange(long tick) {
-        int at = changeIndexAt(tick);
-        if (at < 0) {
-            return tick;
-        }
-        if (changes.get(at).tick() < tick) {
-            return changes.get(at).tick();
-        }
-        return at > 0 ? changes.get(at - 1).tick() : tick;
+        return stepBack(changes, Change::tick, tick);
     }
 
     /** Unreal's Next State Change: the change after {@code tick}. */
     public long nextChange(long tick) {
-        int at = changeIndexAt(tick);
-        int next = at + 1;
-        return next < changes.size() ? changes.get(next).tick() : tick;
+        return stepOn(changes, Change::tick, tick);
+    }
+
+    /** Unreal's step back (§2.5): the start of the one {@code tick} is in when it is past that start, else the one before. */
+    private static <T> long stepBack(List<T> list, ToLongFunction<T> tickOf, long tick) {
+        int at = lastAtOrBefore(list, tickOf, tick);
+        if (at < 0) {
+            return tick;
+        }
+        long start = tickOf.applyAsLong(list.get(at));
+        if (start < tick) {
+            return start;
+        }
+        return at > 0 ? tickOf.applyAsLong(list.get(at - 1)) : tick;
+    }
+
+    /** Unreal's step on: the one after {@code tick}'s, or the first when before them all. */
+    private static <T> long stepOn(List<T> list, ToLongFunction<T> tickOf, long tick) {
+        int next = lastAtOrBefore(list, tickOf, tick) + 1;
+        return next < list.size() ? tickOf.applyAsLong(list.get(next)) : tick;
     }
 
     /** The active states as Unreal's timeline labels them (§3.4): every frame's states' names, dotted. */

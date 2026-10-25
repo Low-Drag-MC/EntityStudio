@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeTexts;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -48,7 +49,6 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -97,10 +97,10 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
     private long scrubTick;
     private boolean live = true;
-    /** Who this tab is to the server — its hold on the recording, apart from another debugger's on the same run. */
-    private final UUID holder = UUID.randomUUID();
-    @Nullable
-    private DebugClient.Held recording;
+    /** The recording held for this tab — by its id, the same across the tab's sections built again ({@link DebugContext#id()}). */
+    private final DebugClient.Held recording;
+    /** The timeline's rows its height was last laid out for. */
+    private int timelineRows = -1;
     /**
      * Breakpoints toggled here the server has not said yet → what was asked, and when. ⚠️ The server's set is the truth —
      * shared by every debugger looking at the run — and this only bridges the reading or two before it says so.
@@ -110,7 +110,6 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     private boolean wasStepped;
     /** The number of the last reading taken into the history. */
     private long lastReading;
-    private boolean shown;
 
     private record Pending(boolean on, long askedMs) {
     }
@@ -158,6 +157,10 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         message.textStyle(style -> style.textColor(0xFF9A9A9A).adaptiveWidth(true));
         message.layout(l -> l.paddingAll(3));
         addChildren(toolbar(), body);
+        // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped while
+        // another tab of the body is looked at — and from the section's building, so a tab building its sections again
+        // hands its hold from the old to the new without letting go
+        recording = DebugClient.hold(context.address(), StateTreeDebugCommands.RECORD, context.id(), RECORD_EVERY_TICKS);
     }
 
     // ------------------------------------------------------------------------------------------------- toolbar
@@ -175,22 +178,27 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         bar.addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
         bar.addChildren(
                 button("es_st_debugger_previous_change", "|◀", "es.state_tree.debugger.previous_change.tips",
-                        () -> step(history.previousChange(scrubTick))),
+                        () -> scrubTo(history.previousChange(scrubTick))),
                 button("es_st_debugger_previous_frame", "◀", "es.state_tree.debugger.previous_frame.tips",
-                        () -> step(history.previousFrame(scrubTick))),
+                        () -> scrubTo(history.previousFrame(scrubTick))),
                 button("es_st_debugger_next_frame", "▶", "es.state_tree.debugger.next_frame.tips",
-                        () -> step(history.nextFrame(scrubTick))),
+                        () -> scrubTo(history.nextFrame(scrubTick))),
                 button("es_st_debugger_next_change", "▶|", "es.state_tree.debugger.next_change.tips",
-                        () -> step(history.nextChange(scrubTick))));
+                        () -> scrubTo(history.nextChange(scrubTick))));
         Button follow = button("es_st_debugger_live", "", "es.state_tree.debugger.live.tips", () -> {
             live = !live;
             if (live) {
                 scrubTick = history.nowTick();
             }
         });
-        follow.setText(Component.translatable("es.state_tree.debugger.live"));
-        follow.addEventListener(UIEvents.TICK, e -> follow.setText(Component.literal(live ? "● " : "○ ")
-                .withColor(live ? 0xFF4040 : 0x909090).append(Component.translatable("es.state_tree.debugger.live"))));
+        boolean[] saidLive = {false};
+        follow.setText(liveText(false));
+        follow.addEventListener(UIEvents.TICK, e -> {
+            if (live != saidLive[0]) {
+                saidLive[0] = live;
+                follow.setText(liveText(live));
+            }
+        });
         Button clear = button("es_st_debugger_clear", "", "es.state_tree.debugger.clear.tips", () -> {
             history.clear();
             live = true;
@@ -237,6 +245,12 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         return bar;
     }
 
+    /** The Live button's words: a red dot while it follows the run, a hollow one while somebody looks back. */
+    private static Component liveText(boolean live) {
+        return Component.literal(live ? "● " : "○ ").withColor(live ? 0xFF4040 : 0x909090)
+                .append(Component.translatable("es.state_tree.debugger.live"));
+    }
+
     private static Button button(String id, String glyph, String tips, Runnable action) {
         Button button = new Button();
         button.setText(glyph, false);
@@ -256,18 +270,12 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     /** Unreal's stepping keys, matched by its view before anything else and always taken (§2.5). */
     private void onKeyDown(UIEvent event) {
         if (event.keyCode == GLFW.GLFW_KEY_LEFT) {
-            step(event.isCtrlDown() ? history.previousChange(scrubTick) : history.previousFrame(scrubTick));
+            scrubTo(event.isCtrlDown() ? history.previousChange(scrubTick) : history.previousFrame(scrubTick));
             event.stopPropagation();
         } else if (event.keyCode == GLFW.GLFW_KEY_RIGHT) {
-            step(event.isCtrlDown() ? history.nextChange(scrubTick) : history.nextFrame(scrubTick));
+            scrubTo(event.isCtrlDown() ? history.nextChange(scrubTick) : history.nextFrame(scrubTick));
             event.stopPropagation();
         }
-    }
-
-    /** A step: the tick looked at, the live view no longer following — Unreal's steps turn its auto-scroll off. */
-    private void step(long tick) {
-        live = false;
-        scrubTick = tick;
     }
 
     // ------------------------------------------------------------------------------------------------- what is said
@@ -286,7 +294,7 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
             Element leaf = leaf(frames);
             long in = leaf == null || leaf.id() == null ? -1 : ticksInState(leaf.id());
             if (in >= 0) {
-                text.append(" · ").append(String.format(Locale.ROOT, "%.1fs", in / 20f));
+                text.append(" · ").append(StateTreeDebugSource.inState(in));
             }
         }
         if (!live) {
@@ -296,7 +304,7 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
                 text.append(" (−").append(StateTreeDebugTexts.seconds(behind)).append("s)");
             }
         }
-        if (snapshot.since() < 0 && shown) {
+        if (snapshot.since() < 0) {
             text.append("   ").append(Component.translatable("es.state_tree.debugger.starting").getString());
         }
         return Component.literal(text.toString());
@@ -343,21 +351,6 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     }
 
     @Override
-    public void onShown() {
-        shown = true;
-        if (recording == null) {
-            // held from the first sight of the tab until it closes, in front or not: a run stopped at a breakpoint stays
-            // stopped while another tab of the body is looked at
-            recording = DebugClient.hold(context.address(), StateTreeDebugCommands.RECORD, holder, RECORD_EVERY_TICKS);
-        }
-    }
-
-    @Override
-    public void onHidden() {
-        shown = false;
-    }
-
-    @Override
     public void update() {
         StateTreeComponent component = context.local();
         StateTreeDebugSnapshot snapshot = context.reading(StateTreeReading.INSTANCE);
@@ -388,7 +381,11 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
             scrubTick = history.nowTick();
         }
         refreshEvents();
-        timeline.layout(l -> l.height(timeline.preferredHeight()));
+        int rows = history.executions().size();
+        if (rows != timelineRows) {
+            timelineRows = rows;
+            timeline.layout(l -> l.height(timeline.preferredHeight()));
+        }
         // ⚠️ the world held by this run's breakpoint, or by a step from one: Resume and Step stay while it waits
         boolean stopped = snapshot != null && (snapshot.hitSeq() != 0 || snapshot.frozen());
         boolean stepped = stopped && snapshot.hitSeq() == 0;
@@ -609,13 +606,11 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
     @Override
     public void dispose() {
-        if (recording != null) {
-            recording.release();
-            recording = null;
-            // let go at once, not ten seconds on: breakpoints armed with no tab to show them would freeze the world for
-            // nobody
-            DebugClient.command(context.address(), StateTreeDebugCommands.STOP, holder);
-        }
+        // let go on the next tick, not ten seconds on — breakpoints armed with no tab to show them would freeze the world for
+        // nobody — unless the tab is only building its sections again, and holds on at once
+        ComponentAddress address = context.address();
+        UUID tab = context.id();
+        recording.release(() -> DebugClient.command(address, StateTreeDebugCommands.STOP, tab));
         closeEditor();
     }
 
@@ -679,6 +674,7 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         return scrubTick;
     }
 
+    /** Looks at {@code tick}, the live view no longer following — Unreal's steps and scrubs turn its auto-scroll off. */
     @Override
     public void scrubTo(long tick) {
         live = false;

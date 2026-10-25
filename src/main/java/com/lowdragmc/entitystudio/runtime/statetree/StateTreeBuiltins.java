@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctionBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyFunctions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTraceText;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -190,10 +191,8 @@ public final class StateTreeBuiltins {
         StateTreeStructs.registerObjectType(ESObject.class);
         StateTreeStructs.registerObjectType(ESComponent.class);
         // how the debugger's trace writes them in a node's data (doc 55): by name, not by toString's whole line
-        com.lowdragmc.entitystudio.core.statetree.StateTreeTraceText.registerFormatter(Entity.class,
-                entity -> entity.getName().getString() + "#" + entity.getId());
-        com.lowdragmc.entitystudio.core.statetree.StateTreeTraceText.registerFormatter(Level.class,
-                level -> level.dimension().location().toString());
+        StateTreeTraceText.registerFormatter(Entity.class, entity -> entity.getName().getString() + "#" + entity.getId());
+        StateTreeTraceText.registerFormatter(Level.class, level -> level.dimension().location().toString());
 
         StateTreeStructs.registerCopier(ItemStack.class, ItemStack::copy);
         StateTreeStructs.registerIdentical(ItemStack.class, ItemStack::matches);

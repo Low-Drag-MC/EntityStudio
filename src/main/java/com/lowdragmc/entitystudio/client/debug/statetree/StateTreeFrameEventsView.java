@@ -24,8 +24,6 @@ import java.util.function.Function;
  */
 public final class StateTreeFrameEventsView extends UIElement {
 
-    static final int RED = StateTreeFrameEventRow.RED;
-    static final int YELLOW = StateTreeFrameEventRow.YELLOW;
     private static final int TEXT = 0xFFE6E6E6;
     private static final int SUBDUED = 0xFF8A8A8A;
 
