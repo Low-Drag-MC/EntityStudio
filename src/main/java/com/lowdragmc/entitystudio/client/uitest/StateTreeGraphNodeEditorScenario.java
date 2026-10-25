@@ -171,7 +171,9 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                     // the editor looks for changes about once a second: asked after it has looked more than once
                     .waitMs(2500)
                     .check("not changed yet", ctx -> !view(ctx).graphEditor().isDirty());
-            EsUiTest.clickPoint(g, "switch Copy on Tick off", ctx -> centre(flagRow(ctx, "copy_on_tick").toggle));
+            // its box, as below: the toggle stretches across the row, and its middle past the box is no button
+            EsUiTest.clickPoint(g, "switch Copy on Tick off", ctx -> centre(flagRow(ctx, "copy_on_tick")
+                    .toggle.toggleButton));
             g.waitUntil("switched off in the document", ctx ->
                             !StateTreeNodeGraphCodec.readSettings(view(ctx).document().toPayload())
                                     .shouldCopyBoundPropertiesOnTick)

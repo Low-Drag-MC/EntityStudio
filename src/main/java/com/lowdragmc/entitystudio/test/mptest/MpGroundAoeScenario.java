@@ -76,7 +76,9 @@ public class MpGroundAoeScenario implements MPScenario {
 
     @Override
     public void define(MPScenarioBuilder s) {
-        s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -5, 2, 90f));
+        // ⚠️ Past the burst: five blocks aside stood 5.8 from where the circle goes, inside her pull (6) and her burst
+        // (9) — the watcher was drawn in and killed, and every scenario after this one that needs a watcher lost it
+        s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -AresMoves.BLAST_RADIUS - 3, 2, 90f));
         s.serverSettle(20);
         s.server("mount the wither queen on the driver", sc -> {
             EsMpStage.resetDriver(sc);
