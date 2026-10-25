@@ -114,6 +114,17 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String DOWN_AT = "es.boss.down_at";
     /** Where the player stood as her brain's ultimate began. */
     private static final String CAST_AT = "es.boss.cast_at";
+    /**
+     * How far off her, and how far round from where she faces, the player is stood for her to turn to; how many moves
+     * she had picked then; the game time she was first and last seen turning; how far off the player she faced as her
+     * next one started.
+     */
+    private static final double BEHIND = 3;
+    private static final float BEHIND_ROUND = 130f;
+    private static final String PICKS_BEFORE_TURN = "es.boss.picks_before_turn";
+    private static final String FACE_AT = "es.boss.face_at";
+    private static final String FACED_TILL = "es.boss.faced_till";
+    private static final String OFF_AT_PICK = "es.boss.off_at_pick";
     private static final AresMoves.Move ULTIMATE = AresMoves.MOVES.stream()
             .filter(move -> "Ultimate".equals(move.name())).findFirst().orElseThrow();
     /** Where her ultimate's turn toward its point ends, seconds into it: its first warp window, the one that turns. */
@@ -257,6 +268,46 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.checkServer("⭐ and hang no bar over the player's head", sc -> ESEntityRuntime.instance(sc.player(),
                 com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT) == null);
         s.server("what she did", sc -> sc.log("her moves: " + picks(sc) + "; the player at " + sc.player().getHealth()));
+
+        // ⭐ turned to the player before a move (the user's report: one picked straight after the last, the player behind
+        // her, went off at nobody) — her brain stopped between moves, the player stood behind her and to one side (off her
+        // axis: a mirrored reading of the way to them would answer differently), started again
+        s.server("her brain stopped, to stand the player behind her", sc -> tree(boss(sc)).stopLogic("the test"));
+        s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
+        s.server("the player " + (int) BEHIND + " blocks off her, " + (int) BEHIND_ROUND + "° round, her brain started "
+                + "again", sc -> {
+            Entity boss = boss(sc);
+            double way = Math.toRadians(facing(boss) + BEHIND_ROUND);
+            Vec3 there = ground(sc, boss.position().add(new Vec3(-Math.sin(way), 0, Math.cos(way)).scale(BEHIND)));
+            sc.player().connection.teleport(there.x, there.y, there.z, facing(boss) + BEHIND_ROUND + 180f, 10f);
+            sc.log("she faces " + facing(boss) + "°, the player " + offThePlayer(sc) + "° off it");
+            sc.put(PICKS_BEFORE_TURN, picks(sc).size());
+            tree(boss).startLogic();
+        });
+        s.timeoutMs(10_000).waitUntilServer("⭐ she turns to them first", sc -> {
+            if (!states(boss(sc)).contains(AresWitherQueenBoss.FACE)) {
+                return false;
+            }
+            sc.put(FACE_AT, sc.level().getGameTime());
+            sc.put(FACED_TILL, sc.level().getGameTime());
+            return true;
+        });
+        s.timeoutMs(10_000).waitUntilServer("then a move, as it starts", sc -> {
+            if (states(boss(sc)).contains(AresWitherQueenBoss.FACE)) {
+                sc.put(FACED_TILL, sc.level().getGameTime());
+            }
+            if (picks(sc).size() <= sc.<Integer>get(PICKS_BEFORE_TURN)) {
+                return false;
+            }
+            sc.put(OFF_AT_PICK, offThePlayer(sc));
+            sc.log("her " + picks(sc).getLast() + " started " + offThePlayer(sc) + "° off the player, after turning "
+                    + (sc.<Long>get(FACED_TILL) - sc.<Long>get(FACE_AT) + 1) + " ticks");
+            return true;
+        });
+        s.checkServer("⭐ facing them as it starts", sc -> sc.<Float>get(OFF_AT_PICK) < 15f);
+        // ⚠️ and turned there by her turn, not by giving up on it: the second she gives a turn ends facing them too
+        s.checkServer("⭐ by turning — well inside the second she gives it", sc ->
+                sc.<Long>get(FACED_TILL) - sc.<Long>get(FACE_AT) + 1 < 12);
 
         // ⭐ her brain's way to the ultimate (doc 52 §4.19.10, 2d-1): the event whose target data ends where it goes
         s.server("her brain stopped, to hand her the ultimate by hand", sc -> tree(boss(sc)).stopLogic("the test"));
@@ -653,6 +704,14 @@ public class AresWitherQueenBossScenario implements UIScenario {
         Vec3 spot = sc.get(SPOT);
         Vec3 at = boss(sc).position();
         float wanted = (float) Math.toDegrees(Math.atan2(-(spot.x - at.x), spot.z - at.z));
+        return Math.abs(Mth.wrapDegrees(facing(boss(sc)) - wanted));
+    }
+
+    /** How far off where she faces the player stands, degrees, as seen from her. */
+    private static float offThePlayer(ServerContext sc) {
+        Vec3 player = sc.player().position();
+        Vec3 at = boss(sc).position();
+        float wanted = (float) Math.toDegrees(Math.atan2(-(player.x - at.x), player.z - at.z));
         return Math.abs(Mth.wrapDegrees(facing(boss(sc)) - wanted));
     }
 

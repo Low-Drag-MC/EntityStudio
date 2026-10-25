@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
@@ -21,10 +22,12 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions.ComparisonOperator;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
@@ -42,14 +45,20 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
@@ -71,6 +80,7 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
@@ -92,11 +102,14 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.XorNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DeltaAngleNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.EntityActionNodes;
@@ -122,6 +135,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -160,8 +174,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                       ├─ Turn       her turn to phase two ({@link #TURN}), once: her moves cut, two wither skeletons
  *                       ├─ Phase2     her moves — above {@link #BERSERK_AT}
  *                       └─ Phase3     berserk: her moves, her ultimate among them
- *          Moves    (a subtree, linked by the three phases — Berserk its parameter) a move picked at random by
- *                   utility: the light chain and the double slash near, skills A and C near, the dash and the scythe
+ *          Moves    (a subtree, linked by the three phases — Berserk its parameter) turned to the target first when it
+ *                   is more than {@link #FACES_WITHIN}° off where she faces (Face), then a move picked at random by
+ *                   utility (Pick): the light chain and the double slash near, skills A and C near, the dash and the scythe
  *                   further, the big laser far, skill B's heal when hurt, the ultimate at the target when berserk,
  *                   walking up when nothing fits — given up the moment she is due to be berserk. Every phase is
  *                   entered only while she knows of somebody: a move over and nobody left ({@link #FORGETS_AFTER}
@@ -177,9 +192,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * come from the tree's own conditions and Float Input scores over an evaluator's outputs, the phases are Unreal's Linked
  * states over one subtree, her poise is an attribute of hers worn by an effect her script applies, and what she does is
  * the example's own graph-written nodes — a task that starts a move and waits it out, one that starts a move at the
- * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one granting her
- * a tag, one waiting for a tag to go, a condition asking that she holds a tag or not (a cooldown's, her entrance made,
- * her turn made, her break) and an evaluator finding the target — Unreal's project Blueprint StateTree nodes.
+ * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one turning her
+ * to them (by a movement graph of hers, {@link #turnToLook}), one granting her a tag, one waiting for a tag to go, a
+ * condition asking that she holds a tag or not (a cooldown's, her entrance made, her turn made, her break), one asking
+ * whether the target is before her, and an evaluator finding the target — Unreal's project Blueprint StateTree nodes.
  *
  * <p>⚠️ Not hers yet (the third batch, doc 52 §4.19): the dodge, the block and the parry, circling, whom she goes for
  * among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody, nor a team
@@ -293,6 +309,22 @@ public final class AresWitherQueenBoss {
     public static final String LIGHT_CHAIN = "LightChain";
     public static final String SKILL_B = "SkillB";
     public static final String ULTIMATE = "Ultimate";
+    /** Her move table's two children: turning to the target first when it is not before her, then the move picked. */
+    public static final String FACE = "Face";
+    public static final String PICK = "Pick";
+
+    /**
+     * How far off where she faces the target may be for her to pick a move as she stands, degrees — past it she turns to
+     * it first.
+     */
+    static final float FACES_WITHIN = 30f;
+    /** How near where she faces she brings it before picking, degrees — Unreal's Rotate To Face BB Entry's Precision. */
+    static final float FACED_WITHIN = 10f;
+    /** The longest she turns before picking anyway, seconds — the target circling her faster than she turns. */
+    static final float TURNS_FOR_AT_MOST = 1f;
+    /** The movement graph that turns her, by asset suffix, and its parameter. */
+    public static final String TURN_TO_LOOK = "TurnToLook";
+    static final String PRECISION = "precision";
 
     /** Her nodes, by name — the light chain's task is {@link #LIGHT_CHAIN}. */
     public static final String SENSES = "Senses";
@@ -303,6 +335,8 @@ public final class AresWitherQueenBoss {
     public static final String GRANT_TAG = "GrantTag";
     public static final String WAIT_TAG_REMOVED = "WaitTagRemoved";
     public static final String HAS_TAG = "HasTag";
+    public static final String FACING = "Facing";
+    public static final String TURN_TO_FACE = "TurnToFace";
 
     /** The evaluator's outputs and the nodes' parameters, by name. */
     static final String TARGET = "Target";
@@ -313,6 +347,7 @@ public final class AresWitherQueenBoss {
     static final String EVENT = "Event";
     static final String TAG = "Tag";
     static final String INVERT = "Invert";
+    static final String DEGREES = "Degrees";
     static final String SHOWN = "Shown";
     /** Her move table's parameter: whether she is berserk — her ultimate hers. */
     public static final String BERSERK = "Berserk";
@@ -392,7 +427,9 @@ public final class AresWitherQueenBoss {
                         new AbilitySetDef.Entry(abilities.get(TURN), AbilitySpec.NO_INPUT),
                         new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)))));
 
-        Map<String, CompoundTag> graphs = nodeGraphs();
+        String turnRef = ComboGraphs.write(MoveGraphResource.INSTANCE, folder, PREFIX + TURN_TO_LOOK,
+                MoveGraphResource.INSTANCE.serializeGraphResource(turnToLook().graph()));
+        Map<String, CompoundTag> graphs = nodeGraphs(turnRef);
         Map<String, String> nodes = new LinkedHashMap<>();
         graphs.forEach((name, graph) -> nodes.put(name, StateTreeGraphs.write(folder, PREFIX + name, graph)));
         String treeRef = ComboGraphs.write(StateTreeResource.INSTANCE, folder, PREFIX + "Brain",
@@ -758,8 +795,11 @@ public final class AresWitherQueenBoss {
 
     // ---- her nodes: the example's own, graph-written ----
 
-    /** Her nodes' graphs, by name — what {@link #install} writes as {@code PREFIX + name} and {@link #tree} places. */
-    public static Map<String, CompoundTag> nodeGraphs() {
+    /**
+     * Her nodes' graphs, by name — what {@link #install} writes as {@code PREFIX + name} and {@link #tree} places —
+     * turning her by the movement graph {@code turnRef} ({@link #turnToLook}).
+     */
+    public static Map<String, CompoundTag> nodeGraphs(String turnRef) {
         Map<String, CompoundTag> graphs = new LinkedHashMap<>();
         graphs.put(SENSES, sensesGraph());
         graphs.put(USE_MOVE, useMoveGraph());
@@ -770,6 +810,8 @@ public final class AresWitherQueenBoss {
         graphs.put(GRANT_TAG, grantTagGraph());
         graphs.put(WAIT_TAG_REMOVED, waitTagRemovedGraph());
         graphs.put(HAS_TAG, hasTagGraph());
+        graphs.put(FACING, facingGraph());
+        graphs.put(TURN_TO_FACE, turnToFaceGraph(turnRef));
         return graphs;
     }
 
@@ -1088,6 +1130,150 @@ public final class AresWitherQueenBoss {
         });
     }
 
+    /**
+     * <b>Facing</b> (condition): {@code Target} within {@code Degrees} of where she faces — or, {@code Invert}ed, not:
+     * the way to it as a yaw against her body's. Her mover's pin takes her body, as the AI controller's does: what moves
+     * a body is found from the body.
+     */
+    private static CompoundTag facingGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
+            VariableDeclarationModelBase self = variable(model, "Self", Entity.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            VariableDeclarationModelBase target = variable(model, TARGET, Entity.class, null,
+                    StateTreeProperty.Usage.INPUT);
+            VariableDeclarationModelBase degrees = variable(model, DEGREES, float.class, FACES_WITHIN,
+                    StateTreeProperty.Usage.PARAMETER);
+            VariableDeclarationModelBase invert = variable(model, INVERT, boolean.class, false,
+                    StateTreeProperty.Usage.PARAMETER);
+            NodeModel test = addNode(model, EsStateTreeNodes.TestCondition.class, at(0, 0));
+            // the way to the target, as a yaw — from due south (+z, Minecraft's yaw 0) round to it
+            NodeModel aboutHer = addNode(model, EntityInfoNode.class, at(300, 200));
+            readInto(model, self, aboutHer, "target", 0, 200);
+            NodeModel from = GraphAuthoring.addBlock(model, aboutHer, EntityInfoBlocks.Position.class);
+            NodeModel aboutIt = addNode(model, EntityInfoNode.class, at(300, 400));
+            readInto(model, target, aboutIt, "target", 0, 400);
+            NodeModel to = GraphAuthoring.addBlock(model, aboutIt, EntityInfoBlocks.Position.class);
+            NodeModel way = addNode(model, VectorNodes.Subtract.class, at(600, 300));
+            wire(model, to, "value", way, "a");
+            wire(model, from, "value", way, "b");
+            NodeModel wayYaw = addNode(model, VectorNodes.YawBetween.class, at(900, 300));
+            setInputConstant(wayYaw, "from", new Vector3f(0f, 0f, 1f));
+            wire(model, way, "out", wayYaw, "to");
+            // against where her body faces
+            NodeModel facing = addFunction(model, MovementComponent.class, "getActorYaw", at(900, 100));
+            readInto(model, self, facing, ScriptTargets.PORT, 600, 100);
+            NodeModel off = addNode(model, DeltaAngleNode.class, at(1200, 200));
+            wire(model, facing, MemberNodes.RESULT, off, "from");
+            wire(model, wayYaw, "out", off, "to");
+            NodeModel howFar = addNode(model, AbsNode.class, at(1500, 200));
+            wire(model, off, "out", howFar, "in");
+            NodeModel within = addNode(model, LessEqualNode.class, at(1800, 200));
+            wire(model, howFar, "out", within, "a");
+            readInto(model, degrees, within, "b", 1500, 400);
+            NodeModel answered = addNode(model, XorNode.class, at(2100, 200));
+            wire(model, within, "out", answered, PortIds.in(1));
+            readInto(model, invert, answered, PortIds.in(2), 1800, 450);
+            NodeModel answer = addNode(model, EsStateTreeNodes.ConditionReturn.class, at(2400, 0));
+            wire(model, test, "next", answer, "trigger");
+            wire(model, answered, "out", answer, "returnValue");
+        });
+    }
+
+    /**
+     * <b>Turn To Face</b> (task): {@code turnRef} queued on her as the state is entered ({@link #turnToLook}) — her body
+     * turned toward where she looks, which Face Target keeps on the target. Not counted for the state's completion: the
+     * turn is the movement graph's, over by itself.
+     */
+    private static CompoundTag turnToFaceGraph(String turnRef) {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase self = variable(model, "Self", Entity.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
+            NodeModel turn = addFunction(model, MovementComponent.class, "queueLayeredMove", at(300, 0));
+            GraphAuthoring.setOption(turn, "move", turnRef);
+            readInto(model, self, turn, "body", 0, 200);
+            wire(model, enter, "next", turn, "trigger");
+        }, settings -> settings.consideredForCompletion = false);
+    }
+
+    /**
+     * <b>Turn To Look</b> — a movement graph (Unreal's Blueprint layered move): her body turned toward where she looks, at
+     * her own turning rate; over within {@link #PRECISION} ({@link #FACED_WITHIN}) of it, or after
+     * {@link #TURNS_FOR_AT_MOST} seconds.
+     *
+     * <p>⭐ Why a layered move: nothing else turns her as she stands. Her steering faces her the way she walks, and only
+     * while she walks (the facing ruling, {@code NavMoverComponent.face}); her AI controller's focus is where she
+     * <i>looks</i>, which a body turns to only through its turn generator's leash — and hers has none. Unreal's Mover
+     * leaves it to the pawn the same way: its example character faces the control rotation only while it has a move
+     * input ({@code MoverExamplesCharacter.cpp:227-246}).
+     *
+     * <p>Additive: it moves nothing, adds a turn to the mode's — none, as she stands with no facing asked for — and a
+     * montage's root motion, which overrides everything, holds her through it, as Unreal's mixer skips an additive move
+     * under an Override All.
+     */
+    public static MoveGraphDocument turnToLook() {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.ADDITIVE_VELOCITY)
+                .duration(TURNS_FOR_AT_MOST)
+                .declare(MoveGraphDocument.Var.of(PRECISION, VarType.FLOAT, FACED_WITHIN));
+        CustomGraphModelImpl model = document.graph().graphModel;
+        NodeModel yaw = reading(model, "yaw", -1000, -100);
+        NodeModel look = reading(model, "control_yaw", -1000, 0);
+        NodeModel rate = reading(model, "turn_rate", -1000, 150);
+        NodeModel dt = reading(model, "delta_seconds", -1000, 250);
+
+        // off = wrap(look - yaw)
+        NodeModel apart = moveNode(model, ExprEditorNodes.Sub.class, -800, -50);
+        wire(model, look, "out", apart, "a");
+        wire(model, yaw, "out", apart, "b");
+        NodeModel off = moveNode(model, ExprEditorNodes.WrapDegrees.class, -640, -50);
+        wire(model, apart, "out", off, "in");
+
+        // turn = clamp(off, -rate * dt, rate * dt): no faster than she turns
+        NodeModel step = moveNode(model, ExprEditorNodes.Mul.class, -800, 200);
+        wire(model, rate, "out", step, "a");
+        wire(model, dt, "out", step, "b");
+        NodeModel back = moveNode(model, ExprEditorNodes.Mul.class, -640, 260);
+        wire(model, step, "out", back, "a");
+        setInputConstant(back, "b", -1f);
+        NodeModel turn = moveNode(model, ExprEditorNodes.Clamp.class, -460, 50);
+        wire(model, off, "out", turn, "value");
+        wire(model, back, "out", turn, "min");
+        wire(model, step, "out", turn, "max");
+
+        // a rate, as every proposal is: the solver multiplies it by the slice
+        NodeModel perSecond = moveNode(model, ExprEditorNodes.Div.class, -300, 50);
+        wire(model, turn, "out", perSecond, "a");
+        wire(model, dt, "out", perSecond, "b");
+        NodeModel proposal = GraphAuthoring.require(model, MoveResultEditorNodes.Proposed.class);
+        setInputConstant(proposal, "velocity", new Vector3f());
+        wire(model, perSecond, "out", proposal, "yaw");
+
+        // over once she faces within the precision
+        NodeModel howFar = moveNode(model, ExprEditorNodes.Abs.class, -460, -200);
+        wire(model, off, "out", howFar, "in");
+        NodeModel precision = moveNode(model, GetVariableEditorNodes.GetFloat.class, -460, -300);
+        GraphAuthoring.setOption(precision, "var", PRECISION);
+        NodeModel faced = moveNode(model, ExprEditorNodes.Le.class, -300, -250);
+        wire(model, howFar, "out", faced, "a");
+        wire(model, precision, "out", faced, "b");
+        NodeModel finished = moveNode(model, MoveResultEditorNodes.IsFinished.class, -140, -250);
+        wire(model, faced, "out", finished, "in");
+        return document;
+    }
+
+    private static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
+        NodeModel node = moveNode(model, MoveReadingEditorNodes.Value.class, x, y);
+        GraphAuthoring.setOption(node, "reading", reading);
+        return node;
+    }
+
+    private static NodeModel moveNode(CustomGraphModelImpl model, Class<?> type, float x, float y) {
+        @SuppressWarnings("unchecked")
+        var node = (Class<? extends Node>) type;
+        return addNode(model, node, at(x, y));
+    }
+
     /** Try Activate Abilities By Tag on her own ability system, after {@code after}'s {@code port}. */
     private static NodeModel activate(CustomGraphModelImpl model, VariableDeclarationModelBase abilities, NodeModel after,
                                       String port, float x, float y) {
@@ -1265,33 +1451,48 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Her move table</b> — a subtree with the parameter Berserk: a move picked at random by utility, each ending the
-     * subtree's frame, succeeded, once it is over (its phase is over, and the fight picks again). The ultimate is
-     * berserk's alone.
+     * <b>Her move table</b> — a subtree with the parameter Berserk: turned to the target first when it is not before her
+     * ({@link #FACE}), then a move picked at random by utility ({@link #PICK}), each ending the subtree's frame,
+     * succeeded, once it is over (its phase is over, and the fight picks again). The ultimate is berserk's alone.
      */
     private static StateTreeEditorState moves(StateTreeEditorData data, StateTreeEditorNode<?> eyes, Nodes placing) {
         StateTreeEditorState moves = data.addSubTree(MOVES, StateTreeTypes.StateType.SUBTREE);
         moves.parameters.add(BERSERK, boolean.class);
-        moves.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY;
+        moves.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER;
 
-        StateTreeEditorState chain = moves.addChildState(LIGHT_CHAIN);
+        // ⭐ the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or for
+        // TURNS_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she faces,
+        // and one picked straight after the last, the player behind her, went off at nobody
+        StateTreeEditorState face = moves.addChildState(FACE);
+        facing(data, eyes, face.addEnterCondition(StateTreeGraphs.condition(placing.ref(FACING))), placing,
+                FACES_WITHIN, true);
+        placed(face.addTask(StateTreeGraphs.task(placing.ref(TURN_TO_FACE))), placing.graph(TURN_TO_FACE), bag -> {
+        });
+        face.addTask(new StateTreeDelayTask()).<StateTreeDelayTask.Data>getInstanceData().duration = TURNS_FOR_AT_MOST;
+        StateTreeEditorState pick = moves.addChildState(PICK);
+        pick.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY;
+        facing(data, eyes, face.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, pick)
+                .addCondition(StateTreeGraphs.condition(placing.ref(FACING))), placing, FACED_WITHIN, false);
+        face.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, pick);
+
+        StateTreeEditorState chain = pick.addChildState(LIGHT_CHAIN);
         placed(chain.addTask(StateTreeGraphs.task(placing.ref(LIGHT_CHAIN))), placing.graph(LIGHT_CHAIN), bag -> {
         });
         scoredByDistance(data, eyes, chain, 1f, 0f, 1f, 3f, 1f, 4.5f, 0f);
         over(chain);
 
-        for (Pick pick : PICKS) {
-            StateTreeEditorState move = moves.addChildState(pick.move());
-            useMove(move, placing, tagOf(pick.move()));
-            if (moveCalled(pick.move()).cooldown() > 0f) {
-                lacks(move, placing, cooldownOf(pick.move()));
+        for (Pick one : PICKS) {
+            StateTreeEditorState move = pick.addChildState(one.move());
+            useMove(move, placing, tagOf(one.move()));
+            if (moveCalled(one.move()).cooldown() > 0f) {
+                lacks(move, placing, cooldownOf(one.move()));
             }
-            scoredByDistance(data, eyes, move, pick.weight(), pick.keys());
+            scoredByDistance(data, eyes, move, one.weight(), one.keys());
             over(move);
         }
 
         // skill B's heal, the more the less of her is left — and nothing at more than two thirds
-        StateTreeEditorState heal = moves.addChildState(SKILL_B);
+        StateTreeEditorState heal = pick.addChildState(SKILL_B);
         useMove(heal, placing, tagOf(SKILL_B));
         lacks(heal, placing, cooldownOf(SKILL_B));
         StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> hurt = heal.addConsideration(
@@ -1303,7 +1504,7 @@ public final class AresWitherQueenBoss {
         over(heal);
 
         // ⭐ her ultimate, berserk: at the target, by its event — within its reach, and much wanted there
-        StateTreeEditorState ultimate = moves.addChildState(ULTIMATE);
+        StateTreeEditorState ultimate = pick.addChildState(ULTIMATE);
         flag(data, moves.parametersId, BERSERK, ultimate.addEnterCondition(new StateTreeCommonConditions.CompareBool()),
                 true);
         lacks(ultimate, placing, cooldownOf(ULTIMATE));
@@ -1314,7 +1515,7 @@ public final class AresWitherQueenBoss {
         over(ultimate);
 
         // walking up, the more the further — and next to nothing once she is close
-        StateTreeEditorState approach = moves.addChildState(APPROACH);
+        StateTreeEditorState approach = pick.addChildState(APPROACH);
         StateTreeEditorNode<StateTreeMoveToTask> walk = approach.addTask(new StateTreeMoveToTask());
         walk.<StateTreeMoveToTask.Data>getInstanceData().acceptableRadius = CLOSE_ENOUGH;
         data.addPropertyBinding(eyes.id, TARGET, walk.id, "targetActor");
@@ -1375,6 +1576,20 @@ public final class AresWitherQueenBoss {
     /** Has Tag, inverted, as {@code state}'s enter condition: she does not hold {@code tag}. */
     private static void lacks(StateTreeEditorState state, Nodes nodes, GameplayTag tag) {
         hasTag(state.addEnterCondition(StateTreeGraphs.condition(nodes.ref(HAS_TAG))), nodes, tag, true);
+    }
+
+    /**
+     * Facing, just placed as {@code condition}: the target (her senses' Target) within {@code degrees} of where she faces
+     * — or, {@code inverted}, not.
+     */
+    private static void facing(StateTreeEditorData data, StateTreeEditorNode<?> eyes,
+                               StateTreeEditorNode<StateTreeGraphCondition> condition, Nodes nodes, float degrees,
+                               boolean inverted) {
+        placed(condition, nodes.graph(FACING), bag -> {
+            bag.set(DEGREES, degrees);
+            bag.set(INVERT, inverted);
+        });
+        data.addPropertyBinding(eyes.id, TARGET, condition.id, TARGET);
     }
 
     private static void hasTag(StateTreeEditorNode<StateTreeGraphCondition> condition, Nodes nodes, GameplayTag tag,

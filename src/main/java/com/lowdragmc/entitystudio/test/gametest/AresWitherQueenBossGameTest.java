@@ -5,10 +5,19 @@ import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
@@ -89,6 +98,12 @@ public final class AresWitherQueenBossGameTest {
     private static final int DECK = 8;
     private static final String TREE_REF = "estest:ares_boss/brain";
     private static final String NODE_REF = "estest:ares_boss/";
+    /**
+     * Her turn's movement graph, as her Turn To Face names it. ⚠️ Queued by name from the side's own library
+     * ({@code LayeredMoveClass.create}), which a test's library is not — so here she does not turn: the turn itself is
+     * {@link #herTurnTurnsHerTowardWhereSheLooksNoFasterThanSheTurns}, and turning in a world the boss scenario's.
+     */
+    private static final String TURN_REF = "estest:ares_boss/turn_to_look";
     /** Her own set — her health and her poise — her toughness script, and the effects it applies, as the example's. */
     private static final String VITALS_REF = "estest:ares_boss/vitals";
     private static final String TOUGHNESS_REF = "estest:ares_boss/toughness";
@@ -300,6 +315,112 @@ public final class AresWitherQueenBossGameTest {
     @AfterBatch(batch = FAR_BATCH)
     public static void afterFar(ServerLevel level) {
         leave(level);
+    }
+
+    private static final String FACES = "ares_boss_faces";
+
+    /**
+     * ⭐ <b>The target behind her is turned to before a move is picked</b> — she faces west, not south, so that her facing
+     * read wrong (or not at all) or the way to the player measured mirrored answers differently. Struck from 120° round and
+     * through her entrance, she picks nothing and turns (Face); stood straight ahead of her, a move comes at once — not
+     * after the second she gives a turn. Stood 20° off, inside the 30° she picks at, the next ones come straight away,
+     * never turning.
+     *
+     * <p>⚠️ Twelve blocks off, and straight ahead exactly on her axis: a test runs ten million blocks out, where a
+     * position in the graph — a float — is a whole block, and three blocks off at 5° read as 18° — past the ten she
+     * stops turning at. On her axis the two positions round alike across it; twelve blocks off a block is 5°.
+     */
+    @GameTest(template = "nav_area", batch = FACES, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aTargetBehindHerIsTurnedToBeforeAMoveIsPicked(GameTestHelper helper) {
+        float west = 90f;
+        Boss boss = boss(helper, false, west);
+        ServerPlayer player = player(helper, 3);
+        standToward(helper, player, boss, 12, west - 120f);
+        long[] ahead = new long[1];
+        boolean[] faced = new boolean[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.DORMANT), "asleep: " + boss.states()))
+                // behind her she sees nobody: a blow wakes her
+                .thenExecute(() -> blow(helper, boss, player, 1f))
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.FACE),
+                        "⭐ the player 120° round: turning first — " + boss.states()))
+                .thenExecute(() -> {
+                    helper.assertTrue(boss.picks().isEmpty(), "⭐ and no move picked: " + boss.picks());
+                    ahead[0] = helper.getTick();
+                    standToward(helper, player, boss, 12, west);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "ahead of her: a move — "
+                        + boss.states()))
+                .thenExecute(() -> {
+                    long after = boss.ticks.get(boss.started.indexOf(boss.picks().getFirst())) - ahead[0];
+                    helper.assertTrue(after < 10, "⭐ at once, not after the turn's second: " + after + " ticks");
+                    standToward(helper, player, boss, 12, west - 20f);
+                })
+                .thenExecuteFor(40, () -> faced[0] |= boss.in(AresWitherQueenBoss.FACE))
+                .thenExecute(() -> {
+                    helper.assertTrue(boss.picks().size() >= 2, "⭐ and the next ones, 20° off: " + boss.picks());
+                    helper.assertTrue(!faced[0], "⭐ picked straight away, never turning: " + boss.states());
+                })
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = FACES)
+    public static void afterFaces(ServerLevel level) {
+        leave(level);
+    }
+
+    private static final String TURNS = "ares_boss_turns";
+
+    /**
+     * ⭐ <b>Her turn: toward where she looks, the short way, no faster than she turns, over within ten degrees</b> — her
+     * movement graph ({@link AresWitherQueenBoss#turnToLook}) run as her mover runs it. Looking 120° round, she turns at her
+     * turning rate, moving nowhere, and is not done; looking across the ±180° seam, she turns the short way through it;
+     * five degrees off, she closes it in the tick and is done.
+     */
+    @GameTest(template = "empty", batch = TURNS)
+    @PrefixGameTestTemplate(false)
+    public static void herTurnTurnsHerTowardWhereSheLooksNoFasterThanSheTurns(GameTestHelper helper) {
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph graph = AresWitherQueenBoss.turnToLook().compile(TURN_REF, report);
+        helper.assertTrue(graph != null, "it compiled: " + report.errors());
+        helper.assertTrue(graph.mixMode() == MoveMixMode.ADDITIVE_VELOCITY,
+                "additive — a montage's root motion holds her through it: " + graph.mixMode());
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> graph;
+        SharedSettings settings = SharedSettings.defaults();
+        float rate = settings.characterMovement().turningRate;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        MoveState state = new MoveState();
+
+        state.yaw = 0f;
+        input.controlYaw = 120f;
+        GraphLayeredMove turning = GraphLayeredMove.of(graph);
+        ProposedMove out = new ProposedMove();
+        helper.assertTrue(turning.generateMove(state, input, env, settings, out), "it turns her");
+        helper.assertTrue(Math.abs(out.angularYaw - rate) < 1e-3f,
+                "⭐ toward the look, at her turning rate: " + out.angularYaw + " of " + rate);
+        helper.assertTrue(out.velocity.lengthSquared() == 0f, "and moving her nowhere: " + out.velocity);
+        helper.assertTrue(!turning.isFinished(state, input, env, settings), "120° off: not done");
+
+        state.yaw = 170f;
+        input.controlYaw = -170f;
+        out = new ProposedMove();
+        GraphLayeredMove seam = GraphLayeredMove.of(graph);
+        seam.generateMove(state, input, env, settings, out);
+        helper.assertTrue(Math.abs(out.angularYaw - 20f / input.dt) < 1e-2f,
+                "⭐ across the seam the short way: twenty degrees on, not 340 back — " + out.angularYaw);
+
+        state.yaw = 115f;
+        input.controlYaw = 120f;
+        out = new ProposedMove();
+        GraphLayeredMove close = GraphLayeredMove.of(graph);
+        close.generateMove(state, input, env, settings, out);
+        helper.assertTrue(Math.abs(out.angularYaw - 5f / input.dt) < 1e-2f,
+                "five degrees off: closed in the tick — " + out.angularYaw);
+        helper.assertTrue(close.isFinished(state, input, env, settings), "⭐ within ten degrees: done");
+        helper.succeed();
     }
 
     // ---- the phases ----
@@ -1112,6 +1233,11 @@ public final class AresWitherQueenBossGameTest {
 
     /** The same — and with {@code walks}, her path following kept: walking up takes her somewhere. */
     private static Boss boss(GameTestHelper helper, boolean walks) {
+        return boss(helper, walks, 0f);
+    }
+
+    /** The same, facing {@code yaw} — Minecraft's degrees — rather than south. */
+    private static Boss boss(GameTestHelper helper, boolean walks, float yaw) {
         for (int x = 0; x < 32; x++) {
             for (int z = 0; z < 32; z++) {
                 helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
@@ -1119,9 +1245,9 @@ public final class AresWitherQueenBossGameTest {
         }
         StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(X, DECK + 1, Z));
         Vec3 at = helper.absoluteVec(new Vec3(X + 0.5, DECK + 1, Z + 0.5));
-        body.moveTo(at.x, at.y, at.z, 0f, 0f);
-        body.setYBodyRot(0f);
-        body.setYHeadRot(0f);
+        body.moveTo(at.x, at.y, at.z, yaw, 0f);
+        body.setYBodyRot(yaw);
+        body.setYHeadRot(yaw);
         StateTreeLogWatch.watch(helper, body);
         PrefabInstance instance = MoverPrefabs.giveBody(body, ESMountFlags.CONTROL_ONLY, library(), () -> {
             ESObject root = new ESObject("Boss");
@@ -1171,7 +1297,7 @@ public final class AresWitherQueenBossGameTest {
      * in a library of the test's.
      */
     private static ESAssets library() {
-        Map<String, CompoundTag> graphs = AresWitherQueenBoss.nodeGraphs();
+        Map<String, CompoundTag> graphs = AresWitherQueenBoss.nodeGraphs(TURN_REF);
         Map<String, String> refs = new LinkedHashMap<>();
         Map<String, CompoundTag> byRef = new HashMap<>();
         graphs.forEach((name, graph) -> {
@@ -1290,6 +1416,18 @@ public final class AresWitherQueenBossGameTest {
     private static void standAhead(GameTestHelper helper, ServerPlayer player, double ahead) {
         Vec3 at = helper.absoluteVec(new Vec3(X + 0.5, DECK + 1, Z + 0.5 + ahead));
         player.teleportTo(helper.getLevel(), at.x, at.y, at.z, 180f, 0f);
+        helper.getLevel().getChunkSource().move(player);
+    }
+
+    /**
+     * {@code player} put {@code distance} blocks off where she stands now, the way Minecraft's yaw {@code way} points from
+     * her, facing her. ⚠️ Where she stands now: a blow knocks her back a block.
+     */
+    private static void standToward(GameTestHelper helper, ServerPlayer player, Boss boss, double distance, float way) {
+        double radians = Math.toRadians(way);
+        Vec3 her = boss.body.position();
+        player.teleportTo(helper.getLevel(), her.x - Math.sin(radians) * distance, her.y,
+                her.z + Math.cos(radians) * distance, way + 180f, 0f);
         helper.getLevel().getChunkSource().move(player);
     }
 
