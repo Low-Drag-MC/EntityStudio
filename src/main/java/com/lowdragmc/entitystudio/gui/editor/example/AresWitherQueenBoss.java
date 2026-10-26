@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
@@ -10,6 +9,7 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -174,16 +174,17 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                       ├─ Turn       her turn to phase two ({@link #TURN}), once: her moves cut, two wither skeletons
  *                       ├─ Phase2     her moves — above {@link #BERSERK_AT}
  *                       └─ Phase3     berserk: her moves, her ultimate among them
- *          Moves    (a subtree, linked by the three phases — Berserk its parameter) turned to the target first when it
- *                   is more than {@link #FACES_WITHIN}° off where she faces (Face), then a move picked at random by
- *                   utility (Pick): the light chain and the double slash near, skills A and C near, the dash and the scythe
+ *          Moves    (a subtree, linked by the three phases — Berserk its parameter) a stagger's committed part waited
+ *                   out first (Recover), then turned to the target when it is more than {@link #FACES_WITHIN}° off where
+ *                   she faces, unflinching as she turns (Face), then a move picked at random by utility (Pick): the
+ *                   light chain and the double slash near, skills A and C near, the dash and the scythe
  *                   further, the big laser far, skill B's heal when hurt, the ultimate at the target when berserk,
  *                   walking up when nothing fits — given up the moment she is due to be berserk. Every phase is
  *                   entered only while she knows of somebody: a move over and nobody left ({@link #FORGETS_AFTER}
  *                   seconds unseen, unheard and unstruck), she sleeps
- * Poise    no blow staggers her while she moves ({@link #UNFLINCHING}); every blow somebody strikes wears her poise
- *          ({@link #POISE}) by what got through, and at nothing she is broken ({@link #BREAK}): her moves cut, down
- *          five seconds, her poise whole as she is up — never in her turn, which is hers to finish
+ * Poise    no blow staggers her while she moves or turns to her target ({@link #UNFLINCHING}); every blow somebody
+ *          strikes wears her poise ({@link #POISE}) by what got through, and at nothing she is broken ({@link #BREAK}):
+ *          her moves cut, down five seconds, her poise whole as she is up — never in her turn, which is hers to finish
  * Death    {@code event.death} starts her death ({@link #DEATH}): her moves cut, the death clip, the body kept until it
  *          has played
  * </pre>
@@ -192,10 +193,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * come from the tree's own conditions and Float Input scores over an evaluator's outputs, the phases are Unreal's Linked
  * states over one subtree, her poise is an attribute of hers worn by an effect her script applies, and what she does is
  * the example's own graph-written nodes — a task that starts a move and waits it out, one that starts a move at the
- * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one turning her
- * to them (by a movement graph of hers, {@link #turnToLook}), one granting her a tag, one waiting for a tag to go, a
- * condition asking that she holds a tag or not (a cooldown's, her entrance made, her turn made, her break), one asking
- * whether the target is before her, and an evaluator finding the target — Unreal's project Blueprint StateTree nodes.
+ * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one rotating
+ * her to them (by a movement graph of hers, {@link #rotateToLook}), one granting her a tag, one holding a tag while its
+ * state is on, one waiting for a tag to go, a condition asking that she holds a tag or not (a cooldown's, her entrance
+ * made, her turn made, her break, a stagger's committed part), one asking whether the target is before her, and an
+ * evaluator finding the target — Unreal's project Blueprint StateTree nodes.
  *
  * <p>⚠️ Not hers yet (the third batch, doc 52 §4.19): the dodge, the block and the parry, circling, whom she goes for
  * among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody, nor a team
@@ -309,7 +311,11 @@ public final class AresWitherQueenBoss {
     public static final String LIGHT_CHAIN = "LightChain";
     public static final String SKILL_B = "SkillB";
     public static final String ULTIMATE = "Ultimate";
-    /** Her move table's two children: turning to the target first when it is not before her, then the move picked. */
+    /**
+     * Her move table's children, tried in order: waiting out the committed part of something that holds her — her
+     * stagger — then turning to the target when it is not before her, then the move picked.
+     */
+    public static final String RECOVER = "Recover";
     public static final String FACE = "Face";
     public static final String PICK = "Pick";
 
@@ -321,9 +327,9 @@ public final class AresWitherQueenBoss {
     /** How near where she faces she brings it before picking, degrees — Unreal's Rotate To Face BB Entry's Precision. */
     static final float FACED_WITHIN = 10f;
     /** The longest she turns before picking anyway, seconds — the target circling her faster than she turns. */
-    static final float TURNS_FOR_AT_MOST = 1f;
+    static final float ROTATES_FOR_AT_MOST = 1f;
     /** The movement graph that turns her, by asset suffix, and its parameter. */
-    public static final String TURN_TO_LOOK = "TurnToLook";
+    public static final String ROTATE_TO_LOOK = "RotateToLook";
     static final String PRECISION = "precision";
 
     /** Her nodes, by name — the light chain's task is {@link #LIGHT_CHAIN}. */
@@ -336,7 +342,8 @@ public final class AresWitherQueenBoss {
     public static final String WAIT_TAG_REMOVED = "WaitTagRemoved";
     public static final String HAS_TAG = "HasTag";
     public static final String FACING = "Facing";
-    public static final String TURN_TO_FACE = "TurnToFace";
+    public static final String ROTATE_TO_FACE = "RotateToFace";
+    public static final String HOLD_TAG = "HoldTag";
 
     /** The evaluator's outputs and the nodes' parameters, by name. */
     static final String TARGET = "Target";
@@ -427,9 +434,9 @@ public final class AresWitherQueenBoss {
                         new AbilitySetDef.Entry(abilities.get(TURN), AbilitySpec.NO_INPUT),
                         new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)))));
 
-        String turnRef = ComboGraphs.write(MoveGraphResource.INSTANCE, folder, PREFIX + TURN_TO_LOOK,
-                MoveGraphResource.INSTANCE.serializeGraphResource(turnToLook().graph()));
-        Map<String, CompoundTag> graphs = nodeGraphs(turnRef);
+        String rotateRef = ComboGraphs.write(MoveGraphResource.INSTANCE, folder, PREFIX + ROTATE_TO_LOOK,
+                MoveGraphResource.INSTANCE.serializeGraphResource(rotateToLook().graph()));
+        Map<String, CompoundTag> graphs = nodeGraphs(rotateRef);
         Map<String, String> nodes = new LinkedHashMap<>();
         graphs.forEach((name, graph) -> nodes.put(name, StateTreeGraphs.write(folder, PREFIX + name, graph)));
         String treeRef = ComboGraphs.write(StateTreeResource.INSTANCE, folder, PREFIX + "Brain",
@@ -797,9 +804,9 @@ public final class AresWitherQueenBoss {
 
     /**
      * Her nodes' graphs, by name — what {@link #install} writes as {@code PREFIX + name} and {@link #tree} places —
-     * turning her by the movement graph {@code turnRef} ({@link #turnToLook}).
+     * turning her by the movement graph {@code rotateRef} ({@link #rotateToLook}).
      */
-    public static Map<String, CompoundTag> nodeGraphs(String turnRef) {
+    public static Map<String, CompoundTag> nodeGraphs(String rotateRef) {
         Map<String, CompoundTag> graphs = new LinkedHashMap<>();
         graphs.put(SENSES, sensesGraph());
         graphs.put(USE_MOVE, useMoveGraph());
@@ -808,10 +815,11 @@ public final class AresWitherQueenBoss {
         graphs.put(BAR_SHOWN, barShownGraph());
         graphs.put(FACE_TARGET, faceTargetGraph());
         graphs.put(GRANT_TAG, grantTagGraph());
+        graphs.put(HOLD_TAG, holdTagGraph());
         graphs.put(WAIT_TAG_REMOVED, waitTagRemovedGraph());
         graphs.put(HAS_TAG, hasTagGraph());
         graphs.put(FACING, facingGraph());
-        graphs.put(TURN_TO_FACE, turnToFaceGraph(turnRef));
+        graphs.put(ROTATE_TO_FACE, rotateToFaceGraph(rotateRef));
         return graphs;
     }
 
@@ -1083,6 +1091,33 @@ public final class AresWitherQueenBoss {
     }
 
     /**
+     * <b>Hold Tag</b> (task): her {@code Tag}, a loose tag on her ability system, while the state is on — let go of as
+     * it goes. Not counted for the state's completion: it never finishes.
+     */
+    private static CompoundTag holdTagGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase abilities = variable(model, "Abilities", AbilitySystemComponent.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            VariableDeclarationModelBase tag = variable(model, TAG, EsTagTypeHandles.TAG,
+                    StateTreeProperty.Usage.PARAMETER);
+            NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
+            NodeModel hold = addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag", at(300, 0));
+            readInto(model, abilities, hold, ScriptTargets.PORT, 0, 200);
+            readInto(model, tag, hold, "gameplayTag", 0, 300);
+            wire(model, enter, "next", hold, "trigger");
+            NodeModel exit = addNode(model, EsStateTreeNodes.ExitState.class, at(0, 600));
+            NodeModel release = addFunction(model, AbilitySystemComponent.class, "removeLooseGameplayTag",
+                    at(300, 600));
+            readInto(model, abilities, release, ScriptTargets.PORT, 0, 800);
+            readInto(model, tag, release, "gameplayTag", 0, 900);
+            wire(model, exit, "next", release, "trigger");
+        }, settings -> {
+            settings.consideredForCompletion = false;
+            settings.shouldStateChangeOnReselect = false;
+        });
+    }
+
+    /**
      * <b>Wait Tag Removed</b> (task): finished as she no longer holds {@code Tag} — at once when she does not (Unreal's
      * Wait Gameplay Tag Removed) — her break waited out.
      */
@@ -1161,26 +1196,26 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Turn To Face</b> (task): {@code turnRef} queued on her as the state is entered ({@link #turnToLook}) — her body
+     * <b>Rotate To Face</b> (task): {@code rotateRef} queued on her as the state is entered ({@link #rotateToLook}) — her body
      * turned toward where she looks, which Face Target keeps on the target. Not counted for the state's completion: the
      * turn is the movement graph's, over by itself.
      */
-    private static CompoundTag turnToFaceGraph(String turnRef) {
+    private static CompoundTag rotateToFaceGraph(String rotateRef) {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase self = variable(model, "Self", Entity.class, null,
                     StateTreeProperty.Usage.CONTEXT);
             NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
             NodeModel turn = addFunction(model, MovementComponent.class, "queueLayeredMove", at(300, 0));
-            GraphAuthoring.setOption(turn, "move", turnRef);
+            GraphAuthoring.setOption(turn, "move", rotateRef);
             readInto(model, self, turn, "body", 0, 200);
             wire(model, enter, "next", turn, "trigger");
         }, settings -> settings.consideredForCompletion = false);
     }
 
     /**
-     * <b>Turn To Look</b> — a movement graph (Unreal's Blueprint layered move): her body turned toward where she looks, at
+     * <b>Rotate To Look</b> — a movement graph (Unreal's Blueprint layered move): her body turned toward where she looks, at
      * her own turning rate; over within {@link #PRECISION} ({@link #FACED_WITHIN}) of it, or after
-     * {@link #TURNS_FOR_AT_MOST} seconds.
+     * {@link #ROTATES_FOR_AT_MOST} seconds.
      *
      * <p>⭐ Why a layered move: nothing else turns her as she stands. Her steering faces her the way she walks, and only
      * while she walks (the facing ruling, {@code NavMoverComponent.face}); her AI controller's focus is where she
@@ -1192,10 +1227,10 @@ public final class AresWitherQueenBoss {
      * montage's root motion, which overrides everything, holds her through it, as Unreal's mixer skips an additive move
      * under an Override All.
      */
-    public static MoveGraphDocument turnToLook() {
+    public static MoveGraphDocument rotateToLook() {
         MoveGraphDocument document = new MoveGraphDocument()
                 .mixMode(MoveMixMode.ADDITIVE_VELOCITY)
-                .duration(TURNS_FOR_AT_MOST)
+                .duration(ROTATES_FOR_AT_MOST)
                 .declare(MoveGraphDocument.Var.of(PRECISION, VarType.FLOAT, FACED_WITHIN));
         CustomGraphModelImpl model = document.graph().graphModel;
         NodeModel yaw = reading(model, "yaw", -1000, -100);
@@ -1432,24 +1467,38 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Her move table</b> — a subtree with the parameter Berserk: turned to the target first when it is not before her
-     * ({@link #FACE}), then a move picked at random by utility ({@link #PICK}), each ending the subtree's frame,
-     * succeeded, once it is over (its phase is over, and the fight picks again). The ultimate is berserk's alone.
+     * <b>Her move table</b> — a subtree with the parameter Berserk: the committed part of whatever holds her waited out
+     * first ({@link #RECOVER}), then turned to the target when it is not before her ({@link #FACE}), then a move picked at
+     * random by utility ({@link #PICK}), each ending the subtree's frame, succeeded, once it is over (its phase is over,
+     * and the fight picks again). The ultimate is berserk's alone.
      */
     private static StateTreeEditorState moves(StateTreeEditorData data, StateTreeEditorNode<?> eyes, Nodes placing) {
         StateTreeEditorState moves = data.addSubTree(MOVES, StateTreeTypes.StateType.SUBTREE);
         moves.parameters.add(BERSERK, boolean.class);
         moves.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER;
 
+        // ⚠️ still in the committed part of something — her stagger, caught walking up — waited out before anything is
+        // chosen, and the fight picks again: a turn queued under it would spin her through a clip that holds her facing,
+        // and a move picked under it waits it out and then plays where the stagger left her facing
+        StateTreeEditorState recover = moves.addChildState(RECOVER);
+        holds(recover, placing, GameplayTag.of(AresMoves.COMMITTED));
+        placed(recover.addTask(StateTreeGraphs.task(placing.ref(WAIT_TAG_REMOVED))), placing.graph(WAIT_TAG_REMOVED),
+                bag -> bag.set(TAG, GameplayTag.of(AresMoves.COMMITTED)));
+        over(recover);
+
         // ⭐ the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or for
-        // TURNS_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she faces,
-        // and one picked straight after the last, the player behind her, went off at nobody
+        // ROTATES_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she faces,
+        // and one picked straight after the last, the player behind her, went off at nobody. ⚠️ Holding what every move
+        // of hers holds (state.ares.acting), so that no blow staggers her while she turns, as none does while she moves:
+        // a stagger holds her facing, and the second she gives a turn ran out under it and she struck where she faced
         StateTreeEditorState face = moves.addChildState(FACE);
         facing(data, eyes, face.addEnterCondition(StateTreeGraphs.condition(placing.ref(FACING))), placing,
                 FACES_WITHIN, true);
-        placed(face.addTask(StateTreeGraphs.task(placing.ref(TURN_TO_FACE))), placing.graph(TURN_TO_FACE), bag -> {
+        placed(face.addTask(StateTreeGraphs.task(placing.ref(HOLD_TAG))), placing.graph(HOLD_TAG),
+                bag -> bag.set(TAG, GameplayTag.of(AresMoves.ACTING)));
+        placed(face.addTask(StateTreeGraphs.task(placing.ref(ROTATE_TO_FACE))), placing.graph(ROTATE_TO_FACE), bag -> {
         });
-        face.addTask(new StateTreeDelayTask()).<StateTreeDelayTask.Data>getInstanceData().duration = TURNS_FOR_AT_MOST;
+        face.addTask(new StateTreeDelayTask()).<StateTreeDelayTask.Data>getInstanceData().duration = ROTATES_FOR_AT_MOST;
         StateTreeEditorState pick = moves.addChildState(PICK);
         pick.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY;
         facing(data, eyes, face.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, pick)

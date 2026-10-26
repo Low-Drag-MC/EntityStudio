@@ -43,7 +43,10 @@ public final class ActorLibraryGameTest {
     public static void distancesAndDotProductsAreUnrealsInDoubles(GameTestHelper helper) {
         Pig a = EntityType.PIG.create(helper.getLevel());
         Pig b = EntityType.PIG.create(helper.getLevel());
-        helper.assertTrue(a != null && b != null, "two pigs");
+        if (a == null || b == null) {
+            helper.fail("no pigs");
+            return;
+        }
         a.moveTo(FAR, 100.0, -FAR, BODY + 90f, 0f);
         a.setYBodyRot(BODY);
         a.yBodyRotO = BODY;
@@ -77,8 +80,9 @@ public final class ActorLibraryGameTest {
 
     /**
      * ⭐ <b>A projectile faces the way it flies</b> — vanilla turns its projectiles its own two ways, neither a living
-     * entity's: an arrow shot east and 45° up faces what is east and 45° up of it (it read as west before), and a
-     * fireball flying south faces south.
+     * entity's: an arrow shot up and off every axis faces what is that way of it (east read as west before), and so does a
+     * fireball flying down and off every axis. Off the axes and out of the level, so that the two ways swapped, a yaw read
+     * mirrored or a pitch read upside down each answer differently.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -86,21 +90,29 @@ public final class ActorLibraryGameTest {
         Pig target = EntityType.PIG.create(helper.getLevel());
         Arrow arrow = EntityType.ARROW.create(helper.getLevel());
         SmallFireball fireball = EntityType.SMALL_FIREBALL.create(helper.getLevel());
-        helper.assertTrue(target != null && arrow != null && fireball != null, "a pig, an arrow and a fireball");
+        if (target == null || arrow == null || fireball == null) {
+            helper.fail("no pig, arrow or fireball");
+            return;
+        }
 
+        Vec3 up = new Vec3(1.0, 1.0, 2.0);
         arrow.setPos(FAR, 100.0, -FAR);
-        arrow.shoot(1.0, 1.0, 0.0, 1f, 0f);
-        target.setPos(FAR + 3.0, 103.0, -FAR);
-        assertNear(helper, "⭐ an arrow shot east and up, at what is east and up of it", 1.0,
+        arrow.shoot(up.x, up.y, up.z, 1f, 0f);
+        Vec3 ahead = arrow.position().add(up.normalize().scale(3.0));
+        target.setPos(ahead.x, ahead.y, ahead.z);
+        assertNear(helper, "⭐ an arrow shot up and off the axes, at what is that way of it", 1.0,
                 ActorLibrary.getDotProductTo(arrow, target), 1e-5);
-        assertNear(helper, "and along the ground, straight ahead", 1.0 / Math.sqrt(2.0),
+        double level = Math.sqrt(up.x * up.x + up.z * up.z) / up.length();
+        assertNear(helper, "and along the ground, its nose up: the cosine of its climb", level,
                 ActorLibrary.getHorizontalDotProductTo(arrow, target), 1e-5);
 
+        Vec3 down = new Vec3(2.0, -1.0, -1.0);
         fireball.setPos(FAR, 100.0, -FAR);
-        fireball.setDeltaMovement(new Vec3(0.0, 0.0, 1.0));
+        fireball.setDeltaMovement(down);
         ProjectileUtil.rotateTowardsMovement(fireball, 1f);
-        target.setPos(FAR, 100.0, -FAR + 3.0);
-        assertNear(helper, "⭐ a fireball flying south, at what is south of it", 1.0,
+        ahead = fireball.position().add(down.normalize().scale(3.0));
+        target.setPos(ahead.x, ahead.y, ahead.z);
+        assertNear(helper, "⭐ a fireball flying down and off the axes, at what is that way of it", 1.0,
                 ActorLibrary.getDotProductTo(fireball, target), 1e-5);
         helper.succeed();
     }

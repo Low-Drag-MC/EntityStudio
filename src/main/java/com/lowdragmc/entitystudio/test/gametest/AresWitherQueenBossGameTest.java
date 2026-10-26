@@ -92,18 +92,23 @@ public final class AresWitherQueenBossGameTest {
     private AresWitherQueenBossGameTest() {
     }
 
-    /** Where she stands on the deck, facing south (+z) down it: the players are stood straight ahead of her. */
+    /**
+     * Where she stands on the deck, facing south (+z) down it: the players are stood straight ahead of her. ⚠️ Every test's
+     * timing but {@link #aTargetBehindHerIsTurnedToBeforeAMoveIsPicked}'s rests on it: a player more than 30° off has her
+     * go to turn before each pick — here, where she cannot turn ({@link #ROTATE_REF}), a second each.
+     */
     private static final int X = 16;
     private static final int Z = 3;
     private static final int DECK = 8;
     private static final String TREE_REF = "estest:ares_boss/brain";
     private static final String NODE_REF = "estest:ares_boss/";
     /**
-     * Her turn's movement graph, as her Turn To Face names it. ⚠️ Queued by name from the side's own library
-     * ({@code LayeredMoveClass.create}), which a test's library is not — so here she does not turn: the turn itself is
-     * {@link #herTurnTurnsHerTowardWhereSheLooksNoFasterThanSheTurns}, and turning in a world the boss scenario's.
+     * Her Rotate To Look movement graph, as her Rotate To Face names it. ⚠️ Queued by name from the side's own library
+     * ({@code LayeredMoveClass.create}), which a test's library is not — so here she does not rotate: the rotation itself
+     * is {@link #rotateToLookTurnsHerTowardWhereSheLooksNoFasterThanSheTurns}, and rotating in a world the boss
+     * scenario's.
      */
-    private static final String TURN_REF = "estest:ares_boss/turn_to_look";
+    private static final String ROTATE_REF = "estest:ares_boss/rotate_to_look";
     /** Her own set — her health and her poise — her toughness script, and the effects it applies, as the example's. */
     private static final String VITALS_REF = "estest:ares_boss/vitals";
     private static final String TOUGHNESS_REF = "estest:ares_boss/toughness";
@@ -321,10 +326,11 @@ public final class AresWitherQueenBossGameTest {
 
     /**
      * ⭐ <b>The target behind her is turned to before a move is picked</b> — she faces west, not south, so that her facing
-     * read wrong (or not at all) or the way to the player measured mirrored answers differently. Struck from 120° round and
-     * through her entrance, she picks nothing and turns (Face); stood 5° off where she faces, a move comes at once — not
-     * after the second she gives a turn. Stood 20° off, inside the 30° she picks at, the next ones come straight away,
-     * never turning.
+     * read wrong, or not at all, answers differently (a mirrored way to the player is {@code ActorLibraryGameTest}'s).
+     * Struck from 120° round and through her entrance, she picks nothing and goes to turn (Face; here she cannot turn —
+     * see {@link #ROTATE_REF}). Stood 20° off, past the ten she stops turning at, she stays in Face — and a blow then
+     * staggers her not: she holds what her moves hold. Stood 5° off, a move comes at once — not after the second she gives
+     * a turn. Stood 20° off again, inside the 30° she picks at, the next ones come straight away, never turning.
      *
      * <p>⚠️ Three blocks off at 5°, ten million blocks out, where a position in a graph — a float — is a whole block: in a
      * graph's own vectors the way to the player could be some twenty degrees out, past the ten she stops turning at. Get
@@ -347,13 +353,25 @@ public final class AresWitherQueenBossGameTest {
                         "⭐ the player 120° round: turning first — " + boss.states()))
                 .thenExecute(() -> {
                     helper.assertTrue(boss.picks().isEmpty(), "⭐ and no move picked: " + boss.picks());
+                    standToward(helper, player, boss, 3, west + 20f);
+                    blow(helper, boss, player, 1f);
+                    hit(boss);
+                })
+                .thenIdle(8)
+                .thenExecute(() -> {
+                    helper.assertTrue(boss.in(AresWitherQueenBoss.FACE) && boss.picks().isEmpty(),
+                            "⭐ 20° off, past the ten she stops turning at: still turning — " + boss.states() + ", "
+                                    + boss.picks());
+                    helper.assertTrue(!boss.started.contains(HIT),
+                            "⭐ and a blow did not stagger her as she turns: " + boss.started);
                     ahead[0] = helper.getTick();
                     standToward(helper, player, boss, 3, west + 5f);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "5° off: a move — " + boss.states()))
                 .thenExecute(() -> {
                     long after = boss.ticks.get(boss.started.indexOf(boss.picks().getFirst())) - ahead[0];
-                    helper.assertTrue(after < 10, "⭐ at once, not after the turn's second: " + after + " ticks");
+                    // the second she gives a turn ends some ten ticks from here: this is the 10° exit, not it
+                    helper.assertTrue(after < 4, "⭐ at once, not after the turn's second: " + after + " ticks");
                     standToward(helper, player, boss, 3, west - 20f);
                 })
                 .thenExecuteFor(40, () -> faced[0] |= boss.in(AresWitherQueenBoss.FACE))
@@ -369,19 +387,53 @@ public final class AresWitherQueenBossGameTest {
         leave(level);
     }
 
+    private static final String RECOVERS = "ares_boss_recovers";
+
+    /**
+     * ⭐ <b>A stagger's committed part is waited out before anything is chosen</b> (Recover): fighting a player straight
+     * ahead, a committed window held on her — a stagger's, as one that caught her walking up holds it — and from the end
+     * of the move under way she picks nothing while it is held; let go of, she picks again.
+     */
+    @GameTest(template = "nav_area", batch = RECOVERS, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aStaggersCommittedPartIsWaitedOutBeforeAnythingIsChosen(GameTestHelper helper) {
+        Boss boss = boss(helper);
+        player(helper, 3);
+        GameplayTag stagger = GameplayTag.of(AresMoves.HIT_STAGGER);
+        int[] held = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "fighting: " + boss.states()))
+                .thenExecute(() -> boss.abilities.addLooseTag(stagger))
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.RECOVER),
+                        "⭐ staggered: waited out first — " + boss.states()))
+                .thenExecute(() -> held[0] = boss.picks().size())
+                .thenExecuteFor(20, () -> helper.assertTrue(boss.picks().size() == held[0]
+                        && boss.in(AresWitherQueenBoss.RECOVER), "⭐ nothing picked while it holds: " + boss.picks()
+                        + ", " + boss.states()))
+                .thenExecute(() -> boss.abilities.removeLooseTag(stagger))
+                .thenWaitUntil(() -> helper.assertTrue(boss.picks().size() > held[0],
+                        "⭐ let go of: she picks again — " + boss.states()))
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = RECOVERS)
+    public static void afterRecovers(ServerLevel level) {
+        leave(level);
+    }
+
     private static final String TURNS = "ares_boss_turns";
 
     /**
-     * ⭐ <b>Her turn: toward where she looks, the short way, no faster than she turns, over within ten degrees</b> — her
-     * movement graph ({@link AresWitherQueenBoss#turnToLook}) run as her mover runs it. Looking 120° round, she turns at her
-     * turning rate, moving nowhere, and is not done; looking across the ±180° seam, she turns the short way through it;
-     * five degrees off, she closes it in the tick and is done.
+     * ⭐ <b>Rotate To Look: toward where she looks, the short way, no faster than she turns, over within ten degrees</b> —
+     * her movement graph ({@link AresWitherQueenBoss#rotateToLook}) run as her mover runs it. Looking 120° round either
+     * way, she turns at her turning rate that way, moving nowhere, and is not done; looking across the ±180° seam, she
+     * turns the short way through it; five degrees off, she closes it in the tick and is done.
      */
     @GameTest(template = "empty", batch = TURNS)
     @PrefixGameTestTemplate(false)
-    public static void herTurnTurnsHerTowardWhereSheLooksNoFasterThanSheTurns(GameTestHelper helper) {
+    public static void rotateToLookTurnsHerTowardWhereSheLooksNoFasterThanSheTurns(GameTestHelper helper) {
         CompileReport report = new CompileReport();
-        CompiledMoveGraph graph = AresWitherQueenBoss.turnToLook().compile(TURN_REF, report);
+        CompiledMoveGraph graph = AresWitherQueenBoss.rotateToLook().compile(ROTATE_REF, report);
         helper.assertTrue(graph != null, "it compiled: " + report.errors());
         helper.assertTrue(graph.mixMode() == MoveMixMode.ADDITIVE_VELOCITY,
                 "additive — a montage's root motion holds her through it: " + graph.mixMode());
@@ -402,6 +454,14 @@ public final class AresWitherQueenBossGameTest {
                 "⭐ toward the look, at her turning rate: " + out.angularYaw + " of " + rate);
         helper.assertTrue(out.velocity.lengthSquared() == 0f, "and moving her nowhere: " + out.velocity);
         helper.assertTrue(!turning.isFinished(state, input, env, settings), "120° off: not done");
+
+        input.controlYaw = -120f;
+        out = new ProposedMove();
+        GraphLayeredMove left = GraphLayeredMove.of(graph);
+        left.generateMove(state, input, env, settings, out);
+        helper.assertTrue(Math.abs(out.angularYaw + rate) < 1e-3f,
+                "⭐ and to her left, at her turning rate that way: " + out.angularYaw + " of " + -rate);
+        helper.assertTrue(!left.isFinished(state, input, env, settings), "120° off to the left: not done");
 
         state.yaw = 170f;
         input.controlYaw = -170f;
@@ -1296,7 +1356,7 @@ public final class AresWitherQueenBossGameTest {
      * in a library of the test's.
      */
     private static ESAssets library() {
-        Map<String, CompoundTag> graphs = AresWitherQueenBoss.nodeGraphs(TURN_REF);
+        Map<String, CompoundTag> graphs = AresWitherQueenBoss.nodeGraphs(ROTATE_REF);
         Map<String, String> refs = new LinkedHashMap<>();
         Map<String, CompoundTag> byRef = new HashMap<>();
         graphs.forEach((name, graph) -> {

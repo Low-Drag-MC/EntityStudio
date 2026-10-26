@@ -172,11 +172,11 @@ public interface IESEntity {
     /**
      * This body's full orientation, including the roll no Minecraft entity can hold.
      *
-     * <p>Level unless a <b>driving</b> mover says otherwise — or it is a vanilla projectile, which
-     * flies nose first and keeps its pitch ({@link #projectileYaw}) — because two of the three angles
-     * have nowhere else to come from — see {@code MovementView.roll()} — and because only a mover that
+     * <p>Level unless a <b>driving</b> mover says otherwise, because two of the three angles have
+     * nowhere else to come from — see {@code MovementView.roll()} — and because only a mover that
      * writes to this body is describing it rather than guessing: see {@link #esBodyYaw}, whose rule
-     * this follows exactly.
+     * this follows exactly. The one exception is a vanilla projectile, which flies nose first and
+     * keeps the pitch it carries ({@link #projectileYaw}).
      *
      * <p>⚠️ So a prefab attached <b>without</b> {@code CONTROL} no longer contributes pitch or roll: a
      * banking decoration on a body nothing is driving draws level. That is the honest answer — an

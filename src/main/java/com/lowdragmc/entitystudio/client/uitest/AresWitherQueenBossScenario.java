@@ -30,6 +30,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -52,15 +53,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
- * <b>The Wither Queen as a boss</b> (doc 52 §4.18.2, §4.19.10): built, set down asleep, woken by a player walking up, her
- * entrance — no blow getting through — her moves, her blows landing; her ultimate handed to her at a point by its event
- * (her brain's way to it), and started by its tag instead — aiming, which nobody puts down; her phases — struck to 55% she
- * breaks off and turns, two wither skeletons standing up beside her, then phase two, and struck to a fifth her brain casts
- * her ultimate at the player; her poise — a blow in the middle of a move staggers her not, the next past what is left of
- * it breaks her, down five seconds and fighting on after; and her death — the tree stopped, the bar gone, the death
- * played out and the body let go.
+ * <b>The Wither Queen as a boss</b> (doc 52 §4.18.2, §4.19.10, §4.19.15–§4.19.17): built, set down asleep, woken by a
+ * player walking up, her entrance — no blow getting through — her moves, her blows landing; the player stood behind her
+ * between two moves, and she turns to them before the next — her feet stepping round on this client; her ultimate handed
+ * to her at a point by its event (her brain's way to it), and started by its tag instead — aiming, which nobody puts
+ * down; her phases — struck to 55% she breaks off and turns, two wither skeletons standing up beside her, then phase two,
+ * and struck to a fifth her brain casts her ultimate at the player; her poise — a blow in the middle of a move staggers
+ * her not, the next past what is left of it breaks her, down five seconds and fighting on after; and her death — the
+ * tree stopped, the bar gone, the death played out and the body let go.
  *
  * <p>What is read is the server's: her tree's active states, her ability system, her bar, the player's health. The player
  * has a thousand health for the length of it, so her blows are felt and none is the last.
@@ -132,15 +135,16 @@ public class AresWitherQueenBossScenario implements UIScenario {
      * is watched — each with whether a move of hers was playing over it.
      */
     private static final List<String> FEET = new CopyOnWriteArrayList<>();
+    private static final String UNDER_A_MOVE = " under a move";
     private static volatile int feetOf = -1;
-    private static final java.util.function.Consumer<ClientTickEvent.Post> WATCH_FEET = event -> {
-        var level = net.minecraft.client.Minecraft.getInstance().level;
+    private static final Consumer<ClientTickEvent.Post> WATCH_FEET = event -> {
+        var level = Minecraft.getInstance().level;
         Entity boss = level == null || feetOf < 0 ? null : level.getEntity(feetOf);
         AnimationBlueprintComponent blueprint = boss == null ? null
                 : ESEntityRuntime.find(boss, AnimationBlueprintComponent.class);
         var instance = blueprint == null ? null : blueprint.instance();
         if (instance != null) {
-            String now = instance.activeStateName() + (blueprint.montages().instances().isEmpty() ? "" : " under a move");
+            String now = instance.activeStateName() + (blueprint.montages().instances().isEmpty() ? "" : UNDER_A_MOVE);
             if (FEET.isEmpty() || !FEET.getLast().equals(now)) {
                 FEET.add(now);
             }
@@ -292,8 +296,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.server("what she did", sc -> sc.log("her moves: " + picks(sc) + "; the player at " + sc.player().getHealth()));
 
         // ⭐ turned to the player before a move (the user's report: one picked straight after the last, the player behind
-        // her, went off at nobody) — her brain stopped between moves, the player stood behind her and to one side (off her
-        // axis: a mirrored reading of the way to them would answer differently), started again
+        // her, went off at nobody) — her brain stopped between moves, the player stood behind her and to one side (so that
+        // her turn has one way to go, the short way round to her right), started again
         s.server("her brain stopped, to stand the player behind her", sc -> tree(boss(sc)).stopLogic("the test"));
         s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
         s.step("watch her feet on this client", ctx -> {
@@ -308,7 +312,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
             double way = Math.toRadians(facing(boss) + BEHIND_ROUND);
             Vec3 there = ground(sc, boss.position().add(new Vec3(-Math.sin(way), 0, Math.cos(way)).scale(BEHIND)));
             sc.player().connection.teleport(there.x, there.y, there.z, facing(boss) + BEHIND_ROUND + 180f, 10f);
-            sc.log("she faces " + facing(boss) + "°, the player " + offThePlayer(sc) + "° off it");
+            sc.log("she faces " + facing(boss) + "°, the player " + offFrom(sc, sc.player().position()) + "° off it");
             sc.put(PICKS_BEFORE_TURN, picks(sc).size());
             tree(boss).startLogic();
         });
@@ -327,8 +331,9 @@ public class AresWitherQueenBossScenario implements UIScenario {
             if (picks(sc).size() <= sc.<Integer>get(PICKS_BEFORE_TURN)) {
                 return false;
             }
-            sc.put(OFF_AT_PICK, offThePlayer(sc));
-            sc.log("her " + picks(sc).getLast() + " started " + offThePlayer(sc) + "° off the player, after turning "
+            float off = offFrom(sc, sc.player().position());
+            sc.put(OFF_AT_PICK, off);
+            sc.log("her " + picks(sc).getLast() + " started " + off + "° off the player, after turning "
                     + (sc.<Long>get(FACED_TILL) - sc.<Long>get(FACE_AT) + 1) + " ticks");
             return true;
         });
@@ -337,7 +342,16 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.checkServer("⭐ by turning — well inside the second she gives it", sc ->
                 sc.<Long>get(FACED_TILL) - sc.<Long>get(FACE_AT) + 1 < 12);
         // the model has no turn on the spot: the sideways walk stands in, the way she turns — round to her right, to a
-        // player 130° to that side — on the copy this client draws
+        // player 130° to that side — on the copy this client draws. ⚠️ Which draws her two to five ticks behind the
+        // server: watched until the move after the turn reaches it too, not until the server picked it
+        s.timeoutMs(5_000).waitUntil("her move after the turn reaches this client", ctx -> {
+            for (int i = 1; i < FEET.size(); i++) {
+                if (FEET.get(i).endsWith(UNDER_A_MOVE) && !FEET.get(i - 1).endsWith(UNDER_A_MOVE)) {
+                    return true;
+                }
+            }
+            return false;
+        });
         s.step("stop watching her feet", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_FEET));
         s.check("⭐ her feet stepped round to the right as she turned, on this client", ctx -> {
             ctx.log("her locomotion on this client: " + FEET);
@@ -388,8 +402,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
             if (ultimate(sc) < TURN_ENDS - 0.02f) {
                 return false;
             }
-            sc.put(TURNED_OFF, offTheWay(sc));
-            sc.log("at " + ultimate(sc) + " s she faces " + offTheWay(sc) + "° off the spot, as seen from her");
+            sc.put(TURNED_OFF, offFrom(sc, sc.get(SPOT)));
+            sc.log("at " + ultimate(sc) + " s she faces " + offFrom(sc, sc.get(SPOT)) + "° off the spot, as seen from her");
             return true;
         });
         s.checkServer("⭐ turned to it: facing the spot", sc -> sc.<Float>get(TURNED_OFF) < 10f);
@@ -734,19 +748,10 @@ public class AresWitherQueenBossScenario implements UIScenario {
         return warping;
     }
 
-    /** How far, degrees, she faces off the spot her ultimate was handed, as seen from where she is. */
-    private static float offTheWay(ServerContext sc) {
-        Vec3 spot = sc.get(SPOT);
+    /** How far, degrees, she faces off {@code point} — the spot her ultimate was handed, the player — as seen from her. */
+    private static float offFrom(ServerContext sc, Vec3 point) {
         Vec3 at = boss(sc).position();
-        float wanted = (float) Math.toDegrees(Math.atan2(-(spot.x - at.x), spot.z - at.z));
-        return Math.abs(Mth.wrapDegrees(facing(boss(sc)) - wanted));
-    }
-
-    /** How far off where she faces the player stands, degrees, as seen from her. */
-    private static float offThePlayer(ServerContext sc) {
-        Vec3 player = sc.player().position();
-        Vec3 at = boss(sc).position();
-        float wanted = (float) Math.toDegrees(Math.atan2(-(player.x - at.x), player.z - at.z));
+        float wanted = (float) Math.toDegrees(Math.atan2(-(point.x - at.x), point.z - at.z));
         return Math.abs(Mth.wrapDegrees(facing(boss(sc)) - wanted));
     }
 

@@ -110,19 +110,7 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone"})
     public static float getDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                         @Nullable Entity otherActor) {
-        if (actor == null || otherActor == null) {
-            return -2f;
-        }
-        Vector3f forward = forwardOf(actor);
-        double dx = otherActor.getX() - actor.getX();
-        double dy = otherActor.getY() - actor.getY();
-        double dz = otherActor.getZ() - actor.getZ();
-        double squared = dx * dx + dy * dy + dz * dz;
-        if (squared < SMALL_NUMBER) {
-            return 0f;
-        }
-        double scale = 1.0 / Math.sqrt(squared);
-        return (float) ((forward.x * dx + forward.y * dy + forward.z * dz) * scale);
+        return dotTo(actor, otherActor, false);
     }
 
     /**
@@ -140,18 +128,26 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone", "flat"})
     public static float getHorizontalDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                                   @Nullable Entity otherActor) {
+        return dotTo(actor, otherActor, true);
+    }
+
+    /**
+     * The two dot products, as {@code Actor.cpp:6687-6709} has them: the way the actor faces — never levelled — dotted with
+     * the way to the other, levelled first when {@code horizontal}; that way too short to be a direction is 0.
+     */
+    private static float dotTo(@Nullable Entity actor, @Nullable Entity otherActor, boolean horizontal) {
         if (actor == null || otherActor == null) {
             return -2f;
         }
         Vector3f forward = forwardOf(actor);
         double dx = otherActor.getX() - actor.getX();
+        double dy = horizontal ? 0.0 : otherActor.getY() - actor.getY();
         double dz = otherActor.getZ() - actor.getZ();
-        double squared = dx * dx + dz * dz;
+        double squared = dx * dx + dy * dy + dz * dz;
         if (squared < SMALL_NUMBER) {
             return 0f;
         }
-        double scale = 1.0 / Math.sqrt(squared);
-        return (float) ((forward.x * dx + forward.z * dz) * scale);
+        return (float) ((forward.x * dx + forward.y * dy + forward.z * dz) / Math.sqrt(squared));
     }
 
     private static double squared(Entity actor, Entity otherActor) {

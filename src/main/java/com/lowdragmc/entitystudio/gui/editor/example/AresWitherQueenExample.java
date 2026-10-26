@@ -207,6 +207,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *               Idle ⇄ IdleSpecial (after {@value #IDLE_SPECIAL_AFTER} s standing)
  *               Idle → WalkStart → Walk (four directions) → WalkEnd → Idle
  *               Idle → RunStart → Run;  Walk → WalkToRun → Run
+ *               Idle / IdleSpecial ⇄ TurnLeft / TurnRight (standing, turning past {@value #TURN_IN_PLACE_RATE}°/s:
+ *               walk_l / walk_r, the model having no turn on the spot)
  * Montage     one per move, each with a committed and a chain window on two tracks;
  *             the dodge (four sections), the block (start → loop, end; a hit back into the loop),
  *             the stagger and the guard break
@@ -878,8 +880,7 @@ public final class AresWitherQueenExample {
         // turns on the spot
         NodeModel spin = CharacterExample.read(event, mover, MovementComponent.class, "getAngularVelocityDegrees",
                 -1100, 780);
-        NodeModel rates = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class,
-                new Vector2f(-960, 780));
+        NodeModel rates = addNode(event, VectorNodes.Break.class, new Vector2f(-960, 780));
         wire(event, spin, MemberNodes.RESULT, rates, "in");
         NodeModel right = addNode(event, GreaterThanNode.class, new Vector2f(-820, 760));
         wire(event, rates, "y", right, "a");
