@@ -310,6 +310,11 @@ public final class AresWitherQueenExample {
     /** How far a cycle's rate may follow the body's speed, either way. */
     static final float MIN_RATE = 0.5f;
     static final float MAX_RATE = 2f;
+    /**
+     * How fast she has to be turning, standing, before her feet step round with it, degrees per second — the model has
+     * no turn on the spot of its own, so the sideways walk stands in for it.
+     */
+    static final float TURN_IN_PLACE_RATE = 45f;
 
     // ---- the blueprint's names ----
 
@@ -322,6 +327,9 @@ public final class AresWitherQueenExample {
     public static final String RUN_START = "RunStart";
     public static final String WALK_TO_RUN = "WalkToRun";
     public static final String RUN = "Run";
+    /** Turning on the spot, her feet stepping round: the sideways walks, left and right. */
+    public static final String TURN_LEFT = "TurnLeft";
+    public static final String TURN_RIGHT = "TurnRight";
 
     public static final String WALK_RATE = "WalkRate";
     public static final String RUN_RATE = "RunRate";
@@ -330,6 +338,9 @@ public final class AresWitherQueenExample {
     public static final String SPRINTING = "Sprinting";
     /** Whether the way she is asked to move is within {@link #FORWARD_CONE} of straight ahead. */
     public static final String FORWARD = "Forward";
+    /** Whether her body is turning left, or right, faster than {@link #TURN_IN_PLACE_RATE} — her mover's yaw rate. */
+    public static final String TURNING_LEFT = "TurningLeft";
+    public static final String TURNING_RIGHT = "TurningRight";
 
     // ---- the montages ----
 
@@ -793,6 +804,8 @@ public final class AresWitherQueenExample {
         CharacterExample.declare(blueprint, VarType.BOOL, MOVING);
         CharacterExample.declare(blueprint, VarType.BOOL, SPRINTING);
         CharacterExample.declare(blueprint, VarType.BOOL, FORWARD);
+        CharacterExample.declare(blueprint, VarType.BOOL, TURNING_LEFT);
+        CharacterExample.declare(blueprint, VarType.BOOL, TURNING_RIGHT);
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);
@@ -801,7 +814,8 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The event graph — the speed the blend space reads, plus the three facts the transitions read. The speed:
+     * The event graph — the speed the blend space reads, plus the facts the transitions read: moving, sprinting,
+     * forward, and turning left or right (her mover's yaw rate past {@link #TURN_IN_PLACE_RATE}). The speed:
      * <ul>
      *   <li><b>leads the body</b> — the larger of what it has and what it is asked for (Get Movement Intent, which
      *       every client has), so the walk begins on the frame the key goes down rather than after the two or three
@@ -860,6 +874,21 @@ public final class AresWitherQueenExample {
         last = CharacterExample.set(event, last, "next", MOVING, steering, "out", -320, 240);
         last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
                 SPRINTING, -1100, 340);
+        // turning, and which way: her mover's yaw rate, positive turning right — what her feet step round to when she
+        // turns on the spot
+        NodeModel spin = CharacterExample.read(event, mover, MovementComponent.class, "getAngularVelocityDegrees",
+                -1100, 780);
+        NodeModel rates = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class,
+                new Vector2f(-960, 780));
+        wire(event, spin, MemberNodes.RESULT, rates, "in");
+        NodeModel right = addNode(event, GreaterThanNode.class, new Vector2f(-820, 760));
+        wire(event, rates, "y", right, "a");
+        setInputConstant(right, "b", TURN_IN_PLACE_RATE);
+        last = CharacterExample.set(event, last, "next", TURNING_RIGHT, right, "out", -320, 760);
+        NodeModel left = addNode(event, LessThanNode.class, new Vector2f(-820, 840));
+        wire(event, rates, "y", left, "a");
+        setInputConstant(left, "b", -TURN_IN_PLACE_RATE);
+        last = CharacterExample.set(event, last, "next", TURNING_LEFT, left, "out", -320, 840);
 
         // Direction, and whether it is forward: only while she is asked to go somewhere — a request of
         // nothing has no direction, so both keep what they were and a stop plays the stop of the way
@@ -929,18 +958,40 @@ public final class AresWitherQueenExample {
         NodeModel walkToRun = CharacterExample.clipState(sm, WALK_TO_RUN,
                 clips.require("walk_run", WALK_TO_RUN), false, 700, 380);
         NodeModel run = CharacterExample.clipState(sm, RUN, clips.require("run", RUN), true, 1060, 380, RUN_RATE);
+        // ⚠️ the model has no turn on the spot: the sideways walks stand in for one, so her feet step round as she
+        // turns rather than the idle pose spinning on its heels
+        NodeModel turnLeft = CharacterExample.clipState(sm, TURN_LEFT, clips.require("walk_l", TURN_LEFT), true,
+                -340, -160);
+        NodeModel turnRight = CharacterExample.clipState(sm, TURN_RIGHT, clips.require("walk_r", TURN_RIGHT), true,
+                -340, 160);
         wire(sm, require(sm, EntryEditorNode.class), "out", idle, "in");
 
-        // standing: a sprint starts running, a forward push starts walking, any other walks at once
+        // standing: a sprint starts running, a forward push starts walking, any other walks at once; turned on the
+        // spot, she steps round
         transition(sm, idle, runStart, 0.15f, is(MOVING), is(SPRINTING));
         transition(sm, idle, walkStart, 0.15f, is(MOVING), not(SPRINTING), is(FORWARD));
         transition(sm, idle, walk, 0.25f, is(MOVING), not(SPRINTING));
+        transition(sm, idle, turnLeft, 0.15f, is(TURNING_LEFT));
+        transition(sm, idle, turnRight, 0.15f, is(TURNING_RIGHT));
         transition(sm, idle, idleSpecial, 0.4f, stayed(IDLE_SPECIAL_AFTER));
 
         transition(sm, idleSpecial, runStart, 0.2f, is(MOVING), is(SPRINTING));
         transition(sm, idleSpecial, walkStart, 0.2f, is(MOVING), not(SPRINTING), is(FORWARD));
         transition(sm, idleSpecial, walk, 0.25f, is(MOVING), not(SPRINTING));
+        transition(sm, idleSpecial, turnLeft, 0.2f, is(TURNING_LEFT));
+        transition(sm, idleSpecial, turnRight, 0.2f, is(TURNING_RIGHT));
         transition(sm, idleSpecial, idle, 0.4f, played(0.96f));
+
+        // turning on the spot: off into a walk or a run as she is asked to move, round the other way, or still again
+        for (NodeModel[] turn : new NodeModel[][]{{turnLeft, turnRight}, {turnRight, turnLeft}}) {
+            String other = turn[1] == turnLeft ? TURNING_LEFT : TURNING_RIGHT;
+            String same = turn[0] == turnLeft ? TURNING_LEFT : TURNING_RIGHT;
+            transition(sm, turn[0], runStart, 0.15f, is(MOVING), is(SPRINTING));
+            transition(sm, turn[0], walkStart, 0.15f, is(MOVING), not(SPRINTING), is(FORWARD));
+            transition(sm, turn[0], walk, 0.25f, is(MOVING), not(SPRINTING));
+            transition(sm, turn[0], turn[1], 0.15f, is(other));
+            transition(sm, turn[0], idle, 0.25f, not(same));
+        }
 
         // ⚠️ walk_start ends on walk_f at 63% of its cycle, where the blend space begins at its start —
         // 0.08 of a block apart over the body, well inside a quarter-second fade

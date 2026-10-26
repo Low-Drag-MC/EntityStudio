@@ -40,6 +40,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -125,6 +127,25 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String FACE_AT = "es.boss.face_at";
     private static final String FACED_TILL = "es.boss.faced_till";
     private static final String OFF_AT_PICK = "es.boss.off_at_pick";
+    /**
+     * The states her locomotion machine went through on this client, in order, a client tick at a time, while her turn
+     * is watched — each with whether a move of hers was playing over it.
+     */
+    private static final List<String> FEET = new CopyOnWriteArrayList<>();
+    private static volatile int feetOf = -1;
+    private static final java.util.function.Consumer<ClientTickEvent.Post> WATCH_FEET = event -> {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        Entity boss = level == null || feetOf < 0 ? null : level.getEntity(feetOf);
+        AnimationBlueprintComponent blueprint = boss == null ? null
+                : ESEntityRuntime.find(boss, AnimationBlueprintComponent.class);
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance != null) {
+            String now = instance.activeStateName() + (blueprint.montages().instances().isEmpty() ? "" : " under a move");
+            if (FEET.isEmpty() || !FEET.getLast().equals(now)) {
+                FEET.add(now);
+            }
+        }
+    };
     private static final AresMoves.Move ULTIMATE = AresMoves.MOVES.stream()
             .filter(move -> "Ultimate".equals(move.name())).findFirst().orElseThrow();
     /** Where her ultimate's turn toward its point ends, seconds into it: its first warp window, the one that turns. */
@@ -141,6 +162,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("stop watching her feet", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_FEET));
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1500).step("build the boss", ctx -> {
@@ -274,6 +296,12 @@ public class AresWitherQueenBossScenario implements UIScenario {
         // axis: a mirrored reading of the way to them would answer differently), started again
         s.server("her brain stopped, to stand the player behind her", sc -> tree(boss(sc)).stopLogic("the test"));
         s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
+        s.step("watch her feet on this client", ctx -> {
+            FEET.clear();
+            Entity boss = clientBoss(ctx);
+            feetOf = boss == null ? -1 : boss.getId();
+            NeoForge.EVENT_BUS.addListener(WATCH_FEET);
+        });
         s.server("the player " + (int) BEHIND + " blocks off her, " + (int) BEHIND_ROUND + "° round, her brain started "
                 + "again", sc -> {
             Entity boss = boss(sc);
@@ -308,6 +336,13 @@ public class AresWitherQueenBossScenario implements UIScenario {
         // ⚠️ and turned there by her turn, not by giving up on it: the second she gives a turn ends facing them too
         s.checkServer("⭐ by turning — well inside the second she gives it", sc ->
                 sc.<Long>get(FACED_TILL) - sc.<Long>get(FACE_AT) + 1 < 12);
+        // the model has no turn on the spot: the sideways walk stands in, the way she turns — round to her right, to a
+        // player 130° to that side — on the copy this client draws
+        s.step("stop watching her feet", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_FEET));
+        s.check("⭐ her feet stepped round to the right as she turned, on this client", ctx -> {
+            ctx.log("her locomotion on this client: " + FEET);
+            return FEET.contains(AresWitherQueenExample.TURN_RIGHT) && !FEET.contains(AresWitherQueenExample.TURN_LEFT);
+        });
 
         // ⭐ her brain's way to the ultimate (doc 52 §4.19.10, 2d-1): the event whose target data ends where it goes
         s.server("her brain stopped, to hand her the ultimate by hand", sc -> tree(boss(sc)).stopLogic("the test"));

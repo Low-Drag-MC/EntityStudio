@@ -180,6 +180,42 @@ public final class OrientationGameTest {
     }
 
     /**
+     * <b>Get Angular Velocity Degrees is the turn the body made</b> — Unreal's
+     * {@code GetAngularVelocityDegreesFromSyncState}, as an animation blueprint reads it to step round on the spot:
+     * asked to face 90° to its left at its turning rate, the body turned one tick of it and says it is turning left at
+     * that rate — negative, the way Minecraft's yaw shrinks — and neither pitching nor rolling.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theTurnRateIsTheTurnTheBodyMade(GameTestHelper helper) {
+        registerTestTypes();
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new SteeringProducer());
+            return root;
+        });
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        if (mover == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        float rate = mover.settings().characterMovement().turningRate;
+        mover.state().yaw = 0f;
+
+        ESGameTestHelpers.tick(entity);
+
+        assertEq(helper, "set up: it turned left, one tick of its rate", -rate * 0.05f, mover.yaw(), 1e-2f);
+        org.joml.Vector3f spin = mover.getAngularVelocityDegrees();
+        assertEq(helper, "⭐ and says it is turning left at its rate", -rate, spin.y, 1e-2f);
+        assertEq(helper, "not pitching", 0f, spin.x, 1e-3f);
+        assertEq(helper, "not rolling", 0f, spin.z, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * An AI, in miniature: it says where to go and nothing at all about where to look — and asks,
      * through the policy, to face the camera if there is one.
      */

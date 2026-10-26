@@ -1212,6 +1212,20 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * How fast the body is turning, degrees per second, as (pitch, yaw, roll) — Unreal's
+     * {@code GetAngularVelocityDegreesFromSyncState}: the turn the last tick did, not the one anything asked for. The yaw
+     * is positive turning right, Minecraft's yaw growing; a body turning on the spot is one whose speed is nothing and
+     * whose yaw rate is not.
+     *
+     * <p>⚠️ Three rates of the three angles, ours, rather than Unreal's world-space axis — for a body that stays upright
+     * the yaw rate is the same number either way.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"turn rate", "turning", "spin", "rotation speed"})
+    public Vector3f getAngularVelocityDegrees() {
+        return new Vector3f(state.angularVelocityDegrees);
+    }
+
+    /**
      * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
      * offset worked out from the two is zero on a body nobody aims: Unreal's {@code GetBaseAimRotation().Yaw}, which
      * is the controller's rotation when there is one and the actor's otherwise ({@code Pawn.cpp:1005-1018}).
