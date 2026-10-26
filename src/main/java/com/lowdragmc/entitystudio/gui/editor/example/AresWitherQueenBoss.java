@@ -80,6 +80,7 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
@@ -93,6 +94,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
@@ -101,15 +103,13 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.XorNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.DeltaAngleNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.EntityActionNodes;
@@ -863,25 +863,21 @@ public final class AresWitherQueenBoss {
             NodeModel aboutIt = addNode(model, EntityInfoNode.class, at(1300, 500));
             wire(model, each, "item", aboutIt, "target");
             NodeModel state = GraphAuthoring.addBlock(model, aboutIt, EntityInfoBlocks.State.class);
-            NodeModel to = GraphAuthoring.addBlock(model, aboutIt, EntityInfoBlocks.Position.class);
             NodeModel alive = addNode(model, BranchNode.class, at(1300, 0));
             wire(model, playing, "falseExec", alive, "in");
             wire(model, state, "alive", alive, "cond");
-            // ... and nearer than the nearest so far
-            NodeModel aboutHer = addNode(model, EntityInfoNode.class, at(1560, 300));
-            readInto(model, self, aboutHer, "target", 1300, 700);
-            NodeModel from = GraphAuthoring.addBlock(model, aboutHer, EntityInfoBlocks.Position.class);
-            NodeModel apart = addNode(model, VectorNodes.Distance.class, at(1820, 400));
-            wire(model, from, "value", apart, "a");
-            wire(model, to, "value", apart, "b");
+            // ... and nearer than the nearest so far: Get Distance To, in doubles — positions in a graph are floats
+            NodeModel apart = addFunction(model, ActorLibrary.class, "getDistanceTo", at(1820, 400));
+            readInto(model, self, apart, "actor", 1560, 400);
+            wire(model, each, "item", apart, "otherActor");
             NodeModel nearer = addNode(model, LessThanNode.class, at(2080, 300));
-            wire(model, apart, "out", nearer, "a");
+            wire(model, apart, MemberNodes.RESULT, nearer, "a");
             readInto(model, distance, nearer, "b", 1820, 600);
             NodeModel isNearer = addNode(model, BranchNode.class, at(1560, 0));
             wire(model, alive, "trueExec", isNearer, "in");
             wire(model, nearer, "out", isNearer, "cond");
             NodeModel pick = set(model, isNearer, "trueExec", TARGET, each, "item", 1820, 0);
-            set(model, pick, "next", DISTANCE, apart, "out", 2080, 0);
+            set(model, pick, "next", DISTANCE, apart, MemberNodes.RESULT, 2080, 0);
 
             // after the last: whether there was one, and how much of her is left
             NodeModel some = addNode(model, LessThanNode.class, at(780, 900));
@@ -1132,8 +1128,9 @@ public final class AresWitherQueenBoss {
 
     /**
      * <b>Facing</b> (condition): {@code Target} within {@code Degrees} of where she faces — or, {@code Invert}ed, not:
-     * the way to it as a yaw against her body's. Her mover's pin takes her body, as the AI controller's does: what moves
-     * a body is found from the body.
+     * Get Horizontal Dot Product To the target, at least the cosine of {@code Degrees} (Unreal's own way to ask "in front
+     * of me", worked out in doubles — the positions in a graph are floats, and ten million blocks out they are whole
+     * blocks).
      */
     private static CompoundTag facingGraph() {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
@@ -1146,34 +1143,18 @@ public final class AresWitherQueenBoss {
             VariableDeclarationModelBase invert = variable(model, INVERT, boolean.class, false,
                     StateTreeProperty.Usage.PARAMETER);
             NodeModel test = addNode(model, EsStateTreeNodes.TestCondition.class, at(0, 0));
-            // the way to the target, as a yaw — from due south (+z, Minecraft's yaw 0) round to it
-            NodeModel aboutHer = addNode(model, EntityInfoNode.class, at(300, 200));
-            readInto(model, self, aboutHer, "target", 0, 200);
-            NodeModel from = GraphAuthoring.addBlock(model, aboutHer, EntityInfoBlocks.Position.class);
-            NodeModel aboutIt = addNode(model, EntityInfoNode.class, at(300, 400));
-            readInto(model, target, aboutIt, "target", 0, 400);
-            NodeModel to = GraphAuthoring.addBlock(model, aboutIt, EntityInfoBlocks.Position.class);
-            NodeModel way = addNode(model, VectorNodes.Subtract.class, at(600, 300));
-            wire(model, to, "value", way, "a");
-            wire(model, from, "value", way, "b");
-            NodeModel wayYaw = addNode(model, VectorNodes.YawBetween.class, at(900, 300));
-            setInputConstant(wayYaw, "from", new Vector3f(0f, 0f, 1f));
-            wire(model, way, "out", wayYaw, "to");
-            // against where her body faces
-            NodeModel facing = addFunction(model, MovementComponent.class, "getActorYaw", at(900, 100));
-            readInto(model, self, facing, ScriptTargets.PORT, 600, 100);
-            NodeModel off = addNode(model, DeltaAngleNode.class, at(1200, 200));
-            wire(model, facing, MemberNodes.RESULT, off, "from");
-            wire(model, wayYaw, "out", off, "to");
-            NodeModel howFar = addNode(model, AbsNode.class, at(1500, 200));
-            wire(model, off, "out", howFar, "in");
-            NodeModel within = addNode(model, LessEqualNode.class, at(1800, 200));
-            wire(model, howFar, "out", within, "a");
-            readInto(model, degrees, within, "b", 1500, 400);
-            NodeModel answered = addNode(model, XorNode.class, at(2100, 200));
+            NodeModel dot = addFunction(model, ActorLibrary.class, "getHorizontalDotProductTo", at(600, 200));
+            readInto(model, self, dot, "actor", 300, 200);
+            readInto(model, target, dot, "otherActor", 300, 300);
+            NodeModel cosine = addFunction(model, MathLibrary.class, "degCos", at(600, 400));
+            readInto(model, degrees, cosine, "degrees", 300, 450);
+            NodeModel within = addNode(model, GreaterEqualNode.class, at(900, 200));
+            wire(model, dot, MemberNodes.RESULT, within, "a");
+            wire(model, cosine, MemberNodes.RESULT, within, "b");
+            NodeModel answered = addNode(model, XorNode.class, at(1200, 200));
             wire(model, within, "out", answered, PortIds.in(1));
-            readInto(model, invert, answered, PortIds.in(2), 1800, 450);
-            NodeModel answer = addNode(model, EsStateTreeNodes.ConditionReturn.class, at(2400, 0));
+            readInto(model, invert, answered, PortIds.in(2), 900, 450);
+            NodeModel answer = addNode(model, EsStateTreeNodes.ConditionReturn.class, at(1500, 0));
             wire(model, test, "next", answer, "trigger");
             wire(model, answered, "out", answer, "returnValue");
         });

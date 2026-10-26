@@ -322,13 +322,13 @@ public final class AresWitherQueenBossGameTest {
     /**
      * ⭐ <b>The target behind her is turned to before a move is picked</b> — she faces west, not south, so that her facing
      * read wrong (or not at all) or the way to the player measured mirrored answers differently. Struck from 120° round and
-     * through her entrance, she picks nothing and turns (Face); stood straight ahead of her, a move comes at once — not
+     * through her entrance, she picks nothing and turns (Face); stood 5° off where she faces, a move comes at once — not
      * after the second she gives a turn. Stood 20° off, inside the 30° she picks at, the next ones come straight away,
      * never turning.
      *
-     * <p>⚠️ Twelve blocks off, and straight ahead exactly on her axis: a test runs ten million blocks out, where a
-     * position in the graph — a float — is a whole block, and three blocks off at 5° read as 18° — past the ten she
-     * stops turning at. On her axis the two positions round alike across it; twelve blocks off a block is 5°.
+     * <p>⚠️ Three blocks off at 5°, ten million blocks out, where a position in a graph — a float — is a whole block: in a
+     * graph's own vectors the way to the player could be some twenty degrees out, past the ten she stops turning at. Get
+     * Horizontal Dot Product To works it out in doubles.
      */
     @GameTest(template = "nav_area", batch = FACES, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -336,7 +336,7 @@ public final class AresWitherQueenBossGameTest {
         float west = 90f;
         Boss boss = boss(helper, false, west);
         ServerPlayer player = player(helper, 3);
-        standToward(helper, player, boss, 12, west - 120f);
+        standToward(helper, player, boss, 3, west - 120f);
         long[] ahead = new long[1];
         boolean[] faced = new boolean[1];
         helper.startSequence()
@@ -348,14 +348,13 @@ public final class AresWitherQueenBossGameTest {
                 .thenExecute(() -> {
                     helper.assertTrue(boss.picks().isEmpty(), "⭐ and no move picked: " + boss.picks());
                     ahead[0] = helper.getTick();
-                    standToward(helper, player, boss, 12, west);
+                    standToward(helper, player, boss, 3, west + 5f);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "ahead of her: a move — "
-                        + boss.states()))
+                .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "5° off: a move — " + boss.states()))
                 .thenExecute(() -> {
                     long after = boss.ticks.get(boss.started.indexOf(boss.picks().getFirst())) - ahead[0];
                     helper.assertTrue(after < 10, "⭐ at once, not after the turn's second: " + after + " ticks");
-                    standToward(helper, player, boss, 12, west - 20f);
+                    standToward(helper, player, boss, 3, west - 20f);
                 })
                 .thenExecuteFor(40, () -> faced[0] |= boss.in(AresWitherQueenBoss.FACE))
                 .thenExecute(() -> {
