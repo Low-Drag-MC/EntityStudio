@@ -328,6 +328,25 @@ public abstract class EntityMixin implements IESEntity {
                 () -> original.call(block, level, entity));
     }
 
+    /**
+     * <b>Teammates are allies to vanilla too</b> (doc 52 §4.19.20): whatever asks Minecraft whether two entities are on
+     * one side hears yes for two our teams make friends ({@code Teams.friendsByTeam}) — so a vanilla mob neither picks a
+     * teammate as its target nor turns on one that hurt it. Both of vanilla's ways of choosing a target ask this last: a
+     * goal's ({@code TargetGoal.canAttack}) and a brain's ({@code Sensor.isEntityAttackable}), each through
+     * {@code TargetingConditions.test}, which refuses an ally. A vanilla scoreboard team works the same way.
+     *
+     * <p>⚠️ Here rather than turning a chosen target away afterwards ({@code LivingChangeTargetEvent}): a nearest-target
+     * goal that picks the teammate standing nearest, refused, picks it again the next tick, and never the enemy behind
+     * it. The overrides come here too: an illager first, a tamed animal by way of its owner's.
+     */
+    @Inject(method = "isAlliedTo(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$teammatesAreAllies(
+            Entity other, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        if (com.lowdragmc.entitystudio.runtime.ai.perception.Teams.friendsByTeam((Entity) (Object) this, other)) {
+            callback.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))
     private void entitystudio$absorbWhatTheBlocksDid(CallbackInfo callback) {
         net.minecraft.world.phys.Vec3 before = entitystudio$beforeBlocksTouched;

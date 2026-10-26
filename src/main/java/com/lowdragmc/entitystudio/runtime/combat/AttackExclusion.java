@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,14 +43,24 @@ public final class AttackExclusion {
         if (!hitVehicle && entity.getRootVehicle() == attacker.getRootVehicle()) {
             return true;
         }
-        return !hitAllies && allied(attacker, entity);
+        if (hitAllies) {
+            return false;
+        }
+        // ⭐ our teams first, and they are the whole answer where they make the two friends: a team that lets its
+        // members hurt each other is struck (Teams.canCauseDamage, doc 52 §4.19.20) — which vanilla's allies question,
+        // saying yes to teammates as well, would hide
+        if (Teams.friendsByTeam(attacker, entity)) {
+            return !Teams.canCauseDamage(attacker, entity);
+        }
+        return allied(attacker, entity);
     }
 
     /**
      * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed
      * animal and its owner ({@code Entity.isAlliedTo}, overridden only by {@code TamableAnimal},
-     * {@code AbstractIllager} and {@code Evoker}). Two entities on no team are not allied, so nothing is excluded by this unless
-     * somebody said so.
+     * {@code AbstractIllager} and {@code Evoker}) — and two bodies our teams make friends, which that question answers
+     * for too ({@code EntityMixin}, {@link Teams#friendsByTeam}). Two entities on no team are not allied, so nothing is
+     * excluded by this unless somebody said so.
      *
      * <p>⚠️ Asked <b>both ways round</b>, because vanilla's is not symmetric: a wolf answers that it
      * is allied to its owner, while the owner — a player with no team — answers that it is not

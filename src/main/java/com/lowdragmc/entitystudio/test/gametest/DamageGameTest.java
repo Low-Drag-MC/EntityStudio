@@ -238,11 +238,57 @@ public final class DamageGameTest {
 
     /** A blow of our attack pipeline on {@code part}: three damage through the attack's effect. */
     private static float strike(Attacker attacker, Pig victim, ColliderComponent part) {
+        return strike(attacker, victim, part, false);
+    }
+
+    /** The same, by an attack told to strike allies or not ({@link AttackInfo#hitsAllies()}). */
+    private static float strike(Attacker attacker, Pig victim, ColliderComponent part, boolean hitsAllies) {
         float before = victim.getHealth();
         AttackActions actions = new AttackActions().effect(STRIKE).setByCaller(DAMAGE, 3f);
         HitEvents.dispatch(Hit.on(victim, part, part.worldPositionAbsolute(), new Vector3f(0f, 0f, -1f), false,
-                new AttackInfo(attacker.pig(), attacker.tree(), "Slash", 1, 0, actions, true)));
+                new AttackInfo(attacker.pig(), attacker.tree(), "Slash", 1, 0, actions, true, hitsAllies)));
         return before - victim.getHealth();
+    }
+
+    /**
+     * ⭐⭐ <b>An attack's hit on a teammate does damage only when the attack strikes allies</b> (doc 52 §4.19.20) —
+     * through the whole of our side, its effect dealing the damage: refused for an attack that does not (its sweep would
+     * have left the teammate out; struck anyway, the damage is still the gate's to refuse), through for one that does.
+     * And damage on a hit is asked of whoever it is blamed on: a hit by a body on no team, blamed on the victim's
+     * teammate (a blade wave's, cast by her), is refused — unless the damage itself says it hurts allies.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anAttacksHitOnATeammateHurtsOnlyWhenItStrikesAllies(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Attacker attacker = attacker(helper, new BlockPos(3, 2, 5));
+        Victim mate = victim(helper, new BlockPos(1, 2, 2), null);
+        Pig wave = withPlayerHealth(pig(helper, new BlockPos(5, 2, 2)));
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setGenericTeamId(attacker.pig(), 212);
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setGenericTeamId(mate.pig(), 212);
+
+        assertEq(helper, "⭐ an attack that does not strike allies: its effect does nothing to a teammate", 0f,
+                strike(attacker, mate.pig(), mate.chest(), false), EPS);
+        mate.pig().invulnerableTime = 0;
+        assertEq(helper, "⭐ one that does: the attack's three", 3f, strike(attacker, mate.pig(), mate.chest(), true),
+                EPS);
+
+        Hit byTheWave = Hit.on(mate.pig(), mate.chest(), mate.chest().worldPositionAbsolute(),
+                new Vector3f(0f, 0f, -1f), false, new AttackInfo(wave, null, "Wave", 1, 0, new AttackActions(), true));
+        mate.pig().invulnerableTime = 0;
+        assertEq(helper, "⭐ a teamless wave's hit, blamed on the teammate: refused", 0f,
+                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, ""), EPS);
+        mate.pig().invulnerableTime = 0;
+        assertEq(helper, "and through when the damage hurts allies (Apply Damage's Hit Allies)", 4f,
+                EsDamage.applyPoint(byTheWave, 4f, attacker.pig(), null, "", true), EPS);
+        mate.pig().invulnerableTime = 0;
+        assertEq(helper, "blamed on the wave itself, which is on no team: through", 4f,
+                EsDamage.applyPoint(byTheWave, 4f, null, null, ""), EPS);
+        helper.succeed();
     }
 
     /**

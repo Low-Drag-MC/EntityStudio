@@ -194,6 +194,19 @@ public class AIControllerComponent extends ControllerComponent
         return TYPE;
     }
 
+    /**
+     * Its team goes to every client — the one thing of an AI controller a client reads: whom its body's own sweep leaves
+     * out, and what a graph asking about teams answers there (doc 52 §4.19.20). Lyra replicates its team ids too.
+     */
+    @Override
+    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<
+            com.lowdragmc.entitystudio.runtime.prefab.ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(AIControllerComponent.class).varInt("teamId",
+                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                controller -> controller.teamId, (controller, team) -> controller.teamId = team);
+    }
+
     @Override
     public void onEnable() {
         super.onEnable();
@@ -468,12 +481,14 @@ public class AIControllerComponent extends ControllerComponent
      * ({@code AIController.cpp:1222}, "@todo notify perception system"); the perception beside it takes the new team
      * here at once ({@link AIPerceptionComponent#requestStimuliListenerUpdate}).
      */
+    @Override
     public void setGenericTeamId(int teamId) {
         int team = Math.max(0, Math.min(TeamAgent.NO_TEAM, teamId));
         if (team == this.teamId) {
             return;
         }
         this.teamId = team;
+        markStateDirty();
         AIPerceptionComponent perception = getAIPerceptionComponent();
         if (perception != null) {
             perception.requestStimuliListenerUpdate();

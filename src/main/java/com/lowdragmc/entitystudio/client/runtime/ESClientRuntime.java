@@ -58,6 +58,8 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner.releaseClientSide();
             // and the ability cheats a server we played on switched here — they must not follow us into our own world
             com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork.forgetServer();
+            // and which teams that server let hurt each other
+            com.lowdragmc.entitystudio.runtime.ai.perception.TeamsNetwork.forgetServer();
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */

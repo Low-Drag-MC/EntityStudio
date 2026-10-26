@@ -114,14 +114,16 @@ public final class CombatLibrary {
      * @param knockback       a push <b>on top of</b> the damage's own: taking damage already pushes about 0.4 away from
      *                        the attacker in vanilla, unless the damage type is tagged {@code minecraft:no_knockback}
      * @param bypassCooldown  ignore Minecraft's ten-tick invulnerability window
+     * @param hitAllies       hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets its
+     *                        members hurt each other, or this is the body an attack told to strike allies struck
      * @return what got through, after armour, absorption and a Set Damage — 0 for an invulnerable, dead or immune
-     *         target, as Unreal's return value
+     *         target, or a teammate, as Unreal's return value
      */
     @ScriptCallable(keywords = {"hurt", "attack", "health"})
     public static float applyDamage(ScriptContext context, @Nullable Entity damagedActor,
                                     @ScriptPin(defaultValue = "1") float baseDamage, @Nullable Entity eventInstigator,
                                     @Nullable Entity damageCauser, String damageType, float knockback,
-                                    boolean bypassCooldown) {
+                                    boolean bypassCooldown, boolean hitAllies) {
         Hit hit = context.extra(Hit.class);
         Entity self = context.hostEntity();
         // answering a hit this body TOOK: the other side is the one who swung, and the blame is ours
@@ -149,9 +151,10 @@ public final class CombatLibrary {
         if (bypassCooldown) {
             victim.invulnerableTime = 0;
         }
+        // on the body the hit struck, the attack's own Hit Allies counts too (TeamDamageGate)
         float actual = hit != null && hit.target() == victim
-                ? EsDamage.applyPoint(hit, baseDamage, blame, damageCauser, damageType)
-                : EsDamage.apply(victim, baseDamage, blame, damageCauser, damageType);
+                ? EsDamage.applyPoint(hit, baseDamage, blame, damageCauser, damageType, hitAllies)
+                : EsDamage.apply(victim, baseDamage, blame, damageCauser, damageType, hitAllies);
         if (actual > 0f && knockback > 0f && blame != null && victim instanceof LivingEntity living) {
             // vanilla's own direction: from the attacker to the victim, flattened
             living.knockback(knockback, blame.getX() - victim.getX(), blame.getZ() - victim.getZ());
@@ -170,6 +173,8 @@ public final class CombatLibrary {
      * @param eventInstigator  who is responsible; unwired, this body
      * @param damageCauser     what did it; unwired, the instigator
      * @param damageType       a registered damage type id; empty picks from the instigator
+     * @param hitAllies        hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets
+     *                         its members hurt each other
      * @return what got through
      */
     @ScriptCallable(keywords = {"hurt", "headshot"})
@@ -177,7 +182,7 @@ public final class CombatLibrary {
                                          @ScriptPin(defaultValue = "1") float baseDamage,
                                          @Nullable Vector3f hitFromDirection, @Nullable HitResult hitInfo,
                                          @Nullable Entity eventInstigator, @Nullable Entity damageCauser,
-                                         String damageType) {
+                                         String damageType, boolean hitAllies) {
         Entity victim = damagedActor != null ? damagedActor : hitInfo == null ? null : hitInfo.entity();
         if (victim == null || AbilityActivation.isClientRun(context)) {
             return 0f;   // nobody, or an ability's client run: its server run deals it
@@ -190,7 +195,7 @@ public final class CombatLibrary {
         Entity blame = eventInstigator != null ? eventInstigator : context.hostEntity();
         Vec3 from = hitFromDirection == null || hitFromDirection.lengthSquared() == 0f ? null
                 : new Vec3(hitFromDirection.x, hitFromDirection.y, hitFromDirection.z).normalize();
-        return EsDamage.applyPoint(victim, baseDamage, from, hitInfo, blame, damageCauser, damageType);
+        return EsDamage.applyPoint(victim, baseDamage, from, hitInfo, blame, damageCauser, damageType, hitAllies);
     }
 
     /**
@@ -213,6 +218,8 @@ public final class CombatLibrary {
      * @param doFullDamage            full damage everywhere in the radius
      * @param damagePreventionChannel what a wall has to block to shelter a victim — {@code es:visibility}, which every
      *                                block blocks; empty shelters nobody
+     * @param hitAllies               hurt the instigator's teammates too; off, they are left out unless the team lets
+     *                                its members hurt each other
      * @return the bodies it reached — Unreal answers only whether there were any
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
@@ -224,7 +231,7 @@ public final class CombatLibrary {
                                                  boolean doFullDamage,
                                                  @ScriptPin(kind = "collision_channel",
                                                          defaultValue = CollisionChannels.VISIBILITY_ID)
-                                                 String damagePreventionChannel) {
+                                                 String damagePreventionChannel, boolean hitAllies) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         // an ability's client run leaves it to its server run, without the "on a client" warning
@@ -233,7 +240,7 @@ public final class CombatLibrary {
         }
         return EsDamage.applyRadial(level, baseDamage, at, damageRadius, damageType,
                 ignoreActors == null ? List.of() : ignoreActors, damageCauser, instigatedBy, doFullDamage,
-                damagePreventionChannel);
+                damagePreventionChannel, hitAllies);
     }
 
     /**
@@ -252,6 +259,8 @@ public final class CombatLibrary {
      * @param damageCauser            what went off — left out of the blast
      * @param instigatedBy            who is responsible
      * @param damagePreventionChannel what a wall has to block to shelter a victim; empty shelters nobody
+     * @param hitAllies               hurt the instigator's teammates too; off, they are left out unless the team lets
+     *                                its members hurt each other
      * @return the bodies it reached
      */
     @ScriptCallable(keywords = {"explosion", "blast", "area"})
@@ -266,7 +275,7 @@ public final class CombatLibrary {
                                                             @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
                                                             @ScriptPin(kind = "collision_channel",
                                                                     defaultValue = CollisionChannels.VISIBILITY_ID)
-                                                            String damagePreventionChannel) {
+                                                            String damagePreventionChannel, boolean hitAllies) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         if (at == null || level == null || AbilityActivation.isClientRun(context)) {
@@ -274,7 +283,7 @@ public final class CombatLibrary {
         }
         return EsDamage.applyRadialWithFalloff(level, baseDamage, minimumDamage, at, damageInnerRadius,
                 damageOuterRadius, damageFalloff, damageType, ignoreActors == null ? List.of() : ignoreActors,
-                damageCauser, instigatedBy, damagePreventionChannel);
+                damageCauser, instigatedBy, damagePreventionChannel, hitAllies);
     }
 
     /**
@@ -606,9 +615,9 @@ public final class CombatLibrary {
 
     /**
      * Whether two bodies are on the same side, by the rule an attack's Hit Allies leaves out by
-     * ({@link AttackExclusion#allied}): the same scoreboard team, or a tamed animal and its owner — asked both ways round,
-     * because Minecraft's own answer is not symmetric. What an aura that helps only friends filters the bodies in it with
-     * (doc 41 §15 #12). Two bodies on no team are not.
+     * ({@link AttackExclusion#allied}): the same scoreboard team, a tamed animal and its owner, or two our teams make
+     * friends (Get Team Attitude Towards) — asked both ways round, because Minecraft's own answer is not symmetric. What
+     * an aura that helps only friends filters the bodies in it with (doc 41 §15 #12). Two bodies on no team are not.
      *
      * @param actor one of them
      * @param other the other

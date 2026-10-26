@@ -22,10 +22,12 @@ import org.jetbrains.annotations.Nullable;
  *                          Unreal's {@code DamageCauser}
  * @param vanilla           whether Minecraft's own aiming produced it — an arrow, a snowball, a player's
  *                          swing — rather than an attack of ours (doc 41 §6.3)
+ * @param hitsAllies        whether the attack was told to strike its attacker's teammates too — its Hit Allies: the
+ *                          damage its hits deal gets through to a teammate ({@code TeamDamageGate}, doc 52 §4.19.20)
  */
 public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name,
                          int windowId, int montageInstanceId, AttackActions actions, boolean authority,
-                         @Nullable Entity causer, boolean vanilla) {
+                         @Nullable Entity causer, boolean vanilla, boolean hitsAllies) {
 
     public AttackInfo {
         name = name == null ? "" : name;
@@ -35,7 +37,14 @@ public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance att
     /** An attack of ours: struck by the attacker itself. */
     public AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name, int windowId,
                       int montageInstanceId, AttackActions actions, boolean authority) {
-        this(attacker, attackerTree, name, windowId, montageInstanceId, actions, authority, attacker, false);
+        this(attacker, attackerTree, name, windowId, montageInstanceId, actions, authority, false);
+    }
+
+    /** An attack of ours, saying whether it strikes allies too. */
+    public AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance attackerTree, String name, int windowId,
+                      int montageInstanceId, AttackActions actions, boolean authority, boolean hitsAllies) {
+        this(attacker, attackerTree, name, windowId, montageInstanceId, actions, authority, attacker, false,
+                hitsAllies);
     }
 
     /**
@@ -44,6 +53,6 @@ public record AttackInfo(@Nullable Entity attacker, @Nullable PrefabInstance att
      */
     public static AttackInfo vanilla(@Nullable Entity attacker, Entity causer) {
         return new AttackInfo(attacker, null, "", 0, 0, new AttackActions(), !causer.level().isClientSide(),
-                causer, true);
+                causer, true, false);
     }
 }

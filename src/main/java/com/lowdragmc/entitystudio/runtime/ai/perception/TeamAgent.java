@@ -19,12 +19,15 @@ public interface TeamAgent {
     /** Its team, 0 to 254, or {@link #NO_TEAM}. */
     int teamId();
 
+    /** Moves it to team {@code teamId} — Unreal's {@code SetGenericTeamId}, which does nothing unless an agent says. */
+    default void setGenericTeamId(int teamId) {
+    }
+
     /**
      * How it takes {@code other} — Unreal's {@code GetTeamAttitudeTowards}: by {@link Teams#solve} between the two teams
-     * when {@code other} is on one, neutral when it is not.
+     * when {@code other} is on one (an agent's, or one it was put on — {@link Teams#hasTeam}), neutral when it is not.
      */
     default TeamAttitude attitudeTowards(Entity other) {
-        TeamAgent theirs = Teams.agentOf(other);
-        return theirs == null ? TeamAttitude.NEUTRAL : Teams.solve(teamId(), theirs.teamId());
+        return Teams.hasTeam(other) ? Teams.solve(teamId(), Teams.teamOf(other)) : TeamAttitude.NEUTRAL;
     }
 }

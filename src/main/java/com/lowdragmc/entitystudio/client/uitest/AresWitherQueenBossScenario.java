@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -543,9 +544,19 @@ public class AresWitherQueenBossScenario implements UIScenario {
             return two.size() == 2 && two.stream().allMatch(one -> horizontal(one.position(), her) < 4.0)
                     && horizontal(two.get(0).position(), two.get(1).position()) > 3.0;
         });
+        // ⭐ on her side (doc 52 §4.19.20): her blows leave them out and they leave her alone — by the turn's own graph,
+        // Set Generic Team Id to hers as each stands up
+        s.checkServer("⭐ on her side: her team, and allies to vanilla both ways", sc -> {
+            List<Entity> two = summoned(sc);
+            Entity boss = boss(sc);
+            sc.log("her team " + Teams.teamOf(boss) + ", theirs " + two.stream().map(Teams::teamOf).toList());
+            return two.size() == 2 && Teams.teamOf(boss) == AresWitherQueenBoss.TEAM
+                    && two.stream().allMatch(one -> Teams.teamOf(one) == AresWitherQueenBoss.TEAM
+                    && one.isAlliedTo(boss) && boss.isAlliedTo(one));
+        });
         s.waitMs(1_000).screenshot("36_her_turn");
-        // ⚠️ and taken away: what follows is hers — struck by her blade or her blast they turn on her, and at a fifth of
-        // her health two of them can end her before her ultimate is through (doc 52 §4.19.12, decision 4)
+        // ⚠️ and taken away: what follows is hers and the player's — two more blades on the player would make the
+        // timings below theirs
         s.server("her summons taken away", AresWitherQueenBossScenario::discardSummoned);
         s.timeoutMs(20_000).waitUntilServer("then phase two", sc -> states(boss(sc)).contains(AresWitherQueenBoss.PHASE_TWO));
         s.server("struck to a fifth", sc -> {

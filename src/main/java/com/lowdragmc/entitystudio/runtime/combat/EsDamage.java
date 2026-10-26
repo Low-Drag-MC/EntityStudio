@@ -94,11 +94,20 @@ public final class EsDamage {
      */
     public static float apply(Entity target, float amount, @Nullable Entity instigator, @Nullable Entity causer,
                               @Nullable String damageType) {
+        return apply(target, amount, instigator, causer, damageType, false);
+    }
+
+    /**
+     * The same, saying whether it hurts the instigator's teammates too ({@link EsDamageSource#hitsAllies()}) — refused
+     * otherwise, unless the team lets its members hurt each other ({@code TeamDamageGate}).
+     */
+    public static float apply(Entity target, float amount, @Nullable Entity instigator, @Nullable Entity causer,
+                              @Nullable String damageType, boolean hitsAllies) {
         if (target == null) {
             return 0f;
         }
         return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
-                .instigator(instigator).causer(causer == null ? instigator : causer).build());
+                .instigator(instigator).causer(causer == null ? instigator : causer).hitsAllies(hitsAllies).build());
     }
 
     /**
@@ -109,7 +118,15 @@ public final class EsDamage {
      */
     public static float applyPoint(Entity target, float amount, @Nullable Vec3 hitFromDirection, HitResult hitInfo,
                                    @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType) {
-        return point(target, amount, hitFromDirection, hitInfo, null, instigator, causer, damageType);
+        return applyPoint(target, amount, hitFromDirection, hitInfo, instigator, causer, damageType, false);
+    }
+
+    /** The same, saying whether it hurts the instigator's teammates too — see {@link #apply(Entity, float, Entity,
+     * Entity, String, boolean)}. */
+    public static float applyPoint(Entity target, float amount, @Nullable Vec3 hitFromDirection, HitResult hitInfo,
+                                   @Nullable Entity instigator, @Nullable Entity causer, @Nullable String damageType,
+                                   boolean hitsAllies) {
+        return point(target, amount, hitFromDirection, hitInfo, null, instigator, causer, damageType, hitsAllies);
     }
 
     /**
@@ -120,21 +137,30 @@ public final class EsDamage {
      */
     public static float applyPoint(Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer,
                                    @Nullable String damageType) {
+        return applyPoint(hit, amount, instigator, causer, damageType, false);
+    }
+
+    /**
+     * The same, saying whether it hurts the instigator's teammates too — on top of the attack's own Hit Allies, which
+     * the hit carries ({@code TeamDamageGate}).
+     */
+    public static float applyPoint(Hit hit, float amount, @Nullable Entity instigator, @Nullable Entity causer,
+                                   @Nullable String damageType, boolean hitsAllies) {
         Entity blame = instigator == null ? hit.attacker() : instigator;
         return point(hit.target(), amount, travel(hit.result(), hit.attacker()), hit.result(), hit.attack(),
-                blame, causer, damageType);
+                blame, causer, damageType, hitsAllies);
     }
 
     private static float point(@Nullable Entity target, float amount, @Nullable Vec3 direction, HitResult hitInfo,
                                @Nullable AttackInfo attack, @Nullable Entity instigator, @Nullable Entity causer,
-                               @Nullable String damageType) {
+                               @Nullable String damageType, boolean hitsAllies) {
         if (target == null) {
             return 0f;
         }
         return deal(target, amount, EsDamageSource.builder(type(target.level(), instigator, damageType))
                 .instigator(instigator).causer(causer == null ? instigator : causer)
                 .hit(hitInfo, direction == null ? travel(hitInfo, instigator) : direction)
-                .attack(attack).build());
+                .attack(attack).hitsAllies(hitsAllies).build());
     }
 
     /**
@@ -145,9 +171,18 @@ public final class EsDamage {
                                            @Nullable String damageType, Collection<? extends Entity> ignore,
                                            @Nullable Entity causer, @Nullable Entity instigator, boolean fullDamage,
                                            @Nullable String preventionChannel) {
+        return applyRadial(level, baseDamage, origin, radius, damageType, ignore, causer, instigator, fullDamage,
+                preventionChannel, false);
+    }
+
+    /** The same, saying whether it hurts the instigator's teammates too — see {@link #applyRadialWithFalloff}. */
+    public static List<Entity> applyRadial(Level level, float baseDamage, Vec3 origin, float radius,
+                                           @Nullable String damageType, Collection<? extends Entity> ignore,
+                                           @Nullable Entity causer, @Nullable Entity instigator, boolean fullDamage,
+                                           @Nullable String preventionChannel, boolean hitsAllies) {
         // GameplayStatics.cpp:721–725, word for word
         return applyRadialWithFalloff(level, baseDamage, 0f, origin, 0f, radius, fullDamage ? 0f : 1f, damageType,
-                ignore, causer, instigator, preventionChannel);
+                ignore, causer, instigator, preventionChannel, hitsAllies);
     }
 
     /**
@@ -162,6 +197,9 @@ public final class EsDamage {
      *       Unreal's falloff ({@link RadialDamage.Params#damageAt}).</li>
      * </ol>
      *
+     * <p>⭐ The instigator's teammates are left out as an entity that cannot be damaged is, unless {@code hitsAllies} or
+     * the team lets its members hurt each other ({@code Teams.canCauseDamage}, doc 52 §4.19.20).
+     *
      * @return every entity the blast reached and could damage — Unreal answers only whether there was one
      */
     public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
@@ -170,6 +208,17 @@ public final class EsDamage {
                                                       Collection<? extends Entity> ignore,
                                                       @Nullable Entity causer, @Nullable Entity instigator,
                                                       @Nullable String preventionChannel) {
+        return applyRadialWithFalloff(level, baseDamage, minimumDamage, origin, innerRadius, outerRadius, falloff,
+                damageType, ignore, causer, instigator, preventionChannel, false);
+    }
+
+    /** The same, saying whether it hurts the instigator's teammates too. */
+    public static List<Entity> applyRadialWithFalloff(Level level, float baseDamage, float minimumDamage, Vec3 origin,
+                                                      float innerRadius, float outerRadius, float falloff,
+                                                      @Nullable String damageType,
+                                                      Collection<? extends Entity> ignore,
+                                                      @Nullable Entity causer, @Nullable Entity instigator,
+                                                      @Nullable String preventionChannel, boolean hitsAllies) {
         if (level == null || origin == null || outerRadius <= 0f) {
             return List.of();
         }
@@ -201,10 +250,11 @@ public final class EsDamage {
             RadialDamage radial = new RadialDamage(origin, params, hits);
             Entity victim = each.getKey();
             EsDamageSource source = EsDamageSource.builder(type(level, instigator, damageType))
-                    .instigator(instigator).causer(causer).at(origin).radial(radial).build();
+                    .instigator(instigator).causer(causer).at(origin).radial(radial).hitsAllies(hitsAllies).build();
             // Unreal leaves out an actor that cannot be damaged (CanBeDamaged, GameplayStatics.cpp:746);
-            // Minecraft's word for it is per source — a creative player, an invulnerable mob, fire on the fireproof
-            if (victim.isInvulnerableTo(source)) {
+            // Minecraft's word for it is per source — a creative player, an invulnerable mob, fire on the fireproof —
+            // and a teammate is one this blast may not damage
+            if (victim.isInvulnerableTo(source) || TeamDamageGate.refuses(source, victim)) {
                 continue;
             }
             deal(victim, params.damageAt(radial.distance()), source);

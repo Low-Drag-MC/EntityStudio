@@ -284,7 +284,8 @@ public final class Attacks {
             AttackWindow.Query query = new LevelSweepQuery(attacker.level(),
                     channel.isEmpty() ? CollisionChannels.ATTACK_ID : channel, rules.onlyObjectTypeIds(),
                     new AttackExclusion(attacker, rules.hitSelf, rules.hitVehicle, rules.hitAllies));
-            AttackInfo info = new AttackInfo(attacker, tree, name, windowId, montageInstanceId, actions, decides);
+            AttackInfo info = new AttackInfo(attacker, tree, name, windowId, montageInstanceId, actions, decides,
+                    rules.hitAllies);
             AttackWindow window = new AttackWindow(sources, query, to, info, rules);
             for (ColliderComponent volume : carried) {
                 window.own(volume);

@@ -59,8 +59,8 @@ public final class KeptHit {
     /** The attack's half, when an attack of ours made the hit. */
     private record Attack(int attackerId, WeakReference<PrefabInstance> attackerTree, String name, int windowId,
                           int montageInstanceId, AttackActions actions, boolean authority, int causerId,
-                          boolean vanilla, WeakReference<ColliderComponent> source, String sourceBone,
-                          float fraction, boolean firstHitOnTarget, boolean reported) {
+                          boolean vanilla, boolean hitsAllies, WeakReference<ColliderComponent> source,
+                          String sourceBone, float fraction, boolean firstHitOnTarget, boolean reported) {
     }
 
     private KeptHit(HitResult result, @Nullable Attack attack) {
@@ -100,8 +100,8 @@ public final class KeptHit {
         return new KeptHit(hit.result(), new Attack(attacker == null ? 0 : attacker.getId(),
                 new WeakReference<>(info.attackerTree()), info.name(), info.windowId(), info.montageInstanceId(),
                 info.actions(), info.authority(), causer == null ? 0 : causer.getId(), info.vanilla(),
-                new WeakReference<>(hit.source()), hit.sourceBone(), hit.fraction(), hit.firstHitOnTarget(),
-                hit.reported()));
+                info.hitsAllies(), new WeakReference<>(hit.source()), hit.sourceBone(), hit.fraction(),
+                hit.firstHitOnTarget(), hit.reported()));
     }
 
     // ---- what was kept ----
@@ -191,7 +191,8 @@ public final class KeptHit {
         Entity causer = level == null || attack.causerId() == 0 ? null : level.getEntity(attack.causerId());
         PrefabInstance tree = attacker == null ? null : attack.attackerTree().get();
         AttackInfo info = new AttackInfo(attacker, tree, attack.name(), attack.windowId(),
-                attack.montageInstanceId(), attack.actions(), attack.authority(), causer, attack.vanilla());
+                attack.montageInstanceId(), attack.actions(), attack.authority(), causer, attack.vanilla(),
+                attack.hitsAllies());
         return new Hit(result(level), info, live(attack.source(), attacker), attack.sourceBone(), attack.fraction(),
                 attack.firstHitOnTarget(), attack.reported());
     }

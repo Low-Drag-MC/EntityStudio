@@ -73,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplay
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
@@ -204,8 +205,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * evaluator finding the target — Unreal's project Blueprint StateTree nodes.
  *
  * <p>⚠️ Not hers yet (the third batch, doc 52 §4.19): the dodge, the block and the parry, circling, whom she goes for
- * among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody, nor a team
- * with her summons (doc 15, the not-this-round list).
+ * among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody.
+ *
+ * <p>Her summons are on her side ({@link #TEAM}, doc 52 §4.19.20): her blows leave them out, and they leave her alone.
  */
 public final class AresWitherQueenBoss {
 
@@ -249,6 +251,11 @@ public final class AresWitherQueenBoss {
     static final float SUMMON_AT = 0.82f;
     /** How far to either side of her each one stands up, blocks. */
     static final float SUMMON_ASIDE = 2.5f;
+    /**
+     * Her side (her AI controller's Team ID), which her summons are put on as they stand up: none of her blows hurts
+     * them, and they neither pick her as a target nor turn on her (doc 52 §4.19.20). Any team but 255, which is none.
+     */
+    public static final int TEAM = 1;
     /** Held once she has turned to phase two, for good: she summons once, and wakes into phase two after. */
     public static final String TURNED = "state.ares.boss.turned";
     /** Her health share at and below which she turns to phase two — breaking off whatever she is doing. */
@@ -678,7 +685,9 @@ public final class AresWitherQueenBoss {
     /**
      * Her turn to phase two: Play Montage And Wait — skill B's cast — and End Ability as it lets go; at its swipe
      * ({@link #SUMMON}), on the server, a wither skeleton stood up {@link #SUMMON_ASIDE} blocks to each side of her
-     * (KilaGraph's Spawn Entity, the type by its id) — Minecraft's own, which fight the player as they would anyway.
+     * (KilaGraph's Spawn Entity, the type by its id) — Minecraft's own, which fight the player as they would anyway —
+     * and put on her side (Set Generic Team Id, to her own Get Generic Team Id), so that the two of them and she leave
+     * each other alone.
      */
     private static CompoundTag turnGraph(String montageRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -700,11 +709,13 @@ public final class AresWitherQueenBoss {
         NodeModel aside = addNode(model, VectorNodes.Scale.class, at(1200, 1150));
         wire(model, right, MemberNodes.RESULT, aside, "in");
         setInputConstant(aside, "scale", SUMMON_ASIDE);
+        // her side, unwired: her own
+        NodeModel side = addFunction(model, Teams.class, "getGenericTeamId", at(960, 1300));
         NodeModel after = server;
         String port = "authority";
         float x = 1440;
-        for (Class<? extends Node> side : List.of(VectorNodes.Add.class, VectorNodes.Subtract.class)) {
-            NodeModel spot = addNode(model, side, at(x, 1000));
+        for (Class<? extends Node> way : List.of(VectorNodes.Add.class, VectorNodes.Subtract.class)) {
+            NodeModel spot = addNode(model, way, at(x, 1000));
             wire(model, here, MemberNodes.RESULT, spot, "a");
             wire(model, aside, "out", spot, "b");
             NodeModel block = addNode(model, BlockPosNodes.FromVector.class, at(x + 240, 1000));
@@ -714,9 +725,13 @@ public final class AresWitherQueenBoss {
             wire(model, skeleton, "out", spawn, "type");
             wire(model, block, "out", spawn, "pos");
             wire(model, after, port, spawn, "trigger");
-            after = spawn;
+            NodeModel ours = addFunction(model, Teams.class, "setGenericTeamId", at(x + 720, 400));
+            wire(model, spawn, "entity", ours, "actor");
+            wire(model, side, MemberNodes.RESULT, ours, "teamId");
+            wire(model, spawn, "next", ours, "trigger");
+            after = ours;
             port = "next";
-            x += 720;
+            x += 960;
         }
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1711,11 +1726,13 @@ public final class AresWitherQueenBoss {
     // ---- her prefab ----
 
     /**
-     * <b>What steers her</b>, added after her mover: an AI controller, path following, a nav mover, her perception, her
-     * tree ({@code treeRef}) and her bar.
+     * <b>What steers her</b>, added after her mover: an AI controller on her side ({@link #TEAM}), path following, a nav
+     * mover, her perception, her tree ({@code treeRef}) and her bar.
      */
     public static void addBrain(ESObject root, String treeRef) {
-        root.addComponent(new AIControllerComponent());
+        AIControllerComponent controller = new AIControllerComponent();
+        controller.setGenericTeamId(TEAM);
+        root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
         root.addComponent(new NavMoverComponent());
         root.addComponent(perception());

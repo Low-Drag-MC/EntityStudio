@@ -60,6 +60,7 @@ public class EsDamageSource extends DamageSource {
     private final RadialDamage radial;
     private final boolean computed;
     private final boolean shoveSaid;
+    private final boolean hitsAllies;
     /** What got through the last time this was dealt — {@link EsDamage#deal} reads it back. */
     private float dealt;
 
@@ -73,6 +74,7 @@ public class EsDamageSource extends DamageSource {
         this.radial = builder.radial;
         this.computed = builder.computed;
         this.shoveSaid = builder.shoveSaid;
+        this.hitsAllies = builder.hitsAllies;
     }
 
     /**
@@ -140,6 +142,14 @@ public class EsDamageSource extends DamageSource {
         return shoveSaid;
     }
 
+    /**
+     * <b>Whether this blow was meant to hurt allies too</b> — a damage node's Hit Allies: it gets through to somebody on
+     * the instigator's own team even while the team keeps friendly fire off ({@code TeamDamageGate}).
+     */
+    public boolean hitsAllies() {
+        return hitsAllies;
+    }
+
     public float dealt() {
         return dealt;
     }
@@ -184,6 +194,7 @@ public class EsDamageSource extends DamageSource {
         private RadialDamage radial;
         private boolean computed;
         private boolean shoveSaid;
+        private boolean hitsAllies;
 
         private Builder(Holder<DamageType> type) {
             this.type = type;
@@ -249,6 +260,12 @@ public class EsDamageSource extends DamageSource {
         /** See {@link EsDamageSource#shoveSaid()}. */
         public Builder shoveSaid(boolean shoveSaid) {
             this.shoveSaid = shoveSaid;
+            return this;
+        }
+
+        /** See {@link EsDamageSource#hitsAllies()}. */
+        public Builder hitsAllies(boolean hitsAllies) {
+            this.hitsAllies = hitsAllies;
             return this;
         }
 
