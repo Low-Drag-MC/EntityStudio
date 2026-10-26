@@ -14,7 +14,7 @@ import java.util.Set;
  *
  * <p>The senses on are taken when it comes and each time it is told to refresh
  * ({@link AIPerceptionComponent#requestStimuliListenerUpdate}), as Unreal's are; a sense reads them from here, not from
- * the component. Its team is asked each time ({@link #teamId}).
+ * the component. Its team is asked each time ({@link #team}).
  */
 public final class PerceptionListener {
 
@@ -57,10 +57,10 @@ public final class PerceptionListener {
     /**
      * Its team, asked of its body each time. ⚠️ Not the one taken when it came, as Unreal's: a perception starts
      * listening as its tree is mounted, before the controller beside it can be found, and would be on no team for good;
-     * a team changed afterwards reaches it either way ({@code AIControllerComponent.setGenericTeamId}).
+     * a team changed afterwards reaches it either way ({@code AIControllerComponent.setTeam}).
      */
-    public int teamId() {
-        return component.teamId();
+    public com.lowdragmc.entitystudio.core.tags.GameplayTag team() {
+        return component.team();
     }
 
     /** Whether it has {@code sense} on. */
@@ -84,7 +84,7 @@ public final class PerceptionListener {
         }
     }
 
-    /** Takes its senses on — Unreal's {@code UpdateListenerProperties}; its team is asked each time ({@link #teamId}). */
+    /** Takes its senses on — Unreal's {@code UpdateListenerProperties}; its team is asked each time ({@link #team}). */
     void updateProperties() {
         senses.clear();
         senses.addAll(component.enabledSenses());

@@ -85,16 +85,18 @@ public final class ESAttachments {
 
     /**
      * The team of an entity that has no team agent of its own to answer for it — a vanilla mob, a player
-     * ({@code Teams.setGenericTeamId}). Saved with it, so a summoned mob is on its summoner's side after a reload too;
+     * ({@code Teams.setTeam}), as the team's tag. Saved with it, so a summoned mob is on its summoner's side after a reload too;
      * {@code copyOnDeath}, which also carries it across a mob's conversion (a zombie drowned) and a player's respawn.
      * Sent, so that a client's own sweep — its sparks — and a graph asking on it leave the same bodies out as the server
      * (Lyra replicates its team ids for the same reason).
      */
-    public static final Supplier<AttachmentType<Integer>> TEAM = TYPES.register("team",
-            () -> AttachmentType.builder(() -> com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent.NO_TEAM)
-                    .serialize(com.mojang.serialization.Codec.INT,
-                            team -> team != com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent.NO_TEAM)
-                    .sync(ByteBufCodecs.VAR_INT)
+    public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.core.tags.GameplayTag>> TEAM =
+            TYPES.register("team", () -> AttachmentType
+                    .builder(() -> com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent.NO_TEAM)
+                    .serialize(com.lowdragmc.entitystudio.core.tags.GameplayTag.CODEC,
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag::isValid)
+                    .sync(ByteBufCodecs.STRING_UTF8.map(com.lowdragmc.entitystudio.core.tags.GameplayTag::of,
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag::name))
                     .copyOnDeath()
                     .build());
 

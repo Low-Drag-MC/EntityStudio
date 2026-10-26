@@ -45,7 +45,7 @@ public final class TeamSense extends AISense {
                 continue;
             }
             for (TeamStimulusEvent event : told) {
-                if (listener.teamId() != event.teamId() || event.enemy().isRemoved()
+                if (!listener.team().equals(event.team()) || event.enemy().isRemoved()
                         || event.broadcastLocation().distanceToSqr(listener.location()) > event.range() * event.range()) {
                     continue;
                 }

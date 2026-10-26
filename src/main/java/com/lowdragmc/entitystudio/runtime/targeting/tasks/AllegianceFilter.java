@@ -10,7 +10,8 @@ import net.minecraft.world.entity.Entity;
 /**
  * <b>Keeps foes, or friends</b> — ours; Unreal has no notion of sides in the engine and leaves this to a
  * Blueprint filter. "Allied" is Minecraft's own answer, asked both ways round, as an attack's
- * {@code Hit Allies} asks it ({@link AttackExclusion#allied}): a scoreboard team, a tamed animal and its owner.
+ * {@code Hit Allies} asks it ({@link AttackExclusion#allied}): two bodies on teams of ours that are friends — where both
+ * are on one, that is the whole answer — else a scoreboard team, a tamed animal and its owner.
  *
  * <p>The source itself is never kept, either way — it is neither its own foe nor its own ally. A search with
  * no source keeps everyone for {@link Keep#NOT_ALLIED} and no one for {@link Keep#ALLIED}.

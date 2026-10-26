@@ -88,6 +88,8 @@ public class EntityStudio {
                     // collision settings table in the library, which may add to both (doc 41 §3.6).
                     com.lowdragmc.entitystudio.core.collision.CollisionProfiles.bootstrap();
                     com.lowdragmc.entitystudio.runtime.collision.CollisionSettingsTables.load();
+                    // and every team settings table: how teams take each other, and their friendly fire
+                    com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettingsTables.load();
                     // And the notify types both sides have — not for a wire, for the asset files: a
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.

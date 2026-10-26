@@ -87,7 +87,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 public final class PerceptionExample {
 
     /** The watchers' team: friends to each other — neither goes after the other — and told each other's news. */
-    public static final int TEAM = 1;
+    public static final String TEAM = "team.watchers";
     /** How far round a watcher tells its team what it saw, blocks. */
     public static final float TEAM_RANGE = 20f;
     /** How far it sees a player it has not seen yet, blocks — the user's 200. */
@@ -141,8 +141,11 @@ public final class PerceptionExample {
      */
     public static void addBrain(ESObject root, String scriptRef, String treeRef) {
         root.addComponent(new CharacterMovementComponent());
+        // declared, so the Inspector's picker offers it
+        com.lowdragmc.entitystudio.core.tags.GameplayTags.define(TEAM, "The watchers: friends to each other, and told "
+                + "each other's news", "example:watcher");
         AIControllerComponent controller = new AIControllerComponent();
-        controller.setGenericTeamId(TEAM);
+        controller.setTeam(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TEAM));
         root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
         root.addComponent(new NavMoverComponent());

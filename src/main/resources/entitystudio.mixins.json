@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AbstractArrowMixin",
+    "AbstractIllagerMixin",
     "BlockStateNavMixin",
     "ChunkMapNavMixin",
     "EntityInvoker",
@@ -21,6 +22,7 @@
     "ProjectileUtilMixin",
     "ServerInteractReachMixin",
     "ServerLevelPartsAccessor",
+    "TamableAnimalMixin",
     "ThrowableProjectileMixin",
     "TrapDoorBlockAccessor"
   ],

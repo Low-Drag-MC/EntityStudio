@@ -545,13 +545,14 @@ public class AresWitherQueenBossScenario implements UIScenario {
                     && horizontal(two.get(0).position(), two.get(1).position()) > 3.0;
         });
         // ⭐ on her side (doc 52 §4.19.20): her blows leave them out and they leave her alone — by the turn's own graph,
-        // Set Generic Team Id to hers as each stands up
+        // Set Team to hers as each stands up
         s.checkServer("⭐ on her side: her team, and allies to vanilla both ways", sc -> {
             List<Entity> two = summoned(sc);
             Entity boss = boss(sc);
+            GameplayTag hers = GameplayTag.of(AresWitherQueenBoss.TEAM);
             sc.log("her team " + Teams.teamOf(boss) + ", theirs " + two.stream().map(Teams::teamOf).toList());
-            return two.size() == 2 && Teams.teamOf(boss) == AresWitherQueenBoss.TEAM
-                    && two.stream().allMatch(one -> Teams.teamOf(one) == AresWitherQueenBoss.TEAM
+            return two.size() == 2 && Teams.teamOf(boss) == hers
+                    && two.stream().allMatch(one -> Teams.teamOf(one) == hers
                     && one.isAlliedTo(boss) && boss.isAlliedTo(one));
         });
         s.waitMs(1_000).screenshot("36_her_turn");

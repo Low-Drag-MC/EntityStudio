@@ -58,9 +58,9 @@ public final class AttackExclusion {
     /**
      * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed
      * animal and its owner ({@code Entity.isAlliedTo}, overridden only by {@code TamableAnimal},
-     * {@code AbstractIllager} and {@code Evoker}) — and two bodies our teams make friends, which that question answers
-     * for too ({@code EntityMixin}, {@link Teams#friendsByTeam}). Two entities on no team are not allied, so nothing is
-     * excluded by this unless somebody said so.
+     * {@code AbstractIllager} and {@code Evoker}) — and, where both are on a team of ours, our teams' answer alone, which
+     * that question gives too ({@code EntityMixin}, {@link Teams#alliedByTeams}). Two entities on no team are not allied,
+     * so nothing is excluded by this unless somebody said so.
      *
      * <p>⚠️ Asked <b>both ways round</b>, because vanilla's is not symmetric: a wolf answers that it
      * is allied to its owner, while the owner — a player with no team — answers that it is not

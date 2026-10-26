@@ -224,8 +224,8 @@ public final class PerceptionGameTest {
                     helper.assertFalse(eyes.sees(friend.body), "a friend is not an enemy");
                     helper.assertFalse(eyes.sees(watchingFriend.body), "nor one that perceives");
                     helper.assertFalse(eyes.sees(pig), "a pig on no team is neutral");
-                    friend.controller.setGenericTeamId(3);
-                    watchingFriend.controller.setGenericTeamId(2);
+                    friend.controller.setTeam(Perceiver.team(3));
+                    watchingFriend.controller.setTeam(Perceiver.team(2));
                 })
                 .thenIdle(10)
                 .thenExecute(() -> {
@@ -701,8 +701,8 @@ public final class PerceptionGameTest {
                     HearingSenseConfig hearing = (HearingSenseConfig) body.perception.senseConfig(AISenses.HEARING);
                     helper.assertTrue(hearing != null && hearing.hearingRange == 9f && !hearing.detectNeutrals,
                             "the hearing config's");
-                    helper.assertTrue(body.controller.getGenericTeamId() == 7 && body.perception.teamId() == 7,
-                            "team 7");
+                    helper.assertTrue(body.controller.getTeam() == Perceiver.team(7)
+                            && body.perception.team() == Perceiver.team(7), "team 7");
                     helper.assertTrue(body.perception.isSenseEnabled(AISenses.SIGHT)
                             && !body.perception.isSenseEnabled(AISenses.DAMAGE), "sight on, no damage config");
                 })
@@ -756,6 +756,12 @@ public final class PerceptionGameTest {
 
     /** A body with an AI controller on {@code team} and an AI perception of {@code senses}, looking {@code yaw}. */
     private static final class Perceiver {
+
+        /** Test team {@code n}: {@code team.test.<n>} — teams are tags, and these tests only tell them apart. */
+        static com.lowdragmc.entitystudio.core.tags.GameplayTag team(int n) {
+            return com.lowdragmc.entitystudio.core.tags.GameplayTag.of("team.test." + n);
+        }
+
         final StudioLivingEntity body;
         final AIControllerComponent controller;
         final AIPerceptionComponent perception;
@@ -770,7 +776,13 @@ public final class PerceptionGameTest {
             perception.onTargetPerceptionForgotten().add(gone -> forgotten.add(gone.actor()));
         }
 
+        /** On test team {@code team} ({@link #team}). */
         static Perceiver at(GameTestHelper helper, double x, double z, float yaw, int team, AISenseConfig... senses) {
+            return at(helper, x, z, yaw, team(team), senses);
+        }
+
+        static Perceiver at(GameTestHelper helper, double x, double z, float yaw,
+                            com.lowdragmc.entitystudio.core.tags.GameplayTag team, AISenseConfig... senses) {
             StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(),
                     new BlockPos((int) Math.floor(x), DECK + 1, (int) Math.floor(z)));
             Vec3 at = helper.absoluteVec(new Vec3(x + 0.5, DECK + 1, z + 0.5));
@@ -780,7 +792,7 @@ public final class PerceptionGameTest {
             MoverPrefabs.giveBody(body, () -> {
                 ESObject root = new ESObject("Perceiver");
                 AIControllerComponent controller = new AIControllerComponent();
-                controller.setGenericTeamId(team);
+                controller.setTeam(team);
                 root.addComponent(controller);
                 AIPerceptionComponent perception = new AIPerceptionComponent();
                 for (AISenseConfig sense : senses) {

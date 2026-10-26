@@ -88,6 +88,21 @@ public abstract class LivingEntityMixin {
     }
 
     /**
+     * <b>A teammate is no one to attack</b> (doc 52 §4.19.20) — Minecraft's own "can this one attack that one", which a
+     * goal asks of the target it already has every tick ({@code TargetGoal.canContinueToUse}) and a brain's fight asks
+     * before it keeps swinging ({@code StopAttackingIfTargetInvalid}). Vanilla's own check there is its scoreboard team
+     * alone, so a mob already after a body that joined its side kept after it — every blow refused. Choosing a target
+     * asks this too, ahead of the allies question ({@code TargetingConditions.test}).
+     */
+    @Inject(method = "canAttack(Lnet/minecraft/world/entity/LivingEntity;)Z", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$noTeammateToAttack(LivingEntity target,
+                                                 org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        if (com.lowdragmc.entitystudio.runtime.ai.perception.Teams.friendsByTeam((LivingEntity) (Object) this, target)) {
+            callback.setReturnValue(false);
+        }
+    }
+
+    /**
      * <b>A driven body's stride is its mover's to step</b>, after it has moved the body — see the
      * class javadoc. Every vanilla call reaches here before the move and would feed the limbs a
      * stride of nothing, and a second one each tick besides.

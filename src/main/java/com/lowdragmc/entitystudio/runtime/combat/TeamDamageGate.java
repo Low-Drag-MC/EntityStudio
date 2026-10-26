@@ -8,7 +8,6 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
  * <b>Damage between teammates refused, wherever it came from</b> — Lyra's damage execution asking
@@ -24,7 +23,8 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
  *   <li>a blow that said it hurts allies — a damage node's Hit Allies ({@link EsDamageSource#hitsAllies()});</li>
  *   <li>the damage of an attack's hit when the attack was told to strike allies — its Hit Allies
  *       ({@link AttackInfo#hitsAllies()}), which the effects it applied keep with the hit;</li>
- *   <li>everything on a team that lets its members hurt each other ({@link Teams#setFriendlyFire}).</li>
+ *   <li>everything on a team that lets its members hurt each other (a team settings table's Friendly Fire, or
+ *       {@link Teams#setFriendlyFire}).</li>
  * </ul>
  *
  * <p>⚠️ Asked of whoever the damage is <b>blamed on</b> ({@code DamageSource.getEntity()}), not of who swung: an attack's
@@ -53,10 +53,5 @@ public final class TeamDamageGate {
             return false;
         }
         return !Teams.canCauseDamage(source.getEntity(), victim);
-    }
-
-    @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) {
-        Teams.resetFriendlyFire();
     }
 }

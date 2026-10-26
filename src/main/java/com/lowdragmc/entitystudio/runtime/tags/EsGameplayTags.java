@@ -10,7 +10,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
  * <p>Few, on purpose. What is here is the roots a picker opens on, so the convention is visible
  * before an author has written a table — {@code ability.*} for what a thing can do, {@code state.*}
  * for what it is, {@code cooldown.*}, {@code event.*}, {@code cue.*}, {@code data.*} for the tags
- * Set By Caller numbers are passed under, {@code input.*} for the bindings — and the handful of tags framework code reads
+ * Set By Caller numbers are passed under, {@code input.*} for the bindings, {@code team.*} for the sides — and the
+ * handful of tags framework code reads
  * or writes itself. Everything a game names is a table's business ({@code es_tags} assets), not
  * this class's; an add-on declares its own the same way from its own constructor.
  *
@@ -30,6 +31,8 @@ public final class EsGameplayTags {
     public static final GameplayTag DATA = GameplayTag.of("data");
     public static final GameplayTag INPUT = GameplayTag.of("input");
     public static final GameplayTag EFFECT = GameplayTag.of("effect");
+    /** The root a team's tag sits under — what Set Team puts a body on (doc 52 §4.19.21). */
+    public static final GameplayTag TEAM = GameplayTag.of("team");
 
     /** Held by a body whose health reached zero, from the moment it died (doc 52 §4.18.7). */
     public static final GameplayTag STATE_DEAD = GameplayTag.of("state.dead");
@@ -59,6 +62,8 @@ public final class EsGameplayTags {
         GameplayTags.define(DATA.name(), "The tag a number is passed into an effect under (SetByCaller)", SOURCE);
         GameplayTags.define(INPUT.name(), "An input binding an ability activates from", SOURCE);
         GameplayTags.define(EFFECT.name(), "What an effect is — for immunity, removal and stacking queries", SOURCE);
+        GameplayTags.define(TEAM.name(), "A side — what Set Team puts a body on; how sides take each other is a team "
+                + "settings table's", SOURCE);
         GameplayTags.define(STATE_DEAD.name(), "Health reached zero", SOURCE);
         GameplayTags.define(STATE_DYING.name(), "Dead and still dying — the body stays until this goes", SOURCE);
         GameplayTags.define(EVENT_DEATH.name(), "This body died — instigator the killer, magnitude the killing blow", SOURCE);

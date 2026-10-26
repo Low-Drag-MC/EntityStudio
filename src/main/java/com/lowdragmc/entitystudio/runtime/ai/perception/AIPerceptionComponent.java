@@ -196,7 +196,7 @@ public class AIPerceptionComponent extends ESComponent {
     // ---- who it is ----
 
     /** Its body's team ({@link Teams#teamOf}). */
-    public int teamId() {
+    public com.lowdragmc.entitystudio.core.tags.GameplayTag team() {
         return Teams.teamOf(hostEntity());
     }
 

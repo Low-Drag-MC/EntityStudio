@@ -225,7 +225,15 @@ public final class VanillaHits {
         dispatch(met, owner != null ? owner : projectile, projectile);
     }
 
+    /**
+     * ⚠️ Not on a teammate the blow may not hurt (doc 52 §4.19.21): its damage is refused at the door
+     * ({@code TeamDamageGate}), and a hit told first would have its hit reactions play for a blow that did nothing — the
+     * leaving out an attack of ours does in its sweep ({@code AttackExclusion}).
+     */
     private static void dispatch(HitResult met, Entity attacker, Entity causer) {
+        if (!com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage(attacker, met.entity())) {
+            return;
+        }
         HitEvents.dispatch(new Hit(met, AttackInfo.vanilla(attacker, causer), null, "", met.time(), true));
     }
 

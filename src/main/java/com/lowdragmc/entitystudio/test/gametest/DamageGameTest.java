@@ -174,6 +174,11 @@ public final class DamageGameTest {
      * @return what the pig lost
      */
     private static float shoot(Pig pig, ColliderComponent part) {
+        return shoot(null, pig, part);
+    }
+
+    /** The same, shot by {@code owner} — whom the arrow's damage and its hit are blamed on. */
+    private static float shoot(@Nullable Entity owner, Pig pig, ColliderComponent part) {
         float before = pig.getHealth();
         Vec3 at = part.worldPositionAbsolute();
         // ⚠️ The way in cleared first: scenes are one-block templates laid a few blocks apart, each walled
@@ -186,6 +191,9 @@ public final class DamageGameTest {
             }
         }
         Arrow arrow = new Arrow(pig.level(), at.x, at.y, at.z - 1.0, new ItemStack(Items.ARROW), null);
+        if (owner != null) {
+            arrow.setOwner(owner);
+        }
         arrow.setDeltaMovement(0.0, 0.0, 1.5);
         for (int i = 0; i < 4 && !arrow.isRemoved(); i++) {
             arrow.tick();
@@ -268,8 +276,9 @@ public final class DamageGameTest {
         Attacker attacker = attacker(helper, new BlockPos(3, 2, 5));
         Victim mate = victim(helper, new BlockPos(1, 2, 2), null);
         Pig wave = withPlayerHealth(pig(helper, new BlockPos(5, 2, 2)));
-        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setGenericTeamId(attacker.pig(), 212);
-        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setGenericTeamId(mate.pig(), 212);
+        GameplayTag team = GameplayTag.of("team.test.blade");
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(attacker.pig(), team);
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(mate.pig(), team);
 
         assertEq(helper, "⭐ an attack that does not strike allies: its effect does nothing to a teammate", 0f,
                 strike(attacker, mate.pig(), mate.chest(), false), EPS);
@@ -397,6 +406,44 @@ public final class DamageGameTest {
         }
         assertTrue(helper, "a chest that blocks blades blocks the swing: " + taken,
                 taken.size() == 1 && taken.get(0).blocked());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A vanilla arrow from a teammate is no hit</b> (doc 52 §4.19.21): its damage is refused at the door, and no On
+     * Take Hit goes out ahead of that for a blow that does nothing — the leaving out an attack of ours does in its sweep.
+     * From another team, the same arrow is a hit.
+     *
+     * <p>⚠️ A pig shoots it, not a player: a mock player cannot carry a team — the team is sent to clients, and a mock's
+     * connection refuses NeoForge's attachment message — so a player's swing is not tested here; it is the same
+     * {@code VanillaHits.dispatch}.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVanillaArrowFromATeammateIsNoHit(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        buildFloor(helper);
+        Victim victim = victim(helper, new BlockPos(3, 2, 4), null);
+        Pig shooter = withPlayerHealth(pig(helper, new BlockPos(5, 2, 1)));
+        GameplayTag team = GameplayTag.of("team.test.arrow");
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(shooter, team);
+        com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(victim.pig(), team);
+        List<Hit> taken = new ArrayList<>();
+        var told = Body.of(victim.pig()).onTakeHit(taken::add);
+        try {
+            assertEq(helper, "⭐ a teammate's arrow: nothing lost", 0f, shoot(shooter, victim.pig(), victim.chest()), EPS);
+            assertEq(helper, "and no hit taken", 0, taken.size());
+            com.lowdragmc.entitystudio.runtime.ai.perception.Teams.setTeam(victim.pig(),
+                    GameplayTag.of("team.test.arrow_other"));
+            victim.pig().invulnerableTime = 0;
+            assertTrue(helper, "another team's: hurt", shoot(shooter, victim.pig(), victim.chest()) > 0f);
+            assertEq(helper, "and a hit", 1, taken.size());
+        } finally {
+            told.close();
+        }
         helper.succeed();
     }
 

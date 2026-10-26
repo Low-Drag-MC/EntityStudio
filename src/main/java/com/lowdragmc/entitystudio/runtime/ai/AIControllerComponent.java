@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
@@ -28,7 +29,6 @@ import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -157,13 +157,13 @@ public class AIControllerComponent extends ControllerComponent
     private boolean controlRotationFromPawn = true;
 
     /**
-     * Its body's team, 0 to 254, 255 for none — Unreal's {@code AAIController::TeamID}. Different teams are hostile and
-     * one team is friendly, unless a mod sets its own rule. Set in the Inspector here, where Unreal's is set in C++.
+     * Its body's team, a gameplay tag ({@code team.ares}), none for no team — Unreal's {@code AAIController::TeamID},
+     * which is a number there (doc 52 §4.19.21). The same team is friendly and another hostile, unless a team settings
+     * table or a mod's solver says otherwise. Set in the Inspector here, where Unreal's is set in C++.
      */
-    @Configurable(name = "es.ai_controller.team_id", tips = "es.ai_controller.team_id.tips")
-    @ConfigNumber(range = {0, 255}, wheel = 1)
-    @ScriptProperty(getter = "getGenericTeamId", setter = "setGenericTeamId")
-    private int teamId = TeamAgent.NO_TEAM;
+    @Configurable(name = "es.ai_controller.team", tips = "es.ai_controller.team.tips")
+    @ScriptProperty(getter = "getTeam", setter = "setTeam")
+    private GameplayTag team = TeamAgent.NO_TEAM;
 
     /**
      * Whether letting the body go stops the brain beside it — Unreal's {@code bStopAILogicOnUnposses}: off, the AI's logic
@@ -202,9 +202,9 @@ public class AIControllerComponent extends ControllerComponent
     protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<
             com.lowdragmc.entitystudio.runtime.prefab.ESComponent> builder) {
         super.defineState(builder);
-        builder.as(AIControllerComponent.class).varInt("teamId",
-                com.lowdragmc.entitystudio.core.state.ESStateField.NET,
-                controller -> controller.teamId, (controller, team) -> controller.teamId = team);
+        builder.as(AIControllerComponent.class).custom("team", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                (controller, out) -> com.lowdragmc.entitystudio.core.tags.TagWire.write(out, controller.team),
+                (controller, in) -> controller.team = com.lowdragmc.entitystudio.core.tags.TagWire.read(in));
     }
 
     @Override
@@ -467,27 +467,27 @@ public class AIControllerComponent extends ControllerComponent
     // ---- team and perception (doc 50 §6) ----
 
     @Override
-    public int teamId() {
-        return teamId;
+    public GameplayTag team() {
+        return team;
     }
 
     /** Its team — Unreal's {@code GetGenericTeamId}. */
-    public int getGenericTeamId() {
-        return teamId;
+    public GameplayTag getTeam() {
+        return team;
     }
 
     /**
-     * <b>Moves it to team {@code teamId}</b> — Unreal's {@code SetGenericTeamId}, which leaves its perception as it was
+     * <b>Moves it to {@code team}</b> — Unreal's {@code SetGenericTeamId}, which leaves its perception as it was
      * ({@code AIController.cpp:1222}, "@todo notify perception system"); the perception beside it takes the new team
      * here at once ({@link AIPerceptionComponent#requestStimuliListenerUpdate}).
      */
     @Override
-    public void setGenericTeamId(int teamId) {
-        int team = Math.max(0, Math.min(TeamAgent.NO_TEAM, teamId));
-        if (team == this.teamId) {
+    public void setTeam(@Nullable GameplayTag team) {
+        GameplayTag to = team == null ? TeamAgent.NO_TEAM : team;
+        if (to.equals(this.team)) {
             return;
         }
-        this.teamId = team;
+        this.team = to;
         markStateDirty();
         AIPerceptionComponent perception = getAIPerceptionComponent();
         if (perception != null) {

@@ -62,6 +62,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource;
+import com.lowdragmc.entitystudio.gui.editor.team.TeamSettingsDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -73,6 +75,7 @@ import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplay
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettings;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
@@ -252,10 +255,11 @@ public final class AresWitherQueenBoss {
     /** How far to either side of her each one stands up, blocks. */
     static final float SUMMON_ASIDE = 2.5f;
     /**
-     * Her side (her AI controller's Team ID), which her summons are put on as they stand up: none of her blows hurts
-     * them, and they neither pick her as a target nor turn on her (doc 52 §4.19.20). Any team but 255, which is none.
+     * Her side (her AI controller's Team), which her summons are put on as they stand up: none of her blows hurts them,
+     * and they neither pick her as a target nor turn on her (doc 52 §4.19.20). Declared in her tag table, and given a row
+     * in her team settings table (friendly fire off — the default, written out to show where it is set).
      */
-    public static final int TEAM = 1;
+    public static final String TEAM = "team.ares";
     /** Held once she has turned to phase two, for good: she summons once, and wakes into phase two after. */
     public static final String TURNED = "state.ares.boss.turned";
     /** Her health share at and below which she turns to phase two — breaking off whatever she is doing. */
@@ -470,10 +474,16 @@ public final class AresWitherQueenBoss {
                 new GameplayTagTable.Entry(BREAK_ABILITY, "The boss's poise broken: her moves cut, down five seconds, "
                         + "her poise whole as she is up"),
                 new GameplayTagTable.Entry(BROKEN, "The boss is down, her poise broken: no move, no stagger, no poise "
-                        + "lost")),
+                        + "lost"),
+                new GameplayTagTable.Entry(TEAM, "The boss's side: her summons are put on it, and none of them hurts "
+                        + "another")),
                 List.of());
         String tagsRef = ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + PREFAB);
+        TeamSettings teams = new TeamSettings(List.of(new TeamSettings.TeamDef(GameplayTag.of(TEAM), false,
+                "The Wither Queen and her summons: none of them hurts another")), List.of());
+        ComboGraphs.write(TeamSettingsResource.INSTANCE, folder, PREFIX + "Teams", TeamSettingsDocument.of(teams));
+        Teams.declare("example:" + PREFAB, teams);
 
         ESObject root = AresWitherQueenExample.body(PREFIX, queen.source(), queen.blueprintRef(),
                 List.of(queen.abilitySetRef(), setRef),
@@ -686,7 +696,7 @@ public final class AresWitherQueenBoss {
      * Her turn to phase two: Play Montage And Wait — skill B's cast — and End Ability as it lets go; at its swipe
      * ({@link #SUMMON}), on the server, a wither skeleton stood up {@link #SUMMON_ASIDE} blocks to each side of her
      * (KilaGraph's Spawn Entity, the type by its id) — Minecraft's own, which fight the player as they would anyway —
-     * and put on her side (Set Generic Team Id, to her own Get Generic Team Id), so that the two of them and she leave
+     * and put on her side (Set Team, to her own Get Team), so that the two of them and she leave
      * each other alone.
      */
     private static CompoundTag turnGraph(String montageRef) {
@@ -710,7 +720,7 @@ public final class AresWitherQueenBoss {
         wire(model, right, MemberNodes.RESULT, aside, "in");
         setInputConstant(aside, "scale", SUMMON_ASIDE);
         // her side, unwired: her own
-        NodeModel side = addFunction(model, Teams.class, "getGenericTeamId", at(960, 1300));
+        NodeModel side = addFunction(model, Teams.class, "getTeam", at(960, 1300));
         NodeModel after = server;
         String port = "authority";
         float x = 1440;
@@ -725,9 +735,9 @@ public final class AresWitherQueenBoss {
             wire(model, skeleton, "out", spawn, "type");
             wire(model, block, "out", spawn, "pos");
             wire(model, after, port, spawn, "trigger");
-            NodeModel ours = addFunction(model, Teams.class, "setGenericTeamId", at(x + 720, 400));
+            NodeModel ours = addFunction(model, Teams.class, "setTeam", at(x + 720, 400));
             wire(model, spawn, "entity", ours, "actor");
-            wire(model, side, MemberNodes.RESULT, ours, "teamId");
+            wire(model, side, MemberNodes.RESULT, ours, "team");
             wire(model, spawn, "next", ours, "trigger");
             after = ours;
             port = "next";
@@ -1731,7 +1741,7 @@ public final class AresWitherQueenBoss {
      */
     public static void addBrain(ESObject root, String treeRef) {
         AIControllerComponent controller = new AIControllerComponent();
-        controller.setGenericTeamId(TEAM);
+        controller.setTeam(GameplayTag.of(TEAM));
         root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
         root.addComponent(new NavMoverComponent());
