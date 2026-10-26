@@ -51,7 +51,6 @@ import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
-import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -342,10 +341,12 @@ public final class AresWitherQueenBoss {
     /** How near where she faces she brings it before picking, degrees — Unreal's Rotate To Face BB Entry's Precision. */
     static final float FACED_WITHIN = 10f;
     /** The longest she turns before picking anyway, seconds — the target circling her faster than she turns. */
-    static final float ROTATES_FOR_AT_MOST = 1f;
+    public static final float ROTATES_FOR_AT_MOST = 1f;
     /** The movement graph that turns her, by asset suffix, and its parameter. */
     public static final String ROTATE_TO_LOOK = "RotateToLook";
     static final String PRECISION = "precision";
+    /** The tag her turn carries while it runs — what Rotate To Face ends it by as its state goes. */
+    public static final String ROTATING = "move.ares.rotating";
 
     /** Her nodes, by name — the light chain's task is {@link #LIGHT_CHAIN}. */
     public static final String SENSES = "Senses";
@@ -476,7 +477,9 @@ public final class AresWitherQueenBoss {
                 new GameplayTagTable.Entry(BROKEN, "The boss is down, her poise broken: no move, no stagger, no poise "
                         + "lost"),
                 new GameplayTagTable.Entry(TEAM, "The boss's side: her summons are put on it, and none of them hurts "
-                        + "another")),
+                        + "another"),
+                new GameplayTagTable.Entry(ROTATING, "The boss turning to face her target between moves: ended as "
+                        + "she stops facing")),
                 List.of());
         String tagsRef = ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + PREFAB);
@@ -1274,8 +1277,10 @@ public final class AresWitherQueenBoss {
 
     /**
      * <b>Rotate To Face</b> (task): {@code rotateRef} queued on her as the state is entered ({@link #rotateToLook}) — her body
-     * turned toward where she looks, which Face Target keeps on the target. Not counted for the state's completion: the
-     * turn is the movement graph's, over by itself.
+     * turned toward where she looks, which Face Target keeps on the target — tagged {@link #ROTATING}, and ended by that
+     * tag as the state goes (Cancel Features With Tag): left early — her brain stopped, her turn to phase two — she does
+     * not go on turning toward a look nobody keeps up. Not counted for the state's completion: the turn is the movement
+     * graph's, over by itself.
      */
     private static CompoundTag rotateToFaceGraph(String rotateRef) {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
@@ -1285,7 +1290,14 @@ public final class AresWitherQueenBoss {
             NodeModel turn = addFunction(model, MovementComponent.class, "queueLayeredMove", at(300, 0));
             GraphAuthoring.setOption(turn, "move", rotateRef);
             readInto(model, self, turn, "body", 0, 200);
+            setInputConstant(turn, "gameplayTags", ROTATING);
             wire(model, enter, "next", turn, "trigger");
+            NodeModel exit = addNode(model, EsStateTreeNodes.ExitState.class, at(0, 500));
+            NodeModel stop = addFunction(model, MovementComponent.class, "cancelFeaturesWithTag", at(300, 500));
+            readInto(model, self, stop, ScriptTargets.PORT, 0, 700);
+            setInputConstant(stop, "tagToCancel", ROTATING);
+            setInputConstant(stop, "requireExactMatch", true);
+            wire(model, exit, "next", stop, "trigger");
         }, settings -> settings.consideredForCompletion = false);
     }
 
@@ -1322,10 +1334,18 @@ public final class AresWitherQueenBoss {
         NodeModel off = moveNode(model, ExprEditorNodes.WrapDegrees.class, -640, -50);
         wire(model, apart, "out", off, "in");
 
-        // turn = clamp(off, -rate * dt, rate * dt): no faster than she turns
-        NodeModel step = moveNode(model, ExprEditorNodes.Mul.class, -800, 200);
-        wire(model, rate, "out", step, "a");
-        wire(model, dt, "out", step, "b");
+        // turn = clamp(off, -rate * dt, rate * dt): no faster than she turns — and a negative rate turns her at once,
+        // Unreal's Turning Rate convention (step = the whole way round)
+        NodeModel paced = moveNode(model, ExprEditorNodes.Mul.class, -800, 200);
+        wire(model, rate, "out", paced, "a");
+        wire(model, dt, "out", paced, "b");
+        NodeModel snaps = moveNode(model, ExprEditorNodes.Lt.class, -800, 340);
+        wire(model, rate, "out", snaps, "a");
+        setInputConstant(snaps, "b", 0f);
+        NodeModel step = moveNode(model, ExprEditorNodes.Select.class, -700, 260);
+        wire(model, snaps, "out", step, "cond");
+        setInputConstant(step, "true", 360f);
+        wire(model, paced, "out", step, "false");
         NodeModel back = moveNode(model, ExprEditorNodes.Mul.class, -640, 260);
         wire(model, step, "out", back, "a");
         setInputConstant(back, "b", -1f);
@@ -1356,15 +1376,11 @@ public final class AresWitherQueenBoss {
     }
 
     private static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
-        NodeModel node = moveNode(model, MoveReadingEditorNodes.Value.class, x, y);
-        GraphAuthoring.setOption(node, "reading", reading);
-        return node;
+        return MoveGraphs.reading(model, reading, x, y);
     }
 
     private static NodeModel moveNode(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        @SuppressWarnings("unchecked")
-        var node = (Class<? extends Node>) type;
-        return addNode(model, node, at(x, y));
+        return MoveGraphs.node(model, type, x, y);
     }
 
     /** Try Activate Abilities By Tag on her own ability system, after {@code after}'s {@code port}. */

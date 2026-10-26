@@ -430,6 +430,8 @@ public final class AresWitherQueenExample {
     /** The tracks an aimed move's montage has more of: its carry, its turn toward the point. */
     public static final String WARP_TRACK = "Warp";
     public static final String TURN_TRACK = "Turn";
+    /** The track a move that turns after its target as it plays has its window on (her big laser's). */
+    public static final String TRACK_TRACK = "Track";
     /** The vortex's own script, by asset suffix — see {@link #vortexScript}. */
     public static final String VORTEX = "Vortex";
 
@@ -1177,7 +1179,8 @@ public final class AresWitherQueenExample {
         }
         if (move.track() != null) {
             int trackTrack = tracks.size();
-            tracks.add(new NotifyTrack(TURN_TRACK));
+            // named apart from an aimed move's Turn: a move with both would show two tracks of one name
+            tracks.add(new NotifyTrack(TRACK_TRACK));
             notifies.add(trackWindow(move.track(), duration, trackTrack));
         }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,

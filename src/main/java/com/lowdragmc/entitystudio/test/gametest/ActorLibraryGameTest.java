@@ -71,10 +71,61 @@ public final class ActorLibraryGameTest {
                 1e-6);
         assertNear(helper, "straight above", 0.0, ActorLibrary.getDotProductTo(a, b), 1e-6);
 
+        place(b, a, 3.0, BODY + 40f, -2.0);
+        assertNear(helper, "the other below: still how far apart, up and down", 2.0,
+                ActorLibrary.getVerticalDistanceTo(a, b), 1e-5);
+        place(b, a, 0.0, BODY, 0.0);
+        assertNear(helper, "in one place: no way to it", 0.0, ActorLibrary.getDotProductTo(a, b), 0.0);
+        assertNear(helper, "nor along the ground", 0.0, ActorLibrary.getHorizontalDotProductTo(a, b), 0.0);
+
         assertNear(helper, "no other actor: distance", 0.0, ActorLibrary.getDistanceTo(a, null), 0.0);
-        assertNear(helper, "no other actor: dot product", -2.0, ActorLibrary.getDotProductTo(a, null), 0.0);
-        assertNear(helper, "no actor: horizontal dot product", -2.0, ActorLibrary.getHorizontalDotProductTo(null, b),
+        assertNear(helper, "no other actor: dot product, Unreal's failure", -2.0, ActorLibrary.getDotProductTo(a, null),
                 0.0);
+        assertNear(helper, "⭐ no actor: Unreal's call on None, left at zero", 0.0,
+                ActorLibrary.getHorizontalDotProductTo(null, b), 0.0);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>What is neither living nor a projectile faces as vanilla turns it</b>: a boat by its {@code yRot}, as a body
+     * does; an eye of ender as an arrow does, nose first; a minecart a quarter turn round, its {@code yRot} measured from
+     * east. Each with something straight ahead of it the way it points, and a mover lent to an arrow starts out facing
+     * the way the arrow flies.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatIsNeitherLivingNorAProjectileFacesAsVanillaTurnsIt(GameTestHelper helper) {
+        Pig target = EntityType.PIG.create(helper.getLevel());
+        var boat = EntityType.BOAT.create(helper.getLevel());
+        var eye = EntityType.EYE_OF_ENDER.create(helper.getLevel());
+        var cart = EntityType.MINECART.create(helper.getLevel());
+        if (target == null || boat == null || eye == null || cart == null) {
+            helper.fail("no pig, boat, eye or minecart");
+            return;
+        }
+        boat.moveTo(FAR, 100.0, -FAR, BODY, 0f);
+        place(target, boat, 3.0, BODY, 0.0);
+        assertNear(helper, "⭐ a boat, by its yRot", 1.0, ActorLibrary.getDotProductTo(boat, target), 1e-5);
+
+        // as EyeOfEnder.tick turns it: yaw atan2(x, z), pitch atan2(y, across)
+        Vec3 up = new Vec3(1.0, 1.0, 2.0);
+        eye.setPos(FAR, 100.0, -FAR);
+        eye.setYRot((float) Math.toDegrees(Math.atan2(up.x, up.z)));
+        eye.setXRot((float) Math.toDegrees(Math.atan2(up.y, Math.sqrt(up.x * up.x + up.z * up.z))));
+        eye.yRotO = eye.getYRot();
+        eye.xRotO = eye.getXRot();
+        Vec3 ahead = eye.position().add(up.normalize().scale(3.0));
+        target.setPos(ahead.x, ahead.y, ahead.z);
+        assertNear(helper, "⭐ an eye of ender, nose first as an arrow", 1.0, ActorLibrary.getDotProductTo(eye, target),
+                1e-5);
+
+        // as AbstractMinecart turns it on a rail: yRot = atan2(z, x), east toward south
+        float rail = 30f;
+        cart.moveTo(FAR, 100.0, -FAR, rail, 0f);
+        double radians = Math.toRadians(rail);
+        target.setPos(cart.getX() + Math.cos(radians) * 3.0, cart.getY(), cart.getZ() + Math.sin(radians) * 3.0);
+        assertNear(helper, "⭐ a minecart, a quarter turn round", 1.0, ActorLibrary.getHorizontalDotProductTo(cart, target),
+                1e-5);
         helper.succeed();
     }
 

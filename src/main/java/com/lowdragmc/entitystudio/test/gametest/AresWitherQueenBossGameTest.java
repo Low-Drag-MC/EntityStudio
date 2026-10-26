@@ -546,6 +546,18 @@ public final class AresWitherQueenBossGameTest {
         helper.assertTrue(Math.abs(out.angularYaw - 5f / input.dt) < 1e-2f,
                 "five degrees off: closed in the tick — " + out.angularYaw);
         helper.assertTrue(close.isFinished(state, input, env, settings), "⭐ within ten degrees: done");
+
+        // a negative rate turns her at once — Unreal's Turning Rate convention — rather than edging her the wrong way
+        settings.characterMovement().turningRate = -1f;
+        state.yaw = 0f;
+        input.controlYaw = 120f;
+        out = new ProposedMove();
+        GraphLayeredMove snap = GraphLayeredMove.of(graph);
+        snap.generateMove(state, input, env, settings, out);
+        helper.assertTrue(Math.abs(out.angularYaw - 120f / input.dt) < 1e-2f,
+                "⭐ a negative turning rate: round to the look in the tick — " + out.angularYaw);
+        helper.assertTrue(Math.abs(graph.defaultDuration() - AresWitherQueenBoss.ROTATES_FOR_AT_MOST) < 1e-6f,
+                "and over after a second at most: " + graph.defaultDuration());
         helper.succeed();
     }
 

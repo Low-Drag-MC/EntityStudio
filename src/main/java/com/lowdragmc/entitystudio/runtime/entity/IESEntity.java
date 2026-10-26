@@ -124,8 +124,8 @@ public interface IESEntity {
      *
      * <p>The question with four different answers depending on what the entity is, given once:
      * a mover's if it has one, {@code yBodyRot} for a living entity, a projectile's own two
-     * conventions read back ({@link #projectileYaw}), and {@code yRot} for anything else, which is
-     * the only angle those carry. Callers that had to work that out themselves got it wrong in the
+     * conventions read back ({@link #projectileYaw}) — an eye of ender's among them — and {@code yRot}
+     * for anything else, which is the only angle those carry (a minecart's a quarter turn round). Callers that had to work that out themselves got it wrong in the
      * obvious direction — {@code getYRot()} reads perfectly and is the <i>look</i> direction, so the
      * mount on a mob's back swung a quarter turn every time the mob glanced sideways.
      *
@@ -152,9 +152,19 @@ public interface IESEntity {
         if (mover != null) {
             return mover.yaw();
         }
-        Entity self = esSelf();
-        return self instanceof LivingEntity living ? living.yBodyRot
-                : self instanceof Projectile ? projectileYaw(self, self.getYRot()) : self.getYRot();
+        return hostBodyYaw(esSelf());
+    }
+
+    /**
+     * Which way {@code entity} itself says its body points, a mover left out: {@code yBodyRot}, a projectile's yaw read
+     * back, a minecart's turned round — what a mover lent to it is seeded with ({@code EntityMovementTarget.bodyYaw}),
+     * so that a borrowed mover on an arrow flying east does not start out facing west.
+     */
+    static float hostBodyYaw(Entity entity) {
+        if (entity instanceof LivingEntity living) {
+            return living.yBodyRot;
+        }
+        return fliesNoseFirst(entity) ? projectileYaw(entity, entity.getYRot()) : otherYaw(entity, entity.getYRot());
     }
 
     /**
@@ -211,12 +221,30 @@ public interface IESEntity {
                     dest);
         }
         float yaw = Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
-        if (self instanceof Projectile) {
+        if (fliesNoseFirst(self)) {
             // the one non-living kind whose pitch is its own: it flies nose first
             float pitch = Mth.rotLerp(partialTicks, self.xRotO, self.getXRot());
             return Orientation.toQuaternion(projectileYaw(self, yaw), projectilePitch(self, pitch), 0f, dest);
         }
-        return Orientation.toQuaternion(yaw, 0f, 0f, dest);
+        return Orientation.toQuaternion(otherYaw(self, yaw), 0f, 0f, dest);
+    }
+
+    /**
+     * What flies nose first and turns as it flies: a vanilla projectile, and an eye of ender — which is none, and turns
+     * as an arrow does ({@code EyeOfEnder.java:97-98, 112-113}).
+     */
+    private static boolean fliesNoseFirst(Entity entity) {
+        return entity instanceof Projectile || entity instanceof net.minecraft.world.entity.projectile.EyeOfEnder;
+    }
+
+    /**
+     * The yaw of anything else, as a body's: its {@code yRot}, which is a body's for most — a boat, a frame — and a
+     * minecart's measured from east toward south ({@code atan2(z, x)}, {@code AbstractMinecart.java:298}), a quarter turn
+     * from a body's; which end is its front a minecart decides by which way it rolls (the half turn at :300, :306). Its
+     * tilt on a slope is the renderer's alone, so it draws level here.
+     */
+    private static float otherYaw(Entity entity, float yRot) {
+        return entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart ? yRot - 90f : yRot;
     }
 
     /**

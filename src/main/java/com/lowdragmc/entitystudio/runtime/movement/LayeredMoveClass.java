@@ -62,6 +62,10 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
     /**
      * A fresh move, filled in — or null, said once, for a move this side's library has not got or that does not compile.
      *
+     * <p>⚠️ The graph from the library of the body it is queued on first — the library its mover runs authored moves from
+     * — and only then this side's own: a body whose tree carries a library of its own (a test's, a preview's) queued a
+     * move it could find and the world could not, or the other way round.
+     *
      * @param body the body it is queued on: a built-in that starts where the body stands reads it
      */
     @Nullable
@@ -70,7 +74,12 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         if (builtIn != null) {
             return builtIn.create(new Arguments(parameters, builtIn.parameters(), body));
         }
-        CompiledMoveGraph graph = MoveGraphAssets.compiled(move);
+        MovementComponent mover = body == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(body);
+        CompiledMoveGraph graph = mover == null ? null : mover.compiledMoveGraph(move);
+        if (graph == null) {
+            graph = MoveGraphAssets.compiled(move);
+        }
         if (graph == null) {
             WarnOnce.warn("queue-layered-move-missing:" + move, "[es] Queue Layered Move names '{}', which no library "
                     + "here has or which does not compile — see the warning naming its errors.", move);

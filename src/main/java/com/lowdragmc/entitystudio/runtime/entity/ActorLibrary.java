@@ -25,8 +25,11 @@ import org.joml.Vector3f;
 @ScriptClass(category = "es_transformation")
 public final class ActorLibrary {
 
-    /** Unreal's {@code UE_SMALL_NUMBER}: a squared length under it is no direction at all. */
-    private static final double SMALL_NUMBER = 1.0E-8;
+    /**
+     * Unreal's {@code UE_SMALL_NUMBER}, 1e-8, which there is centimetres squared: a squared length under it is no
+     * direction at all. In blocks squared — a block is a hundred centimetres — that is 1e-12.
+     */
+    private static final double SMALL_NUMBER = 1.0E-12;
 
     private ActorLibrary() {
     }
@@ -41,7 +44,8 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"how far", "range"})
     public static float getDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                       @Nullable Entity otherActor) {
-        return actor == null || otherActor == null ? 0f : (float) Math.sqrt(squared(actor, otherActor));
+        return actor == null ? nobody("Get Distance To")
+                : otherActor == null ? 0f : (float) Math.sqrt(squared(actor, otherActor));
     }
 
     /**
@@ -55,7 +59,8 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"how far", "range"})
     public static float getSquaredDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                              @Nullable Entity otherActor) {
-        return actor == null || otherActor == null ? 0f : (float) squared(actor, otherActor);
+        return actor == null ? nobody("Get Squared Distance To")
+                : otherActor == null ? 0f : (float) squared(actor, otherActor);
     }
 
     /**
@@ -69,7 +74,8 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
     public static float getHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                                 @Nullable Entity otherActor) {
-        return actor == null || otherActor == null ? 0f : (float) Math.sqrt(squaredHorizontal(actor, otherActor));
+        return actor == null ? nobody("Get Horizontal Distance To")
+                : otherActor == null ? 0f : (float) Math.sqrt(squaredHorizontal(actor, otherActor));
     }
 
     /**
@@ -82,7 +88,8 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
     public static float getSquaredHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                                        @Nullable Entity otherActor) {
-        return actor == null || otherActor == null ? 0f : (float) squaredHorizontal(actor, otherActor);
+        return actor == null ? nobody("Get Squared Horizontal Distance To")
+                : otherActor == null ? 0f : (float) squaredHorizontal(actor, otherActor);
     }
 
     /**
@@ -95,7 +102,8 @@ public final class ActorLibrary {
     @ScriptCallable(pure = true, keywords = {"how far", "height"})
     public static float getVerticalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
                                               @Nullable Entity otherActor) {
-        return actor == null || otherActor == null ? 0f : (float) Math.abs(otherActor.getY() - actor.getY());
+        return actor == null ? nobody("Get Vertical Distance To")
+                : otherActor == null ? 0f : (float) Math.abs(otherActor.getY() - actor.getY());
     }
 
     /**
@@ -105,7 +113,8 @@ public final class ActorLibrary {
      *
      * @param actor      whose facing; unwired, this script's own body
      * @param otherActor the one it is facing or not
-     * @return -1 to 1; 0 for two actors in one place; -2 with nobody on either end, as Unreal's failure
+     * @return -1 to 1; 0 for two actors in one place; -2 with no other actor, as Unreal's failure; 0 with no actor, as
+     *         Unreal's call on None
      */
     @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone"})
     public static float getDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
@@ -123,7 +132,8 @@ public final class ActorLibrary {
      *
      * @param actor      whose facing; unwired, this script's own body
      * @param otherActor the one it is facing or not
-     * @return -1 to 1; 0 for two actors standing one above the other; -2 with nobody on either end, as Unreal's failure
+     * @return -1 to 1; 0 for two actors standing one above the other; -2 with no other actor, as Unreal's failure; 0
+     *         with no actor, as Unreal's call on None
      */
     @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone", "flat"})
     public static float getHorizontalDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
@@ -136,7 +146,11 @@ public final class ActorLibrary {
      * the way to the other, levelled first when {@code horizontal}; that way too short to be a direction is 0.
      */
     private static float dotTo(@Nullable Entity actor, @Nullable Entity otherActor, boolean horizontal) {
-        if (actor == null || otherActor == null) {
+        if (actor == null) {
+            // Unreal calls on a None target: "Accessed None", and the return value left at zero — -2 is OtherActor's
+            return nobody(horizontal ? "Get Horizontal Dot Product To" : "Get Dot Product To");
+        }
+        if (otherActor == null) {
             return -2f;
         }
         Vector3f forward = forwardOf(actor);
@@ -150,6 +164,17 @@ public final class ActorLibrary {
         return (float) ((forward.x * dx + forward.y * dy + forward.z * dz) / Math.sqrt(squared));
     }
 
+    /**
+     * An actor function called on nobody: said once — Unreal's "Accessed None" — and answered 0, its return value
+     * untouched. Unwired, the actor is the script's own body, and a graph with none (an effect's calculation, an editor
+     * preview) reached here silently and read every answer as the actor standing at the other.
+     */
+    private static float nobody(String function) {
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("actor-none:" + function, "[es] {} ran with no actor — its "
+                + "Actor pin is unwired in a graph that runs for no body, or wired to nothing — and answered 0", function);
+        return 0f;
+    }
+
     private static double squared(Entity actor, Entity otherActor) {
         return actor.position().distanceToSqr(otherActor.position());
     }
@@ -160,7 +185,13 @@ public final class ActorLibrary {
         return dx * dx + dz * dz;
     }
 
-    /** Unreal's {@code GetActorForwardVector}: straight ahead of the body, as it is turned now — +Z at rest. */
+    /**
+     * Unreal's {@code GetActorForwardVector}: straight ahead of the body, as it is turned now — +Z at rest.
+     *
+     * <p>⚠️ A body: a player with no mover of ours faces where vanilla's body angle is ({@code yBodyRot}), which trails
+     * where they look by up to 50° standing (15° blocking) — where Unreal's default player pawn faces its controller. The
+     * body is not the look (the facing ruling); where it looks is its look, a different question.
+     */
     private static Vector3f forwardOf(Entity actor) {
         return IESEntity.of(actor).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
     }

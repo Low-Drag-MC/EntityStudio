@@ -521,7 +521,9 @@ public final class EntityMovementTarget implements IMovementTarget {
 
     @Override
     public float bodyYaw() {
-        return entity instanceof LivingEntity living ? living.yBodyRot : entity.getYRot();
+        // a projectile's and a minecart's own conventions read back, as a body's: a mover lent to an arrow flying east
+        // started out facing west
+        return com.lowdragmc.entitystudio.runtime.entity.IESEntity.hostBodyYaw(entity);
     }
 
     @Override

@@ -11,10 +11,8 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNo
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.joml.Vector2f;
 
 /**
  * <b>A knock-up that hangs at the top, drawn</b> — the worked example for a movement graph.
@@ -222,14 +220,10 @@ public final class KnockUpExample {
 
     private static NodeModel reading(CustomGraphModelImpl model, Class<?> type, String reading,
                                      float x, float y) {
-        NodeModel node = add(model, type, x, y);
-        GraphAuthoring.setOption(node, "reading", reading);
-        return node;
+        return MoveGraphs.reading(model, type, reading, x, y);
     }
 
     private static NodeModel add(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        @SuppressWarnings("unchecked")
-        var node = (Class<? extends Node>) type;
-        return GraphAuthoring.addNode(model, node, new Vector2f(x, y));
+        return MoveGraphs.node(model, type, x, y);
     }
 }

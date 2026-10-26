@@ -4,14 +4,11 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
-import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import org.joml.Vector2f;
 
 /**
  * <b>The leash, drawn instead of written</b> — the worked example for a
@@ -164,14 +161,10 @@ public final class LeashTurnExample {
     }
 
     private static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
-        NodeModel node = add(model, MoveReadingEditorNodes.Value.class, x, y);
-        GraphAuthoring.setOption(node, "reading", reading);
-        return node;
+        return MoveGraphs.reading(model, reading, x, y);
     }
 
     private static NodeModel add(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        @SuppressWarnings("unchecked")
-        var node = (Class<? extends Node>) type;
-        return GraphAuthoring.addNode(model, node, new Vector2f(x, y));
+        return MoveGraphs.node(model, type, x, y);
     }
 }

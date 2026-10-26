@@ -1218,12 +1218,24 @@ public abstract class MovementComponent extends ESComponent
      * whose yaw rate is not.
      *
      * <p>⚠️ Three rates of the three angles, ours, rather than Unreal's world-space axis — for a body that stays upright
-     * the yaw rate is the same number either way.
+     * the yaw rate is the same number either way; a graph written from Unreal's reads the yaw at {@code .Y}, not
+     * {@code .Z} (which is the roll here).
+     *
+     * <p>On a client's copy of a body somebody else moves, between two of the server's frames as it is drawn — the
+     * last frame's rate to this one's — as Unreal's interpolated sync state is ({@code MoverDataModelTypes.cpp:342});
+     * read as the frame's alone, a turn's rate stepped at each tick under a body drawn turning smoothly.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = {"turn rate", "turning", "spin", "rotation speed"})
     public Vector3f getAngularVelocityDegrees() {
+        if (interpolating) {
+            return new Vector3f(drawnAngularVelocityFrom).lerp(state.angularVelocityDegrees,
+                    com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+        }
         return new Vector3f(state.angularVelocityDegrees);
     }
+
+    /** The rate the frame before the drawn one had — see {@link #getAngularVelocityDegrees}. */
+    private final Vector3f drawnAngularVelocityFrom = new Vector3f();
 
     /**
      * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
@@ -1902,13 +1914,17 @@ public abstract class MovementComponent extends ESComponent
      * move that will do nothing is not free either — the body is ours for its duration, its AI and vanilla's knockback
      * suspended — so branch before it rather than queue a silent one.
      *
-     * @param run  the run
-     * @param body who to move; unwired, the body the hit this run answers struck, else the script's own
-     * @param move the move, and what its parameters carry
+     * @param run          the run
+     * @param body         who to move; unwired, the body the hit this run answers struck, else the script's own
+     * @param move         the move, and what its parameters carry
+     * @param gameplayTags the tags the move gives the body while it runs — what Cancel Features With Tag ends it by. Ours:
+     *                     Unreal's Blueprint move has none, so a move a script queued could never be cancelled by one
+     *                     ({@code LayeredMove.gameplayTags})
      * @return whether it started: false on a body nothing can drive, on a client, or for a move this side cannot make
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knock up", "launch", "dash", "root motion"})
-    public static boolean queueLayeredMove(ScriptContext run, @Nullable Entity body, @Nullable LayeredMoveClass move) {
+    public static boolean queueLayeredMove(ScriptContext run, @Nullable Entity body, @Nullable LayeredMoveClass move,
+                                           @Nullable GameplayTagContainer gameplayTags) {
         if (move == null) {
             WarnOnce.warn("queue-layered-move-none", "[es] Queue Layered Move has no move picked, so it did nothing.");
             return false;
@@ -1920,6 +1936,9 @@ public abstract class MovementComponent extends ESComponent
         LayeredMove made = move.create(moved);
         if (made == null) {
             return false;
+        }
+        if (gameplayTags != null) {
+            made.gameplayTags.addAll(gameplayTags);
         }
         boolean started = TemporaryMovers.start(moved, made);
         if (!started) {
@@ -4078,6 +4097,7 @@ public abstract class MovementComponent extends ESComponent
         double fromX = entity.getX();
         double fromY = entity.getY();
         double fromZ = entity.getZ();
+        drawnAngularVelocityFrom.set(state.angularVelocityDegrees);
         state.copyFrom(told);
         if (entity.isPassenger()) {
             // a passenger is where its vehicle seats it, and the vehicle is drawn by vanilla's own
@@ -4099,6 +4119,7 @@ public abstract class MovementComponent extends ESComponent
             renderYawO = state.yaw;
             renderPitchO = state.pitch;
             renderRollO = state.roll;
+            drawnAngularVelocityFrom.set(state.angularVelocityDegrees);
         }
     }
 
@@ -4775,6 +4796,16 @@ public abstract class MovementComponent extends ESComponent
             moveGraphAssets = ref -> library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
         }
         return moveGraphAssets;
+    }
+
+    /**
+     * The movement graph {@code ref} names, compiled, from this body's own library — where its mover runs an authored
+     * move from ({@link #moveGraphAssets}); null when its library has none, or it has no library.
+     */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph compiledMoveGraph(@Nullable String ref) {
+        var assets = moveGraphAssets();
+        return assets == null || ref == null ? null : assets.graph(ref);
     }
 
     @Nullable
