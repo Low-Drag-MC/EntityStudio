@@ -6,6 +6,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ShulkerBullet;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -119,12 +122,12 @@ public interface IESEntity {
     /**
      * <b>Which way this body is pointing — not where it is looking.</b>
      *
-     * <p>The question with three different answers depending on what the entity is, given once:
-     * a mover's if it has one, {@code yBodyRot} for a living entity, and {@code yRot} for anything
-     * else, which is the only angle those carry. Callers that had to work that out themselves got it
-     * wrong in the obvious direction — {@code getYRot()} reads perfectly and is the <i>look</i>
-     * direction, so the mount on a mob's back swung a quarter turn every time the mob glanced
-     * sideways.
+     * <p>The question with four different answers depending on what the entity is, given once:
+     * a mover's if it has one, {@code yBodyRot} for a living entity, a projectile's own two
+     * conventions read back ({@link #projectileYaw}), and {@code yRot} for anything else, which is
+     * the only angle those carry. Callers that had to work that out themselves got it wrong in the
+     * obvious direction — {@code getYRot()} reads perfectly and is the <i>look</i> direction, so the
+     * mount on a mob's back swung a quarter turn every time the mob glanced sideways.
      *
      * <p>A <b>driving</b> mover comes first because it is the one that is <i>replicated</i>. Vanilla
      * broadcasts no body angle at all: every client re-derives {@code yBodyRot} locally from the
@@ -150,7 +153,8 @@ public interface IESEntity {
             return mover.yaw();
         }
         Entity self = esSelf();
-        return self instanceof LivingEntity living ? living.yBodyRot : self.getYRot();
+        return self instanceof LivingEntity living ? living.yBodyRot
+                : self instanceof Projectile ? projectileYaw(self, self.getYRot()) : self.getYRot();
     }
 
     /**
@@ -168,8 +172,9 @@ public interface IESEntity {
     /**
      * This body's full orientation, including the roll no Minecraft entity can hold.
      *
-     * <p>Level unless a <b>driving</b> mover says otherwise, because two of the three angles have
-     * nowhere else to come from — see {@code MovementView.roll()} — and because only a mover that
+     * <p>Level unless a <b>driving</b> mover says otherwise — or it is a vanilla projectile, which
+     * flies nose first and keeps its pitch ({@link #projectileYaw}) — because two of the three angles
+     * have nowhere else to come from — see {@code MovementView.roll()} — and because only a mover that
      * writes to this body is describing it rather than guessing: see {@link #esBodyYaw}, whose rule
      * this follows exactly.
      *
@@ -201,10 +206,37 @@ public interface IESEntity {
             return mover.renderLocalOrientation(partialTicks, dest);
         }
         Entity self = esSelf();
-        float yaw = self instanceof LivingEntity living
-                ? Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot)
-                : Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
+        if (self instanceof LivingEntity living) {
+            return Orientation.toQuaternion(Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot), 0f, 0f,
+                    dest);
+        }
+        float yaw = Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
+        if (self instanceof Projectile) {
+            // the one non-living kind whose pitch is its own: it flies nose first
+            float pitch = Mth.rotLerp(partialTicks, self.xRotO, self.getXRot());
+            return Orientation.toQuaternion(projectileYaw(self, yaw), projectilePitch(self, pitch), 0f, dest);
+        }
         return Orientation.toQuaternion(yaw, 0f, 0f, dest);
+    }
+
+    /**
+     * A vanilla projectile's {@code yRot} as a body's yaw. Vanilla turns its projectiles its own two ways, neither a
+     * living entity's: an arrow, a snowball, a trident, a rocket face yaw {@code atan2(x, z)} — the mirror of a body's
+     * — and pitch {@code atan2(y, across)}, nose up (Projectile.updateRotation); a fireball, a wither skull and a
+     * shulker's bullet yaw {@code atan2(z, x) + 90} and pitch {@code atan2(across, y) - 90}
+     * (ProjectileUtil.rotateTowardsMovement). Read as a body's, an arrow flying east faced west.
+     */
+    private static float projectileYaw(Entity projectile, float yRot) {
+        return turnsTowardsMovement(projectile) ? yRot - 180f : -yRot;
+    }
+
+    /** A vanilla projectile's {@code xRot} as a body's pitch, nose down — see {@link #projectileYaw}. */
+    private static float projectilePitch(Entity projectile, float xRot) {
+        return turnsTowardsMovement(projectile) ? xRot : -xRot;
+    }
+
+    private static boolean turnsTowardsMovement(Entity projectile) {
+        return projectile instanceof AbstractHurtingProjectile || projectile instanceof ShulkerBullet;
     }
 
     /**

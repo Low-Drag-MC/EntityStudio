@@ -2676,6 +2676,7 @@
   "kg.node.es_on_actor_end_overlap.out.other": "The other body. ⚠️ Still handed over when it has been removed from the world, so a count taken on the begin can be taken back.",
   "es_combat": "Combat",
   "es_script": "Script",
+  "es_transformation": "Transformation",
   "es_montage": "Montage",
   "es_input": "Input",
   "es_event": "Events",

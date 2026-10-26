@@ -1,0 +1,171 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * <b>How far one actor is from another, and whether it is in front</b> — Unreal's {@code AActor} distance and dot product
+ * functions ({@code Actor.h:1712-1738}, {@code Actor.cpp:6662-6709}), on any entity: a Minecraft entity is our actor.
+ *
+ * <p>⭐ Worked out in doubles from where the two stand, as Unreal's are in its double vectors. A graph's own vectors are
+ * floats, and ten million blocks out a position in one is a whole block: two positions taken into a graph and subtracted
+ * there put a body three blocks off at 5° some twenty degrees out either way.
+ *
+ * <p>Unreal's Z is Minecraft's Y: "horizontal" leaves Y out and "vertical" is Y alone — the world's, whichever way a
+ * body's gravity points, as Unreal's are its world Z. Where an actor is is where it stands ({@link Entity#position()}),
+ * as Targeting reads an actor's location; which way it faces is its body's ({@link IESEntity#esOrientation}), not
+ * where it looks — Unreal's {@code GetActorForwardVector} is the actor's rotation, and a body that glances aside has
+ * not turned.
+ */
+@ScriptClass(category = "es_transformation")
+public final class ActorLibrary {
+
+    /** Unreal's {@code UE_SMALL_NUMBER}: a squared length under it is no direction at all. */
+    private static final double SMALL_NUMBER = 1.0E-8;
+
+    private ActorLibrary() {
+    }
+
+    /**
+     * The distance from one actor to another — Unreal's {@code GetDistanceTo}.
+     *
+     * @param actor      from whom; unwired, this script's own body
+     * @param otherActor to whom
+     * @return blocks; 0 with nobody on either end
+     */
+    @ScriptCallable(pure = true, keywords = {"how far", "range"})
+    public static float getDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                      @Nullable Entity otherActor) {
+        return actor == null || otherActor == null ? 0f : (float) Math.sqrt(squared(actor, otherActor));
+    }
+
+    /**
+     * The distance from one actor to another, squared — Unreal's {@code GetSquaredDistanceTo}: what to compare with a
+     * range squared, without the square root.
+     *
+     * @param actor      from whom; unwired, this script's own body
+     * @param otherActor to whom
+     * @return blocks squared; 0 with nobody on either end
+     */
+    @ScriptCallable(pure = true, keywords = {"how far", "range"})
+    public static float getSquaredDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                             @Nullable Entity otherActor) {
+        return actor == null || otherActor == null ? 0f : (float) squared(actor, otherActor);
+    }
+
+    /**
+     * The distance from one actor to another along the ground, how far apart they stand up and down left out — Unreal's
+     * {@code GetHorizontalDistanceTo}.
+     *
+     * @param actor      from whom; unwired, this script's own body
+     * @param otherActor to whom
+     * @return blocks; 0 with nobody on either end
+     */
+    @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
+    public static float getHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                                @Nullable Entity otherActor) {
+        return actor == null || otherActor == null ? 0f : (float) Math.sqrt(squaredHorizontal(actor, otherActor));
+    }
+
+    /**
+     * The distance from one actor to another along the ground, squared — Unreal's {@code GetSquaredHorizontalDistanceTo}.
+     *
+     * @param actor      from whom; unwired, this script's own body
+     * @param otherActor to whom
+     * @return blocks squared; 0 with nobody on either end
+     */
+    @ScriptCallable(pure = true, keywords = {"how far", "range", "flat"})
+    public static float getSquaredHorizontalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                                       @Nullable Entity otherActor) {
+        return actor == null || otherActor == null ? 0f : (float) squaredHorizontal(actor, otherActor);
+    }
+
+    /**
+     * How far apart two actors stand up and down, whichever is higher — Unreal's {@code GetVerticalDistanceTo}.
+     *
+     * @param actor      from whom; unwired, this script's own body
+     * @param otherActor to whom
+     * @return blocks; 0 with nobody on either end
+     */
+    @ScriptCallable(pure = true, keywords = {"how far", "height"})
+    public static float getVerticalDistanceTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                              @Nullable Entity otherActor) {
+        return actor == null || otherActor == null ? 0f : (float) Math.abs(otherActor.getY() - actor.getY());
+    }
+
+    /**
+     * Which way the other actor is from where one faces — Unreal's {@code GetDotProductTo}: the way it faces dotted with
+     * the way to the other. 1 straight ahead, 0 square to one side, -1 straight behind; the cosine of the angle between
+     * the two, so "within 30° of straight ahead" is "at least cos 30°".
+     *
+     * @param actor      whose facing; unwired, this script's own body
+     * @param otherActor the one it is facing or not
+     * @return -1 to 1; 0 for two actors in one place; -2 with nobody on either end, as Unreal's failure
+     */
+    @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone"})
+    public static float getDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                        @Nullable Entity otherActor) {
+        if (actor == null || otherActor == null) {
+            return -2f;
+        }
+        Vector3f forward = forwardOf(actor);
+        double dx = otherActor.getX() - actor.getX();
+        double dy = otherActor.getY() - actor.getY();
+        double dz = otherActor.getZ() - actor.getZ();
+        double squared = dx * dx + dy * dy + dz * dz;
+        if (squared < SMALL_NUMBER) {
+            return 0f;
+        }
+        double scale = 1.0 / Math.sqrt(squared);
+        return (float) ((forward.x * dx + forward.y * dy + forward.z * dz) * scale);
+    }
+
+    /**
+     * Which way the other actor is from where one faces, along the ground — Unreal's {@code GetHorizontalDotProductTo}:
+     * the way to the other levelled first, so a target on a ledge above is still straight ahead. 1 straight ahead, 0
+     * square to one side, -1 straight behind.
+     *
+     * <p>⚠️ As Unreal's: the way the actor faces is <b>not</b> levelled, only the way to the other — a body tipped nose
+     * down answers less than 1 for what is straight ahead of it.
+     *
+     * @param actor      whose facing; unwired, this script's own body
+     * @param otherActor the one it is facing or not
+     * @return -1 to 1; 0 for two actors standing one above the other; -2 with nobody on either end, as Unreal's failure
+     */
+    @ScriptCallable(pure = true, keywords = {"facing", "in front", "behind", "angle", "cone", "flat"})
+    public static float getHorizontalDotProductTo(@ScriptPin(defaultToSelf = true) @Nullable Entity actor,
+                                                  @Nullable Entity otherActor) {
+        if (actor == null || otherActor == null) {
+            return -2f;
+        }
+        Vector3f forward = forwardOf(actor);
+        double dx = otherActor.getX() - actor.getX();
+        double dz = otherActor.getZ() - actor.getZ();
+        double squared = dx * dx + dz * dz;
+        if (squared < SMALL_NUMBER) {
+            return 0f;
+        }
+        double scale = 1.0 / Math.sqrt(squared);
+        return (float) ((forward.x * dx + forward.z * dz) * scale);
+    }
+
+    private static double squared(Entity actor, Entity otherActor) {
+        return actor.position().distanceToSqr(otherActor.position());
+    }
+
+    private static double squaredHorizontal(Entity actor, Entity otherActor) {
+        double dx = otherActor.getX() - actor.getX();
+        double dz = otherActor.getZ() - actor.getZ();
+        return dx * dx + dz * dz;
+    }
+
+    /** Unreal's {@code GetActorForwardVector}: straight ahead of the body, as it is turned now — +Z at rest. */
+    private static Vector3f forwardOf(Entity actor) {
+        return IESEntity.of(actor).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+    }
+}
