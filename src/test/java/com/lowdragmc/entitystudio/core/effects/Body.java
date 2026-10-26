@@ -25,11 +25,14 @@ final class Body implements EffectComponent.EffectTarget {
 
     final AttributeContainer attributes = new AttributeContainer();
     private final GameplayTagCountContainer counts = new GameplayTagCountContainer();
+    private final GameplayTagContainer held = new GameplayTagContainer();
     /**
-     * What it holds, for a test to read — brought in step with the counts after each change. ⚠️ Read only: a tag the
-     * world puts on or takes off goes through {@link #hold} / {@link #drop}, which is heard as the real body's is.
+     * What it holds, for a test to read — brought in step with the counts after each change. Read only: a tag the world
+     * puts on or takes off goes through {@link #hold} / {@link #drop}, which is heard as the real body's is.
      */
-    final GameplayTagContainer tags = new GameplayTagContainer();
+    final GameplayTagContainer tags = held.immutable();
+    /** Who the tags coming off together tell ({@link #removeTags}), gathered as their counts move — or null. */
+    private List<Runnable> gathered;
     final Map<String, EffectDef> library = new HashMap<>();
     final ActiveEffects effects = new ActiveEffects(this);
     final List<String> cancelled = new ArrayList<>();
@@ -65,7 +68,13 @@ final class Body implements EffectComponent.EffectTarget {
     @Override
     public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         GameplayTagCountContainer.Registration registration = counts.addListener(tag,
-                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
+                    if (gathered != null) {
+                        gathered.add(changed);
+                    } else {
+                        changed.run();
+                    }
+                });
         tagListeners++;
         boolean[] stopped = new boolean[1];
         return () -> {
@@ -105,10 +114,27 @@ final class Body implements EffectComponent.EffectTarget {
         onTagRemoved.accept(tag);
     }
 
+    /** As one change, as the real bodies' are: an effect's tags coming off are told once all of them are off. */
+    @Override
+    public void removeTags(GameplayTagContainer tags) {
+        if (gathered != null) {
+            tags.forEach(tag -> removeTag(tag, 1));
+            return;
+        }
+        List<Runnable> told = new ArrayList<>(0);
+        gathered = told;
+        try {
+            tags.forEach(tag -> removeTag(tag, 1));
+        } finally {
+            gathered = null;
+        }
+        told.forEach(Runnable::run);
+    }
+
     private void count(GameplayTag tag, int delta) {
         counts.updateCount(tag, delta);
-        tags.clear();
-        tags.addAll(counts.explicitTags());
+        held.clear();
+        held.addAll(counts.explicitTags());
     }
 
     @Override

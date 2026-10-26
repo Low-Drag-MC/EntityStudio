@@ -339,16 +339,22 @@ final class StateTreeDetailsPanel extends UIElement {
                         }, link -> setAll("es.state_tree.editor.undo.set_linked_subtree",
                                 (StateTreeEditorState s, StateTreeStateLink v) -> StateTreeEditorOps.setLinkedState(data(), s, v))
                                 .accept(link)));
-            } else if (state.type == StateType.LINKED_ASSET && single) {
+            } else if (state.type == StateType.LINKED_ASSET
+                    && all().stream().allMatch(s -> s.type == StateType.LINKED_ASSET)) {
+                // several Linked Asset states picked: one row, the first's tree shown, a tree set on every one of them —
+                // as Unreal's details show a property its objects share
                 StateTreeLinkedAssetRow asset = new StateTreeLinkedAssetRow(host, get(s -> s.linkedAsset == null ? ""
                         : s.linkedAsset, ""), setAll("es.state_tree.editor.undo.set_property",
                         (StateTreeEditorState s, String v) -> StateTreeEditorOps.setLinkedStateAsset(data(), s,
                                 v == null || v.isEmpty() ? null : v)));
                 asset.setId("es_st_linked_asset");
                 if (!document().writable) {
-                    asset.inlineContainer.setActive(false);
+                    asset.readOnly();
                 }
-                group.addConfigurators(asset, overrideDisabledWarning(state.id, asset));
+                group.addConfigurators(asset);
+                if (single) {
+                    group.addConfigurators(overrideDisabledWarning(state.id, asset));
+                }
             }
             if (single && StateTreeEditorSettings.displayIds()) {
                 // Display Nodes IDs: the state's id, last in State (StateTreeStateDetails.cpp:117-121)

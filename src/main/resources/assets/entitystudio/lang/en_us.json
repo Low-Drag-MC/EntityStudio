@@ -3692,6 +3692,7 @@
   "es.state_tree.component.run_on_clients.tips": "Off: only the server runs the tree, as Unreal's AI component does. On: every machine that has the body runs its own copy, as Unreal's plain State Tree component does.",
   "es.state_tree.component.parameters": "Parameters",
   "es.state_tree.component.override.tips": "Override the value the State Tree asset gives this parameter.",
+  "es.state_tree.component.override.reset": "Reset to the asset's value",
   "es.state_tree.component.linked_state_tree_overrides": "Linked State Tree Overrides",
   "es.state_tree.component.linked_state_tree_overrides.tips": "Overrides for linked State Trees. This table is used to override State Tree references on linked states. If a linked state's tag is exact match of the tag specified on the table, the reference from the table is used instead.",
   "es.state_tree.component.linked_state_tag": "State Tag",

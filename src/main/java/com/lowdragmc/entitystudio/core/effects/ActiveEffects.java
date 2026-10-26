@@ -993,11 +993,11 @@ public final class ActiveEffects {
         if (effect.isRemoved()) {
             return;
         }
-        var requirements = EffectComponents.first(effect.def(), EffectComponents.TargetTagRequirements.class);
-        if (requirements == null) {
-            return;
+        // every one of them binds its own, as each of Unreal's components does
+        Set<GameplayTag> tags = new java.util.LinkedHashSet<>();
+        for (var requirements : EffectComponents.of(effect.def(), EffectComponents.TargetTagRequirements.class)) {
+            tags.addAll(requirements.listenedTags(mayRemoveByTags(effect)));
         }
-        Set<GameplayTag> tags = requirements.listenedTags(mayRemoveByTags(effect));
         if (tags.isEmpty()) {
             return;
         }
@@ -1052,24 +1052,25 @@ public final class ActiveEffects {
         }
         reconsidering.add(effect);
         try {
-            var requirements = EffectComponents.first(effect.def(), EffectComponents.TargetTagRequirements.class);
-            if (requirements == null) {
+            var all = EffectComponents.of(effect.def(), EffectComponents.TargetTagRequirements.class);
+            if (all.isEmpty()) {
                 return;
             }
-            if (mayRemoveByTags(effect) && requirements.shouldRemove(target)) {
+            if (mayRemoveByTags(effect) && all.stream().anyMatch(requirements -> requirements.shouldRemove(target))) {
                 if (remove(effect, true, false)) {
                     listener.changedByTags();
                 }
                 return;
             }
-            boolean inhibited = !requirements.ongoingMet(target);
+            // ⚠️ Asleep while any of them is unmet, as it went on (OnAddedToActiveContainer asks every one); Unreal's
+            // own asking afterwards lets the component whose tag moved decide alone (:144-148), waking an effect another
+            // one still holds asleep
+            boolean inhibited = !all.stream().allMatch(requirements -> requirements.ongoingMet(target));
             if (inhibited == effect.isInhibited()) {
                 return;
             }
+            // waking resets its period (periodAwake, from wake)
             setInhibited(effect, inhibited);
-            if (!inhibited && !effect.isRemoved()) {
-                periodAwake(effect);
-            }
             listener.changedByTags();
         } finally {
             reconsidering.remove(effect);
@@ -1077,9 +1078,13 @@ public final class ActiveEffects {
     }
 
     /**
-     * A periodic effect awake again — Unreal's period as an effect is woken ({@code GameplayEffect.cpp:4641-4655}), the
+     * A periodic effect awake — Unreal's period as an effect is woken ({@code GameplayEffect.cpp:4641-4655}), the
      * authority's: unless it never resets, its period starts over from now, and Execute And Reset Period executes it on
      * the next tick too (Unreal's {@code SetTimerForNextTick}).
+     *
+     * <p>⚠️ Its first waking too — the effect arriving awake — as Unreal's: every effect starts inhibited and is woken
+     * ({@code InternalOnActiveGameplayEffectAdded}, {@code GameplayEffect.cpp:4583-4590}), so Execute And Reset Period
+     * executes a new one on its next tick as well. Only later wakings did that here.
      */
     private void periodAwake(ActiveEffect effect) {
         EffectDef def = effect.def();
@@ -1734,6 +1739,8 @@ public final class ActiveEffects {
             for (EffectComponent component : effect.def().components()) {
                 component.onInhibitionChanged(target, effect, false);
             }
+            // its period, as Unreal's AddActiveGameplayEffectGrantedTagsAndModifiers starts it on every waking
+            periodAwake(effect);
         } finally {
             effect.setGoingOn(false);
         }

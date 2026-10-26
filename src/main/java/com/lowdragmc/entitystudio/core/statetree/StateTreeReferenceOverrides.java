@@ -32,22 +32,38 @@ public final class StateTreeReferenceOverrides {
 
     /** {@code item}, replacing the override for its tag where that is, else one more. */
     public void addOverride(Item item) {
-        for (int i = 0; i < overrideItems.size(); i++) {
-            if (Objects.equals(overrideItems.get(i).stateTag(), item.stateTag())) {
-                overrideItems.set(i, item);
-                return;
-            }
-        }
-        overrideItems.add(item);
+        put(overrideItems, item, Item::stateTag);
     }
 
     /** The override for {@code stateTag} taken off — the last one moved into its place, as Unreal's; false when none. */
     public boolean removeOverride(GameplayTag stateTag) {
-        for (int i = 0; i < overrideItems.size(); i++) {
-            if (Objects.equals(overrideItems.get(i).stateTag(), stateTag)) {
-                int last = overrideItems.size() - 1;
-                overrideItems.set(i, overrideItems.get(last));
-                overrideItems.remove(last);
+        return remove(overrideItems, stateTag, Item::stateTag);
+    }
+
+    /**
+     * Unreal's {@code AddOverride} on any list of rows by state tag ({@code StateTreeReference.h:188-221}): {@code item}
+     * where the row for its tag is, else one more at the end.
+     */
+    public static <T> void put(List<T> rows, T item, java.util.function.Function<T, GameplayTag> tagOf) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (Objects.equals(tagOf.apply(rows.get(i)), tagOf.apply(item))) {
+                rows.set(i, item);
+                return;
+            }
+        }
+        rows.add(item);
+    }
+
+    /**
+     * Unreal's {@code RemoveOverride} on any list of rows by state tag ({@code StateTreeReference.h:224-238}): the row
+     * for {@code stateTag} taken off, the last one moved into its place ({@code RemoveAtSwap}); false when none.
+     */
+    public static <T> boolean remove(List<T> rows, GameplayTag stateTag, java.util.function.Function<T, GameplayTag> tagOf) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (Objects.equals(tagOf.apply(rows.get(i)), stateTag)) {
+                int last = rows.size() - 1;
+                rows.set(i, rows.get(last));
+                rows.remove(last);
                 return true;
             }
         }

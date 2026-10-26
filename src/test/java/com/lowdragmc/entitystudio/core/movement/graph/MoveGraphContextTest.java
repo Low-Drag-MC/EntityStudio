@@ -158,6 +158,7 @@ class MoveGraphContextTest {
     /** The MoveInput fields that had no slot at all — every turning move needs them. */
     @Test
     void theControlAnglesAreReadable() {
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
         input.controlYaw = 45f;
         input.controlPitch = -20f;
         input.orientationIntent.set(0.6f, 0f, -0.8f);
@@ -171,6 +172,22 @@ class MoveGraphContextTest {
         assertEquals(0.6f, frame[slot]);
         assertEquals(0f, frame[slot + 1]);
         assertEquals(-0.8f, frame[slot + 2]);
+    }
+
+    /**
+     * ⭐ <b>With nobody's look, the look is where the body faces now</b> — not the facing the request was written with: a
+     * request held for ticks (a body nothing steers holds its last) keeps that, and a graph turning the body to its look
+     * turned a body something else had turned since back to it. As an AI controller with no focus looks where its pawn
+     * faces each tick (Unreal's {@code UpdateControlRotation}).
+     */
+    @Test
+    void withNobodysLookTheLookIsWhereTheBodyFacesNow() {
+        input.controlYaw = 118f;   // the facing when the held request was written
+        input.controlPitch = 5f;
+        state.yaw = 135f;          // turned since
+        state.pitch = 0f;
+        assertEquals(135f, read("control_yaw"), "the body's facing now");
+        assertEquals(0f, read("control_pitch"));
     }
 
     /**

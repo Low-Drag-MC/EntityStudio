@@ -516,6 +516,46 @@ public class HitEffectGameTest {
     }
 
     /**
+     * ⚠️ <b>An effect's tags coming off a parked body are heard once all of them are off</b>, as a body with an ability
+     * system hears them: a ward that needs the warmth and sleeps through the heat stays asleep as a fever granting both
+     * ends. Told one tag at a time, the heat going first woke it for the moment before the warmth went.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aParkedBodyHearsAnEffectsTagsComeOffOnceAllAreOff(GameTestHelper helper) {
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        GameplayTag hot = GameplayTag.of("state.estest.parked_fever_hot");
+        GameplayTag warm = GameplayTag.of("state.estest.parked_fever_warm");
+        EffectDef ward = EffectDef.builder("estest:parked_warm_ward").lasting(30f)
+                .component(new EffectComponents.TargetTagRequirements(null,
+                        new GameplayTagRequirements(GameplayTagContainer.of(warm), GameplayTagContainer.of(hot),
+                                GameplayTagQuery.EMPTY), null))
+                .build();
+        // the heat first, so a tag at a time lets the ward see warmth without heat
+        EffectDef fever = EffectDef.builder("estest:parked_fever").lasting(0.5f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot, warm)))
+                .build();
+        var parked = PlainBodyEffects.park(plain, null);
+        assertTrue(helper, "parked", parked != null);
+        parked.apply(EffectSpec.of(fever), 0);
+        parked.apply(EffectSpec.of(ward), 0);
+        ActiveEffect held = parked.active().stream()
+                .filter(effect -> effect.def().id().equals(ward.id())).findFirst().orElseThrow();
+        assertTrue(helper, "the ward sleeps through the heat", held.isInhibited());
+        int[] woke = {0};
+        held.events().onInhibitionChanged.add(change -> woke[0]++);
+
+        for (int tick = 0; tick <= 11; tick++) {
+            PlainBodyEffects.tick(helper.getLevel());
+        }
+        assertTrue(helper, "the fever is over", !PlainBodyEffects.hasTag(plain, hot)
+                && !PlainBodyEffects.hasTag(plain, warm));
+        assertTrue(helper, "the ward still asleep, nothing warm left", held.isInhibited());
+        assertEq(helper, "⭐ and never woken between the two", 0, woke[0]);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️⚠️ <b>A parked body re-reads Minecraft's numbers every tick.</b> They were read once at
      * construction because a per-hit target lives for one hit; a parked one outlives the hit, and
      * everything else in the world goes on moving the health bar underneath it — vanilla regen, an

@@ -99,8 +99,6 @@ public class StateTreeExecutionContext {
     private boolean allowDirectTransitions;
     @Nullable
     private StateTreeExecutionFrame currentFrame;
-    @Nullable
-    private StateTreeExecutionFrame currentParentFrame;
     private int currentState = StateTreeStateHandle.INVALID;
     @Nullable
     private StateTreeNodeBase currentNode;
@@ -442,11 +440,10 @@ public class StateTreeExecutionContext {
             if (params.sharedEventQueue() != null) {
                 storage.setSharedEventQueue(params.sharedEventQueue());
             }
-            StateTreePropertyBag defaults = rootTree.defaultParameters;
-            if (params.globalParameters() != null && params.globalParameters().sameLayout(defaults)) {
-                storage.globalParameters = params.globalParameters().copy();
-            } else {
-                storage.globalParameters = defaults.copy();
+            // EC:1508-1511: the parameters given when they are the tree's own struct — the same ids, not only the same
+            // names (said) — else its defaults
+            if (params.globalParameters() == null || !setGlobalParameters(params.globalParameters())) {
+                setGlobalParameters(rootTree.defaultParameters);
             }
             exec.randomStream.initialize(params.randomSeed() != null ? params.randomSeed() : (int) System.nanoTime());
 
@@ -494,7 +491,7 @@ public class StateTreeExecutionContext {
             StateTreeTransitionResult startTransition = new StateTreeTransitionResult();
             startTransition.changeType = StateChangeType.CHANGED;
             startTransition.currentRunStatus = StateTreeRunStatus.RUNNING;
-            StateTreeRunStatus globals = startGlobalsForFrame(null, frame0, startTransition, false);
+            StateTreeRunStatus globals = startGlobalsForFrame(frame0, startTransition, false);
             if (globals == StateTreeRunStatus.RUNNING) {
                 tickEvaluatorsForFrame(frame0, 0.0f);
                 exec.treeRunStatus = StateTreeRunStatus.RUNNING;
@@ -533,7 +530,7 @@ public class StateTreeExecutionContext {
                 end.targetState = StateTreeStateHandle.fromCompletionStatus(globals);
                 end.currentRunStatus = globals;
                 end.changeType = StateChangeType.CHANGED;
-                stopGlobalsForFrame(null, frame0, end, false);
+                stopGlobalsForFrame(frame0, end, false);
                 // the first frame, whose globals started, may never have been listed: a selection that failed
                 clearFrames(exec, List.of(frame0));
                 exec.treeRunStatus = globals;
@@ -785,8 +782,7 @@ public class StateTreeExecutionContext {
                         end.targetState = StateTreeStateHandle.fromCompletionStatus(exec.treeRunStatus);
                         end.currentRunStatus = exec.treeRunStatus;
                         for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
-                            stopGlobalsForFrame(fi > 0 ? exec.activeFrames.get(fi - 1) : null, exec.activeFrames.get(fi),
-                                    end, true);
+                            stopGlobalsForFrame(exec.activeFrames.get(fi), end, true);
                         }
                     }
                     clearFrames(exec, before);
@@ -835,9 +831,8 @@ public class StateTreeExecutionContext {
         boolean shouldTick = true;
         for (int fi = 0; fi < exec.activeFrames.size(); fi++) {
             StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
-            StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
             if (frame.globalFrame) {
-                StateTreeRunStatus frameResult = tickGlobalsForFrame(parent, frame, deltaTime);
+                StateTreeRunStatus frameResult = tickGlobalsForFrame(frame, deltaTime);
                 if (frameResult != StateTreeRunStatus.RUNNING) {
                     if (fi == 0) {
                         exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, frameResult);
@@ -848,10 +843,8 @@ public class StateTreeExecutionContext {
             }
             StateTree tree = frame.tree;
             StateTreeExecutionFrame savedFrame = currentFrame;
-            StateTreeExecutionFrame savedParent = currentParentFrame;
             int savedState = currentState;
             currentFrame = frame;
-            currentParentFrame = parent;
             try {
                 for (int si = 0; si < frame.activeStates.num(); si++) {
                     int handle = frame.activeStates.get(si);
@@ -861,6 +854,8 @@ public class StateTreeExecutionContext {
                     currentState = handle;
                     // Unreal's scoped state (EC:4814): what its tasks did this tick nests under it
                     traceState(StateTreeTraceEventType.PUSH, tree, handle);
+                    // ⚠️ never a subtree's root, whose parameters are a Linked state's: a subtree's parameters have no
+                    // bindings of their own (StateTreeCompiler.cpp:1243, ours the same), its Linked state's copied here
                     if (state.copyParameterBindingsOnTick && state.parameterBindingsBatch >= 0) {
                         StateTreeStateInstanceData data = frame.stateData.get(stateId);
                         if (data != null && data.parameters != null) {
@@ -882,7 +877,6 @@ public class StateTreeExecutionContext {
                 }
             } finally {
                 currentFrame = savedFrame;
-                currentParentFrame = savedParent;
                 currentState = savedState;
             }
         }
@@ -981,8 +975,8 @@ public class StateTreeExecutionContext {
      * {@code StartGlobalsForFrameOnActiveInstances}; else they start while it is selected ({@code ...WithValidation}), which
      * its trace tells apart by the phase.
      */
-    private StateTreeRunStatus startGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                                    StateTreeTransitionResult transition, boolean onActiveInstances) {
+    private StateTreeRunStatus startGlobalsForFrame(StateTreeExecutionFrame frame, StateTreeTransitionResult transition,
+                                                    boolean onActiveInstances) {
         if (!frame.globalFrame) {
             return StateTreeRunStatus.RUNNING;
         }
@@ -991,10 +985,8 @@ public class StateTreeExecutionContext {
         frame.haveEntered = true;
         StateTree tree = frame.tree;
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = StateTreeStateHandle.INVALID;
         try {
             for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd(); e++) {
@@ -1036,7 +1028,6 @@ public class StateTreeExecutionContext {
             return result;
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
             tracePhasePop(phase);
         }
@@ -1047,8 +1038,8 @@ public class StateTreeExecutionContext {
      * {@link #startGlobalsForFrame}: a running frame's ({@code StopGlobalsForFrameOnActiveInstances}), or one a selection
      * started ({@code ...WithValidation}).
      */
-    private void stopGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                     StateTreeTransitionResult transition, boolean onActiveInstances) {
+    private void stopGlobalsForFrame(StateTreeExecutionFrame frame, StateTreeTransitionResult transition,
+                                     boolean onActiveInstances) {
         if (!frame.globalFrame || !frame.haveEntered) {
             return;
         }
@@ -1056,10 +1047,8 @@ public class StateTreeExecutionContext {
         tracePhasePush(phase, null, StateTreeStateHandle.INVALID);
         StateTree tree = frame.tree;
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = StateTreeStateHandle.INVALID;
         try {
             StateTreeTransitionResult tr = transition.copy();
@@ -1090,20 +1079,16 @@ public class StateTreeExecutionContext {
             frame.haveEntered = false;
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
             tracePhasePop(phase);
         }
     }
 
     /** EC:4261-4302. */
-    private StateTreeRunStatus tickGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                                   float deltaTime) {
+    private StateTreeRunStatus tickGlobalsForFrame(StateTreeExecutionFrame frame, float deltaTime) {
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = StateTreeStateHandle.INVALID;
         try {
             tickEvaluatorsForFrame(frame, deltaTime);
@@ -1115,7 +1100,6 @@ public class StateTreeExecutionContext {
             return globalStatus.completionRunStatus();
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
         }
     }
@@ -1256,13 +1240,9 @@ public class StateTreeExecutionContext {
             // 4. tick / event / delayed transitions
             for (Handler handler : handlers) {
                 StateTreeExecutionFrame frame = exec.activeFrames.get(handler.frameIndex());
-                StateTreeExecutionFrame parent = handler.frameIndex() > 0
-                        ? exec.activeFrames.get(handler.frameIndex() - 1) : null;
                 StateTreeExecutionFrame savedFrame = currentFrame;
-                StateTreeExecutionFrame savedParent = currentParentFrame;
                 int savedState = currentState;
                 currentFrame = frame;
-                currentParentFrame = parent;
                 currentState = handler.state();
                 // Unreal's scoped state per handler (EC:5951)
                 traceState(StateTreeTraceEventType.PUSH, frame.tree, handler.state());
@@ -1329,7 +1309,7 @@ public class StateTreeExecutionContext {
                             boolean passed;
                             try {
                                 traceTransition(StateTreeTraceEventType.ON_EVALUATING, tree, transitionIndex);
-                                passed = testAllConditions(parent, frame, handler.state(), transition.conditionsBegin,
+                                passed = testAllConditions(frame, handler.state(), transition.conditionsBegin,
                                         transition.conditionsNum, true, UpdatePhase.TRANSITION_CONDITIONS);
                             } finally {
                                 currentTransitionEvent = savedEvent;
@@ -1374,7 +1354,6 @@ public class StateTreeExecutionContext {
                     }
                 } finally {
                     currentFrame = savedFrame;
-                    currentParentFrame = savedParent;
                     currentState = savedState;
                     traceState(StateTreeTraceEventType.POP, frame.tree, handler.state());
                 }
@@ -1399,11 +1378,7 @@ public class StateTreeExecutionContext {
                             // complete the Linked Asset state that runs it, and the search starts there — the asset's own
                             // states not looked at
                             StateTreeExecutionFrame parentFrame = exec.activeFrames.get(fi - 1);
-                            int linkedState = parentFrame.activeStates.isEmpty() ? StateTreeStateHandle.INVALID
-                                    : parentFrame.activeStates.last();
-                            if (StateTreeStateHandle.isValid(linkedState)) {
-                                parentFrame.status(linkedState).setCompletionStatus(g.toTaskStatus());
-                                exec.hasPendingCompletedState = true;
+                            if (completeEnteringState(parentFrame, g)) {
                                 completed = g;
                                 startFrame = fi - 1;
                                 startState = parentFrame.activeStates.num() - 1;
@@ -1432,13 +1407,10 @@ public class StateTreeExecutionContext {
                     outer:
                     for (int fi = startFrame; fi >= 0; fi--) {
                         StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
-                        StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
                         StateTree tree = frame.tree;
                         StateTreeExecutionFrame savedFrame = currentFrame;
-                        StateTreeExecutionFrame savedParent = currentParentFrame;
                         int savedState = currentState;
                         currentFrame = frame;
-                        currentParentFrame = parent;
                         try {
                             for (int si = fi == startFrame ? startState : frame.activeStates.num() - 1; si >= 0; si--) {
                                 int handle = frame.activeStates.get(si);
@@ -1462,7 +1434,7 @@ public class StateTreeExecutionContext {
                                             continue;
                                         }
                                         traceTransition(StateTreeTraceEventType.ON_EVALUATING, tree, transitionIndex);
-                                        if (testAllConditions(parent, frame, handle, transition.conditionsBegin,
+                                        if (testAllConditions(frame, handle, transition.conditionsBegin,
                                                 transition.conditionsNum, true, UpdatePhase.TRANSITION_CONDITIONS)) {
                                             traceTransition(StateTreeTraceEventType.ON_REQUESTING, tree,
                                                     transitionIndex);
@@ -1486,7 +1458,6 @@ public class StateTreeExecutionContext {
                             }
                         } finally {
                             currentFrame = savedFrame;
-                            currentParentFrame = savedParent;
                             currentState = savedState;
                         }
                     }
@@ -1519,14 +1490,8 @@ public class StateTreeExecutionContext {
                 int sourceFrameIndex = indexOfActiveFrame(requested.transition.sourceFrameId);
                 if (sourceFrameIndex > 0) {
                     int parentFrameIndex = sourceFrameIndex - 1;
-                    StateTreeExecutionFrame parentFrame = exec.activeFrames.get(parentFrameIndex);
-                    int linkedState = parentFrame.activeStates.isEmpty() ? StateTreeStateHandle.INVALID
-                            : parentFrame.activeStates.last();
-                    if (StateTreeStateHandle.isValid(linkedState)) {
-                        StateTreeRunStatus status = StateTreeStateHandle.toCompletionStatus(
-                                requested.transition.targetState);
-                        parentFrame.status(linkedState).setCompletionStatus(status.toTaskStatus());
-                        exec.hasPendingCompletedState = true;
+                    StateTreeRunStatus status = StateTreeStateHandle.toCompletionStatus(requested.transition.targetState);
+                    if (completeEnteringState(exec.activeFrames.get(parentFrameIndex), status)) {
                         exec.lastTickStatus = status;
                         storage.resetTemporaryInstances();
                         fromSubtree = true;
@@ -1549,6 +1514,21 @@ public class StateTreeExecutionContext {
             }
             tracePhasePop(UpdatePhase.TRIGGER_TRANSITIONS);
         }
+    }
+
+    /**
+     * The state that entered the frame below — {@code frame}'s last active one — completed with {@code status}, as a linked
+     * asset's global tasks completing (EC:6168-6189) or a sub-frame's Succeeded / Failed (EC:6335-6377) complete it; false
+     * when the frame has no active state.
+     */
+    private boolean completeEnteringState(StateTreeExecutionFrame frame, StateTreeRunStatus status) {
+        int linkedState = frame.activeStates.isEmpty() ? StateTreeStateHandle.INVALID : frame.activeStates.last();
+        if (!StateTreeStateHandle.isValid(linkedState)) {
+            return false;
+        }
+        frame.status(linkedState).setCompletionStatus(status.toTaskStatus());
+        exec().hasPendingCompletedState = true;
+        return true;
     }
 
     /**
@@ -1689,8 +1669,7 @@ public class StateTreeExecutionContext {
             if (frame.enteredFrom != null) {
                 frame.giveEnteredBack();
             } else if (frame.globalFrame && frame.haveEntered) {
-                StateTreeExecutionFrame parent = i > 0 ? findFrame(old.selectedFrames.get(i - 1), old) : null;
-                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, StateTreeRunStatus.STOPPED);
+                stopTemporaryEvaluatorsAndGlobalTasks(frame, StateTreeRunStatus.STOPPED);
             }
         }
         // a frame for another root left in a branch that failed gave its mark back as the branch failed
@@ -2153,8 +2132,6 @@ public class StateTreeExecutionContext {
             }
             StateTreeExecutionFrame nextFrame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
                     result);
-            StateTreeExecutionFrame nextParentFrame = result.selectedFrames.size() > 1
-                    ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
             // EC:7084: from here on, a state event binding reads this selection's events
             SelectStateResult savedSelection = currentSelection;
             currentSelection = result;
@@ -2195,7 +2172,7 @@ public class StateTreeExecutionContext {
                         }
                     }
                 }
-                updateSelectionParameters(nextParentFrame, nextFrame, state, handle, overrideParameters);
+                updateSelectionParameters(nextFrame, state, handle, overrideParameters);
                 List<StateTreeEvent.Shared> events = requiredEventCandidates(args, tree, state, handle, isTarget,
                         checkPrerequisites);
                 if (events.isEmpty()) {
@@ -2231,7 +2208,7 @@ public class StateTreeExecutionContext {
                         result.selectionEvents.add(new SelectionEvent(added, event));
                         recorded = true;
                     }
-                    if (checkPrerequisites && !testAllConditions(nextParentFrame, nextFrame, handle,
+                    if (checkPrerequisites && !testAllConditions(nextFrame, handle,
                             state.enterConditionsBegin, state.enterConditionsNum, false, UpdatePhase.ENTER_CONDITIONS)) {
                         if (recorded) {
                             result.selectionEvents.remove(result.selectionEvents.size() - 1);
@@ -2430,11 +2407,10 @@ public class StateTreeExecutionContext {
         result.selectedFrames.add(frame.frameId);
         if (isNew) {
             // "Start global tasks and evaluators temporarily, so that their data is available already during select."
-            StateTreeExecutionFrame parent = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result);
-            StateTreeRunStatus started = startTemporaryEvaluatorsAndGlobalTasks(parent, frame);
+            StateTreeRunStatus started = startTemporaryEvaluatorsAndGlobalTasks(frame);
             if (started != StateTreeRunStatus.RUNNING) {
                 // VeryVerbose in Unreal: "Cannot select state … because cannot start nested tree's … global tasks"
-                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, started);
+                stopTemporaryEvaluatorsAndGlobalTasks(frame, started);
                 result.selectedFrames.remove(result.selectedFrames.size() - 1);
                 return false;
             }
@@ -2444,9 +2420,7 @@ public class StateTreeExecutionContext {
         boolean ok = selectStateInternal(args.withRules(rules), inner, result);
         if (!ok) {
             if (isNew) {
-                StateTreeExecutionFrame parent = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2),
-                        result);
-                stopTemporaryEvaluatorsAndGlobalTasks(parent, frame, StateTreeRunStatus.STOPPED);
+                stopTemporaryEvaluatorsAndGlobalTasks(frame, StateTreeRunStatus.STOPPED);
             }
             // ⏳ delegates: Unreal also drops the frame's listeners here (CleanFrame)
             result.selectedFrames.remove(result.selectedFrames.size() - 1);
@@ -2458,25 +2432,23 @@ public class StateTreeExecutionContext {
      * Unreal's {@code StartTemporaryEvaluatorsAndGlobalTasks} (EC:4573-4581): a linked asset's frame's evaluators and global
      * tasks started while it is being selected, as a change, the run going on.
      */
-    private StateTreeRunStatus startTemporaryEvaluatorsAndGlobalTasks(@Nullable StateTreeExecutionFrame parent,
-                                                                      StateTreeExecutionFrame frame) {
+    private StateTreeRunStatus startTemporaryEvaluatorsAndGlobalTasks(StateTreeExecutionFrame frame) {
         StateTreeTransitionResult transition = new StateTreeTransitionResult();
         transition.changeType = StateChangeType.CHANGED;
         transition.currentRunStatus = StateTreeRunStatus.RUNNING;
-        return startGlobalsForFrame(parent, frame, transition, false);
+        return startGlobalsForFrame(frame, transition, false);
     }
 
     /**
      * Unreal's {@code StopTemporaryEvaluatorsAndGlobalTasks} (EC:4735-4745): what the selection started stopped — they could
      * not all start, nothing of the asset could be selected, or another selection took this one's place.
      */
-    private void stopTemporaryEvaluatorsAndGlobalTasks(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                                       StateTreeRunStatus status) {
+    private void stopTemporaryEvaluatorsAndGlobalTasks(StateTreeExecutionFrame frame, StateTreeRunStatus status) {
         StateTreeTransitionResult transition = new StateTreeTransitionResult();
         transition.targetState = StateTreeStateHandle.fromCompletionStatus(status);
         transition.currentRunStatus = status;
         transition.changeType = StateChangeType.CHANGED;
-        stopGlobalsForFrame(parent, frame, transition, false);
+        stopGlobalsForFrame(frame, transition, false);
     }
 
     /**
@@ -2669,11 +2641,9 @@ public class StateTreeExecutionContext {
                 List<Float> scores = new ArrayList<>();
                 StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
                         result);
-                StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
-                        ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
                 for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
                     children.add(new int[]{c});
-                    scores.add(utilityScore(parent, frame, tree, c));
+                    scores.add(utilityScore(frame, tree, c));
                 }
                 while (!children.isEmpty()) {
                     int best = -1;
@@ -2701,10 +2671,8 @@ public class StateTreeExecutionContext {
                 float total = 0.0f;
                 StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
                         result);
-                StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
-                        ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
                 for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
-                    float score = utilityScore(parent, frame, tree, c);
+                    float score = utilityScore(frame, tree, c);
                     if (score > 0.0f) {
                         children.add(c);
                         scores.add(score);
@@ -2755,8 +2723,6 @@ public class StateTreeExecutionContext {
         boolean success = false;
         TransitionPriority current = TransitionPriority.NONE;
         StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1), result);
-        StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
-                ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
         for (int k = 0; k < state.transitionsNum; k++) {
             int transitionIndex = state.transitionsBegin + k;
             StateTreeCompactTransition transition = tree.transitions[transitionIndex];
@@ -2796,7 +2762,7 @@ public class StateTreeExecutionContext {
                 boolean passed;
                 try {
                     traceTransition(StateTreeTraceEventType.ON_EVALUATING, tree, transitionIndex);
-                    passed = testAllConditions(parent, frame, handle, transition.conditionsBegin, transition.conditionsNum,
+                    passed = testAllConditions(frame, handle, transition.conditionsBegin, transition.conditionsNum,
                             false, UpdatePhase.TRANSITION_CONDITIONS);
                 } finally {
                     currentTransitionEvent = savedEvent;
@@ -2831,8 +2797,7 @@ public class StateTreeExecutionContext {
     }
 
     /** EC:5278-5392 (spec B.9): a state's utility, 0 without considerations. */
-    private float utilityScore(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame, StateTree tree,
-                               int handle) {
+    private float utilityScore(StateTreeExecutionFrame frame, StateTree tree, int handle) {
         StateTreeCompactState state = tree.states[handle];
         if (state.considerationsNum == 0) {
             return 0.0f;
@@ -2842,10 +2807,8 @@ public class StateTreeExecutionContext {
         java.util.Arrays.fill(operands, ExpressionOperand.COPY);
         int level = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = handle;
         try {
             for (int i = 0; i < state.considerationsNum; i++) {
@@ -2877,7 +2840,6 @@ public class StateTreeExecutionContext {
             }
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
         }
         return state.weight * values[0];
@@ -2891,8 +2853,8 @@ public class StateTreeExecutionContext {
      * EC:5055-5181: indent = parentheses, no short circuit; a condition whose bindings cannot be copied makes the whole
      * expression false. {@code onActive}: the transition pass; else selection, whose copy stops at the first missing source.
      */
-    private boolean testAllConditions(@Nullable StateTreeExecutionFrame parent, @Nullable StateTreeExecutionFrame frame,
-                                      int stateHandle, int begin, int num, boolean onActive, UpdatePhase phase) {
+    private boolean testAllConditions(@Nullable StateTreeExecutionFrame frame, int stateHandle, int begin, int num,
+                                      boolean onActive, UpdatePhase phase) {
         if (num == 0) {
             return true;
         }
@@ -2904,10 +2866,8 @@ public class StateTreeExecutionContext {
         java.util.Arrays.fill(operands, ExpressionOperand.COPY);
         int level = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = stateHandle;
         try {
             for (int i = 0; i < num; i++) {
@@ -2955,7 +2915,6 @@ public class StateTreeExecutionContext {
             }
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
             tracePhasePop(phase);
         }
@@ -3037,13 +2996,10 @@ public class StateTreeExecutionContext {
         StateTreeTransitionResult tr = transition.copy();
         for (int fi = exec.activeFrames.size() - 1; fi >= 0 && proceed; fi--) {
             StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
-            StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
             StateTree tree = frame.tree;
             StateTreeExecutionFrame savedFrame = currentFrame;
-            StateTreeExecutionFrame savedParent = currentParentFrame;
             int savedState = currentState;
             currentFrame = frame;
-            currentParentFrame = parent;
             try {
                 for (int si = frame.activeStates.num() - 1; si >= 0 && proceed; si--) {
                     ActiveState s = new ActiveState(frame.frameId, frame.activeStates.stateId(si),
@@ -3091,7 +3047,6 @@ public class StateTreeExecutionContext {
                 }
             } finally {
                 currentFrame = savedFrame;
-                currentParentFrame = savedParent;
                 currentState = savedState;
             }
             boolean frameCommon = selectedFrames.contains(frame.frameId);
@@ -3099,7 +3054,7 @@ public class StateTreeExecutionContext {
                 StateTreeTransitionResult globalTransition = tr.copy();
                 globalTransition.currentState = StateTreeStateHandle.INVALID;
                 globalTransition.changeType = frameCommon ? StateChangeType.SUSTAINED : StateChangeType.CHANGED;
-                stopGlobalsForFrame(parent, frame, globalTransition, true);
+                stopGlobalsForFrame(frame, globalTransition, true);
             }
             if (!frameCommon) {
                 exec.activeFrames.remove(fi);
@@ -3339,7 +3294,6 @@ public class StateTreeExecutionContext {
         boolean targetReached = false;
         int currentFrameId = 0;
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         // in its trace scope (EC:3681) — closed whatever happens, where an early return in Unreal leaves it open (§6 #17)
         tracePhasePush(UpdatePhase.ENTER_STATES, null, StateTreeStateHandle.INVALID);
@@ -3359,7 +3313,6 @@ public class StateTreeExecutionContext {
                     added = true;
                 }
                 StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
-                StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
                 boolean common = frame.activeStates.containsId(s.stateId());
                 targetReached |= s.equals(selection.targetState);
                 boolean sustained = common && targetReached;
@@ -3370,8 +3323,7 @@ public class StateTreeExecutionContext {
                     StateTreeTransitionResult globalTransition = tr.copy();
                     globalTransition.currentState = StateTreeStateHandle.INVALID;
                     globalTransition.changeType = StateChangeType.SUSTAINED;
-                    result = StateTreeRunStatus.priority(result, startGlobalsForFrame(parent, frame, globalTransition,
-                            true));
+                    result = StateTreeRunStatus.priority(result, startGlobalsForFrame(frame, globalTransition, true));
                     if (result == StateTreeRunStatus.FAILED) {
                         break;
                     }
@@ -3379,7 +3331,6 @@ public class StateTreeExecutionContext {
                 StateTree tree = frame.tree;
                 StateTreeCompactState state = tree.states[s.handle()];
                 currentFrame = frame;
-                currentParentFrame = parent;
                 currentState = s.handle();
                 if (!sustained) {
                     frame.status(s.handle()).resetStatus(state.tasksNum);
@@ -3432,7 +3383,6 @@ public class StateTreeExecutionContext {
             }
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
             tracePhasePop(UpdatePhase.ENTER_STATES);
         }
@@ -3448,7 +3398,6 @@ public class StateTreeExecutionContext {
             return;
         }
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         // in its trace scope (EC:4103)
         tracePhasePush(UpdatePhase.STATE_COMPLETED, null, StateTreeStateHandle.INVALID);
@@ -3457,7 +3406,6 @@ public class StateTreeExecutionContext {
                 StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
                 StateTree tree = frame.tree;
                 currentFrame = frame;
-                currentParentFrame = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
                 for (int si = frame.activeStates.num() - 1; si >= 0; si--) {
                     int handle = frame.activeStates.get(si);
                     int stateId = frame.activeStates.stateId(si);
@@ -3479,7 +3427,6 @@ public class StateTreeExecutionContext {
             }
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
             tracePhasePop(UpdatePhase.STATE_COMPLETED);
         }
@@ -3916,14 +3863,11 @@ public class StateTreeExecutionContext {
      * ({@link StateTreeExecutionFrame#rootParameters}) — entered through a Linked state, they are the Linked state's, which
      * its selection made already.
      */
-    private void updateSelectionParameters(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
-                                           StateTreeCompactState state, int handle,
+    private void updateSelectionParameters(StateTreeExecutionFrame frame, StateTreeCompactState state, int handle,
                                            @Nullable StateTreePropertyBag overrideParameters) {
         StateTreeExecutionFrame savedFrame = currentFrame;
-        StateTreeExecutionFrame savedParent = currentParentFrame;
         int savedState = currentState;
         currentFrame = frame;
-        currentParentFrame = parent;
         currentState = handle;
         try {
             boolean subtreeRoot = state.type == StateType.SUBTREE && handle == frame.rootState;
@@ -3946,7 +3890,6 @@ public class StateTreeExecutionContext {
             }
         } finally {
             currentFrame = savedFrame;
-            currentParentFrame = savedParent;
             currentState = savedState;
         }
     }

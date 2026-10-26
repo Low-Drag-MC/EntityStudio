@@ -1487,7 +1487,18 @@ class ActiveEffectsTest {
                                 GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
                         GameplayTagQuery.parse("any(" + CURED.name() + ")")))
                 .build();
-        body.effects.apply(EffectSpec.of(poison), 0);
+        List<ActiveEffect> predicted = new ArrayList<>();
+        body.effects.applyPredicted(EffectSpec.of(poison), 0, new ActiveEffects.PredictionSink() {
+            @Override
+            public void added(ActiveEffect effect) {
+                predicted.add(effect);
+            }
+
+            @Override
+            public void stacked(ActiveEffect effect, int stacks) {
+            }
+        });
+        assertEquals(1, predicted.size(), "a prediction");
         assertEquals(1, body.tagListenerCount(), "the cure is not listened for: not this copy's to act on");
 
         body.hold(CURED);
@@ -1606,16 +1617,19 @@ class ActiveEffectsTest {
                     .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
             body.effects.apply(EffectSpec.of(poison), 0);
             body.effects.tick(0.5f);
+            // ⚠️ arriving awake is a waking too: every effect starts inhibited and is woken (GameplayEffect.cpp:4583-4590)
+            float start = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
+            assertEquals(start, body.health(), EPS, policy + ": only one kind bites on the tick after it arrives");
 
             body.hold(CURED);
             body.effects.tick(2f);
-            assertEquals(20f, body.health(), EPS, policy + ": a dormant poison bites nobody");
+            assertEquals(start, body.health(), EPS, policy + ": a dormant poison bites nobody");
             assertEquals(0.5f, body.effects.list().getFirst().untilNextTick(), EPS,
                     policy + ": ⚠️ but its clock ran through the two ticks it skipped");
 
             body.drop(CURED);
             body.effects.tick(0.25f);
-            float expected = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? 19f : 20f;
+            float expected = policy == PeriodInhibitionPolicy.EXECUTE_AND_RESET_PERIOD ? start - 1f : start;
             assertEquals(expected, body.health(), EPS, policy + ": only one kind bites as it wakes");
             body.effects.tick(0.3f);
             expected = policy == PeriodInhibitionPolicy.NEVER_RESET ? 19f : expected;
@@ -1825,6 +1839,65 @@ class ActiveEffectsTest {
         body.hold(CURED);
         body.effects.tick(0.1f);
         assertTrue(body.effects.list().isEmpty(), "cured, not suspended");
+    }
+
+    /**
+     * ⭐ <b>An effect that would be cured as it lands is refused</b> — Unreal's {@code CanGameplayEffectApply} asks the
+     * removal requirement too ({@code TargetTagRequirementsGameplayEffectComponent.cpp:31-34}): not applied, so nothing
+     * it does on application happens. Where taking it off is not this copy's to do — a client predicting — it is not
+     * asked, as Unreal's is not without authority.
+     */
+    @Test
+    void anEffectTheTargetIsAlreadyCuredOfIsRefused() {
+        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(), new GameplayTagRequirements(),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .build();
+        Body body = new Body();
+        body.hold(CURED);
+        assertTrue(body.effects.apply(EffectSpec.of(poison), 0) < 0, "⭐ refused, not applied and taken off");
+        assertTrue(body.effects.list().isEmpty());
+
+        Body predicting = new Body();
+        predicting.authority = false;
+        predicting.hold(CURED);
+        assertTrue(EffectComponents.first(poison, EffectComponents.TargetTagRequirements.class)
+                .canApply(predicting, EffectSpec.of(poison)), "a copy that may not take it off does not refuse it");
+    }
+
+    /**
+     * <b>Every tag requirements component on an effect is heard</b>, as each of Unreal's binds its own tags: a second one's
+     * tag moving puts the effect to sleep and wakes it, and its removal requirement takes it off. Asleep while either is
+     * unmet.
+     */
+    @Test
+    void everyTagRequirementsComponentIsHeard() {
+        EffectDef aura = EffectDef.builder("es:aura").infinite()
+                .component(new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .component(new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(POISONED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.parse("any(" + CURED.name() + ")")))
+                .build();
+        Body body = new Body();
+        body.effects.apply(EffectSpec.of(aura), 0);
+        ActiveEffect effect = body.effects.list().getFirst();
+        assertFalse(effect.isInhibited());
+
+        body.hold(POISONED);
+        assertTrue(effect.isInhibited(), "⭐ the second one's tag puts it to sleep");
+        body.hold(STUNNED);
+        body.drop(POISONED);
+        assertTrue(effect.isInhibited(), "⭐ still asleep: the first one is unmet now");
+        body.drop(STUNNED);
+        assertFalse(effect.isInhibited(), "awake once both are met");
+
+        body.hold(CURED);
+        assertTrue(body.effects.list().isEmpty(), "⭐ the second one's removal requirement takes it off");
     }
 
     @Test

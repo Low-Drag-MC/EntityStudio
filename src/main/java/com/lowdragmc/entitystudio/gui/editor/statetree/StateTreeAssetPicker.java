@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -17,7 +18,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -60,15 +63,24 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
             b.leaf(new Entry(Action.CLEAR, null, Icons.REMOVE,
                     Component.translatable("es.state_tree.editor.picker.asset.clear"), "clear"), null);
         });
-        List<Entry> trees = new ArrayList<>();
+        List<IResourcePath> paths = new ArrayList<>();
+        Map<String, Integer> named = new HashMap<>();
         for (var entry : AssetLookup.listResourceEntries(StateTreeResource.INSTANCE)) {
             CompoundTag payload = entry.getResource();
             if (payload == null || !ofItsKind.test(payload)) {
                 continue;
             }
-            String ref = entry.path().getPathWithType();
-            trees.add(new Entry(Action.PICK, ref, Icons.WIDGET_GROUP,
-                    Component.literal(AssetLookup.displayName(entry.path())), "tree_" + AssetLookup.displayName(entry.path())));
+            paths.add(entry.path());
+            named.merge(AssetLookup.displayName(entry.path()), 1, Integer::sum);
+        }
+        List<Entry> trees = new ArrayList<>();
+        for (IResourcePath path : paths) {
+            String name = AssetLookup.displayName(path);
+            // two trees of one name told apart by the folder each is in — on screen and to a test
+            String folder = named.get(name) > 1 ? folderOf(path) : "";
+            trees.add(new Entry(Action.PICK, path.getPathWithType(), Icons.WIDGET_GROUP,
+                    Component.literal(folder.isEmpty() ? name : name + " (" + folder + ")"),
+                    "tree_" + name + (folder.isEmpty() ? "" : "_" + folder)));
         }
         trees.sort(Comparator.comparing(entry -> entry.name.getString(), String.CASE_INSENSITIVE_ORDER));
         builder.branch(Entry.group("es.state_tree.editor.picker.asset.browse", "browse"), b -> {
@@ -86,6 +98,17 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
                 tree.setSelected(List.of(picked), true);
             }
         }
+    }
+
+    /** The folder an asset is in — the last one on its path — or nothing for one at the top of its provider. */
+    private static String folderOf(IResourcePath path) {
+        String full = path.getPath().replace('\\', '/');
+        int file = full.lastIndexOf('/');
+        if (file <= 0) {
+            return "";
+        }
+        String parent = full.substring(0, file);
+        return parent.substring(Math.max(parent.lastIndexOf('/'), parent.lastIndexOf(':')) + 1);
     }
 
     /** The tree row for {@code ref}, or null. */

@@ -509,14 +509,18 @@ public final class EntityMovementTarget implements IMovementTarget {
         return entity.getZ();
     }
 
+    // ⚠️ read and written in one convention, a body's: a minecart's and a projectile's own read back and written back
+    // (IESEntity.hostLookYaw / hostYRot) — read converted and written raw, a mover lent to a cart turned it a quarter turn
+    // on its first tick, and an arrow's flipped
+
     @Override
     public float yaw() {
-        return entity.getYRot();
+        return com.lowdragmc.entitystudio.runtime.entity.IESEntity.hostLookYaw(entity);
     }
 
     @Override
     public float pitch() {
-        return entity.getXRot();
+        return com.lowdragmc.entitystudio.runtime.entity.IESEntity.hostLookPitch(entity);
     }
 
     @Override
@@ -528,8 +532,8 @@ public final class EntityMovementTarget implements IMovementTarget {
 
     @Override
     public void setLookRotation(float yaw, float pitch) {
-        entity.setYRot(yaw);
-        entity.setXRot(pitch);
+        entity.setYRot(com.lowdragmc.entitystudio.runtime.entity.IESEntity.hostYRot(entity, yaw));
+        entity.setXRot(com.lowdragmc.entitystudio.runtime.entity.IESEntity.hostXRot(entity, pitch));
         if (entity instanceof LivingEntity living) {
             // the head follows the look, which is what yRot means on a living entity. Without this
             // the head stays wherever the last packet or the last AI decision left it, and a player

@@ -164,7 +164,43 @@ public interface IESEntity {
         if (entity instanceof LivingEntity living) {
             return living.yBodyRot;
         }
+        return hostLookYaw(entity);
+    }
+
+    /**
+     * Where {@code entity} looks, as a body's yaw: a living entity's {@code yRot} as it is, a projectile's and a minecart's
+     * read back as {@link #hostBodyYaw} reads them — what a mover lent to it reads the look from
+     * ({@code EntityMovementTarget.yaw}).
+     */
+    static float hostLookYaw(Entity entity) {
+        if (entity instanceof LivingEntity) {
+            return entity.getYRot();
+        }
         return fliesNoseFirst(entity) ? projectileYaw(entity, entity.getYRot()) : otherYaw(entity, entity.getYRot());
+    }
+
+    /** Its pitch the same way: a projectile's nose up read as a body's nose down, anything else's as it is. */
+    static float hostLookPitch(Entity entity) {
+        return fliesNoseFirst(entity) ? projectilePitch(entity, entity.getXRot()) : entity.getXRot();
+    }
+
+    /**
+     * {@code yaw}, a body's, as {@code entity}'s own {@code yRot} holds it — {@link #hostLookYaw} undone, so what a mover
+     * lent to a minecart or an arrow writes back is what vanilla draws it by, not a quarter or a half turn off.
+     */
+    static float hostYRot(Entity entity, float yaw) {
+        if (entity instanceof LivingEntity) {
+            return yaw;
+        }
+        if (fliesNoseFirst(entity)) {
+            return projectileYaw(entity, yaw);   // its own inverse: a mirror, or a half turn
+        }
+        return entity instanceof net.minecraft.world.entity.vehicle.AbstractMinecart ? yaw + 90f : yaw;
+    }
+
+    /** {@code pitch}, a body's, as {@code entity}'s own {@code xRot} holds it — {@link #hostLookPitch} undone. */
+    static float hostXRot(Entity entity, float pitch) {
+        return fliesNoseFirst(entity) ? projectilePitch(entity, pitch) : pitch;
     }
 
     /**

@@ -1436,7 +1436,8 @@ public final class AresWitherQueenExample {
     // ---- the abilities ----
 
     /**
-     * <b>A row of the table as an ability's gates</b>: started by its event; refused while another move
+     * <b>A row of the table as an ability's gates</b>: started by its events — its key's, and an aimed move's point
+     * event too; refused while another move
      * waits ({@link AresMoves#QUEUED}) and while its own committed part plays, so pressing it again
      * restarts it only once the swing is spent; and whatever the row requires or refuses on top.
      */
@@ -1751,12 +1752,6 @@ public final class AresWitherQueenExample {
     private record AimNodes(NodeModel warped, VariableDeclarationModelBase point) {
     }
 
-    /**
-     * <b>The aim</b>, before anything of the move (doc 41 §17.10): the targeting keys added,
-     * a circle of the vortex's size on the ground where the camera looks, no further than the range; put down, the
-     * keys go back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken
-     * away, the ability is cancelled, having done nothing.
-     */
     /** Wait Target Data's class — its {@code Class} parameter, which the node picks. */
     private static final String TARGET_CLASS = "targetClass";
 
@@ -1765,6 +1760,16 @@ public final class AresWitherQueenExample {
         return PinExpansions.pinId(TARGET_CLASS, parameter);
     }
 
+    /**
+     * <b>The aim</b>, before anything of the move (doc 41 §17.10), when a key starts it: the targeting keys added, a
+     * circle of the vortex's size on the ground where the camera looks, no further than the range; put down, the keys go
+     * back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken away, the
+     * ability is cancelled, having done nothing. Started by its aimed event instead — the boss's, the point in the
+     * event's target data — the circle is skipped and the point taken as given.
+     *
+     * <p>⚠️ Both copies aim where a player steers the body — the client's circle, the server's following it; a body
+     * nobody steers has only the server's copy, which takes the event's point.
+     */
     private static AimNodes aim(CustomGraphModelImpl model, NodeModel activate, Aiming aiming) {
         NodeModel keysOn = addFunction(model, ScriptContext.class, "addMappingContext", new Vector2f(0, -1400));
         setInputConstant(keysOn, "mappingContext", aiming.targetingRef());

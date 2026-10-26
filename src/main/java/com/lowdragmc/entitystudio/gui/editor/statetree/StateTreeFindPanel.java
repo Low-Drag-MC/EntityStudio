@@ -205,12 +205,9 @@ final class StateTreeFindPanel extends UIElement {
         StringBuilder out = new StringBuilder();
         for (StateTreeFindSearch.Row row : tree.getSelected()) {
             out.append("\t".repeat(Math.max(0, row.getDimension() - 1)));
-            if (row.kind == StateTreeFindSearch.Kind.ASSET && row.treeRef != null) {
-                out.append(row.treeRef);
-            } else {
-                out.append(row.kind == StateTreeFindSearch.Kind.ASSET && host.assetPath() != null
-                        ? host.assetPath().getPathWithType() : row.text);
-            }
+            boolean asset = row.kind == StateTreeFindSearch.Kind.ASSET;
+            out.append(asset && row.treeRef != null ? row.treeRef
+                    : asset && host.assetPath() != null ? host.assetPath().getPathWithType() : row.text);
             out.append(System.lineSeparator());
         }
         if (!out.isEmpty()) {

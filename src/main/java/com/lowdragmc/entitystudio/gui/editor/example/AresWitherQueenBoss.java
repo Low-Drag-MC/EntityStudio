@@ -145,6 +145,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.StateTreeGraphs.finish;
@@ -250,9 +251,9 @@ public final class AresWitherQueenBoss {
     public static final String TURN_ABILITY = "ability.ares.boss.turn";
     /** The montage notify the summons answer, and when — skill B's swipe, where its heal is. */
     public static final String SUMMON = "Summon";
-    static final float SUMMON_AT = 0.82f;
+    public static final float SUMMON_AT = 0.82f;
     /** How far to either side of her each one stands up, blocks. */
-    static final float SUMMON_ASIDE = 2.5f;
+    public static final float SUMMON_ASIDE = 2.5f;
     /**
      * Her side (her AI controller's Team), which her summons are put on as they stand up: none of her blows hurts them,
      * and they neither pick her as a target nor turn on her (doc 52 §4.19.20). Declared in her tag table, and given a row
@@ -383,7 +384,11 @@ public final class AresWitherQueenBoss {
     record Pick(String move, float weight, float... keys) {
     }
 
-    /** Her moves as the boss uses them, the light chain apart ({@link #LIGHT_CHAIN}). */
+    /**
+     * The moves she picks by how far off the target is. Not in it: the light chain, picked by its own state
+     * ({@link #LIGHT_CHAIN}); skill B, her heal, picked by her health; her ultimate, berserk and at the target
+     * ({@link #ULTIMATE}); walking up, what she does when nothing here scores.
+     */
     static final List<Pick> PICKS = List.of(
             new Pick("Heavy", 0.6f, 0f, 1f, 3f, 1f, 5f, 0f),
             new Pick("SkillA", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
@@ -391,6 +396,16 @@ public final class AresWitherQueenBoss {
             new Pick("Dash", 0.7f, 3f, 0f, 6f, 1f, 10f, 0.5f, 12f, 0f),
             new Pick("Scythe", 0.7f, 3f, 0f, 6f, 1f, 11f, 0.5f, 13f, 0f),
             new Pick("BigLaser", 0.9f, 5f, 0f, 9f, 1f, 14f, 0.8f, 16f, 0.5f));
+
+    /** The light chain's first stage, what picking the chain starts — the rest is the chain's own doing. */
+    static final String LIGHT_FIRST = "Light1";
+
+    /**
+     * Every move a pick of hers starts: the moves above, the light chain's first stage, her heal — not her ultimate, nor the
+     * rest of a light chain. What her tests tell a pick by.
+     */
+    public static final Set<String> PICKED = java.util.stream.Stream.concat(PICKS.stream().map(Pick::move),
+            java.util.stream.Stream.of(LIGHT_FIRST, SKILL_B)).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     /** What {@link #install} produced. */
     public record Installed(ResourceLocation prefabRef, AresWitherQueenExample.Installed queen, String vitalsRef,
@@ -459,7 +474,35 @@ public final class AresWitherQueenBoss {
         String treeRef = ComboGraphs.write(StateTreeResource.INSTANCE, folder, PREFIX + "Brain",
                 StateTreeCodec.write(tree(nodes, graphs)));
 
-        GameplayTagTable tags = new GameplayTagTable(List.of(
+        GameplayTagTable tags = tagTable();
+        String tagsRef = ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
+        tags.applyTo("example:" + PREFAB);
+        TeamSettings teams = new TeamSettings(List.of(new TeamSettings.TeamDef(GameplayTag.of(TEAM), false,
+                "The Wither Queen and her summons: none of them hurts another")), List.of());
+        ComboGraphs.write(TeamSettingsResource.INSTANCE, folder, PREFIX + "Teams", TeamSettingsDocument.of(teams));
+        Teams.declare("example:" + PREFAB, teams);
+
+        ESObject root = AresWitherQueenExample.body(PREFIX, queen.source(), queen.blueprintRef(),
+                List.of(queen.abilitySetRef(), setRef),
+                // hers first: an attribute two sets give is the first one's — her four hundred over the default twenty
+                List.of(vitalsRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA),
+                // no bar over whatever she strikes: the player she fights keeps their own hearts
+                queen.guardScriptRef(), queen.looks(), false, steered -> {
+                    addBrain(steered, treeRef);
+                    addToughness(steered, toughnessRef);
+                });
+        ResourceLocation prefabRef = CharacterExample.writePrefab(PREFAB, root);
+        AssetLookup.invalidate();
+        return new Installed(prefabRef, queen, vitalsRef, setRef, treeRef, tagsRef, toughnessRef, effects, montages,
+                abilities, nodes);
+    }
+
+    /**
+     * Every tag the boss names that the framework does not — what her tag table declares, so each is pickable and none is
+     * made up on the spot by a misspelling.
+     */
+    public static GameplayTagTable tagTable() {
+        return new GameplayTagTable(List.of(
                 new GameplayTagTable.Entry(INTRO_ABILITY, "The boss's entrance: what she plays as she wakes"),
                 new GameplayTagTable.Entry(DEATH_ABILITY, "The boss's death: her moves cut, her death played out"),
                 new GameplayTagTable.Entry(ENTERED, "The boss has made her entrance: she wakes straight into the "
@@ -481,26 +524,6 @@ public final class AresWitherQueenBoss {
                 new GameplayTagTable.Entry(ROTATING, "The boss turning to face her target between moves: ended as "
                         + "she stops facing")),
                 List.of());
-        String tagsRef = ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
-        tags.applyTo("example:" + PREFAB);
-        TeamSettings teams = new TeamSettings(List.of(new TeamSettings.TeamDef(GameplayTag.of(TEAM), false,
-                "The Wither Queen and her summons: none of them hurts another")), List.of());
-        ComboGraphs.write(TeamSettingsResource.INSTANCE, folder, PREFIX + "Teams", TeamSettingsDocument.of(teams));
-        Teams.declare("example:" + PREFAB, teams);
-
-        ESObject root = AresWitherQueenExample.body(PREFIX, queen.source(), queen.blueprintRef(),
-                List.of(queen.abilitySetRef(), setRef),
-                // hers first: an attribute two sets give is the first one's — her four hundred over the default twenty
-                List.of(vitalsRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA),
-                // no bar over whatever she strikes: the player she fights keeps their own hearts
-                queen.guardScriptRef(), queen.looks(), false, steered -> {
-                    addBrain(steered, treeRef);
-                    addToughness(steered, toughnessRef);
-                });
-        ResourceLocation prefabRef = CharacterExample.writePrefab(PREFAB, root);
-        AssetLookup.invalidate();
-        return new Installed(prefabRef, queen, vitalsRef, setRef, treeRef, tagsRef, toughnessRef, effects, montages,
-                abilities, nodes);
     }
 
     // ---- her health and her poise ----
@@ -819,7 +842,7 @@ public final class AresWitherQueenBoss {
      * Started by her death ({@code event.death}), holding {@code state.dying} — which keeps the body — and cutting every
      * move of hers, her entrance, her turn and her break.
      */
-    private static AbilitySettings deathSettings() {
+    public static AbilitySettings deathSettings() {
         List<String> cut = new ArrayList<>(hers());
         cut.addAll(List.of(INTRO_ABILITY, TURN_ABILITY, BREAK_ABILITY));
         return new AbilitySettings(GameplayTagContainer.ofNames(List.of(DEATH_ABILITY)), null,
@@ -1032,7 +1055,7 @@ public final class AresWitherQueenBoss {
                     StateTreeProperty.Usage.CONTEXT);
             NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
             NodeModel first = activate(model, abilities, enter, "next", 260, 0);
-            setInputConstant(first, "gameplayTagContainer", abilityTag("Light1"));
+            setInputConstant(first, "gameplayTagContainer", abilityTag(LIGHT_FIRST));
             NodeModel started = addNode(model, BranchNode.class, at(520, 0));
             wire(model, first, "next", started, "in");
             wire(model, first, MemberNodes.RESULT, started, "cond");
@@ -1206,11 +1229,8 @@ public final class AresWitherQueenBoss {
             VariableDeclarationModelBase tag = variable(model, TAG, EsTagTypeHandles.TAG,
                     StateTreeProperty.Usage.PARAMETER);
             NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
-            NodeModel gone = addFunction(model, AbilityAsyncWaitGameplayTagRemoved.class,
-                    "waitGameplayTagRemoveFromActor", at(300, 0));
+            NodeModel gone = waitRemoved(model, null, enter, "next", 300, 0);
             readInto(model, tag, gone, "tag", 0, 200);
-            setInputConstant(gone, "onlyTriggerOnce", true);
-            wire(model, enter, "next", gone, "trigger");
             finish(model, gone, "removed", true, 600, 0);
         });
     }
@@ -1392,12 +1412,17 @@ public final class AresWitherQueenBoss {
         return start;
     }
 
-    /** Wait Gameplay Tag Removed for {@code tag}, once, on her own body, after {@code after}'s {@code port}. */
-    private static NodeModel waitRemoved(CustomGraphModelImpl model, String tag, NodeModel after, String port, float x,
-                                         float y) {
+    /**
+     * Wait Gameplay Tag Removed for {@code tag}, once, on her own body, after {@code after}'s {@code port} — or, with no
+     * {@code tag}, for whatever is wired into its tag pin.
+     */
+    private static NodeModel waitRemoved(CustomGraphModelImpl model, @org.jetbrains.annotations.Nullable String tag,
+                                         NodeModel after, String port, float x, float y) {
         NodeModel wait = addFunction(model, AbilityAsyncWaitGameplayTagRemoved.class, "waitGameplayTagRemoveFromActor",
                 at(x, y));
-        setInputConstant(wait, "tag", tag);
+        if (tag != null) {
+            setInputConstant(wait, "tag", tag);
+        }
         setInputConstant(wait, "onlyTriggerOnce", true);
         wire(model, after, port, wait, "trigger");
         return wait;
@@ -1499,10 +1524,13 @@ public final class AresWitherQueenBoss {
         // at three fifths her turn breaks off whatever she is doing: a move of phase one — or her break, which it cuts
         turnsFrom(data, eyes, one, turn);
         turnsFrom(data, eyes, broken, turn);
-        // phase two — and below a quarter, berserk: from her next move, not breaking off this one
+        // phase two — and below a quarter, berserk: from her next move, not breaking off this one. Both after her turn
+        // only, said where it is meant rather than left to the order of the states above
         StateTreeEditorState two = phase(data, eyes, engaged, fight, PHASE_TWO, moves, false);
+        holds(two, placing, GameplayTag.of(TURNED));
         health(data, eyes, two.addEnterCondition(compared(ComparisonOperator.GREATER)), BERSERK_AT);
-        phase(data, eyes, engaged, fight, PHASE_THREE, moves, true);
+        StateTreeEditorState three = phase(data, eyes, engaged, fight, PHASE_THREE, moves, true);
+        holds(three, placing, GameplayTag.of(TURNED));
         return data;
     }
 

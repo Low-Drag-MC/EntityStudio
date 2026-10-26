@@ -3676,6 +3676,7 @@
   "es.state_tree.component.run_on_clients.tips": "关：只有服务端跑这棵树，和 UE 的 AI 组件一样。开：每台有这个身体的机器各跑一份，和 UE 普通的 State Tree 组件一样。",
   "es.state_tree.component.parameters": "参数",
   "es.state_tree.component.override.tips": "覆盖状态树资产给这个参数的值。",
+  "es.state_tree.component.override.reset": "重置为资产的值",
   "es.state_tree.component.linked_state_tree_overrides": "链接状态树覆盖",
   "es.state_tree.component.linked_state_tree_overrides.tips": "链接的状态树的覆盖。这张表用来覆盖链接状态上的状态树引用：链接状态的标签和表里的标签完全一致时，改用表里的引用。",
   "es.state_tree.component.linked_state_tag": "状态标签",

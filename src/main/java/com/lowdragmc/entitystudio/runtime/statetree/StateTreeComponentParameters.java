@@ -18,6 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -75,7 +76,7 @@ final class StateTreeComponentParameters {
         }
         // no asset to ask yet: kept by its name, which the tree's first start matches (sync)
         StateTreePropertyType kept = keptType(StateTreePropertyType.of(value.getClass()), value);
-        overrides.add(name, kept);
+        overrides.add(byNameId(name), name, kept);
         overrides.set(name, stored(kept, value));
         return true;
     }
@@ -143,8 +144,9 @@ final class StateTreeComponentParameters {
 
     /**
      * Unreal's {@code SyncParameters} ({@code StateTreeReference.cpp:8-33}): each override keeps to its parameter by id —
-     * renamed with it — and goes when the asset no longer has it. One with an id the asset does not know is matched by its
-     * name once and takes the parameter's id: an override set in code before the asset was there (doc 52 §3.8.3).
+     * renamed with it — and goes when the asset no longer has it: a row given another tree loses what it set for the old
+     * one. Only one set in code before the asset was there (doc 52 §3.8.3) is matched by its name, once, and takes the
+     * parameter's id.
      */
     void sync(StateTree tree) {
         StateTreePropertyBag defaults = tree.defaultParameters();
@@ -153,7 +155,7 @@ final class StateTreeComponentParameters {
         overrides.clear();
         for (StateTreePropertyBag.Entry override : kept) {
             StateTreePropertyBag.Entry parameter = defaults.entry(override.id());
-            if (parameter == null) {
+            if (parameter == null && override.id().equals(byNameId(override.name()))) {
                 StateTreePropertyBag.Entry byName = defaults.entry(override.name());
                 boolean taken = byName != null && kept.stream().anyMatch(other -> other.id().equals(byName.id()));
                 parameter = taken ? null : byName;
@@ -173,6 +175,16 @@ final class StateTreeComponentParameters {
             overrides.add(parameter.id(), parameter.name(), type);
             overrides.set(parameter.name(), stored(type, value));
         }
+    }
+
+    /**
+     * The id an override set by name with no asset to ask is kept under ({@link #set(String, Object, String)}) — made from
+     * its name, so it says so through a copy and a save — the only kind matched to a parameter by name, once
+     * ({@link #sync}). Every other one keeps to its parameter's id, as Unreal's do: another tree's override is not this
+     * one's because the names agree.
+     */
+    private static UUID byNameId(String name) {
+        return UUID.nameUUIDFromBytes(("es:state_tree_override_by_name:" + name).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -328,6 +340,16 @@ final class StateTreeComponentParameters {
                         }
                     }
                 });
+        StateTreeParameterRows.addResetArrow(row, "es_st_override_reset_" + idPart + parameter.name(),
+                Component.translatable("es.state_tree.component.override.reset"), () -> differsFromAsset(id),
+                () -> {
+                    StateTree current = tree.get();
+                    StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+                    StateTreePropertyBag.Entry override = overrides.entry(id);
+                    if (asset != null && override != null) {
+                        overrides.set(override.name(), stored(override.type(), asset.value()));
+                    }
+                });
         // the value is the asset's, and read only, until it is overridden
         row.addEventListener(UIEvents.TICK, e -> {
             boolean on = overrides.entry(id) != null;
@@ -337,6 +359,27 @@ final class StateTreeComponentParameters {
             }
         });
         return row;
+    }
+
+    /**
+     * Whether the parameter {@code id} is overridden at something other than the asset's value — Unreal's
+     * {@code IsDefaultValue} false ({@code PropertyBagDetails.cpp:2455-2502}). An object or a component parameter's asset
+     * value is nothing, so it differs while it points at something.
+     */
+    private boolean differsFromAsset(UUID id) {
+        StateTreePropertyBag.Entry override = overrides.entry(id);
+        StateTree current = tree.get();
+        StateTreePropertyBag.Entry asset = current == null ? null : current.defaultParameters().entry(id);
+        if (override == null || asset == null) {
+            return false;
+        }
+        if (override.value() instanceof ESObjectRef ref) {
+            return ref.isSet();
+        }
+        if (override.value() instanceof ESComponentRef ref) {
+            return ref.isSet();
+        }
+        return !override.type().equals(asset.type()) || !StateTreeStructs.valueEquals(override.value(), asset.value());
     }
 
     private Configurator valueRow(StateTreePropertyBag.Entry parameter) {

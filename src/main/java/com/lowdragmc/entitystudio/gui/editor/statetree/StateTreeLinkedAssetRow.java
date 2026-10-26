@@ -66,6 +66,12 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
         }
     }
 
+    /** Edit only opens the tree: it works in a tree that cannot be written too. */
+    @Override
+    protected boolean onlyOpens(com.lowdragmc.lowdraglib2.gui.ui.UIElement child) {
+        return child == edit;
+    }
+
     /** Whether a tree is of this tree's kind — every tree is, for a tree with no schema. */
     private boolean ofThisKind(CompoundTag payload) {
         String kind = StateTreeCodec.schemaTypeOf(host.document().data().schema);

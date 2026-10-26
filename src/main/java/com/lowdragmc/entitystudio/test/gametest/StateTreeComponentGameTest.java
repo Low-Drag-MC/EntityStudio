@@ -1013,6 +1013,43 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
+     * ⭐ <b>An override is its parameter's, not its name's</b> — Unreal's {@code SyncParameters} matches by id alone
+     * ({@code StateTreeReference.cpp:8-33}): the parameter taken out of the asset and another made under the same name, the
+     * override goes, as it does from a linked override row given another tree with a parameter of that name. Only one set in
+     * code before there was an asset to ask is matched by name.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 150)
+    @PrefixGameTestTemplate(false)
+    public static void anOverrideIsNotTakenByAnotherParameterOfItsName(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
+        StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1")),
+                        "started on the asset's 1: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    helper.assertTrue(component.setParameterOverride("Value", 7), "overridden in the world");
+                    StateTreeEditorData remade = StateTreeCodec.read(asset[0]);
+                    remade.rootParameters.remove("Value");
+                    remade.rootParameters.add("Value", int.class);
+                    remade.rootParameters.set("Value", 3);
+                    List<PropertyBindingPath> targets = remade.bindings.stream()
+                            .map(binding -> binding.targetPath()).toList();
+                    remade.bindings.clear();
+                    for (PropertyBindingPath target : targets) {
+                        remade.addPropertyBinding(PropertyBindingPath.parse(remade.rootParametersId, "Value"), target);
+                    }
+                    asset[0] = StateTreeCodec.write(remade);
+                })
+                .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
+                        "enter A 3")), "⭐ the new Value's own 3, not the old one's 7: " + heard(owner(component))))
+                .thenExecute(() -> helper.assertTrue(component.parameterOverrides().isEmpty(),
+                        "the override went with its parameter: " + component.parameterOverrides()))
+                .thenSucceed();
+    }
+
+    /**
      * What a parameter may be set to: a list's elements each of its element's class; nothing only where the parameter can
      * hold nothing — an object, not a number.
      */

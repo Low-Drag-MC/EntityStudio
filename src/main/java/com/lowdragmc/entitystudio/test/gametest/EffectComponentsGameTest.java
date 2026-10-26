@@ -283,10 +283,12 @@ public class EffectComponentsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDormantEffectsGrantsGoAndWakingGrantsOnce(GameTestHelper helper) {
         Fixture f = fixture(helper);
+        // ⚠️ reads the totem without minding it, so the totem landing asks it again and the answer stays the same
         EffectDef suspended = EffectDef.builder("estest:grant_suspended").lasting(30f)
                 .component(new EffectComponents.TargetTagRequirements(null,
                         new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(STUNNED),
-                                GameplayTagQuery.EMPTY), null))
+                                GameplayTagQuery.parse("anyOf(any(" + TOTEM.name() + "), none(" + TOTEM.name() + "))")),
+                        null))
                 .component(new GrantAbilities(List.of(AbilityGrant.of(SWING)))).build();
 
         f.system.addLooseTag(STUNNED);
@@ -300,8 +302,9 @@ public class EffectComponentsGameTest {
         assertEq(helper, "going dormant takes it back, as its policy says", 0L, f.grants(SWING));
         f.system.removeLooseTag(STUNNED);
         ticks(f, 1);
-        f.system.addLooseTag(TOTEM);   // any tag change: a second pass over the same awake effect
+        f.system.addLooseTag(TOTEM);   // a tag it reads: a second pass over the same awake effect
         ticks(f, 1);
+        assertTrue(helper, "still awake", !f.system.active().getFirst().isInhibited());
         assertEq(helper, "and waking again grants it once, not twice", 1L, f.grants(SWING));
         helper.succeed();
     }

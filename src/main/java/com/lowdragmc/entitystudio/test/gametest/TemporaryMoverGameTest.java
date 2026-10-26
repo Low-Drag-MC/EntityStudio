@@ -85,6 +85,31 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
+     * ⭐ <b>A mover lent to a minecart reads and writes its facing in one convention</b>: a cart's {@code yRot} is
+     * measured from east, a quarter turn from a body's — read back as a body's, the mover starts facing the way the cart
+     * does, and what it writes back is the cart's {@code yRot} again. Read converted and written raw, the cart turned a
+     * quarter turn on the mover's first tick, and kept it after.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aMoverLentToAMinecartLeavesItFacingAsItWas(GameTestHelper helper) {
+        var cart = helper.spawn(net.minecraft.world.entity.EntityType.MINECART, new BlockPos(1, 3, 1));
+        cart.setYRot(30f);
+        cart.yRotO = 30f;
+        assertTrue(helper, "the lift is accepted", TemporaryMovers.start(cart, JumpToMove.of(0f, 1f, 0.5f)));
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(cart);
+        }
+        MovementComponent lent = DrivenEntities.drivingMover(cart);
+        assertTrue(helper, "the lent mover is in charge", lent != null);
+        assertTrue(helper, "it faces as the cart does, a body's way: " + lent.state().yaw,
+                Math.abs(net.minecraft.util.Mth.wrapDegrees(lent.state().yaw - (30f - 90f))) < 1e-3f);
+        assertTrue(helper, "⭐ and the cart's own facing is as it was: " + cart.getYRot(),
+                Math.abs(net.minecraft.util.Mth.wrapDegrees(cart.getYRot() - 30f)) < 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>A body that already has a mover is never lent a second one.</b> Two movers on one body
      * is two things writing one velocity, which does not throw and presents as an entity travelling
      * at about twice the speed it animates at.

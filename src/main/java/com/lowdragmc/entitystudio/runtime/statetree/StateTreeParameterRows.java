@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -86,6 +87,41 @@ public final class StateTreeParameterRows {
         overrideSwitch.toggle.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
         row.lineContainer.addChildAt(overrideSwitch, 0);
         return overrideSwitch;
+    }
+
+    /**
+     * Unreal's reset arrow on an overridden property ({@code PropertyBagDetails.cpp:1588-1606}), put last on {@code row}'s
+     * line, before its tip: shown while {@code differs} — overridden, and not at the asset's value — and {@code reset} puts
+     * the asset's value back, the override staying on. Its click is its own, as the switch's, and so is its change: a row of
+     * its own, as the switch is, so the editor takes it as a step of its own rather than merging it into the row's edits
+     * (Unreal's "Reset {0} to default value" transaction).
+     */
+    public static Configurator addResetArrow(Configurator row, String id, Component tooltip, Supplier<Boolean> differs,
+                                             Runnable reset) {
+        Configurator holder = new Configurator();
+        holder.setId(id);
+        holder.layout(l -> l.width(12));
+        Button arrow = new Button();
+        arrow.setText("↺");
+        arrow.layout(l -> {
+            l.width(12);
+            l.height(12);
+        });
+        arrow.style(style -> style.tooltips(tooltip));
+        arrow.setOnClick(e -> {
+            reset.run();
+            holder.notifyChanges();
+        });
+        arrow.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        arrow.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        arrow.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        holder.inlineContainer.addChild(arrow);
+        // ⚠️ the row's tick, not its own: a hidden element is not ticked, so it would never come back
+        row.addEventListener(UIEvents.TICK, e -> holder.setDisplay(Boolean.TRUE.equals(differs.get())));
+        holder.setDisplay(Boolean.TRUE.equals(differs.get()));
+        int at = row.lineContainer.getChildren().indexOf(row.tip);
+        row.lineContainer.addChildAt(holder, at < 0 ? row.lineContainer.getChildren().size() : at);
+        return holder;
     }
 
     /** Whether LDLib2 has an editor for a value of {@code type}. */

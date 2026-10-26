@@ -98,9 +98,15 @@ public final class EffectComponents {
             return KIND;
         }
 
+        /**
+         * The application requirement met — and, where taking it off is this copy's to do, the removal one not yet met:
+         * an effect that would come off as it went on is refused ({@code CanGameplayEffectApply},
+         * {@code TargetTagRequirementsGameplayEffectComponent.cpp:21-36}).
+         */
         @Override
         public boolean canApply(EffectTarget target, EffectSpec spec) {
-            return application == null || application.met(target.ownedTags());
+            return (application == null || application.met(target.ownedTags()))
+                    && !(target.hasAuthority() && shouldRemove(target));
         }
 
         @Override

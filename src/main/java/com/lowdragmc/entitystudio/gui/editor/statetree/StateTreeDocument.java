@@ -190,7 +190,11 @@ public final class StateTreeDocument {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
         try {
-            tree = new StateTreeCompiler(log).compile(read(toPayload()));
+            // validated first, as Unreal's compile is (StateTreeCompilerManager.cpp:348) and the game's: a tree it links
+            // saved a moment ago, not yet followed here, is read as it is now
+            StateTreeEditorData compiling = read(toPayload());
+            StateTreeEditorValidation.validate(compiling);
+            tree = new StateTreeCompiler(log).compile(compiling);
         } catch (RuntimeException e) {
             log.error("", "The compiler failed: " + e);
             tree = null;

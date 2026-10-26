@@ -135,9 +135,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
         // the left button only: the right one is the row's menu (copy, paste, none)
         preview.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are): the dialog's pick
-            // writes the reference — the way LDLib2's own pickers refuse there
-            if (event.button == 0 && isActiveInHierarchy()) {
+            // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are), nor a read-only row
+            // (readOnly): the dialog's pick writes the reference — the way LDLib2's own pickers refuse there
+            if (event.button == 0 && preview.isActiveInHierarchy()) {
                 showSelectorDialog(event);
             }
         });
@@ -189,6 +189,21 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             locatedFor = getValue();
             locate.setDisplay(reachableFile() != null);
         }
+    }
+
+    /**
+     * Read only — a reference in an asset that cannot be written: nothing picked onto it, while what only goes to the asset
+     * still does — Show in Assets, and a subclass's own such buttons ({@link #onlyOpens}).
+     */
+    public void readOnly() {
+        for (UIElement child : inlineContainer.getChildren()) {
+            child.setActive(child == locate || onlyOpens(child));
+        }
+    }
+
+    /** Whether an inline element a subclass added only goes to the asset, and so still works read only. */
+    protected boolean onlyOpens(UIElement child) {
+        return false;
     }
 
     /** The Assets tab opened at the referenced file, with the file selected. */

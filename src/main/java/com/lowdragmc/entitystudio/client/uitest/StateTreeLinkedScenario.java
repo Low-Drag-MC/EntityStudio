@@ -294,6 +294,20 @@ public class StateTreeLinkedScenario implements UIScenario {
                             state(ctx, "Plain").type == StateType.LINKED_ASSET && state(ctx, "Plain").tasks.isEmpty()
                                     && state(ctx, "Plain").selectionBehavior == SelectionBehavior.TRY_ENTER_STATE
                                     && ctx.exists("#es_st_linked_asset"));
+            // two Linked Asset states picked: one row, as Unreal's details show what its objects share; set on both
+            g.step("select Plain and Use Child", ctx -> view(ctx).document().select(List.of(state(ctx, "Plain").id,
+                            state(ctx, "Use Child").id)))
+                    .waitUntil("the Linked Asset row still there", ctx -> ctx.exists("#es_st_linked_asset")
+                            && linkedAssetRow(ctx).isDisplayed());
+            openPicker(g);
+            EsUiTest.doubleClick(g, "pick the child tree", EsUiTest.at(pick(CHILD)));
+            g.waitUntil("on both", ctx -> ref(ctx, CHILD_PATH).equals(state(ctx, "Plain").linkedAsset)
+                    && ref(ctx, CHILD_PATH).equals(state(ctx, "Use Child").linkedAsset));
+            // the picker gone, the keys go to the tree again once it is clicked
+            EsUiTest.clickPoint(g, "select Plain", ctx -> center(ctx, state(ctx, "Plain")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo: Plain with no tree again", ctx -> state(ctx, "Plain").linkedAsset == null
+                            && ref(ctx, CHILD_PATH).equals(state(ctx, "Use Child").linkedAsset));
             EsUiTest.clickPoint(g, "select Plain", ctx -> center(ctx, state(ctx, "Plain")));
             g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .waitUntil("one undo: a state with its task", ctx -> state(ctx, "Plain").type == StateType.STATE

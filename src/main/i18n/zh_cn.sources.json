@@ -3676,6 +3676,7 @@
   "es.state_tree.component.run_on_clients.tips": "5dac1ac9a66b/3168ea2ca2d7",
   "es.state_tree.component.parameters": "a975eea30db9/749d76524267",
   "es.state_tree.component.override.tips": "2b7f691067e9/534c89ca9540",
+  "es.state_tree.component.override.reset": "d2257d0ca70e/0e244e66f2c9",
   "es.state_tree.component.linked_state_tree_overrides": "4a925568927f/78906d0bf578",
   "es.state_tree.component.linked_state_tree_overrides.tips": "4a097a93a475/2d01f12f7a42",
   "es.state_tree.component.linked_state_tag": "5c337c6831e0/24a768fa4248",

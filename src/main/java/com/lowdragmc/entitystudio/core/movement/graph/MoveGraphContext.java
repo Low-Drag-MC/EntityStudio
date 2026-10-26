@@ -399,8 +399,13 @@ public final class MoveGraphContext {
         ctx[INTENT_X + 1] = input.intent.y;
         ctx[INTENT_X + 2] = input.intent.z;
         ctx[MOVE_INPUT_TYPE] = input.moveInputType.ordinal();
-        ctx[CONTROL_YAW] = input.controlYaw;
-        ctx[CONTROL_PITCH] = input.controlPitch;
+        // ⚠️ nobody's look, the body's facing as it is now — as an AI controller with no focus looks where its pawn faces,
+        // each tick (Unreal's UpdateControlRotation, AIController.cpp:58-63, 445-466). The request's own copy is the facing
+        // when it was written: a request held since, as a body nothing steers holds its last, keeps the facing from back
+        // then, and a body a montage had turned since was turned back to it (the boss's step the wrong way before a turn)
+        boolean look = input.hasLook();
+        ctx[CONTROL_YAW] = look ? input.controlYaw : state.yaw;
+        ctx[CONTROL_PITCH] = look ? input.controlPitch : state.pitch;
         ctx[ORIENTATION_X] = input.orientationIntent.x;
         ctx[ORIENTATION_X + 1] = input.orientationIntent.y;
         ctx[ORIENTATION_X + 2] = input.orientationIntent.z;

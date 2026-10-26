@@ -146,7 +146,17 @@ public class StateTreeComponentScenario implements UIScenario {
                     .waitUntil("redone: the 4, its row saying so", ctx -> overriddenSpeed(ctx) != null
                             && Float.valueOf(4f).equals(overriddenSpeed(ctx).value())
                             && Float.valueOf(4f).equals(speedRow(ctx).getValue()));
-            g.waitUntil("its switch shows it", ctx -> toggle(ctx).isOn());
+            g.waitUntil("its switch shows it", ctx -> toggle(ctx).isOn())
+                    .waitUntil("the 4 not the asset's: its reset arrow shown", ctx -> ctx.exists("#es_st_override_reset_Speed")
+                            && ctx.el("#es_st_override_reset_Speed").element().isDisplayed())
+                    .screenshot("st_component_01_reset");
+            EsUiTest.clickPoint(g, "reset it", ctx -> center(ctx.el("#es_st_override_reset_Speed").element()));
+            g.waitUntil("the asset's 1.5, still overridden, the arrow gone", ctx -> overriddenSpeed(ctx) != null
+                            && Float.valueOf(1.5f).equals(overriddenSpeed(ctx).value()) && toggle(ctx).isOn()
+                            && !ctx.el("#es_st_override_reset_Speed").element().isDisplayed())
+                    .key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                    .waitUntil("the reset a step of its own: undone, the 4", ctx -> overriddenSpeed(ctx) != null
+                            && Float.valueOf(4f).equals(overriddenSpeed(ctx).value()));
             EsUiTest.clickPoint(g, "switch the override off", ctx -> center(toggle(ctx).toggleButton));
             g.waitUntil("the asset's value again, not the 4", ctx -> overriddenSpeed(ctx) == null
                     && Float.valueOf(1.5f).equals(speedRow(ctx).getValue()));

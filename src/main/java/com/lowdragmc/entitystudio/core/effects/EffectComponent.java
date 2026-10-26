@@ -119,7 +119,8 @@ public interface EffectComponent {
 
         /**
          * Lets go of every one of {@code tags} once, as one change — Unreal's {@code UpdateTagMap(Container, -1)}
-         * ({@code GameplayEffect.cpp:4971}), whose listeners are told once all of them are off; one at a time here.
+         * ({@code GameplayEffect.cpp:4971}), whose listeners are told once all of them are off. One at a time here; a
+         * body that has listeners tells them once, after the last.
          */
         default void removeTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
             for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : tags) {

@@ -213,8 +213,45 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Override
     public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         GameplayTagCountContainer.Registration registration = tags.addListener(tag,
-                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
+                GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
+                    if (gathered != null) {
+                        gathered.add(changed);
+                    } else {
+                        changed.run();
+                    }
+                });
         return () -> tags.removeListener(registration);
+    }
+
+    /** Who the tags coming off together tell ({@link #removeTags}), gathered as their counts move — or null. */
+    @Nullable
+    private List<Runnable> gathered;
+
+    /**
+     * As one change, as the ability system's: an effect's granted tags coming off are told once all of them are off
+     * (Unreal takes a container off as one, {@code AbilitySystemComponent.cpp:830-872}). Told one at a time, an effect
+     * requiring one of them and ignoring another woke for a moment between the two.
+     */
+    @Override
+    public void removeTags(GameplayTagContainer tags) {
+        if (gathered != null) {
+            for (GameplayTag tag : tags) {
+                removeTag(tag, 1);
+            }
+            return;
+        }
+        List<Runnable> held = new java.util.ArrayList<>(0);
+        gathered = held;
+        try {
+            for (GameplayTag tag : tags) {
+                removeTag(tag, 1);
+            }
+        } finally {
+            gathered = null;
+        }
+        for (Runnable telling : held) {
+            telling.run();
+        }
     }
 
     @Override

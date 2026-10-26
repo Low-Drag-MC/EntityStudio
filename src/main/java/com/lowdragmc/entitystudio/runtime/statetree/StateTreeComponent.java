@@ -655,16 +655,9 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
             return;
         }
         LinkedStateTreeOverride item = kept(stateTag, reference, "AddLinkedStateTreeOverrides");
-        if (item == null) {
-            return;
+        if (item != null) {
+            StateTreeReferenceOverrides.put(linkedStateTreeOverrides, item, row -> row.stateTag);
         }
-        for (int i = 0; i < linkedStateTreeOverrides.size(); i++) {
-            if (linkedStateTreeOverrides.get(i).stateTag.equals(stateTag)) {
-                linkedStateTreeOverrides.set(i, item);
-                return;
-            }
-        }
-        linkedStateTreeOverrides.add(item);
     }
 
     /**
@@ -696,15 +689,8 @@ public class StateTreeComponent extends ESComponent implements com.lowdragmc.ent
      */
     @ScriptCallable
     public void removeLinkedStateTreeOverrides(GameplayTag stateTag) {
-        for (int i = 0; i < linkedStateTreeOverrides.size(); i++) {
-            if (linkedStateTreeOverrides.get(i).stateTag.equals(stateTag)) {
-                // the last one moved into its place, as Unreal's RemoveAtSwap
-                int last = linkedStateTreeOverrides.size() - 1;
-                linkedStateTreeOverrides.set(i, linkedStateTreeOverrides.get(last));
-                linkedStateTreeOverrides.remove(last);
-                return;
-            }
-        }
+        // the last one moved into its place, as Unreal's RemoveAtSwap
+        StateTreeReferenceOverrides.remove(linkedStateTreeOverrides, stateTag, row -> row.stateTag);
     }
 
     /**

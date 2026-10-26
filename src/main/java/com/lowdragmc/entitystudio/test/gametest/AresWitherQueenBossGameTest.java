@@ -135,8 +135,7 @@ public final class AresWitherQueenBossGameTest {
     private static final List<String> MOVES = List.of("Light1", "Light2", "Light3", "Light4B", "Heavy", "SkillA",
             AresWitherQueenBoss.SKILL_B, "SkillC", "Dash", "Scythe", "BigLaser");
     /** What a pick starts — the rest of a light chain is the chain's own doing. */
-    private static final Set<String> PICKED = Set.of("Light1", "Heavy", "SkillA", AresWitherQueenBoss.SKILL_B, "SkillC",
-            "Dash", "Scythe", "BigLaser");
+    private static final Set<String> PICKED = AresWitherQueenBoss.PICKED;
     /** Her moves for near, and for further off. */
     private static final Set<String> NEAR = Set.of("Light1", "Heavy", "SkillA", "SkillC");
     private static final Set<String> FAR = Set.of("Dash", "Scythe", "BigLaser");
@@ -512,8 +511,16 @@ public final class AresWitherQueenBossGameTest {
         input.dt = 0.05f;
         MoveState state = new MoveState();
 
+        // ⚠️ with nobody's look, where she faces now — not the facing the request held: no turn back to it
         state.yaw = 0f;
         input.controlYaw = 120f;
+        ProposedMove still = new ProposedMove();
+        GraphLayeredMove.of(graph).generateMove(state, input, env, settings, still);
+        helper.assertTrue(Math.abs(still.angularYaw) < 1e-3f,
+                "⭐ nobody's look: she stays as she faces, the request's old facing ignored — " + still.angularYaw);
+
+        // her controller's look, as one looking at a focus says it
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
         GraphLayeredMove turning = GraphLayeredMove.of(graph);
         ProposedMove out = new ProposedMove();
         helper.assertTrue(turning.generateMove(state, input, env, settings, out), "it turns her");
@@ -640,6 +647,97 @@ public final class AresWitherQueenBossGameTest {
 
     @AfterBatch(batch = PHASES)
     public static void afterPhases(ServerLevel level) {
+        leave(level);
+    }
+
+    /**
+     * ⭐ <b>Her tag table declares every tag of hers</b>: each one her tree, her abilities and her team read — a row taken
+     * out of it would not have failed anything before, a tag being made on the spot by whatever names it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void herTagTableDeclaresEveryTagOfHers(GameTestHelper helper) {
+        java.util.Set<String> declared = new java.util.HashSet<>();
+        AresWitherQueenBoss.tagTable().entries().forEach(entry -> declared.add(entry.name()));
+        List<String> hers = List.of(AresWitherQueenBoss.INTRO_ABILITY, AresWitherQueenBoss.DEATH_ABILITY,
+                AresWitherQueenBoss.ENTERED, AresWitherQueenBoss.ENTERING, AresWitherQueenBoss.TURN_ABILITY,
+                AresWitherQueenBoss.TURNED, AresWitherQueenBoss.POISE_COST, AresWitherQueenBoss.BREAK_EVENT,
+                AresWitherQueenBoss.BREAK_ABILITY, AresWitherQueenBoss.BROKEN, AresWitherQueenBoss.TEAM,
+                AresWitherQueenBoss.ROTATING);
+        List<String> missing = hers.stream().filter(tag -> !declared.contains(tag)).toList();
+        helper.assertTrue(missing.isEmpty(), "⭐ every tag of hers declared; missing " + missing);
+        helper.succeed();
+    }
+
+    private static final String THRESHOLDS = "ares_boss_thresholds";
+
+    /**
+     * ⭐ <b>The two thresholds are their own boundaries, and the two rulings hold</b> (doc 52 §4.19.12 decisions 1 and 3):
+     * at exactly three fifths she turns (at or below); healed back over three fifths after turning she stays in phase two
+     * and never turns again; at exactly a quarter she is berserk from her next move (at or below), the move she is in not
+     * cut. And from her first pick to her last she never once falls back to sleep between moves — each move's state ends
+     * into the fight, not the root.
+     */
+    @GameTest(template = "nav_area", batch = THRESHOLDS, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void theThresholdsAreBoundariesAndTheRulingsHold(GameTestHelper helper) {
+        Boss boss = boss(helper);
+        for (String move : List.of("skilla", "skillc", "scythe", "skillb")) {
+            boss.abilities.addLooseTag(GameplayTag.of(AresMoves.COOLDOWN + "." + move));
+        }
+        player(helper, 4);
+        int[] mark = new int[2];
+        boolean[] slept = new boolean[1];
+        // ⚠️ exact shares: three fifths of four hundred is 240 to the float, where 0.6f × 400 is not
+        float threeFifths = boss.body.getMaxHealth() * 3f / 5f;
+        float quarter = boss.body.getMaxHealth() / 4f;
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.PHASE_ONE) && boss.picks().size() >= 2,
+                        "phase one, two picks: " + boss.picks()))
+                .thenExecute(() -> boss.body.setHealth(threeFifths))
+                .thenWaitUntil(() -> {
+                    slept[0] |= boss.in(AresWitherQueenBoss.DORMANT);
+                    helper.assertTrue(boss.in(AresWitherQueenBoss.PHASE_TWO), "⭐ at exactly three fifths she turned, "
+                            + "and is in phase two: " + boss.states() + " " + boss.started);
+                })
+                .thenExecute(() -> {
+                    helper.assertTrue(boss.started.contains(TURN), "by her turn: " + boss.started);
+                    boss.body.setHealth(boss.body.getMaxHealth() * 0.9f);
+                    mark[0] = boss.started.size();
+                })
+                .thenWaitUntil(() -> {
+                    slept[0] |= boss.in(AresWitherQueenBoss.DORMANT);
+                    helper.assertTrue(!boss.in(AresWitherQueenBoss.PHASE_ONE), "⭐ healed over three fifths: never phase "
+                            + "one again — " + boss.states());
+                    helper.assertTrue(boss.started.subList(mark[0], boss.started.size()).stream()
+                            .filter(PICKED::contains).count() >= 4, "four picks since: " + boss.started);
+                })
+                .thenExecute(() -> helper.assertTrue(boss.started.stream().filter(TURN::equals).count() == 1,
+                        "⭐ and no second turn: " + boss.started))
+                // ⚠️ the heavy: a light stage is cut by the next one it chains into, which is no turn's doing
+                .thenWaitUntil(() -> helper.assertTrue(boss.abilities.hasTag(GameplayTag.of(AresMoves.ACTING))
+                        && "Heavy".equals(boss.started.getLast()), "in the middle of her heavy: " + boss.started))
+                .thenExecute(() -> {
+                    mark[0] = boss.started.size();
+                    mark[1] = boss.cut.size();
+                    boss.body.setHealth(quarter);
+                })
+                .thenWaitUntil(() -> {
+                    slept[0] |= boss.in(AresWitherQueenBoss.DORMANT);
+                    helper.assertTrue(boss.started.subList(mark[0], boss.started.size())
+                            .contains(AresWitherQueenBoss.ULTIMATE), "⭐ at exactly a quarter: berserk, her ultimate "
+                            + "comes — " + boss.started.subList(mark[0], boss.started.size()));
+                })
+                .thenExecute(() -> {
+                    helper.assertTrue(!boss.cut.subList(mark[1], boss.cut.size()).contains("Heavy"),
+                            "⭐ the move she was in played out, not cut: " + boss.cut);
+                    helper.assertTrue(!slept[0], "⭐ and never once back to sleep between moves");
+                })
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = THRESHOLDS)
+    public static void afterThresholds(ServerLevel level) {
         leave(level);
     }
 
@@ -793,6 +891,8 @@ public final class AresWitherQueenBossGameTest {
                                 && boss.body.position().distanceTo(walkedFrom[0]) > 3.0,
                         "walking up, three blocks of it: " + boss.states() + " " + boss.body.position()))
                 .thenExecute(() -> {
+                    helper.assertTrue(!boss.in(AresWitherQueenBoss.PHASE_THREE), "not berserk before she is struck: "
+                            + boss.states());
                     struck[0] = helper.getTick();
                     boss.body.setHealth(boss.body.getMaxHealth() * 0.2f);
                 })
@@ -942,6 +1042,14 @@ public final class AresWitherQueenBossGameTest {
                             "⭐ her poise worn by what got through, not by the blow: " + poise(boss) + " after " + took);
                     helper.assertTrue(!boss.started.subList(mark[0], boss.started.size()).contains(BREAK),
                             "⭐ and, some left, not broken: " + boss.started.subList(mark[0], boss.started.size()));
+                    // damage nobody dealt — a fall, a fire
+                    float worn = poise(boss);
+                    health[0] = boss.body.getHealth();
+                    boss.body.invulnerableTime = 0;
+                    boss.body.hurt(helper.getLevel().damageSources().generic(), 4f);
+                    helper.assertTrue(boss.body.getHealth() < health[0], "damage nobody dealt landed too");
+                    helper.assertTrue(poise(boss) == worn, "⭐ but wore no poise, nobody having struck it: "
+                            + poise(boss) + " from " + worn);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(boss.abilities.hasTag(GameplayTag.of(AresMoves.ACTING))
                         && PICKED.contains(boss.started.getLast()), "in the middle of a move: " + boss.started))
@@ -1065,21 +1173,21 @@ public final class AresWitherQueenBossGameTest {
                 .thenExecute(() -> player(helper, 4))
                 .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.INTRO_STATE)
                         && boss.started.contains(INTRO), "her entrance: " + boss.states() + " " + boss.started))
-                .thenExecute(() -> {
-                    send(boss, AresWitherQueenBoss.BREAK_EVENT);
-                    helper.assertTrue(!boss.started.contains(BREAK) && boss.in(AresWitherQueenBoss.INTRO_STATE),
-                            "⭐ her entrance not broken off: " + boss.states() + " " + boss.started);
-                })
+                .thenExecute(() -> send(boss, AresWitherQueenBoss.BREAK_EVENT))
+                // ⚠️ ticks after, not the same one: her tree has not ticked yet the moment the event is sent, so being
+                // in her entrance then says nothing
+                .thenExecuteFor(5, () -> helper.assertTrue(!boss.started.contains(BREAK)
+                        && boss.in(AresWitherQueenBoss.INTRO_STATE),
+                        "⭐ her entrance not broken off: " + boss.states() + " " + boss.started))
                 .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.PHASE_ONE), "phase one: "
                         + boss.states()))
                 .thenExecute(() -> boss.body.setHealth(boss.body.getMaxHealth() * 0.55f))
                 .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.TURN_STATE)
                         && boss.started.getLast().equals(TURN), "her turn: " + boss.states() + " " + boss.started))
-                .thenExecute(() -> {
-                    send(boss, AresWitherQueenBoss.BREAK_EVENT);
-                    helper.assertTrue(!boss.started.contains(BREAK) && boss.in(AresWitherQueenBoss.TURN_STATE),
-                            "⭐ her turn not broken off: " + boss.states() + " " + boss.started);
-                })
+                .thenExecute(() -> send(boss, AresWitherQueenBoss.BREAK_EVENT))
+                .thenExecuteFor(5, () -> helper.assertTrue(!boss.started.contains(BREAK)
+                        && boss.in(AresWitherQueenBoss.TURN_STATE),
+                        "⭐ her turn not broken off: " + boss.states() + " " + boss.started))
                 .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.PHASE_TWO), "phase two: "
                         + boss.states()))
                 .thenExecute(() -> send(boss, AresWitherQueenBoss.BREAK_EVENT))
@@ -1337,6 +1445,36 @@ public final class AresWitherQueenBossGameTest {
         leave(level);
     }
 
+    private static final String DIES_DOWN = "ares_boss_dies_down";
+
+    /**
+     * ⭐ <b>Dying down, her break is cut</b>: her death cuts every move of hers, her break among them — besides her turn the
+     * one thing that does. Her death on its own settings, stood in for; nothing else of the framework's cuts it, dying
+     * clearing nothing by default ({@code es:clear_on_death}).
+     */
+    @GameTest(template = "nav_area", batch = DIES_DOWN, timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void dyingDownHerBreakIsCut(GameTestHelper helper) {
+        Boss boss = boss(helper);
+        boss.abilities.grantAbility(standIn(AresWitherQueenBoss.DEATH, AresWitherQueenBoss.deathSettings(), 2f), 1);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(boss.in(AresWitherQueenBoss.DORMANT), "asleep: " + boss.states()))
+                .thenExecute(() -> send(boss, AresWitherQueenBoss.BREAK_EVENT))
+                .thenWaitUntil(() -> helper.assertTrue(boss.abilities.hasTag(GameplayTag.of(AresWitherQueenBoss.BROKEN)),
+                        "down: " + boss.started))
+                .thenExecute(() -> boss.body.hurt(helper.getLevel().damageSources().generic(), 1000f))
+                .thenWaitUntil(() -> helper.assertTrue(boss.cut.contains(BREAK),
+                        "⭐ her break cut: cut " + boss.cut + ", started " + boss.started))
+                .thenExecute(() -> helper.assertTrue(boss.started.getLast().equals(AresWitherQueenBoss.DEATH),
+                        "by her death: " + boss.started))
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = DIES_DOWN)
+    public static void afterDiesDown(ServerLevel level) {
+        leave(level);
+    }
+
     // ---- her ----
 
     /**
@@ -1519,7 +1657,7 @@ public final class AresWitherQueenBossGameTest {
 
     /** The move — or her entrance, her turn — a stand-in's id stands in for. */
     private static String nameOf(String id) {
-        for (String move : List.of(INTRO, TURN, BREAK, HIT, AresWitherQueenBoss.ULTIMATE)) {
+        for (String move : List.of(INTRO, TURN, BREAK, HIT, AresWitherQueenBoss.DEATH, AresWitherQueenBoss.ULTIMATE)) {
             if ((STAND_IN + move.toLowerCase(Locale.ROOT)).equals(id)) {
                 return move;
             }

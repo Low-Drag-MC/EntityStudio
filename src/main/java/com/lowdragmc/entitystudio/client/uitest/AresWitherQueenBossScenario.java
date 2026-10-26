@@ -94,8 +94,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
     /** How far past her the player looks, in degrees: what she does is beside them on screen, not behind their head. */
     private static final float LOOK_PAST = 20f;
     /** What a pick of hers starts — the rest of a light chain is the chain's own doing. */
-    private static final Set<String> PICKED = Set.of("Light1", "Heavy", "SkillA", "SkillB", "SkillC", "Dash", "Scythe",
-            "BigLaser");
+    private static final Set<String> PICKED = AresWitherQueenBoss.PICKED;
     /** Past Minecraft's twenty ticks, when a dead body nothing holds is gone: hers is held. */
     private static final int HELD_TICKS = 30;
     /** Her death clip, 2.83 s, and the half second after it: her body goes no sooner, ticks. */
@@ -110,6 +109,9 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String TURNED_OFF = "es.boss.ultimate_turned_off";
     /** The wither skeletons her turn to phase two stood up — taken away once seen, and as the scenario ends. */
     private static final String SUMMONED = "es.boss.summoned";
+    /** How far into her turn they stood up, and where she faced then. */
+    private static final String SUMMONED_AT = "es.boss.summoned_at";
+    private static final String SUMMONED_FACING = "es.boss.summoned_facing";
     /**
      * How many abilities she had started as the last blow ({@link #blow}) landed; her health and poise before it, and
      * what it took.
@@ -533,17 +535,34 @@ public class AresWitherQueenBossScenario implements UIScenario {
         });
         s.timeoutMs(5_000).waitUntilServer("⭐ two wither skeletons stand up beside her", sc -> {
             List<Entity> two = summoned(sc);
-            // kept, to be taken away
+            // kept, to be taken away; and, as the first stands up, how far into her turn that was and where she faced
             sc.put(SUMMONED, two.stream().map(Entity::getUUID).toList());
-            return two.size() == 2;
+            if (!two.isEmpty() && !sc.state().containsKey(SUMMONED_AT)) {
+                sc.put(SUMMONED_AT, position(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.TURN));
+                sc.put(SUMMONED_FACING, facing(boss(sc)));
+            }
+            return two.size() >= 2;
         });
-        s.checkServer("one either side of her", sc -> {
-            List<Entity> two = summoned(sc);
-            Vec3 her = boss(sc).position();
-            sc.log("she is at " + her + ", the skeletons at " + two.stream().map(Entity::position).toList());
-            return two.size() == 2 && two.stream().allMatch(one -> horizontal(one.position(), her) < 4.0)
-                    && horizontal(two.get(0).position(), two.get(1).position()) > 3.0;
-        });
+        // ⚠️ to the block each stands on: a spawn takes a block, so up to half a block off the exact spot either way
+        s.checkServer("⭐ two, one either side of her — to her left and right, two and a half blocks out — at the swipe",
+                sc -> {
+                    List<Entity> two = summoned(sc);
+                    Vec3 her = boss(sc).position();
+                    double way = Math.toRadians(sc.<Float>get(SUMMONED_FACING));
+                    Vec3 ahead = new Vec3(-Math.sin(way), 0, Math.cos(way));
+                    float at = sc.get(SUMMONED_AT);
+                    sc.log("at " + at + " s into her turn, she at " + her + " facing " + sc.<Float>get(SUMMONED_FACING)
+                            + ", the skeletons at " + two.stream().map(Entity::position).toList());
+                    return two.size() == 2 && at >= AresWitherQueenBoss.SUMMON_AT - 0.1f
+                            && two.stream().allMatch(one -> {
+                                Vec3 off = one.position().subtract(her);
+                                double along = off.x * ahead.x + off.z * ahead.z;
+                                double aside = Math.sqrt(Math.max(0, off.x * off.x + off.z * off.z - along * along));
+                                return Math.abs(along) < 1.0
+                                        && Math.abs(aside - AresWitherQueenBoss.SUMMON_ASIDE) < 0.8;
+                            })
+                            && horizontal(two.get(0).position(), two.get(1).position()) > 3.5;
+                });
         // ⭐ on her side (doc 52 §4.19.20): her blows leave them out and they leave her alone — by the turn's own graph,
         // Set Team to hers as each stands up
         s.checkServer("⭐ on her side: her team, and allies to vanilla both ways", sc -> {
@@ -709,6 +728,14 @@ public class AresWitherQueenBossScenario implements UIScenario {
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss, AnimationBlueprintComponent.class);
         return blueprint != null && blueprint.montages().instances().stream()
                 .anyMatch(instance -> instance.isActive() && montage.equals(instance.montage().name()));
+    }
+
+    /** How far into the montage named {@code montage} she is, seconds — or -1 when it is not playing. */
+    private static float position(Entity boss, String montage) {
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss, AnimationBlueprintComponent.class);
+        return blueprint == null ? -1f : blueprint.montages().instances().stream()
+                .filter(instance -> instance.isActive() && montage.equals(instance.montage().name()))
+                .map(instance -> instance.position()).findFirst().orElse(-1f);
     }
 
     /** How far into her ultimate's montage she is on the server, seconds — or -1 when it is not playing. */
