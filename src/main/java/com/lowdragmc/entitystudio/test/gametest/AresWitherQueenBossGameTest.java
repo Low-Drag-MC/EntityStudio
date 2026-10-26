@@ -279,6 +279,73 @@ public final class AresWitherQueenBossGameTest {
         leave(level);
     }
 
+    private static final String TRACKS = "ares_boss_tracks";
+
+    /**
+     * ⭐ <b>Her big laser's Track is kept on whoever she is after</b>: twelve blocks off, the scythe cooling, she fires it
+     * — and while its state is on, her warp target {@code Track} (what its window turns her after) follows the player;
+     * moves on to a second, nearer one as her senses do; is taken away once she knows of nobody, the laser still firing;
+     * and is gone once the laser is over. The turning itself is the boss scenario's, in a world.
+     */
+    @GameTest(template = "nav_area", batch = TRACKS, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void herBigLaserKeepsItsTrackOnWhoeverSheIsAfter(GameTestHelper helper) {
+        Boss boss = boss(helper);
+        boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.scythe"));
+        ServerPlayer player = player(helper, 12);
+        ServerPlayer[] nearer = new ServerPlayer[1];
+        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warping =
+                ESEntityRuntime.find(boss.body, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+        if (warping == null) {
+            helper.fail("no motion warping on her");
+            return;
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(boss.in("BigLaser"), "she fires the big laser: "
+                        + boss.states()))
+                .thenExecute(() -> {
+                    var track = warping.findWarpTarget(AresMoves.TRACK_TARGET);
+                    helper.assertTrue(track != null && track.follow() && track.entityId() == player.getId(),
+                            "⭐ her Track warp target follows the player as it fires: " + track);
+                    // cooling, so that the next pick is not another laser on the same tick this one ends
+                    boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.biglaser"));
+                    // off the beam's line, so that it is not burnt
+                    nearer[0] = player(helper, 12);
+                    standToward(helper, nearer[0], boss, 6, 60f);
+                })
+                .thenWaitUntil(() -> {
+                    var track = warping.findWarpTarget(AresMoves.TRACK_TARGET);
+                    helper.assertTrue(track != null && track.entityId() == nearer[0].getId(),
+                            "⭐ her Track moves on to the nearer player: " + track);
+                })
+                .thenExecute(() -> helper.assertTrue(boss.in("BigLaser"), "the laser still firing: " + boss.states()))
+                .thenExecute(() -> {
+                    player.setGameMode(GameType.CREATIVE);
+                    nearer[0].setGameMode(GameType.CREATIVE);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(warping.findWarpTarget(AresMoves.TRACK_TARGET) == null,
+                        "⭐ knowing of nobody, she takes her Track away"))
+                .thenExecute(() -> {
+                    helper.assertTrue(boss.in("BigLaser"), "the laser still firing: " + boss.states());
+                    nearer[0].setGameMode(GameType.SURVIVAL);
+                })
+                .thenWaitUntil(() -> {
+                    var track = warping.findWarpTarget(AresMoves.TRACK_TARGET);
+                    helper.assertTrue(track != null && track.entityId() == nearer[0].getId(),
+                            "somebody again, her Track is put back on them: " + track);
+                })
+                .thenExecute(() -> helper.assertTrue(boss.in("BigLaser"), "the laser still firing: " + boss.states()))
+                .thenWaitUntil(() -> helper.assertTrue(!boss.in("BigLaser"), "and it is over: " + boss.states()))
+                .thenExecute(() -> helper.assertTrue(warping.findWarpTarget(AresMoves.TRACK_TARGET) == null,
+                        "⭐ and her Track warp target goes with it"))
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = TRACKS)
+    public static void afterTracks(ServerLevel level) {
+        leave(level);
+    }
+
     private static final String FAR_BATCH = "ares_boss_far";
 
     /**
@@ -1315,6 +1382,8 @@ public final class AresWitherQueenBossGameTest {
                     AttributeSets.VANILLA));
             root.addComponent(system);
             root.addComponent(new CharacterMovementComponent());
+            // where her big laser's warp target goes, as on her body (AresWitherQueenExample.body)
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
             AresWitherQueenBoss.addBrain(root, TREE_REF);
             AresWitherQueenBoss.addToughness(root, TOUGHNESS_REF);
             if (!walks) {

@@ -103,6 +103,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
@@ -178,7 +179,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                   out first (Recover), then turned to the target when it is more than {@link #FACES_WITHIN}° off where
  *                   she faces, unflinching as she turns (Face), then a move picked at random by utility (Pick): the
  *                   light chain and the double slash near, skills A and C near, the dash and the scythe
- *                   further, the big laser far, skill B's heal when hurt, the ultimate at the target when berserk,
+ *                   further, the big laser far — turning after the target as it fires, at
+ *                   {@link AresMoves#LASER_TRACK_RATE}°/s — skill B's heal when hurt, the ultimate at the target when
+ *                   berserk,
  *                   walking up when nothing fits — given up the moment she is due to be berserk. Every phase is
  *                   entered only while she knows of somebody: a move over and nobody left ({@link #FORGETS_AFTER}
  *                   seconds unseen, unheard and unstruck), she sleeps
@@ -194,8 +197,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * states over one subtree, her poise is an attribute of hers worn by an effect her script applies, and what she does is
  * the example's own graph-written nodes — a task that starts a move and waits it out, one that starts a move at the
  * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one rotating
- * her to them (by a movement graph of hers, {@link #rotateToLook}), one granting her a tag, one holding a tag while its
- * state is on, one waiting for a tag to go, a condition asking that she holds a tag or not (a cooldown's, her entrance
+ * her to them (by a movement graph of hers, {@link #rotateToLook}), one keeping a warp target on them that her big laser
+ * turns after as it plays, one granting her a tag, one holding a tag while its state is on, one waiting for a tag to
+ * go, a condition asking that she holds a tag or not (a cooldown's, her entrance
  * made, her turn made, her break, a stagger's committed part), one asking whether the target is before her, and an
  * evaluator finding the target — Unreal's project Blueprint StateTree nodes.
  *
@@ -344,6 +348,7 @@ public final class AresWitherQueenBoss {
     public static final String FACING = "Facing";
     public static final String ROTATE_TO_FACE = "RotateToFace";
     public static final String HOLD_TAG = "HoldTag";
+    public static final String TRACK_TARGET = "TrackTarget";
 
     /** The evaluator's outputs and the nodes' parameters, by name. */
     static final String TARGET = "Target";
@@ -816,6 +821,7 @@ public final class AresWitherQueenBoss {
         graphs.put(FACE_TARGET, faceTargetGraph());
         graphs.put(GRANT_TAG, grantTagGraph());
         graphs.put(HOLD_TAG, holdTagGraph());
+        graphs.put(TRACK_TARGET, trackTargetGraph());
         graphs.put(WAIT_TAG_REMOVED, waitTagRemovedGraph());
         graphs.put(HAS_TAG, hasTagGraph());
         graphs.put(FACING, facingGraph());
@@ -1087,6 +1093,52 @@ public final class AresWitherQueenBoss {
         }, settings -> {
             settings.consideredForCompletion = false;
             settings.shouldStateChangeOnReselect = false;
+        });
+    }
+
+    /**
+     * <b>Track Target</b> (task): her warp target {@link AresMoves#TRACK_TARGET} put on the target as the state is entered
+     * — following it, re-read every tick — and taken away as the state goes: what a move with a Track window turns after
+     * as it plays (her big laser). Unreal's Add Or Update Warp Target From Component with Follow Component on. Put again
+     * every tick, so that it moves on with her senses' Target, as her focus does (Face Target); taken away the tick she
+     * knows of nobody — her senses' Target is then whoever was last, perhaps dead — and the move goes on facing ahead.
+     * Her motion warping is found from her body, the pin unwired.
+     */
+    private static CompoundTag trackTargetGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase target = variable(model, TARGET, Entity.class, null,
+                    StateTreeProperty.Usage.INPUT);
+            VariableDeclarationModelBase someone = variable(model, HAS_TARGET, boolean.class, false,
+                    StateTreeProperty.Usage.INPUT);
+            NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
+            NodeModel keep = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity",
+                    at(300, 0));
+            setInputConstant(keep, "name", AresMoves.TRACK_TARGET);
+            readInto(model, target, keep, "entity", 0, 300);
+            setInputConstant(keep, "follow", true);
+            wire(model, enter, "next", keep, "trigger");
+            // every tick: on whoever her senses say now — a re-put that changes nothing is not sent to anybody
+            NodeModel tick = addNode(model, EsStateTreeNodes.TaskTick.class, at(0, 600));
+            NodeModel known = addNode(model, BranchNode.class, at(300, 600));
+            readInto(model, someone, known, "cond", 0, 800);
+            wire(model, tick, "next", known, "in");
+            NodeModel follow = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity",
+                    at(600, 600));
+            setInputConstant(follow, "name", AresMoves.TRACK_TARGET);
+            readInto(model, target, follow, "entity", 300, 900);
+            setInputConstant(follow, "follow", true);
+            wire(model, known, "trueExec", follow, "trigger");
+            NodeModel lost = addFunction(model, MotionWarpingComponent.class, "removeWarpTarget", at(600, 1000));
+            setInputConstant(lost, "name", AresMoves.TRACK_TARGET);
+            wire(model, known, "falseExec", lost, "trigger");
+            NodeModel exit = addNode(model, EsStateTreeNodes.ExitState.class, at(0, 1300));
+            NodeModel drop = addFunction(model, MotionWarpingComponent.class, "removeWarpTarget", at(300, 1300));
+            setInputConstant(drop, "name", AresMoves.TRACK_TARGET);
+            wire(model, exit, "next", drop, "trigger");
+        }, settings -> {
+            settings.consideredForCompletion = false;
+            settings.shouldStateChangeOnReselect = false;
+            settings.shouldCopyBoundPropertiesOnTick = true;
         });
     }
 
@@ -1513,6 +1565,15 @@ public final class AresWitherQueenBoss {
 
         for (Pick one : PICKS) {
             StateTreeEditorState move = pick.addChildState(one.move());
+            if (moveCalled(one.move()).track() != null) {
+                // ⭐ a move that turns after its target as it plays (her big laser): the target kept on it, following,
+                // for as long as the move's state is on — put first, so that it is there before the move starts
+                StateTreeEditorNode<?> keep = placed(move.addTask(StateTreeGraphs.task(placing.ref(TRACK_TARGET))),
+                        placing.graph(TRACK_TARGET), bag -> {
+                        });
+                data.addPropertyBinding(eyes.id, TARGET, keep.id, TARGET);
+                data.addPropertyBinding(eyes.id, HAS_TARGET, keep.id, HAS_TARGET);
+            }
             useMove(move, placing, tagOf(one.move()));
             if (moveCalled(one.move()).cooldown() > 0f) {
                 lacks(move, placing, cooldownOf(one.move()));

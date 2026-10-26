@@ -208,7 +208,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *               Idle → WalkStart → Walk (four directions) → WalkEnd → Idle
  *               Idle → RunStart → Run;  Walk → WalkToRun → Run
  *               Idle / IdleSpecial ⇄ TurnLeft / TurnRight (standing, turning past {@value #TURN_IN_PLACE_RATE}°/s:
- *               walk_l / walk_r, the model having no turn on the spot)
+ *               walk_l / walk_r, the model having no turn on the spot); WalkEnd → TurnLeft / TurnRight too
  * Montage     one per move, each with a committed and a chain window on two tracks;
  *             the dodge (four sections), the block (start → loop, end; a hit back into the loop),
  *             the stagger and the guard break
@@ -1006,6 +1006,10 @@ public final class AresWitherQueenExample {
 
         transition(sm, walkEnd, walkToRun, 0.25f, is(MOVING), is(SPRINTING));
         transition(sm, walkEnd, walk, 0.25f, is(MOVING));
+        // ⚠️ stopped, and so standing as much as idle: a turn — hers is over in a few ticks — waited out to the end of
+        // walk_end would be over before her feet stepped round
+        transition(sm, walkEnd, turnLeft, 0.15f, is(TURNING_LEFT));
+        transition(sm, walkEnd, turnRight, 0.15f, is(TURNING_RIGHT));
         transition(sm, walkEnd, idle, 0.3f, played(0.9f));
 
         // run_start and walk_run both end exactly on run's first frame: a short fade is all the hand-off needs
@@ -1171,6 +1175,11 @@ public final class AresWitherQueenExample {
                 notifies.add(warpWindow(warp, duration, warp.carries() ? warpTrack : turnTrack));
             }
         }
+        if (move.track() != null) {
+            int trackTrack = tracks.size();
+            tracks.add(new NotifyTrack(TURN_TRACK));
+            notifies.add(trackWindow(move.track(), duration, trackTrack));
+        }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, duration)))),
@@ -1214,6 +1223,25 @@ public final class AresWitherQueenExample {
         window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
         float from = Math.min(warp.from(), duration);
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(warp.to(), duration) - from), track, window);
+    }
+
+    /**
+     * <b>A stretch over which she turns after her tracked target</b> — a Motion Warping window on
+     * {@link AresMoves#TRACK_TARGET} that turns her to face it at no more than the row's rate and carries her nowhere
+     * (Unreal's Facing rotation at {@code ConstantRate}, {@code RootMotionModifier.h:315-326}); the target follows a
+     * body, so she keeps turning after it as it moves — see {@link AresMoves.Track}.
+     */
+    private static NotifyEvent trackWindow(AresMoves.Track track, float duration, int notifyTrack) {
+        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
+                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(AresMoves.TRACK_TARGET);
+        window.setWarpTranslation(false);
+        window.setWarpRotation(true);
+        window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
+        window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
+        window.setWarpMaxRotationRate(track.rate());
+        float from = Math.min(track.from(), duration);
+        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(track.to(), duration) - from), notifyTrack,
+                window);
     }
 
     /**

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
@@ -44,6 +45,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -130,6 +132,18 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String FACE_AT = "es.boss.face_at";
     private static final String FACED_TILL = "es.boss.faced_till";
     private static final String OFF_AT_PICK = "es.boss.off_at_pick";
+    /**
+     * Her big laser; how far off her the player stands for it, and how far round they step once its beam is on; where
+     * she faced then, the game time they stepped, and how far she had turned half a second and a second later.
+     */
+    private static final AresMoves.Move LASER = AresMoves.MOVES.stream()
+            .filter(move -> "BigLaser".equals(move.name())).findFirst().orElseThrow();
+    private static final double LASER_AT = 8;
+    private static final float LASER_ASIDE = 90f;
+    private static final String LASER_FROM = "es.boss.laser_from";
+    private static final String LASER_STEP_AT = "es.boss.laser_step_at";
+    private static final String LASER_TURNED_HALF = "es.boss.laser_turned_half";
+    private static final String LASER_TURNED = "es.boss.laser_turned";
     /**
      * The states her locomotion machine went through on this client, in order, a client tick at a time, while her turn
      * is watched — each with whether a move of hers was playing over it.
@@ -357,6 +371,55 @@ public class AresWitherQueenBossScenario implements UIScenario {
             ctx.log("her locomotion on this client: " + FEET);
             return FEET.contains(AresWitherQueenExample.TURN_RIGHT) && !FEET.contains(AresWitherQueenExample.TURN_LEFT);
         });
+
+        // ⭐ her big laser turns after the player as it fires, at no more than its rate (the user, 10-26: 实时更新朝向着
+        // 玩家…以一定速率移动过去) — her brain stopped, the laser started by its tag with her Track warp target on the
+        // player as her brain's Track Target puts it, and the player stepped 90° round to her right once the beam is on
+        s.server("her brain stopped, for her big laser by hand", sc -> tree(boss(sc)).stopLogic("the test"));
+        s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
+        s.server("the player " + (int) LASER_AT + " blocks ahead of her; the laser started, its Track on them", sc -> {
+            Entity boss = boss(sc);
+            double way = Math.toRadians(facing(boss));
+            Vec3 there = ground(sc, boss.position().add(new Vec3(-Math.sin(way), 0, Math.cos(way)).scale(LASER_AT)));
+            sc.player().connection.teleport(there.x, there.y, there.z, facing(boss) + 180f, 0f);
+            AbilitySystems.of(boss).removeActiveEffectsWithGrantedTags(
+                    GameplayTagContainer.ofNames(List.of(LASER.cooldownTag())));
+            warping(sc).addOrUpdateWarpTargetFromEntity(AresMoves.TRACK_TARGET, sc.player(), "", true,
+                    OffsetDirection.WORLD, new Vector3f(), 0f);
+            AbilitySystems.of(boss).tryActivateAbilitiesByTag(
+                    GameplayTagContainer.ofNames(List.of(LASER.abilityTag())), true);
+        });
+        s.timeoutMs(10_000).waitUntilServer("its beam on", sc -> into(sc, LASER.name()) >= LASER.beam().from());
+        s.server("the player stepped " + (int) LASER_ASIDE + "° round to her right", sc -> {
+            Entity boss = boss(sc);
+            sc.put(LASER_FROM, facing(boss));
+            sc.put(LASER_STEP_AT, sc.level().getGameTime());
+            double way = Math.toRadians(facing(boss) + LASER_ASIDE);
+            Vec3 there = ground(sc, boss.position().add(new Vec3(-Math.sin(way), 0, Math.cos(way)).scale(LASER_AT)));
+            sc.player().connection.teleport(there.x, there.y, there.z, facing(boss) + LASER_ASIDE + 180f, 0f);
+        });
+        s.timeoutMs(5_000).waitUntilServer("half a second on", sc -> laserTurned(sc, 10, LASER_TURNED_HALF));
+        s.timeoutMs(5_000).waitUntilServer("a second on", sc -> laserTurned(sc, 20, LASER_TURNED));
+        // ⚠️ twice, and to a few degrees: an eased turn (the warp's default) spread over what is left of the window
+        // would also be partway round a second on — about 36° — and also round by the beam's end
+        s.checkServer("⭐ turning after them at its rate, steadily — not round to them at once, nor eased", sc -> {
+            float[] half = sc.get(LASER_TURNED_HALF);
+            float[] whole = sc.get(LASER_TURNED);
+            sc.log("after the step she has turned " + half[0] + "° in " + (int) half[1] + " ticks and " + whole[0]
+                    + "° in " + (int) whole[1] + " of " + LASER_ASIDE + " (rate " + AresMoves.LASER_TRACK_RATE
+                    + "°/s)");
+            return steady(half) && steady(whole);
+        });
+        s.timeoutMs(10_000).waitUntilServer("the beam about over", sc -> {
+            float at = into(sc, LASER.name());
+            return at < 0f || at >= LASER.beam().to() - 0.1f;
+        });
+        s.checkServer("⭐ and come round to them before the beam is over", sc -> {
+            float off = offFrom(sc, sc.player().position());
+            sc.log("as the beam ends she faces " + off + "° off the player");
+            return off < 10f;
+        });
+        s.server("her Track taken off", sc -> warping(sc).removeWarpTarget(AresMoves.TRACK_TARGET));
 
         // ⭐ her brain's way to the ultimate (doc 52 §4.19.10, 2d-1): the event whose target data ends where it goes
         s.server("her brain stopped, to hand her the ultimate by hand", sc -> tree(boss(sc)).stopLogic("the test"));
@@ -638,8 +701,31 @@ public class AresWitherQueenBossScenario implements UIScenario {
 
     /** How far into her ultimate's montage she is on the server, seconds — or -1 when it is not playing. */
     private static float ultimate(ServerContext sc) {
+        return into(sc, "Ultimate");
+    }
+
+    /**
+     * Once {@code ticks} have gone since the player stepped aside of her laser: how far she has turned since, and the
+     * ticks it took, put under {@code key}.
+     */
+    private static boolean laserTurned(ServerContext sc, int ticks, String key) {
+        long gone = sc.level().getGameTime() - sc.<Long>get(LASER_STEP_AT);
+        if (gone < ticks) {
+            return false;
+        }
+        sc.put(key, new float[]{Mth.wrapDegrees(facing(boss(sc)) - sc.<Float>get(LASER_FROM)), gone});
+        return true;
+    }
+
+    /** Whether a turn {@link #laserTurned} measured is the laser's rate over its ticks, to a few degrees. */
+    private static boolean steady(float[] turned) {
+        return Math.abs(turned[0] - AresMoves.LASER_TRACK_RATE * turned[1] / 20f) < 5f;
+    }
+
+    /** How far into the montage of her move {@code move} she is on the server, seconds — or -1 when it is not playing. */
+    private static float into(ServerContext sc, String move) {
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss(sc), AnimationBlueprintComponent.class);
-        String name = AresWitherQueenExample.PREFIX + "Ultimate";
+        String name = AresWitherQueenExample.PREFIX + move;
         return blueprint == null ? -1f : blueprint.montages().instances().stream()
                 .filter(instance -> instance.isActive() && name.equals(instance.montage().name()))
                 .map(instance -> instance.position()).findFirst().orElse(-1f);

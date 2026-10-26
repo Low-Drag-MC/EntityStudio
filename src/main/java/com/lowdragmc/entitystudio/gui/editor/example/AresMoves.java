@@ -270,20 +270,27 @@ public final class AresMoves {
                        List<String> requires, List<String> refuses,
                        boolean flies, boolean restarts, float blendIn, RootMotionTurn turning,
                        float damage, List<Blow> blows, @Nullable Beam beam, List<Fx> fx, @Nullable Heal heal,
-                       @Nullable Aimed aimed, boolean trails, float cooldown) {
+                       @Nullable Aimed aimed, boolean trails, float cooldown, @Nullable Track track) {
 
         /** The same move, played with {@code turning}. */
         public Move turning(RootMotionTurn turning) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails, cooldown);
+                    trails, cooldown, track);
         }
 
         /** The same move, aimed on the ground first — see {@link Aimed}. */
         public Move aimed(Aimed aimed) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails, cooldown);
+                    trails, cooldown, track);
+        }
+
+        /** The same move, turning after its tracked target as it plays — see {@link Track}. */
+        public Move tracking(Track track) {
+            return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
+                    requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
+                    trails, cooldown, track);
         }
 
         /** The same move, its blade swinging over each {@code from, to} pair, each blow worth {@code damage}. */
@@ -294,14 +301,14 @@ public final class AresMoves {
             }
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, List.copyOf(windows),
-                    beam, fx, heal, aimed, trails, cooldown);
+                    beam, fx, heal, aimed, trails, cooldown, track);
         }
 
         /** The same move, casting {@code beam}. */
         public Move beaming(Beam beam) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed,
-                    trails, cooldown);
+                    trails, cooldown, track);
         }
 
         /** The same move, showing {@code shown} as well. */
@@ -310,21 +317,21 @@ public final class AresMoves {
             all.add(shown);
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, List.copyOf(all),
-                    heal, aimed, trails, cooldown);
+                    heal, aimed, trails, cooldown, track);
         }
 
         /** The same move, giving her {@code amount} of health back {@code at} seconds in. */
         public Move healing(float at, float amount) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx,
-                    new Heal(at, amount), aimed, trails, cooldown);
+                    new Heal(at, amount), aimed, trails, cooldown, track);
         }
 
         /** The same move, leaving the ghost trail behind her as it is cast. */
         public Move trailing() {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, true,
-                    cooldown);
+                    cooldown, track);
         }
 
         /**
@@ -334,7 +341,7 @@ public final class AresMoves {
         public Move cooling(float seconds) {
             return new Move(name, clip, kind, event, committedUntil, chainTag, chainFrom, chainUntil,
                     requires, refuses, flies, restarts, blendIn, turning, damage, blows, beam, fx, heal, aimed, trails,
-                    seconds);
+                    seconds, track);
         }
 
         /** The tag its cooldown holds — {@code cooldown.ares.<move>}. */
@@ -357,7 +364,7 @@ public final class AresMoves {
                              List<String> refuses, boolean flies, boolean restarts, float blendIn) {
         return new Move(name, clip, kind, event, committedUntil, chainTag, CHAIN_OPEN, chainUntil,
                 requires, refuses, flies, restarts, blendIn, RootMotionTurn.MOVER_SETTING, 0f, List.of(),
-                null, List.of(), null, null, false, 0f);
+                null, List.of(), null, null, false, 0f, null);
     }
 
     // ---- the blows ----
@@ -528,6 +535,24 @@ public final class AresMoves {
     }
 
     /**
+     * <b>A stretch over which she turns after a target as she plays</b> — a Motion Warping window that turns her and
+     * carries her nowhere (Unreal's {@code AnimNotifyState_MotionWarping}: Facing, at a constant rate) on
+     * {@link #TRACK_TARGET}, a warp target that follows a body, which whoever plays her keeps on it — the boss on her
+     * target, every tick of her fight. Nobody keeping one, the window does nothing, as Unreal's does with no target.
+     * She turns {@code rate} degrees a second and no faster: a target running round her can stay ahead of it.
+     */
+    public record Track(float from, float to, float rate) {
+    }
+
+    /** The warp target a tracking move turns after — see {@link Track}. */
+    public static final String TRACK_TARGET = "Track";
+    /**
+     * How fast the big laser turns after its target, degrees a second — a player sprinting across it eight blocks out
+     * about keeps pace with it, one walking does not, one close to her can get round it.
+     */
+    public static final float LASER_TRACK_RATE = 45f;
+
+    /**
      * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
      * Force pulls everything within {@code radius} but her toward its still eye ({@code eye}) at {@code pull}
      * blocks a second a second. It shows as {@code fx}, and bursts when that does: {@code blastAfter} seconds
@@ -659,9 +684,12 @@ public final class AresMoves {
                     List.of(), List.of(), false, true, MOVE_BLEND_IN)
                     .cooling(4f),
             // the beam and its FX as they were fitted in the editor: a box a block square and twelve and a
-            // half long, reaching from a block and a quarter ahead of her, over 49/30 to 123/30 of the clip
+            // half long, reaching from a block and a quarter ahead of her, over 49/30 to 123/30 of the clip —
+            // both on her, so that turning her sweeps them; and she turns after her target from the wind-up to the
+            // beam's end, at LASER_TRACK_RATE (the user, 10-26: 实时更新朝向着玩家…以一定速率移动过去)
             move("BigLaser", "skills2", Kind.ATTACK, CROUCH_ATTACK_HOLD, 5.72f, CHAIN_2, TO_THE_END,
                     List.of(), List.of(), true, true, MOVE_BLEND_IN)
+                    .tracking(new Track(0f, 123f / 30f, LASER_TRACK_RATE))
                     .beaming(new Beam(49f / 30f, 123f / 30f, new Vector3f(0.5f, 0.5f, 6.342624f),
                             new Vector3f(0f, 0.7865934f, -7.5775933f), BEAM_REHIT_SECONDS, BEAM_DAMAGE))
                     .showing(Fx.over("photon:ares_wither_queen/laser", 49f / 30f, 123f / 30f - 49f / 30f,
