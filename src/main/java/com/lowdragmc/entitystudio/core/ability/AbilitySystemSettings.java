@@ -66,9 +66,10 @@ public final class AbilitySystemSettings {
     /**
      * Ours: how far outside an interruptible window the server still counts a client's start as inside it, seconds — the
      * client started the move's montage first, so its playhead is ahead of the server's by about the time its request
-     * took to arrive, and a press it made as a window opened finds the server's still shut. Asked only of a start a
-     * client started already: one it waits on ({@link AbilitySettings#bufferSeconds}) is held until the server's own play
-     * reaches the window instead, as the client's did.
+     * took to arrive, and a press it made as a window opened finds the server's still shut. Asked of a start a client
+     * started already — Unreal's request, with a key or, for one the server runs, without — and of what is started under
+     * a client's key. Not of one the client waits on ({@link AbilitySettings#bufferSeconds}): that is held until the
+     * server's own play reaches the window, as the client's did.
      */
     public static float interruptWindowSlackSeconds = 0.25f;
 

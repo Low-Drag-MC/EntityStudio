@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
  * watcher's copy or an AI's body it does nothing. Counted with every other request for the same context, so two
  * windows over one context and an ability that adds it too each give back their own.
  */
-public final class InputContextWindowNotify extends ConfiguredStateNotify<String> {
+public final class InputContextWindowNotify extends ConfiguredStateNotify<InputContextWindowNotify.Added> {
 
     public static final String ID = "es:input_context_window";
     public static final NotifyType<InputContextWindowNotify> TYPE = NotifyTypes.register(
@@ -87,22 +87,26 @@ public final class InputContextWindowNotify extends ConfiguredStateNotify<String
         return body != null && body.level().isClientSide && ESEntityRuntime.isLocallyControlled(body);
     }
 
+    /** What a window added, as it added it. */
+    public record Added(String ref, boolean ignoreHeldKeys) {
+    }
+
     @Override
     @Nullable
-    public String begin(NotifyContext ctx) {
+    public Added begin(NotifyContext ctx) {
         String ref = context.ref();
         if (ref.isEmpty() || !steeredHere(ctx.host())) {
             return null;
         }
         MappingContexts.add(ref, ignoreHeldKeys);
-        return ref;
+        return new Added(ref, ignoreHeldKeys);
     }
 
-    /** Gives back the context it added — not whatever the field names now. */
+    /** Gives back the context it added, as it added it — not whatever the fields say now. */
     @Override
-    public void end(NotifyContext ctx, @Nullable String added) {
+    public void end(NotifyContext ctx, @Nullable Added added) {
         if (added != null) {
-            MappingContexts.remove(added, ignoreHeldKeys);
+            MappingContexts.remove(added.ref(), added.ignoreHeldKeys());
         }
     }
 }

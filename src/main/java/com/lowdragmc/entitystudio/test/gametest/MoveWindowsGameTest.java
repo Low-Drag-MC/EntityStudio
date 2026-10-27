@@ -147,10 +147,10 @@ public final class MoveWindowsGameTest {
             NotifyEvent.state(3, 0.1f, 0.8f, 2, new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
                     .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
 
-    private static final String CONTEXT = "estest:mw_context";
-    private static final String CONTEXT_REF = "estest:mw_window_context";
+    private static final String CONTEXT_SWING = "estest:mw_context";
+    private static final String INPUT_CONTEXT = "estest:mw_window_context";
     private static final Montage CONTEXT_MONTAGE = montage("context", 2f, NotifyEvent.state(1, 0.1f, 0.8f, 0,
-            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(CONTEXT_REF)));
+            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)));
 
     private static final String COMMITTED_SWING = "estest:mw_committed_swing";
     private static final GameplayTag SWING_COMMITTED = GameplayTag.of("estest.mw.committed");
@@ -167,7 +167,7 @@ public final class MoveWindowsGameTest {
                     case WALK_OUT -> WALK_OUT_MONTAGE;
                     case TURN -> TURN_MONTAGE;
                     case PLAYERS_ONLY -> PLAYERS_ONLY_MONTAGE;
-                    case CONTEXT -> CONTEXT_MONTAGE;
+                    case CONTEXT_SWING -> CONTEXT_MONTAGE;
                     case COMMITTED_SWING -> COMMITTED_SWING_MONTAGE;
                     default -> null;
                 });
@@ -464,11 +464,11 @@ public final class MoveWindowsGameTest {
     @PrefixGameTestTemplate(false)
     public static void anInputContextWindowOnABodyTheServerSteersAsksForNothing(GameTestHelper helper) {
         Body body = body(helper);
-        body.montages().play(CONTEXT_MONTAGE, CONTEXT, 1f, 0f, true);
+        body.montages().play(CONTEXT_MONTAGE, CONTEXT_SWING, 1f, 0f, true);
         MontageInstance play = body.montages().activeInstance(CONTEXT_MONTAGE);
         until(helper, body, "inside its window", () -> play.position() > 0.3f, 10);
         assertTrue(helper, "⭐ no context asked for", !com.lowdragmc.entitystudio.runtime.input.MappingContexts
-                .isAdded(CONTEXT_REF));
+                .isAdded(INPUT_CONTEXT));
         helper.succeed();
     }
 
@@ -793,6 +793,15 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "⭐ one the client started, 0.15 s short: its lead counted, started at once — "
                 + started.told, started.told.contains("succeed 37") && !started.hasBufferedStart());
 
+        AbilityCopies.Answering beyond = bare(new AbilityCopies.Answering());
+        clientsSwingOn(beyond, 38);
+        int beyondDodge = beyond.grantAbility(waitingDodge(), 1);
+        advance(beyond, 0.5f);
+        beyond.serverTryActivateAbility(beyondDodge, true, new PredictionKey(39, 0, false), null);
+        assertTrue(helper, "⭐ one the client started half a second short, beyond its lead: refused as Unreal's, not held "
+                + "— the client runs it already — " + beyond.told, beyond.told.contains("failed 39")
+                && !beyond.hasBufferedStart() && beyond.isAcknowledged(39));
+
         AbilityCopies.Answering brief = bare(new AbilityCopies.Answering());
         AbilityActivation briefAttack = clientsSwingOn(brief, 41);
         int briefDodge = brief.grantAbility(briefDodge(), 1);
@@ -819,30 +828,59 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A client's requests are answered in the order it made them</b>: one asked while another is held for a window
-     * goes behind it, even one that would start now — and a newer one does not push the held one out (the client says
-     * which presses it gave up on). Once the first starts, the one behind it is asked, in the same tick.
+     * ⭐⭐ <b>A held request waits for nothing else, and nothing else waits for it</b>: what the client asks meanwhile is
+     * answered as it comes, as Unreal's server answers every request — a buff, which cancels nothing, starts at once — and
+     * a newer request that waits too is held beside the first, not in place of it (the client says which presses it gave
+     * up on). As the window opens both start, in the order asked.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aClientsRequestsAreAnsweredInTheOrderItMadeThem(GameTestHelper helper) {
+    public static void aHeldRequestWaitsForNothingElseAndNothingWaitsForIt(GameTestHelper helper) {
         AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
         clientsSwingOn(server, 71);
         int dodge = server.grantAbility(waitingDodge(), 1);
         int buff = server.grantAbility(buff(), 1);
+        int leap = server.grantAbility(waitingLeap(), 1);
         List<Integer> began = new java.util.ArrayList<>();
         server.onAbilityActivated(run -> began.add(run.spec().handle()));
         advance(server, 0.5f);
         server.serverWaitToActivateAbility(dodge, new PredictionKey(72, 0, false), null);
         server.serverTryActivateAbility(buff, true, new PredictionKey(73, 0, false), null);
-        assertTrue(helper, "⭐ the buff, which cancels nothing, waits behind the held dodge — " + server.told,
-                !server.told.contains("succeed 73") && !server.told.contains("failed 73") && !began.contains(buff));
-        assertTrue(helper, "⭐ and has not pushed the dodge out", !server.told.contains("failed 72"));
+        assertTrue(helper, "⭐ the buff asked meanwhile starts at once — " + server.told,
+                server.told.contains("succeed 73") && began.equals(List.of(buff)));
+        server.serverWaitToActivateAbility(leap, new PredictionKey(74, 0, false), null);
+        assertTrue(helper, "⭐ a second press that waits is held beside the first, which is not pushed out — "
+                + server.told, !server.told.contains("failed 72") && !server.told.contains("failed 74"));
         advance(server, 0.55f);
-        assertTrue(helper, "⭐ the recovery opened: the dodge, then the buff — " + began + " " + server.told,
-                began.equals(List.of(dodge, buff)) && server.told.contains("succeed 72")
-                        && server.told.contains("succeed 73"));
+        assertTrue(helper, "⭐ the recovery opened: the dodge, then the leap — " + began + " " + server.told,
+                began.equals(List.of(buff, dodge, leap)) && server.told.contains("succeed 72")
+                        && server.told.contains("succeed 74"));
         assertTrue(helper, "nothing held now", !server.hasBufferedStart());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A client heard acting under a held request has started it</b> — its play let it in a little before the
+     * server's — so the server starts it too, before reading what it heard: here the end of the client's run, which then
+     * ends the server's. Without that the end would find nothing, and its window would acknowledge the key early.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientHeardActingUnderAHeldRequestHasStartedIt(GameTestHelper helper) {
+        AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
+        AbilityActivation attack = clientsSwingOn(server, 81);
+        int dodge = server.grantAbility(waitingDodge(), 1);
+        List<Integer> began = new java.util.ArrayList<>();
+        server.onAbilityActivated(run -> began.add(run.spec().handle()));
+        advance(server, 0.8f);
+        server.serverWaitToActivateAbility(dodge, new PredictionKey(82, 0, false), null);
+        assertTrue(helper, "set up: held", server.hasBufferedStart() && !server.isAcknowledged(82));
+        PredictionKey key = new PredictionKey(82, 0, false);
+        server.serverEndAbility(dodge, key, key);
+        assertTrue(helper, "⭐ started on hearing the client's end, before the window here — " + server.told,
+                began.equals(List.of(dodge)) && server.told.contains("succeed 82") && !server.hasBufferedStart());
+        assertTrue(helper, "⭐ cutting the attack, as the client's did", !attack.isActive());
+        assertTrue(helper, "and acknowledged once answered", server.isAcknowledged(82));
         helper.succeed();
     }
 
@@ -921,8 +959,10 @@ public final class MoveWindowsGameTest {
     /**
      * ⭐⭐ <b>A press right after a waiting one does not push it out on the server</b>: the client's dodge came out as its
      * recovery opened, and the player presses a leap at once — it starts here, the attack already cut. The wire got
-     * faster meanwhile, so the server, further behind, still holds the dodge when the leap arrives: the leap goes behind
-     * it, and both start there in the order pressed. The dodge is not refused (review, doc 57 §10.6).
+     * faster meanwhile, so the server, further behind, still holds the dodge when the leap arrives: the leap is answered
+     * as it comes, the dodge stays held until it starts, and both run there. The dodge is not refused (review, doc 57
+     * §10.6). ⚠️ Not in the order pressed: the client's cut of the attack arrives first, which lets the leap in there at
+     * once, and the dodge starts on the next tick — as Unreal's server answers each request as it comes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -949,8 +989,8 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "pressed right after: the leap starts here at once", link.client.tryActivateAbility(leap));
         advance(link, 0.5f);
         assertTrue(helper, "⭐ the dodge was not refused — " + link.toClient, !link.toldClient("failed", dodgeKey));
-        assertTrue(helper, "⭐ both started on the server, in the order pressed — " + began,
-                began.equals(List.of(dodge, leap)));
+        assertTrue(helper, "⭐ both started on the server, once each — " + began,
+                began.size() == 2 && began.containsAll(List.of(dodge, leap)));
         assertTrue(helper, "and the dodge still runs here", running(link.client, dodge));
         helper.succeed();
     }
@@ -1018,10 +1058,15 @@ public final class MoveWindowsGameTest {
         server.serverWaitToActivateAbility(dodge, new PredictionKey(0, 0, false), null);
         assertTrue(helper, "⭐ half a second short: held, not refused — " + server.told,
                 server.hasBufferedStart() && !server.told.contains("failed 0"));
+        server.serverWaitToActivateAbility(dodge, new PredictionKey(0, 0, false), null);
+        assertTrue(helper, "⭐ pressed again: the newest replaces it — no key lets the client take one back — "
+                + server.told, server.told.stream().filter("failed 0"::equals).count() == 1
+                && server.hasBufferedStart());
         advance(server, 0.55f);
         AbilityActivation run = server.activation(dodge);
-        assertTrue(helper, "⭐ the recovery opened here: it runs — " + server.told, run != null && run.isActive()
-                && !server.told.contains("failed 0"));
+        assertTrue(helper, "⭐ the recovery opened here: it runs, once — " + server.told, run != null && run.isActive()
+                && server.told.stream().filter("failed 0"::equals).count() == 1
+                && server.activations(dodge).size() == 1);
         assertTrue(helper, "and cut the attack short", !attack.isActive());
 
         AbilityCopies.Answering early = bare(new AbilityCopies.Answering());
@@ -1144,10 +1189,11 @@ public final class MoveWindowsGameTest {
         var onClip = com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
                 com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
                 com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
-        assertTrue(helper, "a montage offers all four", onMontage.containsAll(List.of(InputLockWindowNotify.TYPE,
-                TurnWindowNotify.TYPE, InterruptWindowNotify.TYPE, ComboWindowNotify.TYPE)));
-        assertTrue(helper, "a clip the lock, the turn and the combo", onClip.containsAll(List.of(
-                InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE)));
+        var contextWindow = com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify.TYPE;
+        assertTrue(helper, "a montage offers all five", onMontage.containsAll(List.of(InputLockWindowNotify.TYPE,
+                TurnWindowNotify.TYPE, InterruptWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
+        assertTrue(helper, "a clip the lock, the turn, the combo and the input context", onClip.containsAll(List.of(
+                InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
         assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
         helper.succeed();
     }
@@ -1214,6 +1260,13 @@ public final class MoveWindowsGameTest {
         ComboWindowNotify comboBack = new ComboWindowNotify();
         comboBack.load(combo.save());
         assertTrue(helper, "the combo's tag and count", comboBack.tag() == combo.tag() && comboBack.count() == 2);
+
+        var context = new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(INPUT_CONTEXT)
+                .setIgnoreHeldKeys(false);
+        var contextBack = new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify();
+        contextBack.load(context.save());
+        assertTrue(helper, "the input context and whether held keys wait", contextBack.contextRef().equals(INPUT_CONTEXT)
+                && !contextBack.ignoreHeldKeys());
 
         TagWindowNotify tag = new TagWindowNotify(GameplayTag.of("estest.mw.held"));
         CompoundTag saved = tag.save();
