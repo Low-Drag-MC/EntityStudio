@@ -142,7 +142,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final AresMoves.Move LASER = AresMoves.MOVES.stream()
             .filter(move -> "BigLaser".equals(move.name())).findFirst().orElseThrow();
     private static final double LASER_AT = 8;
-    private static final float LASER_ASIDE = 90f;
+    /** How far round the player steps under her beam — one she comes round to at her laser's rate before it ends. */
+    private static final float LASER_ASIDE = 45f;
     private static final String LASER_FROM = "es.boss.laser_from";
     private static final String LASER_STEP_AT = "es.boss.laser_step_at";
     private static final String LASER_TURNED_HALF = "es.boss.laser_turned_half";

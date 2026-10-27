@@ -547,10 +547,11 @@ public final class AresMoves {
     /** The warp target a tracking move turns after — see {@link Track}. */
     public static final String TRACK_TARGET = "Track";
     /**
-     * How fast the big laser turns after its target, degrees a second — a player sprinting across it eight blocks out
-     * about keeps pace with it, one walking does not, one close to her can get round it.
+     * How fast the big laser turns after its target, degrees a second — eight blocks out it sweeps some 3.5 blocks a
+     * second, short of a player walking across it (4.3), and a sprint leaves it well behind; closer in, slower still.
+     * 45 at first, too quick (the user, 10-27: 大激光追踪真的太快了…再慢一点).
      */
-    public static final float LASER_TRACK_RATE = 45f;
+    public static final float LASER_TRACK_RATE = 25f;
 
     /**
      * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial

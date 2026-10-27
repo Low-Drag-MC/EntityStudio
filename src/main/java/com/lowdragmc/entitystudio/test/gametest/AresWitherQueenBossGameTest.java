@@ -230,6 +230,8 @@ public final class AresWitherQueenBossGameTest {
         GameplayTag skillC = GameplayTag.of("cooldown.ares.skillc");
         boss.abilities.addLooseTag(skillA);
         boss.abilities.addLooseTag(skillC);
+        // the big laser cooling for good: near it comes now and then too (bigLaserNowAndThenNear)
+        boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.biglaser"));
         player(helper, 2);
         int[] cooled = new int[1];
         helper.startSequence()
@@ -275,6 +277,31 @@ public final class AresWitherQueenBossGameTest {
 
     @AfterBatch(batch = NEAR_BATCH)
     public static void afterNear(ServerLevel level) {
+        leave(level);
+    }
+
+    private static final String NEAR_LASER = "ares_boss_near_laser";
+
+    /**
+     * ⭐ <b>Near, her big laser now and then too</b> (the user, 10-27: 被近战几乎不会触发大激光，我希望也有概率触发): two blocks
+     * off, skills A and C cooling, her picks — her light chain and her double slash much likelier — sooner or later
+     * include it. Its score there is not nothing.
+     */
+    @GameTest(template = "nav_area", batch = NEAR_LASER, timeoutTicks = 1600)
+    @PrefixGameTestTemplate(false)
+    public static void nearHerBigLaserComesNowAndThen(GameTestHelper helper) {
+        Boss boss = boss(helper);
+        boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.skilla"));
+        boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.skillc"));
+        player(helper, 2);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(boss.picks().contains("BigLaser"),
+                        "⭐ two blocks off, the big laser among her picks: " + boss.picks()))
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = NEAR_LASER)
+    public static void afterNearLaser(ServerLevel level) {
         leave(level);
     }
 
@@ -636,6 +663,9 @@ public final class AresWitherQueenBossGameTest {
                             + feet);
                     helper.assertTrue(boss.started.stream().filter(TURN::equals).count() == 1,
                             "and no second turn: " + boss.started);
+                    // its cooldown, as her own ultimate commits it — the stand-in commits none, and cooled and in reach
+                    // her ultimate is the next thing she does, every time
+                    boss.abilities.addLooseTag(GameplayTag.of(AresMoves.COOLDOWN + ".ultimate"));
                 })
                 .thenWaitUntil(() -> {
                     List<String> after = boss.started.subList(boss.started.lastIndexOf(AresWitherQueenBoss.ULTIMATE) + 1,
@@ -778,7 +808,8 @@ public final class AresWitherQueenBossGameTest {
     /**
      * ⭐ <b>Berserk, her ultimate waits for its cooldown and its reach</b>: in phase three with her other cooling moves
      * cooling — walking up failing at once, so she picks again every tick — her ultimate does not come while it cools, nor
-     * at twenty blocks (past the sixteen it reaches); cooled and eight blocks off, it does.
+     * at twenty blocks (past the sixteen it reaches); cooled and eight blocks off, it does — her very next move, not a pick
+     * among others.
      */
     @GameTest(template = "nav_area", batch = ULTIMATE_GATES, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -815,9 +846,18 @@ public final class AresWitherQueenBossGameTest {
                             .contains(AresWitherQueenBoss.ULTIMATE), "⭐ twenty blocks off, past its reach: no ultimate — "
                             + boss.started.subList(mark[0], boss.started.size()));
                     standAhead(helper, player[0], 8);
+                    mark[0] = boss.started.size();
                 })
                 .thenWaitUntil(() -> helper.assertTrue(boss.started.subList(mark[0], boss.started.size())
                         .contains(AresWitherQueenBoss.ULTIMATE), "⭐ cooled and eight blocks off: it comes"))
+                // ⭐ and it is not one pick among others (the user, 10-27: 第三阶段cd有就放): whatever she picks next is it
+                .thenExecute(() -> {
+                    List<String> since = boss.started.subList(mark[0], boss.started.size());
+                    String next = since.stream().filter(move -> PICKED.contains(move)
+                            || move.equals(AresWitherQueenBoss.ULTIMATE)).findFirst().orElse("");
+                    helper.assertTrue(next.equals(AresWitherQueenBoss.ULTIMATE),
+                            "⭐ cooled and within reach: her next move is her ultimate, no pick before it — " + since);
+                })
                 .thenSucceed();
     }
 

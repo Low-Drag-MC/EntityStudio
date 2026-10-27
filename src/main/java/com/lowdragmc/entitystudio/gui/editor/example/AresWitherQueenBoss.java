@@ -180,12 +180,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                       ├─ Phase2     her moves — above {@link #BERSERK_AT}
  *                       └─ Phase3     berserk: her moves, her ultimate among them
  *          Moves    (a subtree, linked by the three phases — Berserk its parameter) a stagger's committed part waited
- *                   out first (Recover), then turned to the target when it is more than {@link #FACES_WITHIN}° off where
- *                   she faces, unflinching as she turns (Face), then a move picked at random by utility (Pick): the
- *                   light chain and the double slash near, skills A and C near, the dash and the scythe
- *                   further, the big laser far — turning after the target as it fires, at
- *                   {@link AresMoves#LASER_TRACK_RATE}°/s — skill B's heal when hurt, the ultimate at the target when
- *                   berserk,
+ *                   out first (Recover); berserk, her ultimate at the target whenever it has cooled and the target is
+ *                   within its reach (Ultimate); then turned to the target when it is more than {@link #FACES_WITHIN}° off
+ *                   where she faces, unflinching as she turns (Face), then a move picked at random by utility (Pick):
+ *                   the light chain and the double slash near, skills A and C near, the dash and the scythe further, the
+ *                   big laser far, and now and then near — turning after the target as it fires, at
+ *                   {@link AresMoves#LASER_TRACK_RATE}°/s — skill B's heal when hurt,
  *                   walking up when nothing fits — given up the moment she is due to be berserk. Every phase is
  *                   entered only while she knows of somebody: a move over and nobody left ({@link #FORGETS_AFTER}
  *                   seconds unseen, unheard and unstruck), she sleeps
@@ -395,7 +395,8 @@ public final class AresWitherQueenBoss {
             new Pick("SkillC", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
             new Pick("Dash", 0.7f, 3f, 0f, 6f, 1f, 10f, 0.5f, 12f, 0f),
             new Pick("Scythe", 0.7f, 3f, 0f, 6f, 1f, 11f, 0.5f, 13f, 0f),
-            new Pick("BigLaser", 0.9f, 5f, 0f, 9f, 1f, 14f, 0.8f, 16f, 0.5f));
+            // near too, now and then (the user, 10-27: 被近战几乎不会触发大激光，我希望也有概率触发)
+            new Pick("BigLaser", 0.9f, 0f, 0.4f, 5f, 0.4f, 9f, 1f, 14f, 0.8f, 16f, 0.5f));
 
     /** The light chain's first stage, what picking the chain starts — the rest is the chain's own doing. */
     static final String LIGHT_FIRST = "Light1";
@@ -1589,9 +1590,9 @@ public final class AresWitherQueenBoss {
 
     /**
      * <b>Her move table</b> — a subtree with the parameter Berserk: the committed part of whatever holds her waited out
-     * first ({@link #RECOVER}), then turned to the target when it is not before her ({@link #FACE}), then a move picked at
-     * random by utility ({@link #PICK}), each ending the subtree's frame, succeeded, once it is over (its phase is over,
-     * and the fight picks again). The ultimate is berserk's alone.
+     * first ({@link #RECOVER}), then, berserk, her ultimate whenever it can be had ({@link #ULTIMATE}), then turned to the
+     * target when it is not before her ({@link #FACE}), then a move picked at random by utility ({@link #PICK}), each
+     * ending the subtree's frame, succeeded, once it is over (its phase is over, and the fight picks again).
      */
     private static StateTreeEditorState moves(StateTreeEditorData data, StateTreeEditorNode<?> eyes, Nodes placing) {
         StateTreeEditorState moves = data.addSubTree(MOVES, StateTreeTypes.StateType.SUBTREE);
@@ -1606,6 +1607,23 @@ public final class AresWitherQueenBoss {
         placed(recover.addTask(StateTreeGraphs.task(placing.ref(WAIT_TAG_REMOVED))), placing.graph(WAIT_TAG_REMOVED),
                 bag -> bag.set(TAG, GameplayTag.of(AresMoves.COMMITTED)));
         over(recover);
+
+        // ⭐ her ultimate, berserk: at the target, by its event, whenever it has cooled and the target is within its reach
+        // — before any turn (it turns her to its point itself) and before any pick (the user, 10-27: 第三阶段cd有就放，
+        // 除非打不到)
+        StateTreeEditorState ultimate = moves.addChildState(ULTIMATE);
+        flag(data, moves.parametersId, BERSERK, ultimate.addEnterCondition(new StateTreeCommonConditions.CompareBool()),
+                true);
+        lacks(ultimate, placing, cooldownOf(ULTIMATE));
+        flag(data, eyes.id, HAS_TARGET, ultimate.addEnterCondition(new StateTreeCommonConditions.CompareBool()), true);
+        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> reach =
+                ultimate.addEnterCondition(compared(ComparisonOperator.LESS_OR_EQUAL));
+        reach.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = AresMoves.ULTIMATE_RANGE;
+        data.addPropertyBinding(eyes.id, DISTANCE, reach.id, "left");
+        StateTreeEditorNode<?> cast = placed(ultimate.addTask(StateTreeGraphs.task(placing.ref(USE_MOVE_AT))),
+                placing.graph(USE_MOVE_AT), bag -> bag.set(EVENT, GameplayTag.of(AresMoves.ULTIMATE_AT)));
+        data.addPropertyBinding(eyes.id, TARGET, cast.id, TARGET);
+        over(ultimate);
 
         // ⭐ the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or for
         // ROTATES_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she faces,
@@ -1662,17 +1680,6 @@ public final class AresWitherQueenBoss {
         hurt.getNode().responseCurve.curveInfo.addKey(0.67f, 0f);
         data.addPropertyBinding(eyes.id, HEALTH, hurt.id, "input");
         over(heal);
-
-        // ⭐ her ultimate, berserk: at the target, by its event — within its reach, and much wanted there
-        StateTreeEditorState ultimate = pick.addChildState(ULTIMATE);
-        flag(data, moves.parametersId, BERSERK, ultimate.addEnterCondition(new StateTreeCommonConditions.CompareBool()),
-                true);
-        lacks(ultimate, placing, cooldownOf(ULTIMATE));
-        StateTreeEditorNode<?> cast = placed(ultimate.addTask(StateTreeGraphs.task(placing.ref(USE_MOVE_AT))),
-                placing.graph(USE_MOVE_AT), bag -> bag.set(EVENT, GameplayTag.of(AresMoves.ULTIMATE_AT)));
-        data.addPropertyBinding(eyes.id, TARGET, cast.id, TARGET);
-        scoredByDistance(data, eyes, ultimate, 1.2f, 0f, 0.4f, 3f, 1f, 13f, 1f, AresMoves.ULTIMATE_RANGE, 0f);
-        over(ultimate);
 
         // walking up, the more the further — and next to nothing once she is close
         StateTreeEditorState approach = pick.addChildState(APPROACH);
