@@ -74,6 +74,13 @@ final class AbilityCopies {
         }
 
         @Override
+        public void serverWaitToActivateAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                                @org.jetbrains.annotations.Nullable
+                                                com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            told.add("wait " + key.current());
+        }
+
+        @Override
         public void serverEndAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
                                      com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
             told.add("end " + activationKey.current());
@@ -153,6 +160,169 @@ final class AbilityCopies {
                 }
             }
             return -1;
+        }
+    }
+
+    /**
+     * <b>A player's client and the server's copy of them, joined by a wire that takes {@code delayTicks} each way</b> —
+     * each plays its own montages and asks its own windows; what one would send the other arrives that many ticks later,
+     * in the order sent ({@link #tick}). For what the two sides agree on, rather than what one does with a message
+     * written by hand. Only the messages about starting and ending are carried; the state the server shares is told
+     * once, by the test ({@link #tell}).
+     */
+    static final class Link {
+        final LinkedClient client = new LinkedClient(this);
+        final LinkedServer server = new LinkedServer(this);
+        /** What the server told the client, in order: {@code succeed <key>}, {@code failed <key>}, {@code end|cancel <key>}. */
+        final java.util.List<String> toClient = new java.util.ArrayList<>();
+        private int delayTicks;
+        private final java.util.ArrayDeque<Due> inFlight = new java.util.ArrayDeque<>();
+        private int now;
+
+        private record Due(int at, Runnable delivery) {
+        }
+
+        Link(int delayTicks) {
+            this.delayTicks = delayTicks;
+        }
+
+        /** What is sent from now on takes {@code ticks} — the wire got faster or slower; still in the order sent. */
+        void delay(int ticks) {
+            delayTicks = ticks;
+        }
+
+        private void send(Runnable delivery) {
+            Due last = inFlight.peekLast();
+            inFlight.addLast(new Due(Math.max(now + delayTicks, last == null ? 0 : last.at()), delivery));
+        }
+
+        /** A tick on: what is due arrives. */
+        void tick() {
+            now++;
+            while (!inFlight.isEmpty() && inFlight.peekFirst().at() <= now) {
+                inFlight.pollFirst().delivery().run();
+            }
+        }
+
+        /** What the server's copy says it started, refused, ended or cancelled under {@code key}, if anything. */
+        boolean toldClient(String what, int key) {
+            return toClient.contains(what + " " + key);
+        }
+    }
+
+    /** The owner's client copy of a {@link Link}: what it would send the server goes down the wire. */
+    static final class LinkedClient extends Copy {
+        private final Link link;
+
+        LinkedClient(Link link) {
+            super(true);
+            this.link = link;
+        }
+
+        @Override
+        public void serverTryActivateAbility(int handle, boolean inputPressed,
+                                             com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                             @org.jetbrains.annotations.Nullable
+                                             com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            link.send(() -> link.server.serverTryActivateAbility(handle, inputPressed, key, event));
+        }
+
+        @Override
+        public void serverWaitToActivateAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                                @org.jetbrains.annotations.Nullable
+                                                com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            link.send(() -> link.server.serverWaitToActivateAbility(handle, key, event));
+        }
+
+        @Override
+        public void serverEndAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                                     com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
+            link.send(() -> link.server.fromClient(() -> link.server.serverEndAbility(handle, activationKey,
+                    predictionKey)));
+        }
+
+        @Override
+        public void serverCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
+            link.send(() -> link.server.fromClient(() -> link.server.serverCancelAbility(handle, activationKey)));
+        }
+
+        @Override
+        public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
+            link.send(() -> link.server.serverCurrentMontageJumpToSectionName(clientAnimation, sectionName));
+        }
+
+        @Override
+        public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition,
+                                                           String sectionName, String nextSectionName,
+                                                           com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            link.send(() -> link.server.serverCurrentMontageSetNextSectionName(clientAnimation, clientPosition,
+                    sectionName, nextSectionName, key));
+        }
+
+        @Override
+        public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate,
+                                                    com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            link.send(() -> link.server.serverCurrentMontageSetPlayRate(clientAnimation, playRate, key));
+        }
+    }
+
+    /**
+     * The server's copy of a {@link Link}, steered from the client: what it would tell its owner goes down the wire.
+     *
+     * <p>⚠️ {@link #remoteEndOrCancelAbility} is both the server's handling of the owner's end and cancel and what its own
+     * end and cancel would run on the owner; it tells them apart by where the call came from.
+     */
+    static final class LinkedServer extends AbilitySystemComponent {
+        private final Link link;
+        private boolean fromClient;
+
+        LinkedServer(Link link) {
+            this.link = link;
+        }
+
+        @Override
+        public boolean isLocallyControlled() {
+            return false;
+        }
+
+        private void fromClient(Runnable call) {
+            boolean was = fromClient;
+            fromClient = true;
+            try {
+                call.run();
+            } finally {
+                fromClient = was;
+            }
+        }
+
+        @Override
+        public void clientTryActivateAbility(int handle) {
+            link.send(() -> link.client.clientTryActivateAbility(handle));
+        }
+
+        @Override
+        public void clientActivateAbilitySucceed(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                                 @org.jetbrains.annotations.Nullable
+                                                 com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            link.toClient.add("succeed " + key.current());
+            link.send(() -> link.client.clientActivateAbilitySucceed(handle, key, event));
+        }
+
+        @Override
+        public void clientActivateAbilityFailed(int handle, int key) {
+            link.toClient.add("failed " + key);
+            link.send(() -> link.client.clientActivateAbilityFailed(handle, key));
+        }
+
+        @Override
+        public void remoteEndOrCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                             boolean cancelled) {
+            if (fromClient) {
+                super.remoteEndOrCancelAbility(handle, key, cancelled);
+                return;
+            }
+            link.toClient.add((cancelled ? "cancel " : "end ") + key.current());
+            link.send(() -> link.client.remoteEndOrCancelAbility(handle, key, cancelled));
         }
     }
 

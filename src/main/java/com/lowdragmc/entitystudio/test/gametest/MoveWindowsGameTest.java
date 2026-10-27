@@ -147,6 +147,18 @@ public final class MoveWindowsGameTest {
             NotifyEvent.state(3, 0.1f, 0.8f, 2, new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
                     .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
 
+    private static final String CONTEXT = "estest:mw_context";
+    private static final String CONTEXT_REF = "estest:mw_window_context";
+    private static final Montage CONTEXT_MONTAGE = montage("context", 2f, NotifyEvent.state(1, 0.1f, 0.8f, 0,
+            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(CONTEXT_REF)));
+
+    private static final String COMMITTED_SWING = "estest:mw_committed_swing";
+    private static final GameplayTag SWING_COMMITTED = GameplayTag.of("estest.mw.committed");
+    /** A swing committed to 1.0 — a Tag Window, what a move queued behind it waits out — and dodged out of after. */
+    private static final Montage COMMITTED_SWING_MONTAGE = montage("committed_swing", 3f,
+            NotifyEvent.state(1, 0f, 1f, 0, new TagWindowNotify(SWING_COMMITTED)),
+            NotifyEvent.state(2, 1f, 2f, 1, new InterruptWindowNotify(List.of("estest.mw.dodge"))));
+
     private static ESAssets library() {
         return ESGameTestHelpers.clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 1f, 3f, false)
                         : constX("idle", "spine", 0f, 1f, true), ref -> null,
@@ -155,6 +167,8 @@ public final class MoveWindowsGameTest {
                     case WALK_OUT -> WALK_OUT_MONTAGE;
                     case TURN -> TURN_MONTAGE;
                     case PLAYERS_ONLY -> PLAYERS_ONLY_MONTAGE;
+                    case CONTEXT -> CONTEXT_MONTAGE;
+                    case COMMITTED_SWING -> COMMITTED_SWING_MONTAGE;
                     default -> null;
                 });
     }
@@ -441,6 +455,23 @@ public final class MoveWindowsGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>An Input Context Window is the local player's keys only</b>: crossed on a body the server steers, it asks
+     * for nothing — as Unreal's local player subsystem is only on the machine with the keyboard. (The player's own client
+     * adding it for the window's span is the snow sword scenario's.)
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anInputContextWindowOnABodyTheServerSteersAsksForNothing(GameTestHelper helper) {
+        Body body = body(helper);
+        body.montages().play(CONTEXT_MONTAGE, CONTEXT, 1f, 0f, true);
+        MontageInstance play = body.montages().activeInstance(CONTEXT_MONTAGE);
+        until(helper, body, "inside its window", () -> play.position() > 0.3f, 10);
+        assertTrue(helper, "⭐ no context asked for", !com.lowdragmc.entitystudio.runtime.input.MappingContexts
+                .isAdded(CONTEXT_REF));
+        helper.succeed();
+    }
+
     // ---- the interruptible window ----
 
     private static final String SWING = "estest:mw_swing_windows";
@@ -613,37 +644,446 @@ public final class MoveWindowsGameTest {
         helper.succeed();
     }
 
+    /** The player's client, its predicted swing 0.3 s into the blow — and what it has told the server since. */
+    private record ClientSwing(AbilityCopies.Telling client, AbilityActivation attack, int dodge, int asked) {
+
+        /** The key of the last request it sent — to start one, or to wait for a window. */
+        int lastSent() {
+            for (int i = client.told.size() - 1; i >= 0; i--) {
+                String said = client.told.get(i);
+                if (said.startsWith("try ") || said.startsWith("wait ")) {
+                    return Integer.parseInt(said.substring(said.indexOf(' ') + 1));
+                }
+            }
+            return -1;
+        }
+
+        /** How many requests it sent since the swing. */
+        long requests() {
+            return client.told.stream().skip(asked)
+                    .filter(said -> said.startsWith("try ") || said.startsWith("wait ")).count();
+        }
+
+        AbilityActivation dodged() {
+            return client.activation(dodge);
+        }
+    }
+
+    private static ClientSwing clientInTheBlow(AbilityDef dodge) {
+        AbilitySystemComponent server = bare(new AbilitySystemComponent());
+        int attackHandle = server.grantAbility(attack(), 1);
+        int dodgeHandle = server.grantAbility(dodge, 1);
+        AbilityCopies.Telling client = bare(new AbilityCopies.Telling());
+        AbilityCopies.tell(server, client);
+        if (!client.tryActivateAbility(attackHandle)) {
+            throw new IllegalStateException("the attack did not start: " + client.whyNotActivate(attackHandle));
+        }
+        AbilityActivation attack = client.activation(attackHandle);
+        client.playMontage(attack, SWING, 1f, "", 0f);
+        advance(client, 0.3f);
+        return new ClientSwing(client, attack, dodgeHandle, client.told.size());
+    }
+
     /**
-     * ⭐⭐ <b>On the player's own client</b>: the press waits there, and comes out predicted — the start runs on the
-     * client and asks the server for it under its own key — the tick the recovery opens on the client's play.
+     * ⭐⭐ <b>On the player's own client</b>: the press waits there, and its request goes to the server at once, under a
+     * key of its own — the server holds it too. The tick the recovery opens on the client's play, it comes out predicted
+     * under that key, and is not asked for again.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBufferedPressOnThePlayersClientIsPredictedWhenItsWindowOpens(GameTestHelper helper) {
-        AbilitySystemComponent server = bare(new AbilitySystemComponent());
-        int attackHandle = server.grantAbility(attack(), 1);
-        int dodge = server.grantAbility(waitingDodge(), 1);
-        AbilityCopies.Telling client = bare(new AbilityCopies.Telling());
-        AbilityCopies.tell(server, client);
-        assertTrue(helper, "set up: the client has both grants", client.ability(attackHandle) != null
-                && client.ability(dodge) != null);
-        assertTrue(helper, "set up: the attack starts, predicted", client.tryActivateAbility(attackHandle));
-        AbilityActivation attack = client.activation(attackHandle);
-        client.playMontage(attack, SWING, 1f, "", 0f);
-        int asked = client.told.size();
-
-        advance(client, 0.3f);
-        assertTrue(helper, "pressed in the blow: not now", !client.tryActivateAbility(dodge));
+    public static void aWaitingPressOnThePlayersClientIsSentAtOnceAndPredictedWhenItsWindowOpens(GameTestHelper helper) {
+        ClientSwing swing = clientInTheBlow(waitingDodge());
+        AbilityCopies.Telling client = swing.client();
+        assertTrue(helper, "pressed in the blow: not now", !client.tryActivateAbility(swing.dodge()));
         assertTrue(helper, "⭐ waiting on the client", client.hasBufferedStart());
-        assertEq(helper, "and nothing asked of the server yet", asked, client.told.size());
+        int sent = swing.lastSent();
+        assertTrue(helper, "⭐ and the server told at once that it waits, under a key of its own — " + client.told,
+                swing.requests() == 1 && sent > 0 && client.told.contains("wait " + sent));
 
         advance(client, 0.85f);
-        AbilityActivation dodged = client.activation(dodge);
+        AbilityActivation dodged = swing.dodged();
         assertTrue(helper, "⭐ the recovery opened here: it came out", dodged != null && dodged.isActive());
-        assertTrue(helper, "⭐ predicted, and asked of the server — " + client.told, client.told.size() > asked
-                && client.told.get(asked).startsWith("try "));
+        assertEq(helper, "⭐ predicted under the key it was sent with", sent, dodged.activationKey().current());
+        assertTrue(helper, "⭐ and not asked for again — " + client.told, swing.requests() == 1);
         assertTrue(helper, "and it cut the attack short, telling the server so — " + client.told,
-                !attack.isActive() && client.told.contains("cancel " + attack.activationKey().current()));
+                !swing.attack().isActive() && client.told.contains("cancel " + swing.attack().activationKey().current()));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The client follows the server's word on a press it sent as it waited</b>: let in there first (its
+     * allowance), it starts here at once, in the blow, under the key it was sent with — even when its own time here had
+     * run out; refused there, it waits here no longer. Given up here, the server holding it is told.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theClientFollowsTheServersWordOnAPressItSent(GameTestHelper helper) {
+        ClientSwing led = clientInTheBlow(waitingDodge());
+        led.client().tryActivateAbility(led.dodge());
+        int key = led.lastSent();
+        led.client().clientActivateAbilitySucceed(led.dodge(), new PredictionKey(key, 0, false), null);
+        AbilityActivation followed = led.dodged();
+        assertTrue(helper, "⭐ let in there: it starts here at once, in the blow, under its key",
+                followed != null && followed.isActive() && followed.activationKey().current() == key);
+        assertTrue(helper, "and is confirmed", followed.mode() == AbilityActivation.ActivationMode.CONFIRMED);
+        assertTrue(helper, "nothing waits, nothing asked again — " + led.client().told,
+                !led.client().hasBufferedStart() && led.requests() == 1);
+        assertTrue(helper, "and the attack is cut", !led.attack().isActive());
+
+        ClientSwing refused = clientInTheBlow(waitingDodge());
+        refused.client().tryActivateAbility(refused.dodge());
+        refused.client().clientActivateAbilityFailed(refused.dodge(), refused.lastSent());
+        assertTrue(helper, "⭐ refused there: it waits here no longer", !refused.client().hasBufferedStart());
+        advance(refused.client(), 0.85f);
+        assertTrue(helper, "and never comes out", refused.dodged() == null || !refused.dodged().isActive());
+        assertTrue(helper, "the attack ran on", refused.attack().isActive());
+
+        ClientSwing late = clientInTheBlow(briefDodge());
+        late.client().tryActivateAbility(late.dodge());
+        int lateKey = late.lastSent();
+        advance(late.client(), 0.3f);
+        assertTrue(helper, "set up: its 0.2 s ran out here", !late.client().hasBufferedStart());
+        late.client().clientActivateAbilitySucceed(late.dodge(), new PredictionKey(lateKey, 0, false), null);
+        assertTrue(helper, "⭐ let in there all the same: it follows", late.dodged() != null
+                && late.dodged().isActive() && late.dodged().activationKey().current() == lateKey);
+
+        ClientSwing dropped = clientInTheBlow(waitingDodge());
+        dropped.client().tryActivateAbility(dropped.dodge());
+        int droppedKey = dropped.lastSent();
+        dropped.client().clearBufferedStart();
+        assertTrue(helper, "⭐ given up here: the server holding it is told to let it go — " + dropped.client().told,
+                dropped.client().told.contains("cancel " + droppedKey));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The server holds a client's press that waits</b>: told the client waits on it, it counts no lead — a press
+     * 0.15 s short of the window is not let in early, as the client did not let it in either — and holds it, neither
+     * answered nor acknowledged. It starts the tick the server's own recovery opens, as the client's did on its play,
+     * under the client's key, answered and acknowledged then. One whose time runs out first is refused then; one its
+     * client lets go, at once. One the client started already counts its lead, and starts at once.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theServerHoldsAClientsWaitingPressUntilItsPlayLetsItIn(GameTestHelper helper) {
+        AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
+        AbilityActivation attack = clientsSwingOn(server, 31);
+        int dodge = server.grantAbility(waitingDodge(), 1);
+        advance(server, 0.5f);
+        server.serverWaitToActivateAbility(dodge, new PredictionKey(32, 0, false), null);
+        assertTrue(helper, "⭐ half a second short: held, not answered — " + server.told, server.hasBufferedStart()
+                && !server.told.contains("failed 32") && !server.told.contains("succeed 32"));
+        assertTrue(helper, "⭐ nor acknowledged", !server.isAcknowledged(32));
+        advance(server, 0.35f);
+        assertTrue(helper, "⭐ 0.15 s short: still held — no lead counted for one the client waits on — " + server.told,
+                server.hasBufferedStart() && !server.told.contains("succeed 32"));
+        advance(server, 0.2f);
+        AbilityActivation run = server.activation(dodge);
+        assertTrue(helper, "⭐ the recovery opened here: started under the client's key — " + server.told,
+                run != null && run.isActive() && run.activationKey().current() == 32
+                        && server.told.contains("succeed 32"));
+        assertTrue(helper, "and acknowledged", server.isAcknowledged(32));
+        assertTrue(helper, "it cut the attack short", !attack.isActive());
+
+        AbilityCopies.Answering started = bare(new AbilityCopies.Answering());
+        clientsSwingOn(started, 36);
+        int startedDodge = started.grantAbility(waitingDodge(), 1);
+        advance(started, 0.85f);
+        started.serverTryActivateAbility(startedDodge, true, new PredictionKey(37, 0, false), null);
+        assertTrue(helper, "⭐ one the client started, 0.15 s short: its lead counted, started at once — "
+                + started.told, started.told.contains("succeed 37") && !started.hasBufferedStart());
+
+        AbilityCopies.Answering brief = bare(new AbilityCopies.Answering());
+        AbilityActivation briefAttack = clientsSwingOn(brief, 41);
+        int briefDodge = brief.grantAbility(briefDodge(), 1);
+        advance(brief, 0.3f);
+        brief.serverWaitToActivateAbility(briefDodge, new PredictionKey(42, 0, false), null);
+        assertTrue(helper, "set up: held", brief.hasBufferedStart());
+        advance(brief, 0.35f);
+        assertTrue(helper, "⭐ its 0.2 s ran out: refused then, and acknowledged — " + brief.told,
+                !brief.hasBufferedStart() && brief.told.contains("failed 42") && brief.isAcknowledged(42));
+        advance(brief, 0.5f);
+        assertTrue(helper, "and it never started", brief.activation(briefDodge) == null
+                || !brief.activation(briefDodge).isActive());
+        assertTrue(helper, "the attack ran on", briefAttack.isActive());
+
+        AbilityCopies.Answering letGo = bare(new AbilityCopies.Answering());
+        clientsSwingOn(letGo, 51);
+        int letGoDodge = letGo.grantAbility(waitingDodge(), 1);
+        advance(letGo, 0.3f);
+        letGo.serverWaitToActivateAbility(letGoDodge, new PredictionKey(52, 0, false), null);
+        letGo.serverCancelAbility(letGoDodge, new PredictionKey(52, 0, false));
+        assertTrue(helper, "⭐ let go by its client: answered and acknowledged at once — " + letGo.told,
+                !letGo.hasBufferedStart() && letGo.told.contains("failed 52") && letGo.isAcknowledged(52));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A client's requests are answered in the order it made them</b>: one asked while another is held for a window
+     * goes behind it, even one that would start now — and a newer one does not push the held one out (the client says
+     * which presses it gave up on). Once the first starts, the one behind it is asked, in the same tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientsRequestsAreAnsweredInTheOrderItMadeThem(GameTestHelper helper) {
+        AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
+        clientsSwingOn(server, 71);
+        int dodge = server.grantAbility(waitingDodge(), 1);
+        int buff = server.grantAbility(buff(), 1);
+        List<Integer> began = new java.util.ArrayList<>();
+        server.onAbilityActivated(run -> began.add(run.spec().handle()));
+        advance(server, 0.5f);
+        server.serverWaitToActivateAbility(dodge, new PredictionKey(72, 0, false), null);
+        server.serverTryActivateAbility(buff, true, new PredictionKey(73, 0, false), null);
+        assertTrue(helper, "⭐ the buff, which cancels nothing, waits behind the held dodge — " + server.told,
+                !server.told.contains("succeed 73") && !server.told.contains("failed 73") && !began.contains(buff));
+        assertTrue(helper, "⭐ and has not pushed the dodge out", !server.told.contains("failed 72"));
+        advance(server, 0.55f);
+        assertTrue(helper, "⭐ the recovery opened: the dodge, then the buff — " + began + " " + server.told,
+                began.equals(List.of(dodge, buff)) && server.told.contains("succeed 72")
+                        && server.told.contains("succeed 73"));
+        assertTrue(helper, "nothing held now", !server.hasBufferedStart());
+        helper.succeed();
+    }
+
+    // ---- both sides, joined ----
+
+    /** An attack whose own body plays the swing — on whichever side starts it. */
+    private static AbilityDef playingAttack() {
+        return GameplayAbilities.define("estest:mw_playing_attack", new AbilitySettings(
+                        GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, null, null, null, "", "", null,
+                        null),
+                () -> run -> run.system().playMontage(run, SWING, 1f, "", 0f));
+    }
+
+    /** Something else that waits and cuts an attack — pressed right after the dodge. */
+    private static AbilityDef waitingLeap() {
+        return ability("waiting_leap", "estest.mw.leap", List.of("estest.mw.attack"), 1f);
+    }
+
+    /** A player's client and the server's copy, each in a tree of its own, the wire taking {@code delayTicks}. */
+    private static AbilityCopies.Link linked(int delayTicks) {
+        AbilityCopies.Link link = new AbilityCopies.Link(delayTicks);
+        bare(link.client);
+        bare(link.server);
+        return link;
+    }
+
+    /** Both sides on by {@code seconds}, a tick at a time: what is due arrives, then each plays and updates. */
+    private static void advance(AbilityCopies.Link link, float seconds) {
+        for (float done = 0f; done < seconds - 1e-4f; done += 0.05f) {
+            link.tick();
+            montagesOf(link.client).advance(0.05f);
+            link.client.updateTick(0.05f);
+            montagesOf(link.server).advance(0.05f);
+            link.server.updateTick(0.05f);
+        }
+    }
+
+    private static boolean running(AbilitySystemComponent system, int handle) {
+        AbilityActivation run = system.activation(handle);
+        return run != null && run.isActive();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Both sides, joined by a wire with a delay</b>: the player presses the dodge in the blow; the client waits
+     * and tells the server at once, the server holds it — and each starts it as its own play reaches the recovery, the
+     * server's behind, under one key. Nobody is refused, and the attack is cut on both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void bothSidesStartAWaitingPressAtTheirOwnRecovery(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(3);
+        int attack = link.server.grantAbility(playingAttack(), 1);
+        int dodge = link.server.grantAbility(waitingDodge(), 1);
+        AbilityCopies.tell(link.server, link.client);
+        assertTrue(helper, "set up: the attack starts on the client", link.client.tryActivateAbility(attack));
+        advance(link, 0.3f);
+        assertTrue(helper, "set up: and on the server", running(link.server, attack));
+        assertTrue(helper, "pressed in the blow: it waits", !link.client.tryActivateAbility(dodge)
+                && link.client.hasBufferedStart());
+        advance(link, 0.4f);
+        assertTrue(helper, "⭐ held on the server, unanswered — " + link.toClient, link.server.hasBufferedStart()
+                && link.toClient.stream().noneMatch(said -> said.startsWith("failed")));
+        advance(link, 0.7f);
+        AbilityActivation here = link.client.activation(dodge);
+        AbilityActivation there = link.server.activation(dodge);
+        assertTrue(helper, "⭐ the dodge runs on both sides", here != null && here.isActive()
+                && there != null && there.isActive());
+        assertEq(helper, "⭐ under one key", here.activationKey().current(), there.activationKey().current());
+        assertTrue(helper, "confirmed here", here.mode() == AbilityActivation.ActivationMode.CONFIRMED);
+        assertTrue(helper, "nobody refused — " + link.toClient,
+                link.toClient.stream().noneMatch(said -> said.startsWith("failed")));
+        assertTrue(helper, "the attack cut on both", !running(link.client, attack) && !running(link.server, attack));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press right after a waiting one does not push it out on the server</b>: the client's dodge came out as its
+     * recovery opened, and the player presses a leap at once — it starts here, the attack already cut. The wire got
+     * faster meanwhile, so the server, further behind, still holds the dodge when the leap arrives: the leap goes behind
+     * it, and both start there in the order pressed. The dodge is not refused (review, doc 57 §10.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressRightAfterAWaitingOneDoesNotPushItOutOnTheServer(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(4);
+        int attack = link.server.grantAbility(playingAttack(), 1);
+        int dodge = link.server.grantAbility(waitingDodge(), 1);
+        int leap = link.server.grantAbility(waitingLeap(), 1);
+        AbilityCopies.tell(link.server, link.client);
+        assertTrue(helper, "set up: the attack starts on the client", link.client.tryActivateAbility(attack));
+        advance(link, 0.3f);
+        assertTrue(helper, "set up: and on the server, behind", running(link.server, attack));
+        link.delay(1);
+        assertTrue(helper, "pressed in the blow: it waits", !link.client.tryActivateAbility(dodge));
+        for (int i = 0; i < 30 && !running(link.client, dodge); i++) {
+            advance(link, 0.05f);
+        }
+        assertTrue(helper, "set up: the dodge came out here", running(link.client, dodge));
+        assertTrue(helper, "set up: the server still holds it", link.server.hasBufferedStart()
+                && !running(link.server, dodge));
+        List<Integer> began = new java.util.ArrayList<>();
+        link.server.onAbilityActivated(run -> began.add(run.spec().handle()));
+        int dodgeKey = link.client.activation(dodge).activationKey().current();
+        assertTrue(helper, "pressed right after: the leap starts here at once", link.client.tryActivateAbility(leap));
+        advance(link, 0.5f);
+        assertTrue(helper, "⭐ the dodge was not refused — " + link.toClient, !link.toldClient("failed", dodgeKey));
+        assertTrue(helper, "⭐ both started on the server, in the order pressed — " + began,
+                began.equals(List.of(dodge, leap)));
+        assertTrue(helper, "and the dodge still runs here", running(link.client, dodge));
+        helper.succeed();
+    }
+
+    /** The client's attack, asked of {@code server} under {@code key} and playing the swing there. */
+    private static AbilityActivation clientsSwingOn(AbilityCopies.Answering server, int key) {
+        int handle = server.grantAbility(attack(), 1);
+        server.serverTryActivateAbility(handle, true, new PredictionKey(key, 0, false), null);
+        AbilityActivation attack = server.activation(handle);
+        if (attack == null || !attack.isActive()) {
+            throw new IllegalStateException("the client's attack did not start: " + server.told);
+        }
+        server.playMontage(attack, SWING, 1f, "", 0f);
+        return attack;
+    }
+
+    /** A dodge the server runs (Server Initiated), asked for by the player's client — Unreal's way: no prediction. */
+    private static AbilityDef serverDodge(float buffer) {
+        return GameplayAbilities.define("estest:mw_server_dodge_" + (buffer > 0f ? "waits" : "not"),
+                new AbilitySettings(GameplayTagContainer.ofNames(List.of("estest.mw.dodge")), null, null,
+                        GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, "", "", null, null,
+                        new com.lowdragmc.entitystudio.core.ability.AbilityNetSettings(
+                                com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy.SERVER_INITIATED,
+                                com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER,
+                                true, false, false,
+                                com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION))
+                        .withBufferSeconds(buffer), () -> run -> {
+                });
+    }
+
+    /**
+     * ⭐ <b>A press of one the server runs is sent at once, and waits there</b>: Unreal's client asks Can Activate before
+     * it sends such a press, and the window says no — so it is sent all the same, with no key, as a press that waits, and
+     * nothing waits here. One that does not wait is not sent: refused here, as Unreal's client refuses it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aServerRunPressIsSentAtOnceAndWaitsOnTheServer(GameTestHelper helper) {
+        ClientSwing swing = clientInTheBlow(serverDodge(1f));
+        AbilityCopies.Telling client = swing.client();
+        assertTrue(helper, "pressed in the blow: sent", client.tryActivateAbility(swing.dodge()));
+        assertTrue(helper, "⭐ at once, with no key, as one that waits — the server runs it — " + client.told,
+                client.told.size() == swing.asked() + 1 && client.told.get(swing.asked()).equals("wait 0"));
+        assertTrue(helper, "⭐ and nothing waits here", !client.hasBufferedStart());
+        advance(client, 0.85f);
+        assertEq(helper, "nor is it sent again as the window opens", swing.asked() + 1, client.told.size());
+
+        ClientSwing plain = clientInTheBlow(serverDodge(0f));
+        assertTrue(helper, "⭐ one that does not wait: refused here, nothing sent — " + plain.client().told,
+                !plain.client().tryActivateAbility(plain.dodge()) && plain.requests() == 0);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The server holds a client's press of one it runs that waits</b> — it comes with no key — and starts it as its
+     * own play lets it in; one the client asked to start (not waiting) has the allowance of its lead.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theServerHoldsAClientsPressOfOneItRunsOrGivesItTheAllowance(GameTestHelper helper) {
+        AbilityCopies.Answering server = bare(new AbilityCopies.Answering());
+        AbilityActivation attack = clientsSwingOn(server, 21);
+        int dodge = server.grantAbility(serverDodge(1f), 1);
+        advance(server, 0.5f);
+        server.serverWaitToActivateAbility(dodge, new PredictionKey(0, 0, false), null);
+        assertTrue(helper, "⭐ half a second short: held, not refused — " + server.told,
+                server.hasBufferedStart() && !server.told.contains("failed 0"));
+        advance(server, 0.55f);
+        AbilityActivation run = server.activation(dodge);
+        assertTrue(helper, "⭐ the recovery opened here: it runs — " + server.told, run != null && run.isActive()
+                && !server.told.contains("failed 0"));
+        assertTrue(helper, "and cut the attack short", !attack.isActive());
+
+        AbilityCopies.Answering early = bare(new AbilityCopies.Answering());
+        clientsSwingOn(early, 22);
+        int earlyDodge = early.grantAbility(serverDodge(0f), 1);
+        advance(early, 0.85f);
+        early.serverTryActivateAbility(earlyDodge, true, new PredictionKey(0, 0, false), null);
+        AbilityActivation now = early.activation(earlyDodge);
+        assertTrue(helper, "⭐ asked to start, 0.15 s short, within the allowance: it runs at once — "
+                + early.told, now != null && now.isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A press waiting for the recovery goes before what waits on the swing's committed part</b>: the recovery opens
+     * where the committed part ends, which is also when a move queued behind the swing is let go — and the dodge made to
+     * take that move back has to be running by then, as it was before it had to wait. Tried again as the tags change,
+     * before anyone hears them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitingPressGoesBeforeWhatWaitsOnTheCommittedPart(GameTestHelper helper) {
+        waitingPressGoesFirst(helper, false);
+    }
+
+    /** ⭐ The same of a client's request the server holds: what runs it on the server goes first there too. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHeldRequestGoesBeforeWhatWaitsOnTheCommittedPart(GameTestHelper helper) {
+        waitingPressGoesFirst(helper, true);
+    }
+
+    private static void waitingPressGoesFirst(GameTestHelper helper, boolean asAClientsRequest) {
+        Body body = body(helper);
+        AbilitySystemComponent system = body.system();
+        int attackHandle = system.grantAbility(attack(), 1);
+        int dodge = system.grantAbility(waitingDodge(), 1);
+        assertTrue(helper, "set up: the swing starts", system.tryActivateAbility(attackHandle));
+        AbilityActivation attack = system.activation(attackHandle);
+        system.playMontage(attack, COMMITTED_SWING, 1f, "", 0f);
+        MontageInstance play = body.montages().activeInstance(COMMITTED_SWING_MONTAGE);
+        boolean[] heard = new boolean[2];   // heard the committed part end; the dodge was running when it did
+        system.addTagListener(SWING_COMMITTED,
+                com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                (tag, now, was) -> {
+                    if (now == 0) {
+                        heard[0] = true;
+                        AbilityActivation dodging = system.activation(dodge);
+                        heard[1] = dodging != null && dodging.isActive();
+                    }
+                });
+        until(helper, body, "near the end of the committed part", () -> play.position() > 0.85f, 30);
+        if (asAClientsRequest) {
+            system.serverWaitToActivateAbility(dodge, new PredictionKey(61, 0, false), null);
+            assertTrue(helper, "asked now: it is held", system.hasBufferedStart()
+                    && (system.activation(dodge) == null || !system.activation(dodge).isActive()));
+        } else {
+            assertTrue(helper, "pressed now: it waits", !system.tryActivateAbility(dodge) && system.hasBufferedStart());
+        }
+        until(helper, body, "the committed part ended", () -> heard[0], 20);
+        assertTrue(helper, "⭐ and the dodge was running before anyone heard it end", heard[1]);
+        assertTrue(helper, "having cut the swing", !attack.isActive());
         helper.succeed();
     }
 

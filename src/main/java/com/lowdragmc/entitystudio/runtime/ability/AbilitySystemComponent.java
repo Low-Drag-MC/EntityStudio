@@ -1025,6 +1025,13 @@ public class AbilitySystemComponent extends ESComponent
         } finally {
             gatheredTagTellings = null;
         }
+        if (!gathered.isEmpty() && (buffered != null || !clientRequests.isEmpty()) && runsChanging == 0) {
+            // ours (doc 57): a press waiting for a window is tried again before anyone hears the change — a swing's
+            // committed part ending is the moment its recovery lets the waiting dodge in, and also the moment a move
+            // queued behind the swing is let go; the press made to take that move back goes first, as it did. ⚠️ Not
+            // while a run is being set up or let go of: it would find that run half there — the next tick tries it
+            tickBufferedStart(0f);
+        }
         for (Runnable telling : gathered) {
             telling.run();
         }
@@ -1354,6 +1361,8 @@ public class AbilitySystemComponent extends ESComponent
     public void onDisable() {
         // the side, while the tree can still say: onDestroy comes after the owner is cleared
         wasAuthority = isAuthority();
+        // a press waiting for a window goes too (doc 57), and a client whose request was held hears so
+        clearBufferedStart();
         for (AbilityActivation run : allRunning()) {
             // cancelled if it may be, and otherwise ended — Unreal's CancelAbilities, then ClearAllAbilities "because not
             // all abilities CanBeCanceled()" (AbilitySystemComponent_Abilities.cpp:1398-1406)
@@ -1859,7 +1868,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             String why = refusal(spec, source, event == null ? null : event.instigatorTags(),
                     event == null ? null : event.targetTags(), relevant);
-            // identity: the one reason a start may wait out (bufferUntilWindow)
+            // identity: the one reason a start may wait out (waitForWindow)
             refusedOutsideWindows = why == OUTSIDE_INTERRUPT_WINDOWS;
             return why == null;
         } catch (Exception | LinkageError e) {
@@ -2290,6 +2299,13 @@ public class AbilitySystemComponent extends ESComponent
             if (mayActivate(spec, source, null, refused)) {
                 // no key: the server makes its own for what nobody predicted
                 rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), 0, new CompoundTag());
+                startedAfterAll(handle);
+                return true;
+            }
+            // ours (doc 57): refused here only for what it would cancel being outside its windows, it is sent anyway, as a
+            // press that waits — the server, which runs it, holds it until its own play lets it in (waitForWindow)
+            if (refusedOutsideWindows && spec.def().settings().buffers()) {
+                rpc(SERVER_WAIT_TO_ACTIVATE, handle, 0, new CompoundTag());
                 return true;
             }
             // told here, with what the gates said — no tag of Can Activate's stands in for nothing (:1673)
@@ -2887,6 +2903,25 @@ public class AbilitySystemComponent extends ESComponent
      *              {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for {@code Get Triggering Event}
      */
     public boolean internalTryActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        Asked asked = answering;
+        // this start alone answers the client: what its graph starts in turn is the server's own
+        answering = null;
+        try {
+            return internalTryActivate(handle, key, event, asked == null ? Asked.HERE : asked, null);
+        } finally {
+            answering = asked;
+        }
+    }
+
+    /**
+     * {@link #internalTryActivateAbility}, told what it answers (doc 57: a press that waits for a window).
+     *
+     * @param asked     who it answers ({@link #answering})
+     * @param sentUnder on a client, the key its request already went to the server under, which it is predicted under
+     *                  without sending it again; null to make one and send it, as any start does
+     */
+    private boolean internalTryActivate(int handle, PredictionKey key, @Nullable GameplayEventData event, Asked asked,
+                                        @Nullable PredictionKey sentUnder) {
         // "InternalTryActivateAbilityFailureTags.Reset()" — first, so a refusal before anything is asked reads empty
         failureTags.clear();
         AbilitySpec spec = ability(handle);
@@ -2950,12 +2985,18 @@ public class AbilitySystemComponent extends ESComponent
             notifyAbilityFailed(spec, source, failureTags);
             return false;
         }
-        if (!mayActivate(spec, source, event, failureTags)) {
-            // ours (doc 57): refused only for what it would cancel being outside its windows, it waits for one — here,
-            // where the start was asked for; never on the server answering a client, whose own copy waited already
-            if (refusedOutsideWindows && spec.def().settings().buffers() && !retryingBuffered
-                    && !(isAuthority() && key.isValidKey())) {
-                bufferUntilWindow(spec, event);
+        gateAsked = asked;
+        boolean may;
+        try {
+            may = mayActivate(spec, source, event, failureTags);
+        } finally {
+            gateAsked = Asked.HERE;
+        }
+        if (!may) {
+            // ours (doc 57): refused only for what it would cancel being outside its windows, it waits for one — on
+            // every side that has a say: see waitForWindow
+            if (refusedOutsideWindows && spec.def().settings().buffers() && !retryingBuffered) {
+                waitForWindow(spec, event, asked, policy, local);
             }
             // "At least let the user know that the native CanActivateAbility rejected it" (:1819-1823)
             if (failureTags.isEmpty()) {
@@ -3014,22 +3055,28 @@ public class AbilitySystemComponent extends ESComponent
             }
             markAbilitySpecDirty(spec);   // :1983
             abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988
+            startedAfterAll(handle);
             return true;
         }
-        // a client predicting a LocalPredicted ability
-        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(this, true)) {
+        // a client predicting a LocalPredicted ability — under the key its press was already sent with, when it waited
+        // for a window and the server holds that request (waitForWindow): sent once, not again
+        try (ScopedPredictionWindow ignored = sentUnder != null ? ScopedPredictionWindow.reinstall(this, sentUnder)
+                : ScopedPredictionWindow.client(this, true)) {
             PredictionKey predicted = scopedPredictionKey;
             activation.setPredicting(predicted);
             // "This must be called immediately after GeneratePredictionKey to prevent problems with
             // recursively activating abilities"
-            rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), predicted.current(),
-                    GameplayEventWire.writeOptional(event, level()));
+            if (sentUnder == null) {
+                rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), predicted.current(),
+                        GameplayEventWire.writeOptional(event, level()));
+            }
             // "When this prediction key is caught up, we better know if the ability was confirmed or rejected"
             PredictionKeyDelegates.newCaughtUpDelegate(predicted.current(),
                     () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
             callActivateAbility(spec, activation, event);
         }
         abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988, after either branch
+        startedAfterAll(handle);
         return true;
     }
 
@@ -3056,12 +3103,91 @@ public class AbilitySystemComponent extends ESComponent
     /** Set while {@link #tickBufferedStart} retries, so a retry refused again does not wait again. */
     private boolean retryingBuffered;
 
-    /** The one start waiting for a window, or null — a newer one replaces it, the last press wins. */
+    /** Who a start answers, as far as the windows of what it would cancel go. */
+    private enum Asked {
+        /** This side's own: it waits here, if it may. */
+        HERE,
+        /**
+         * On the server, a client that started it already — the windows count that client's lead
+         * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}), and one they still refuse is held if it may wait.
+         */
+        CLIENT_STARTED,
+        /** On the server, a client waiting for its own play to let it in: no lead counted, held until the server's does. */
+        CLIENT_WAITS,
+        /** On a client, let in by the server already: its windows are not asked again. */
+        LET_IN
+    }
+
+    /**
+     * Set while {@link #answerClientRequest} asks a start of {@link #internalTryActivateAbility} — that start alone: what
+     * its graph starts in turn is the server's own.
+     */
+    @Nullable
+    private Asked answering;
+
+    /** Who the start being asked of the gates answers, while they are asked ({@link #internalTryActivate}). */
+    private Asked gateAsked = Asked.HERE;
+
+    /** Set when the start {@link #answerClientRequest} asked for is held, not refused: its client hears later. */
+    private boolean heldForClient;
+
+    /**
+     * How many runs are being set up or let go of now — between their first tag and being counted, or uncounted. A press
+     * waiting for a window is not tried as their tags change ({@link #changeTags}): it would find them half there.
+     */
+    private int runsChanging;
+
+    /** The one start waiting here for a window, or null — a newer one replaces it, the last press wins. */
     @Nullable
     private BufferedStart buffered;
 
-    /** @param left seconds it goes on waiting, counted down by this component's own update */
-    private record BufferedStart(int handle, @Nullable GameplayEventData event, float left) {
+    /** On a client, a press it sent as it waited whose time here ran out — kept only for the server's word on it. */
+    @Nullable
+    private BufferedStart lapsed;
+
+    /**
+     * @param left seconds it goes on waiting, counted down by this component's own update
+     * @param key  on a client, the key its request went to the server under as it began to wait — the server holds it
+     *             too; none for a start nobody else waits on
+     */
+    private record BufferedStart(int handle, @Nullable GameplayEventData event, float left, PredictionKey key) {
+
+        BufferedStart counted(float seconds) {
+            return new BufferedStart(handle, event, left - seconds, key);
+        }
+
+        boolean sentUnder(int handle, int key) {
+            return key > 0 && this.handle == handle && this.key.current() == key;
+        }
+    }
+
+    /** At most this many of a client's requests are held at once; one more is refused. */
+    private static final int MAX_HELD_CLIENT_REQUESTS = 8;
+
+    /**
+     * On the server, what clients asked for that is not answered yet, in the order asked: the first held for a window,
+     * the rest behind it — a client's requests are answered in the order it made them, as it started (or waited on)
+     * them. Who replaces what is the client's to say: it lets go of a press it gave up on ({@link #serverCancelAbility}).
+     */
+    private final java.util.ArrayDeque<ClientRequest> clientRequests = new java.util.ArrayDeque<>(0);
+
+    /** Set while {@link #answerClientRequests} goes through them, so a start it makes does not go through them again. */
+    private boolean answeringClientRequests;
+
+    /**
+     * @param waits whether the client waits on it ({@link Asked#CLIENT_WAITS}) or started it ({@link Asked#CLIENT_STARTED})
+     * @param held  whether it was asked and held for a window — counting {@code left} down; one behind it is not asked yet
+     */
+    private record ClientRequest(int handle, PredictionKey key, @Nullable GameplayEventData event, boolean waits,
+                                 float left, boolean held) {
+
+        ClientRequest heldFor(float seconds) {
+            return new ClientRequest(handle, key, event, waits, seconds, true);
+        }
+
+        ClientRequest counted(float seconds) {
+            return new ClientRequest(handle, key, event, waits, left - seconds, held);
+        }
     }
 
     /**
@@ -3070,10 +3196,9 @@ public class AbilitySystemComponent extends ESComponent
      * ability), the only run whose play says when it may be cut: one that would not be cancelled — not matched by the
      * start's {@code Cancel Abilities With Tag}, or made uncancellable — does not refuse anything.
      *
-     * <p>On the server answering a client, a window counts {@link AbilitySystemSettings#interruptWindowSlackSeconds}
-     * wider either side: the client's playhead runs ahead of the server's.
+     * @param slack seconds each window counts wider either side
      */
-    private boolean outsideInterruptWindows(AbilitySpec spec) {
+    private boolean outsideInterruptWindows(AbilitySpec spec, float slack) {
         GameplayTagContainer cancels = spec.def().settings().cancelAbilitiesWithTag();
         AbilityActivation running = animatingAbility;
         if (cancels.isEmpty() || running == null || !running.isActive() || !running.canBeCanceled()
@@ -3088,62 +3213,313 @@ public class AbilitySystemComponent extends ESComponent
         if (!windows.managed()) {
             return false;
         }
-        // a client's key in force: the server answering what that client did
-        float slack = isAuthority() && scopedPredictionKey.isValidKey() && !scopedPredictionKey.isServerInitiated()
-                ? Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds) : 0f;
         return !windows.allows(play.position(), spec.def().settings().assetTags(), slack);
     }
 
-    /** Keeps the start for {@link AbilitySettings#bufferSeconds}, in place of whatever was waiting. */
-    private void bufferUntilWindow(AbilitySpec spec, @Nullable GameplayEventData event) {
-        buffered = new BufferedStart(spec.handle(), event, spec.def().settings().bufferSeconds());
+    /**
+     * How much wider the windows count for the start being asked, either side: on the server answering a client that
+     * started it already, or anything started under a client's key, {@link AbilitySystemSettings#interruptWindowSlackSeconds}
+     * — that client's playhead runs ahead of the server's. None for one the client waits on: it starts it as its own
+     * play reaches the window, and so does the server.
+     */
+    private float interruptWindowSlack() {
+        boolean clientsLead = gateAsked == Asked.CLIENT_STARTED || (gateAsked != Asked.CLIENT_WAITS
+                && scopedPredictionKey.isValidKey() && !scopedPredictionKey.isServerInitiated());
+        return isAuthority() && clientsLead ? Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds) : 0f;
     }
 
     /**
-     * The waiting start, retried the tick what it would cancel lets it — through the whole activation again, so
-     * everything else is asked afresh: a cooldown begun meanwhile refuses it for good. Forgotten once its time is up,
-     * or its grant gone.
+     * Keeps a start refused only by the windows of what it would cancel, for {@link AbilitySettings#bufferSeconds} — on
+     * every side that has a say, so that both start it at the same point of the play, ahead of what waits on that same
+     * point ({@link #changeTags}):
+     * <ul>
+     *   <li>the server answering a client holds its request unanswered ({@link #clientRequests}), and starts it as its
+     *       own play lets it in;</li>
+     *   <li>a client predicting it sends the server that it waits ({@link #serverWaitToActivateAbility}), under a key of
+     *       its own, now, and predicts under that key as its play lets it in, without sending it again. The server is
+     *       behind by as much as the request took to arrive, so both count the same stretch of the play. Should the
+     *       server start it first, this client follows ({@link #clientActivateSucceeded}); should it refuse, this client
+     *       lets it go;</li>
+     *   <li>anything else — the server's own, a client's that it runs alone — waits here alone, in place of whatever
+     *       waited (the last press wins). One the server runs is sent at once, and held there
+     *       ({@link #tryActivateAbility}).</li>
+     * </ul>
+     */
+    private void waitForWindow(AbilitySpec spec, @Nullable GameplayEventData event, Asked asked,
+                               NetExecutionPolicy policy, boolean local) {
+        if (asked == Asked.CLIENT_STARTED || asked == Asked.CLIENT_WAITS) {
+            heldForClient = true;
+            return;
+        }
+        PredictionKey sent = PredictionKey.NONE;
+        if (!isAuthority() && local && policy == NetExecutionPolicy.LOCAL_PREDICTED) {
+            try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(this, true)) {
+                sent = scopedPredictionKey;
+                rpc(SERVER_WAIT_TO_ACTIVATE, spec.handle(), sent.current(), GameplayEventWire.writeOptional(event, level()));
+            }
+        }
+        waitInstead(new BufferedStart(spec.handle(), event, spec.def().settings().bufferSeconds(), sent));
+    }
+
+    /** {@code next} waits now — what waited before is let go (the last press wins). */
+    private void waitInstead(BufferedStart next) {
+        BufferedStart before = buffered;
+        buffered = next;
+        if (before != null) {
+            letGo(before);
+        }
+    }
+
+    /** A start of that grant went ahead after all — a press of it waiting for a window is spent, not sent again. */
+    private void startedAfterAll(int handle) {
+        BufferedStart waiting = buffered;
+        if (waiting != null && waiting.handle() == handle) {
+            buffered = null;
+            letGo(waiting);
+        }
+    }
+
+    /**
+     * A press this client sent as it waited, given up here without the server's word — replaced, cleared, refused here
+     * as it was retried: the server holding it is told to let it go, as if what it would have started were cancelled
+     * ({@link #serverCancelAbility}). Nothing else waits on the other side. Not from a copy that tells nothing any more.
+     */
+    private void letGo(BufferedStart waited) {
+        if (!isAuthority() && waited.key().isValidKey() && tellsTheOtherSide()) {
+            rpc(SERVER_CANCEL_ABILITY, waited.handle(), waited.key().current(), false);
+        }
+    }
+
+    /** {@link ScopedPredictionWindow#close}'s acknowledgement, given later — only of a key a client made. */
+    private void acknowledgeClientKey(PredictionKey key) {
+        if (key.isValidKey() && !key.isServerInitiated()) {
+            acknowledgePredictionKey(key);
+        }
+    }
+
+    /**
+     * What waits for a window, retried the tick what it would cancel lets it — as this side's own play stands, with no
+     * slack: a request held for a client starts where that client's play let it in. The clients' requests first, in the
+     * order asked ({@link #answerClientRequests}), then this side's own. Retried through the whole activation again, so
+     * everything else is asked afresh: a cooldown begun meanwhile refuses it for good. Forgotten once its time is up, or
+     * its grant gone, and the server told ({@link #letGo}) — but a client's sent press whose time is up here is kept for
+     * the server's word, which counts the same stretch of the play: if the server let it in, this client follows.
      */
     private void tickBufferedStart(float deltaSeconds) {
+        answerClientRequests(deltaSeconds);
         BufferedStart waiting = buffered;
         if (waiting == null) {
             return;
         }
         AbilitySpec spec = ability(waiting.handle());
-        if (spec == null || waiting.left() < 0f) {
+        if (spec == null) {
             buffered = null;
+            letGo(waiting);
             return;
         }
-        if (outsideInterruptWindows(spec)) {
+        if (waiting.left() < 0f) {
+            buffered = null;
+            if (!isAuthority() && waiting.key().isValidKey()) {
+                lapsed = waiting;
+            }
+            return;
+        }
+        if (outsideInterruptWindows(spec, 0f)) {
             // counted after the ask, so a press with time left on this tick is still tried on it
-            buffered = new BufferedStart(waiting.handle(), waiting.event(), waiting.left() - deltaSeconds);
+            buffered = waiting.counted(deltaSeconds);
             return;
         }
         buffered = null;
+        boolean started;
         retryingBuffered = true;
         try {
-            internalTryActivateAbility(waiting.handle(), PredictionKey.NONE, waiting.event());
+            started = internalTryActivate(waiting.handle(), PredictionKey.NONE, waiting.event(), Asked.HERE,
+                    waiting.key().isValidKey() ? waiting.key() : null);
         } catch (Exception | LinkageError e) {
+            // its body threw as it started: begun, and given up on (AbilityActivation.abandon)
+            started = true;
             remoteStartThrew(waiting.handle(), "its buffered press", e);
         } finally {
             retryingBuffered = false;
         }
+        if (!started) {
+            letGo(waiting);
+        }
     }
 
-    /** Whether a start is waiting for a window — for the debugger and the tests. */
+    /**
+     * A client's request — started there already, or waited on there — asked here, or put behind those not answered
+     * yet, in the order asked.
+     */
+    private void askForClient(ClientRequest request) {
+        AbilitySpec spec = ability(request.handle());
+        // "Consume any pending target info, to clear out cancels from old executions"
+        consumeAllReplicatedData(request.handle(), request.key());
+        // ⚠️ held, whatever the client sent, as Unreal ignores the flag (AbilitySystemComponent_Abilities.cpp:2106)
+        spec.setInputPressed(true);
+        if (!clientRequests.isEmpty()) {
+            // ours (doc 57): behind what is held for a window — the client made it after that one
+            if (clientRequests.size() >= MAX_HELD_CLIENT_REQUESTS) {
+                refuseClientRequest(request);
+                return;
+            }
+            clientRequests.addLast(request);
+            return;
+        }
+        if (answerClientRequest(request)) {
+            clientRequests.addLast(request.heldFor(spec.def().settings().bufferSeconds()));
+        }
+    }
+
+    /**
+     * Asks it now — Unreal's {@code InternalServerTryActivateAbility} ({@code AbilitySystemComponent_Abilities.cpp
+     * :2054-2125}) from its window on: started, or refused and the client told, or — ours (doc 57) — held for a window
+     * (true), its client told nothing and its key not acknowledged until it is answered.
+     */
+    private boolean answerClientRequest(ClientRequest request) {
+        Asked wasAnswering = answering;
+        boolean wasHeld = heldForClient;
+        answering = request.waits() ? Asked.CLIENT_WAITS : Asked.CLIENT_STARTED;
+        heldForClient = false;
+        boolean held = false;
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, request.key(), false)) {
+            if (!internalTryActivateAbility(request.handle(), request.key(), request.event())) {
+                held = heldForClient;
+                if (!held) {
+                    // the client's answer carries no reason (:2109-2123)
+                    refuseClientRequest(request);
+                }
+            }
+        } catch (Exception | LinkageError e) {
+            // its body threw as it started: given up on, and the client told it ended (AbilityActivation.abandon)
+            remoteStartThrew(request.handle(), "its client", e);
+        } finally {
+            answering = wasAnswering;
+            heldForClient = wasHeld;
+        }
+        if (!held) {
+            // acknowledged as its window closes, a start or not (GameplayPrediction.cpp:510-533)
+            acknowledgeClientKey(request.key());
+        }
+        return held;
+    }
+
+    /**
+     * A client's request answered no — as Unreal's server does ({@code :2109-2123}), with its input let go unless a later
+     * request of the same grant waits behind it — and its key acknowledged.
+     */
+    private void refuseClientRequest(ClientRequest request) {
+        rpc(CLIENT_ACTIVATE_FAILED, request.handle(), request.key().current());
+        AbilitySpec spec = ability(request.handle());
+        if (spec != null && clientRequests.stream().noneMatch(later -> later.handle() == request.handle())) {
+            spec.setInputPressed(false);
+            markAbilitySpecDirty(spec);
+        }
+        acknowledgeClientKey(request.key());
+    }
+
+    /**
+     * The clients' requests not answered yet, first to last: the first one held for a window is retried the tick the
+     * server's own play lets it in, and counted down until then; once it is answered, the one behind it is asked — at
+     * once, in the same tick.
+     */
+    private void answerClientRequests(float deltaSeconds) {
+        if (answeringClientRequests || clientRequests.isEmpty()) {
+            return;
+        }
+        answeringClientRequests = true;
+        try {
+            while (!clientRequests.isEmpty()) {
+                ClientRequest first = clientRequests.pollFirst();
+                AbilitySpec spec = ability(first.handle());
+                if (spec == null) {
+                    refuseClientRequest(first);
+                    continue;
+                }
+                if (!first.held()) {
+                    // behind another until now: asked as it would have been had it come alone
+                    if (answerClientRequest(first)) {
+                        clientRequests.addFirst(first.heldFor(spec.def().settings().bufferSeconds()));
+                        return;
+                    }
+                    continue;
+                }
+                if (first.left() < 0f) {
+                    refuseClientRequest(first);
+                    continue;
+                }
+                if (outsideInterruptWindows(spec, 0f)) {
+                    clientRequests.addFirst(first.counted(deltaSeconds));
+                    return;
+                }
+                boolean started;
+                retryingBuffered = true;
+                // under the client's key: the start's own window acknowledges it (internalTryActivate)
+                try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, first.key(), false)) {
+                    started = internalTryActivate(first.handle(), first.key(), first.event(), Asked.CLIENT_WAITS, null);
+                } catch (Exception | LinkageError e) {
+                    started = true;
+                    remoteStartThrew(first.handle(), "its client", e);
+                } finally {
+                    retryingBuffered = false;
+                }
+                if (started) {
+                    acknowledgeClientKey(first.key());
+                } else {
+                    refuseClientRequest(first);
+                }
+            }
+        } finally {
+            answeringClientRequests = false;
+        }
+    }
+
+    /** The press this client sent as it waited under {@code key}, taken off as the server answers it, or null. */
+    @Nullable
+    private BufferedStart answeredSent(int handle, int key) {
+        BufferedStart waiting = buffered;
+        if (waiting != null && waiting.sentUnder(handle, key)) {
+            buffered = null;
+            return waiting;
+        }
+        BufferedStart ranOut = lapsed;
+        if (ranOut != null && ranOut.sentUnder(handle, key)) {
+            lapsed = null;
+            return ranOut;
+        }
+        return null;
+    }
+
+    /** Whether a start is waiting for a window here, or a client's request is held for one — for the debugger and tests. */
     public boolean hasBufferedStart() {
-        return buffered != null;
+        return buffered != null || !clientRequests.isEmpty();
     }
 
-    /** The grant of the start waiting for a window, or -1. */
+    /** The grant of the start waiting for a window here, or else of the first client request held, or -1. */
     public int bufferedStartHandle() {
         BufferedStart waiting = buffered;
-        return waiting == null ? -1 : waiting.handle();
+        ClientRequest first = clientRequests.peekFirst();
+        return waiting != null ? waiting.handle() : first != null ? first.handle() : -1;
     }
 
-    /** Forgets the start waiting for a window, if any — a body that is let go, an input that should not carry over. */
+    /**
+     * Forgets what waits for a window, if anything — a body that is switched off, an input that should not carry over:
+     * the start waiting here, the server told if it holds it too ({@link #letGo}); and the clients' requests held here,
+     * each refused.
+     */
     public void clearBufferedStart() {
+        BufferedStart waiting = buffered;
         buffered = null;
+        lapsed = null;
+        if (waiting != null) {
+            letGo(waiting);
+        }
+        while (!clientRequests.isEmpty()) {
+            ClientRequest request = clientRequests.pollFirst();
+            if (tellsTheOtherSide()) {
+                refuseClientRequest(request);
+            }
+        }
     }
 
     /**
@@ -3201,6 +3577,9 @@ public class AbilitySystemComponent extends ESComponent
         // asked for the start (Thrown.first for by-tag and by-input); a start nobody asked for by a call is said where it
         // was made (triggeredThrew, remoteStartThrew, handlePendingActivations).
         boolean begun = false;
+        // set up until counted (doc 57: what waits for a window is not tried meanwhile — changeTags)
+        boolean settingUp = true;
+        runsChanging++;
         try {
             // it may be cancelled — told before anything goes on (GameplayAbility.cpp:988)
             handleChangeAbilityCanBeCanceled(activation, true);
@@ -3224,10 +3603,15 @@ public class AbilitySystemComponent extends ESComponent
             if (ability(handle) == spec && isActive()) {
                 spec.addActive();
                 activations.computeIfAbsent(handle, h -> new ArrayList<>(1)).add(activation);
+                runsChanging--;
+                settingUp = false;
                 activation.start();
                 begun = true;
             }
         } finally {
+            if (settingUp) {
+                runsChanging--;
+            }
             spec.endActivation();
             // ⚠️ only this run's: a Per Actor instance that ended itself may already be running again
             if (!begun && activation.serial() == run) {
@@ -3386,8 +3770,9 @@ public class AbilitySystemComponent extends ESComponent
             return "its input is blocked";
         }
         // ours (doc 57): what it would cancel says when it may be — its montage's interruptible windows; a block by
-        // another name, so it comes with the blocks, before the ability's own answer
-        if (outsideInterruptWindows(spec)) {
+        // another name, so it comes with the blocks, before the ability's own answer. Not asked of a start the server let
+        // in, which this client follows (clientActivateSucceeded)
+        if (gateAsked != Asked.LET_IN && outsideInterruptWindows(spec, interruptWindowSlack())) {
             addFailTag(relevant, AbilitySystemSettings.activateFailInterruptWindowTag);
             return OUTSIDE_INTERRUPT_WINDOWS;
         }
@@ -4270,28 +4655,35 @@ public class AbilitySystemComponent extends ESComponent
                 activations.remove(spec.handle());
             }
         }
-        // only those it put on (callActivateAbility), and as one change, Unreal's RemoveLooseGameplayTags in EndAbility
-        // (GameplayAbility.cpp:870): told once all are off
-        changeTags(() -> {
-            int held = run.ownedTagsHeld();
-            for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
-                if (held-- <= 0) {
-                    break;
+        // let go of until uncounted (doc 57: what waits for a window is not tried meanwhile — changeTags)
+        runsChanging++;
+        try {
+            // only those it put on (callActivateAbility), and as one change, Unreal's RemoveLooseGameplayTags in
+            // EndAbility (GameplayAbility.cpp:870): told once all are off
+            changeTags(() -> {
+                int held = run.ownedTagsHeld();
+                for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
+                    if (held-- <= 0) {
+                        break;
+                    }
+                    removeLooseTag(tag, 1, activationOwnedTagState());
                 }
-                removeLooseTag(tag, 1, activationOwnedTagState());
+            });
+            // "If we're still cancelable, cancel it now" (GameplayAbility.cpp:879-883)
+            if (run.canBeCanceled()) {
+                handleChangeAbilityCanBeCanceled(run, false);
             }
-        });
-        // "If we're still cancelable, cancel it now" (GameplayAbility.cpp:879-883)
-        if (run.canBeCanceled()) {
-            handleChangeAbilityCanBeCanceled(run, false);
-        }
-        // "If we're still blocking other abilities, cancel now" (:885-889): what this run counted, uncounted
-        countBlocks(run, false);
-        // "If AnimatingAbility ended, clear the pointer" (AbilitySystemComponent_Abilities.cpp:1240-1244) — after its
-        // tasks have gone (GameplayAbility.cpp:857 before :894), and whether or not its grant is still here (:1228-1233)
-        clearAnimatingAbility(run);
-        if (counted) {
-            spec.removeActive();
+            // "If we're still blocking other abilities, cancel now" (:885-889): what this run counted, uncounted
+            countBlocks(run, false);
+            // "If AnimatingAbility ended, clear the pointer" (AbilitySystemComponent_Abilities.cpp:1240-1244) — after
+            // its tasks have gone (GameplayAbility.cpp:857 before :894), and whether or not its grant is still here
+            // (:1228-1233)
+            clearAnimatingAbility(run);
+            if (counted) {
+                spec.removeActive();
+            }
+        } finally {
+            runsChanging--;
         }
         boolean granted = ability(spec.handle()) == spec;
         if (granted && run.toldActivated()) {
@@ -7112,6 +7504,8 @@ public class AbilitySystemComponent extends ESComponent
     // ---- the network half (doc 41 §17.10): which copy runs an ability, and how the two agree ----
 
     static final String SERVER_TRY_ACTIVATE = "server_try_activate";
+    /** Ours (doc 57): a press that waits for a window, sent as it is pressed ({@link #serverWaitToActivateAbility}). */
+    static final String SERVER_WAIT_TO_ACTIVATE = "server_wait_to_activate";
     static final String CLIENT_TRY_ACTIVATE = "client_try_activate";
     static final String CLIENT_ACTIVATE_SUCCEED = "client_activate_succeed";
     static final String CLIENT_ACTIVATE_FAILED = "client_activate_failed";
@@ -7246,39 +7640,51 @@ public class AbilitySystemComponent extends ESComponent
      * <p>⚠️ Refused before any window for a grant the server does not have and for an ability the client may not start,
      * so those two are never acknowledged; anything refused later is, as in Unreal. What its body throws as it starts
      * is said and gone past ({@link #remoteStartThrew}).
+     *
+     * <p>Ours (doc 57): the client started it already, so the interruptible windows count its lead; one they still
+     * refuse is held until the server's play lets it in, if it may wait — and one asked while another of this client's
+     * is held goes behind it ({@link #clientRequests}).
      */
     public void serverTryActivateAbility(int handle, boolean inputPressed, PredictionKey key,
                                          @Nullable GameplayEventData event) {
         serverActivationRequests++;
+        if (acceptsClientRequest(handle, key)) {
+            askForClient(new ClientRequest(handle, key, event, false, 0f, false));
+        }
+    }
+
+    /**
+     * <b>A client asks the server to start an ability as the server's play lets it in</b> — ours (doc 57), no Unreal
+     * counterpart: a press refused on the client only by the interruptible windows of what it would cancel, and waiting
+     * there ({@link AbilitySettings#bufferSeconds}). Sent as it is pressed, under the key the client will predict it
+     * under once its own play lets it in — none for one the server runs. The server starts it as its own play reaches
+     * the window, with no lead counted, or refuses it once it waited as long as it may; until then it is held, unanswered
+     * and not acknowledged, and what this client asks next goes behind it.
+     */
+    public void serverWaitToActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        serverActivationRequests++;
+        if (acceptsClientRequest(handle, key)) {
+            askForClient(new ClientRequest(handle, key, event, true, 0f, false));
+        }
+    }
+
+    /** Whether a client may ask for this grant at all — refused and told otherwise, before any window. */
+    private boolean acceptsClientRequest(int handle, PredictionKey key) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             // "Can potentially happen in race conditions where client tries to activate ability that is
             // removed server side before it is received"
             rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
-            return;
+            return false;
         }
         if (spec.def().settings().net().securityPolicy().refusesClientExecution()) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-security-execution-" + spec.def().id(),
                     "a client asked to start '{}', whose security policy lets only the server start it; refused",
                     spec.def().id());
             rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
-            return;
+            return false;
         }
-        // "Consume any pending target info, to clear out cancels from old executions"
-        consumeAllReplicatedData(handle, key);
-        // ⚠️ held, whatever the client sent, as Unreal ignores the flag (AbilitySystemComponent_Abilities.cpp:2106)
-        spec.setInputPressed(true);
-        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, key)) {
-            if (!internalTryActivateAbility(handle, key, event)) {
-                // the client's answer carries no reason (:2109-2123)
-                rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
-                spec.setInputPressed(false);
-                markAbilitySpecDirty(spec);
-            }
-        } catch (Exception | LinkageError e) {
-            // its body threw as it started: given up on, and the client told it ended (AbilityActivation.abandon)
-            remoteStartThrew(handle, "its client", e);
-        }
+        return true;
     }
 
     /**
@@ -7349,6 +7755,13 @@ public class AbilitySystemComponent extends ESComponent
         AbilityNetSettings net = spec.def().settings().net();
         if (net.executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED) {
             AbilityActivation run = runningUnder(handle, key);
+            BufferedStart sent = answeredSent(handle, key.current());
+            if (run == null && sent != null) {
+                // ours (doc 57): a press that waited for a window here, which the server let in first (waitForWindow) —
+                // predicted now under the key it was sent with, its windows not asked again, and confirmed
+                internalTryActivate(handle, PredictionKey.NONE, sent.event(), Asked.LET_IN, sent.key());
+                run = runningUnder(handle, key.current());
+            }
             if (run != null) {
                 run.confirmActivateSucceed();
             }
@@ -7416,6 +7829,8 @@ public class AbilitySystemComponent extends ESComponent
         if (key > 0) {
             PredictionKeyDelegates.broadcastRejectedDelegate(key);
         }
+        // ours (doc 57): a press that waited for a window, refused where it was held — it waits here no longer
+        answeredSent(handle, key);
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return;
@@ -7591,8 +8006,20 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** Unreal's {@code ServerCancelAbility} — no window, as in Unreal. */
+    /**
+     * Unreal's {@code ServerCancelAbility} — no window, as in Unreal. Ours (doc 57): a request not answered yet under
+     * that key is what the client let go of instead ({@link #letGo}), and is let go here — answered, as it was not yet.
+     */
     public void serverCancelAbility(int handle, PredictionKey activationKey) {
+        if (activationKey.isValidKey()) {
+            for (ClientRequest request : clientRequests) {
+                if (request.handle() == handle && request.key().current() == activationKey.current()) {
+                    clientRequests.remove(request);
+                    refuseClientRequest(request);
+                    return;
+                }
+            }
+        }
         AbilitySpec spec = ability(handle);
         if (spec == null || spec.def().settings().net().securityPolicy().refusesClientTermination()) {
             return;
@@ -8381,6 +8808,9 @@ public class AbilitySystemComponent extends ESComponent
                 .server(SERVER_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.NBT),
                         (self, args, call) -> self.serverTryActivateAbility((Integer) args[0], (Boolean) args[1],
                                 key(args[2], false), self.eventArg(args[3])))
+                .server(SERVER_WAIT_TO_ACTIVATE, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.NBT),
+                        (self, args, call) -> self.serverWaitToActivateAbility((Integer) args[0], key(args[1], false),
+                                self.eventArg(args[2])))
                 .client(CLIENT_TRY_ACTIVATE, RpcArgs.of(RpcArgTypes.INT),
                         (self, args, call) -> self.clientTryActivateAbility((Integer) args[0]))
                 .client(CLIENT_ACTIVATE_SUCCEED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.NBT),

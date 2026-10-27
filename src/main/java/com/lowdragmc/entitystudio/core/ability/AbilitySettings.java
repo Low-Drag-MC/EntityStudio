@@ -44,9 +44,10 @@ import org.jetbrains.annotations.Nullable;
  * @param targetRequirements     what its target must and must not have held, by its {@code targetTags}
  * @param bufferSeconds          ours: how long a start refused because what it would cancel is outside the windows that
  *                               let it ({@link InterruptWindows}) waits for one to open, then starts — 0 refuses it
- *                               outright. Only that refusal waits: one for a cooldown, a cost or a tag is final. The
- *                               press of the player who made it waits on their own client, which predicts the start
- *                               when it comes; a newer press that waits too replaces it
+ *                               outright. Only that refusal waits: one for a cooldown, a cost or a tag is final. A
+ *                               player's press waits on both sides: their client sends it at once, the server holds it
+ *                               and each starts it as its own play reaches the window (the client predicting it); a
+ *                               newer press that waits too replaces it
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
