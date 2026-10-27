@@ -456,6 +456,10 @@ public class ClientCommands {
                         + "Moves ability set; everything of it is in the " + built.folder() + " folder of each "
                         + "resource panel, its tags with what each means in "
                         + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Tags. "
+                        + "Struck by anything, your camera does not tilt — the hurt sound plays as ever: "
+                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Feel, the first "
+                        + "attribute set of its ability system, sets "
+                        + com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SHAKE.attribute() + " to 0. "
                         + "⚠️ The mouse is the blade's behind the shoulder: mining, placing and using items come "
                         + "back in first person";
             } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {

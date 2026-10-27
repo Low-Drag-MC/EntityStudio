@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution;
 import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -355,6 +356,47 @@ public class VanillaRulesGameTest {
         f.body().hurt(f.body().level().damageSources().mobAttack(f.attacker), 3f);
 
         assertEq(helper, "both threes landed", 6f, before - f.health(), EPS);
+        helper.succeed();
+    }
+
+    // ---- how being struck looks and sounds ---------------------------------------------------
+
+    /**
+     * ⭐ <b>The hurt tilt and the hurt sound are the struck body's to say</b> — whatever struck it: Minecraft's whole for a
+     * body with no ability system, as its dials say for one with: the tilt at nothing, the sound at a half. What the
+     * client's camera and the damage event's sound are scaled by (GameRendererMixin, LivingEntityMixin).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theHurtTiltAndSoundAreTheStruckBodysToSay(GameTestHelper helper) {
+        Fixture f = body(helper);
+        assertEq(helper, "a body with no ability system: Minecraft's tilt", 1f,
+                VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SHAKE), 0f);
+        assertEq(helper, "and its sound", 1f, VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SOUND), 0f);
+        assertEq(helper, "untouched dials: Minecraft's", 1f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SHAKE),
+                0f);
+        f.dial(VanillaRule.HURT_SHAKE, 0f);
+        f.dial(VanillaRule.HURT_SOUND, 0.5f);
+        assertEq(helper, "⭐ the tilt at nothing", 0f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SHAKE), 0f);
+        assertEq(helper, "⭐ the sound at a half", 0.5f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND), 0f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The snow sword's wearer is struck without the tilt, and with the sound</b> (the user, 10-27): its own set, granted
+     * before the rules', gives the tilt at nothing and leaves the sound alone.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSnowSwordsWearerIsStruckWithoutTheTiltAndWithTheSound(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.attributes.AttributeContainer attributes =
+                new com.lowdragmc.entitystudio.core.attributes.AttributeContainer();
+        // in the order its ability system grants them (SnowSwordExample.buildPrefab): its own first
+        attributes.grant(com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.feel().toDef("estest:feel"));
+        attributes.grant(com.lowdragmc.entitystudio.core.attributes.AttributeSets.get(
+                com.lowdragmc.entitystudio.core.attributes.AttributeSets.VANILLA));
+        assertEq(helper, "⭐ no hurt tilt", 0f, attributes.current(VanillaRule.HURT_SHAKE.attribute()), 0f);
+        assertEq(helper, "⭐ the hurt sound as it is", 1f, attributes.current(VanillaRule.HURT_SOUND.attribute()), 0f);
         helper.succeed();
     }
 

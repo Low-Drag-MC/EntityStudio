@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
@@ -46,6 +48,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
@@ -57,6 +60,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -508,7 +512,8 @@ public final class SnowSwordExample {
         String marksRef = write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.MARKS,
                 TargetHealthBars.marksScript(barRef));
 
-        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef, marksRef);
+        String feelRef = write(AttributeSetResource.INSTANCE, folder, prefix + "Feel", feel());
+        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, feelRef, input, guardRef, marksRef);
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
@@ -1408,8 +1413,23 @@ public final class SnowSwordExample {
         joint.addChild(blade);
     }
 
+    /**
+     * <b>How being struck feels to whoever wears it</b> — a set of its own, first, so that what it gives wins over the
+     * rules' own defaults: no hurt tilt of the camera ({@link VanillaRule#HURT_SHAKE} 0) for any blow — a zombie's, an
+     * arrow, a fall, hers — and the hurt sound as it is (the user, 10-27: 受击音效可以保留，但是屏幕效果可以屏蔽).
+     */
+    public static AttributeSetDocument feel() {
+        AttributeSetDocument set = new AttributeSetDocument();
+        AttributeSetDocument.Row shake = new AttributeSetDocument.Row();
+        shake.id = VanillaRule.HURT_SHAKE.attribute();
+        shake.base.value = 0f;
+        shake.min = "0";
+        set.rows().add(shake);
+        return set;
+    }
+
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        SnowSwordInput.Built input, String guardRef, String marksRef) {
+                                        String feelRef, SnowSwordInput.Built input, String guardRef, String marksRef) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -1432,6 +1452,7 @@ public final class SnowSwordExample {
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(List.of(setRef));
+        abilities.setAttributeSets(List.of(feelRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         root.addComponent(abilities);
         // what each move is aimed at as it plays — the warp targets its windows bend toward (ComboGraphs.aim)
         root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());

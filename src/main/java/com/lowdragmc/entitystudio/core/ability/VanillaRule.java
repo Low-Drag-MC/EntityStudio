@@ -74,6 +74,16 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     public static final VanillaRule CLEAR_ON_DEATH =
             new VanillaRule("es:clear_on_death", "es:clear_on_death", 0f, 0f, 1f);
 
+    /**
+     * How much of Minecraft's hurt tilt this body's camera shows as it is struck — by anything, a zombie's blow or a
+     * fall as much as one of ours ({@code GameRenderer.bobHurt}, scaled on top of the player's own Damage Tilt option);
+     * read on the client of whoever looks through the body. Above 1 tilts harder. An attacker that wants a blow to shake
+     * regardless moves it with an effect on the target for a while, as any rule is moved.
+     */
+    public static final VanillaRule HURT_SHAKE = fraction("es:vanilla.hurt_shake", "es:vanilla_hurt_shake");
+    /** How loud the sound this body makes as it is struck is ({@code LivingEntity.handleDamageEvent}), on every client. */
+    public static final VanillaRule HURT_SOUND = fraction("es:vanilla.hurt_sound", "es:vanilla_hurt_sound");
+
     /** The set every body granted these carries. */
     public static final String SET = "es:vanilla";
 
@@ -81,7 +91,7 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
 
     static {
         for (VanillaRule rule : List.of(ARMOR, PROTECTION, RESISTANCE, ABSORPTION, SHIELD, KNOCKBACK,
-                FALL_DAMAGE, HEALING, DAMAGE_TAKEN, HURT_COOLDOWN, CLEAR_ON_DEATH)) {
+                FALL_DAMAGE, HEALING, DAMAGE_TAKEN, HURT_COOLDOWN, CLEAR_ON_DEATH, HURT_SHAKE, HURT_SOUND)) {
             define(rule);
         }
     }

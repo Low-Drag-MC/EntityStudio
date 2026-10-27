@@ -58,6 +58,17 @@ public final class VanillaDamageBridge {
     }
 
     /**
+     * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
+     * body with none. What the client's hurt tilt and hurt sound are scaled by ({@link VanillaRule#HURT_SHAKE},
+     * {@link VanillaRule#HURT_SOUND}).
+     */
+    public static float factor(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity body,
+                               VanillaRule rule) {
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        return system == null ? rule.defaultValue() : Math.max(0f, system.vanillaFactor(rule));
+    }
+
+    /**
      * Tells the receiving body's graphs before it happens, and lets them refuse or change it.
      *
      * <p>A separate handler from {@link #onIncomingDamage}, at NORMAL priority, so the refusal is decided before the LOW

@@ -177,6 +177,16 @@ public class SnowSwordScenario implements UIScenario {
                 return system != null && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_INPUT).size() == 1
                         && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_HELD_INPUT).size() == 1;
             });
+            // ⭐ struck, its camera does not tilt and the sound plays (the user, 10-27) — on the client that draws it
+            g.check("⭐ struck, its camera does not tilt, and it sounds as it is", ctx -> {
+                var self = ctx.mc().player;
+                float tilt = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(self,
+                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SHAKE);
+                float sound = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(self,
+                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+                ctx.log("its hurt tilt " + tilt + ", its hurt sound " + sound);
+                return tilt == 0f && sound == 1f;
+            });
             g.timeoutMs(20_000).waitUntil("standing", ctx -> SnowSwordExample.IDLE.equals(activeState(ctx)));
             g.step("write down what its client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",
                     blueprint(ctx), clientSystem(ctx))));

@@ -31,6 +31,7 @@
     "client.CameraMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererMixin",
+    "client.GameRendererMixin",
     "client.KeyboardHandlerMixin",
     "client.LocalPlayerMixin",
     "client.MouseHandlerAccessor",

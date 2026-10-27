@@ -53,6 +53,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
 
+    /**
+     * The sound a struck body makes, as loud as its {@link com.lowdragmc.entitystudio.core.ability.VanillaRule#HURT_SOUND}
+     * says — Minecraft plays it on each client as the damage event arrives, whatever struck it.
+     */
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "handleDamageEvent",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;playSound(Lnet/minecraft/sounds/SoundEvent;FF)V"),
+            index = 1)
+    private float entitystudio$hurtSoundAsTheBodySays(float volume) {
+        return volume * com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor((LivingEntity) (Object) this,
+                com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
+    }
+
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
     private void entitystudio$suppressVanillaIntegrator(Vec3 travelVector, CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
