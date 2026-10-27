@@ -212,6 +212,7 @@ public class SnowSwordScenario implements UIScenario {
         sideBlows(s);
         block(s);
         struck(s);
+        noJumpingMidSwing(s);
         walkOutOfTheRecovery(s);
 
         // ⚠️⚠️ Leave the client as it was found: the scenarios after this one in the same run start from it
@@ -1897,6 +1898,33 @@ public class SnowSwordScenario implements UIScenario {
         s.server("the world back as it was, and it healed", sc -> {
             worldBack(sc);
             sc.player().setHealth(sc.player().getMaxHealth());
+        });
+    }
+
+    /**
+     * ⭐ <b>"攻击的时候不可以一边打一边跳"</b> (the user, 2026-10-27): space held through a swing's committed part leaves the
+     * body on the ground — its montage's Input Lock Window takes the jump out of what the player's client asks — and
+     * held on past it, still no jump until it is let go of and pressed again.
+     */
+    private static void noJumpingMidSwing(ScenarioBuilder s) {
+        s.group("space held through a swing does not jump", g -> {
+            tap(g, "tap", LIGHT);
+            watch(g, "the swing is under way", ctx -> position(ctx, "Light1") > 0.1f);
+            g.step("hold space", ctx -> {
+                ctx.put(SWITCH + "jump.floor", ctx.mc().player.getY());
+                HeldKeys.jump(ctx.mc().player);
+            });
+            g.timeoutMs(5_000).waitUntil("past its committed part", ctx -> {
+                double floor = ctx.<Double>get(SWITCH + "jump.floor");
+                if (ctx.mc().player.getY() > floor + 0.2) {
+                    ctx.put(SWITCH + "jump.rose", true);
+                }
+                float at = position(ctx, "Light1");
+                return at < 0f || at > SnowSwordMoves.MOVES.get(0).committedUntil() + 0.2f;
+            });
+            g.check("⭐ it never left the ground", ctx -> ctx.get(SWITCH + "jump.rose") == null);
+            g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(5_000).waitUntil("the swing over", ctx -> position(ctx, "Light1") < 0f);
         });
     }
 

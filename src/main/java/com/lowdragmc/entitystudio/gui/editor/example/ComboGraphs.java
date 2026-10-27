@@ -27,6 +27,10 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -71,10 +75,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <p>Each character writes its own move graph out of these, because what a move may do besides play
  * differs (an aim, a heal, a buff); how it <b>waits its turn</b> ({@link #waitBehind}), how its
- * {@code starting} tag bridges the frame before its window opens and how moving walks out of its
- * recovery ({@link #windowAndWalkOut}), and how it gives back what it holds however it ends
- * ({@link #letGo}) are the same mechanism for every one of them — see {@code AresMoves}, "Who waits
- * for whom", for why each piece is the shape it is.
+ * {@code starting} tag bridges the frame before its window opens ({@link #windowOpens}), and how it gives back what
+ * it holds however it ends ({@link #letGo}) are the same mechanism for every one of them — see {@code AresMoves},
+ * "Who waits for whom", for why each piece is the shape it is. What its montage holds the body to — no jumping
+ * while it swings, moving walks out of its recovery — is the montage's own Input Lock Window ({@link #lockWindow}).
  */
 final class ComboGraphs {
 
@@ -163,6 +167,28 @@ final class ComboGraphs {
 
     static NotifyEvent tagWindow(float start, float length, String tag, int track) {
         return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new TagWindowNotify(GameplayTag.of(tag)));
+    }
+
+    /** A Combo Window: the next stage, which requires {@code tag}, may start over it. */
+    static NotifyEvent comboWindow(float start, float length, String tag, int track) {
+        return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new ComboWindowNotify(GameplayTag.of(tag)));
+    }
+
+    /**
+     * <b>A move's Input Lock Window</b>, over its committed part — {@code start} to {@code end}: {@code fields} held
+     * back while it swings ("攻击的时候不可以一边打一边跳"), on the bodies {@code steeredBy} says, and once it has passed,
+     * moving ends the move — walking out of the tail of the swing (Move Ends It After), which every move's script
+     * used to listen for itself.
+     *
+     * <p>⚠️ <b>Not the walk</b>, in these characters: a move's root motion already overrides it, and the push under a
+     * swing is what steers it with the camera ({@code orientRotationToMovement} off) and what a move waiting its turn
+     * aims along as it starts ({@link #aim}) — taken out of the request, the move that was waiting aimed straight
+     * ahead.
+     */
+    static NotifyEvent lockWindow(float start, float end, int track, List<MoveInputField> fields,
+                                  SteeredBy steeredBy) {
+        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track,
+                new InputLockWindowNotify(fields, true).setSteeredBy(steeredBy));
     }
 
     /** Ids 1..n in list order — unique within the montage, which is all a notify's id promises. */
@@ -273,26 +299,18 @@ final class ComboGraphs {
     }
 
     /**
-     * <b>Its window, and walking out of what follows it</b> — off {@code from}'s {@code pin}, beside the
-     * play:
+     * <b>Its window opening lets the {@code starting} tag go</b> — off {@code from}'s {@code pin}, beside the play:
      *
      * <pre>
      * Wait Tag Added(window, once) ─► Remove Loose Tag(starting) ─► starting = false
-     *   ─► Wait Tag Removed(window, once) ─► Wait Gameplay Event(move event, once)
-     *   ─► Branch(its montage playing) ─► End Ability
      * </pre>
      *
-     * Its window opening is what the {@code starting} tag was holding the place of; and once the window
-     * has closed, the player asking to move ends the move — walking out of the tail of a swing. The event
-     * comes every frame the move keys are held.
-     *
-     * <p>⚠️ Armed only once the window has <b>opened and closed</b>. Asking "playing and not committed"
-     * instead is true for the one frame between the play and its first step, when the window has not
-     * opened yet — and a dodge is pressed with a direction held, so it ended itself on that frame, every
-     * time.
+     * Its window opening is what the {@code starting} tag was holding the place of. Walking out of what follows the
+     * window is not here any more: the montage's Input Lock Window says it ({@link #lockWindow}, Move Ends It After),
+     * for every move alike, with no script.
      */
-    static void windowAndWalkOut(CustomGraphModelImpl model, NodeModel from, String pin, String window,
-                                 String starting, String moveEvent, String montageRef, float x, float y) {
+    static void windowOpens(CustomGraphModelImpl model, NodeModel from, String pin, String window,
+                            String starting, float x, float y) {
         NodeModel opened = addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd",
                 new Vector2f(x, y));
         setInputConstant(opened, "tag", window);
@@ -300,24 +318,7 @@ final class ComboGraphs {
         wire(model, from, pin, opened, "trigger");
         NodeModel handed = looseTag(model, false, starting, x + 240, y);
         wire(model, opened, "added", handed, "trigger");
-        NodeModel unmark = setFlag(model, handed, STARTING_VAR, false, x + 480, y);
-
-        NodeModel spent = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
-                new Vector2f(x + 720, y));
-        setInputConstant(spent, "tag", window);
-        setInputConstant(spent, "onlyTriggerOnce", true);
-        wire(model, unmark, "next", spent, "trigger");
-        NodeModel asked = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent",
-                new Vector2f(x + 960, y));
-        setInputConstant(asked, "eventTag", moveEvent);
-        setInputConstant(asked, "onlyTriggerOnce", true);
-        wire(model, spent, "removed", asked, "trigger");
-        NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montageRef, x + 960, y + 180);
-        NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(x + 1200, y));
-        wire(model, asked, "eventReceived", walkOut, "in");
-        wire(model, playing, MemberNodes.RESULT, walkOut, "cond");
-        wire(model, walkOut, "trueExec", endAbility(model,
-                new Vector2f(x + 1440, y)), "trigger");
+        setFlag(model, handed, STARTING_VAR, false, x + 480, y);
     }
 
     /**
@@ -414,9 +415,10 @@ final class ComboGraphs {
      *   └─► Wait Gameplay Event(walk out, every one) ─► Branch(in its end) ─► End Ability — its montage with it
      *   Play Montage And Wait … On Blend Out ─► End Ability
      * </pre>
-     * Walking out is a move's walk out of its recovery ({@link #windowAndWalkOut}): the event is the client's, the
-     * client ends the ability, the server ends its copy when it hears — and the montage, stopped when the ability ends,
-     * stops on both. The key pressed again while it lowers raises it again from {@code raiseSection}, its opening and
+     * Walking out is the move keys' event, which the client sends: the client ends the ability, the server ends its
+     * copy when it hears — and the montage, stopped when the ability ends, stops on both. (A move walks out of its
+     * recovery by its montage's Input Lock Window instead — {@link #lockWindow}; the lowering is a section of a
+     * looping montage, which a window that must be passed in full cannot follow.) The key pressed again while it lowers raises it again from {@code raiseSection}, its opening and
      * the parry in it, inside the same run: the press reaches a running spec as Unreal's does, and on the server too.
      * Without a {@code raiseSection} a press there reaches nothing — for a block another ability's press raises. Over
      * as the lowering blends itself out: from then a press starts a new block. A separate ability gated on a

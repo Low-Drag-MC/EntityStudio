@@ -119,12 +119,6 @@ public final class AresMoves {
     public static final String SKILL_HOLD = "event.ares.skill.hold";
     /** The dodge — its magnitude is which way: see {@link #DODGE_SECTIONS}. */
     public static final String DODGE = "event.ares.dodge";
-    /**
-     * <b>The player is asking to move</b> — sent every frame the move keys are held, and heard by a
-     * move in its recovery, which ends itself: walking out of the tail of a swing.
-     */
-    public static final String MOVE = "event.ares.move";
-
     // ---- the tags ----
 
     /** Held by every move while it runs — waiting or playing. */
@@ -552,6 +546,12 @@ public final class AresMoves {
      * 45 at first, too quick (the user, 10-27: 大激光追踪真的太快了…再慢一点).
      */
     public static final float LASER_TRACK_RATE = 25f;
+    /**
+     * How fast the camera sweeps her big laser for whoever wears her, degrees a second — the Turn Window over the same
+     * stretch as {@link Track}, for a player's body only (the user, 2026-10-27: 放 laser 的时候鼠标转就直接控制角色转向;
+     * 45 is doc 57's example).
+     */
+    public static final float LASER_STEER_RATE = 45f;
 
     /**
      * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
@@ -879,7 +879,6 @@ public final class AresMoves {
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(ULTIMATE_AT, "The ultimate, at the point its target data ends at: no circle, nobody aiming it");
-        row.accept(MOVE, "The player asks to move, every frame the move keys are held");
         row.accept(BLOCKED_EVENT, "Her block took a blow: the block plays its hit");
         row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");
         row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");

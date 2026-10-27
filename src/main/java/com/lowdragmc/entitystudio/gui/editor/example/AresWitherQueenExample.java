@@ -84,8 +84,11 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
+import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
@@ -346,13 +349,25 @@ public final class AresWitherQueenExample {
 
     // ---- the montages ----
 
-    /** The committed windows' track, the chain windows' and the blows' — a track each, because they overlap. */
+    /**
+     * The committed windows' track, the chain windows', the blows' and the input lock's — a track each, because they
+     * overlap.
+     */
     static final int COMMITTED_TRACK = 0;
     static final int CHAIN_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
-    /** Those three by name, so the timeline says which is which. */
+    static final int LOCK_TRACK = 3;
+    /** Those four by name, so the timeline says which is which. */
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
+            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Lock")};
+    /**
+     * What her committed parts hold back — a move's, the dodge's travel, a parry's swing, a stagger: jumping. Not
+     * crouching — a crouch held is how several of her moves are asked for ({@link AresMoves#CROUCH_ATTACK_HOLD}) — and
+     * not the walk (see {@code ComboGraphs.lockWindow}). For whoever wears her only: the boss's brain decides where
+     * she goes and when a move is over ({@link SteeredBy#PLAYER}).
+     */
+    static final List<com.lowdragmc.entitystudio.core.movement.MoveInputField> LOCKED_WHILE_SWINGING = List.of(
+            com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP);
     /**
      * And the two a move has only when there is something on them: its FX, and what its ability answers.
      * The FX track is named as the author named it on six of them in the editor.
@@ -432,6 +447,8 @@ public final class AresWitherQueenExample {
     public static final String TURN_TRACK = "Turn";
     /** The track a move that turns after its target as it plays has its window on (her big laser's). */
     public static final String TRACK_TRACK = "Track";
+    /** And the one its window for whoever wears her is on: the camera steering her as it plays. */
+    public static final String STEER_TRACK = "Steer";
     /** The vortex's own script, by asset suffix — see {@link #vortexScript}. */
     public static final String VORTEX = "Vortex";
 
@@ -1124,7 +1141,7 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, one clip, its windows</b> — committed, chain and attack, a track each; see
+     * <b>One move, one clip, its windows</b> — committed, chain, attack and the input lock, a track each; see
      * {@link AresMoves} for what the windows mean and where their times come from.
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
@@ -1132,11 +1149,14 @@ public final class AresWitherQueenExample {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = SourceClips.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
-        notifies.add(tagWindow(0f, Math.min(move.committedUntil(), duration), move.committedTag(),
-                COMMITTED_TRACK));
+        float committed = Math.min(move.committedUntil(), duration);
+        notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
+        // no jumping while it swings; moving walks out of what follows — for whoever wears her
+        notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
         if (move.chainTag() != null) {
             float until = move.chainUntil() < 0f ? duration : Math.min(duration, move.chainUntil());
-            notifies.add(tagWindow(move.chainFrom(), until - move.chainFrom(), move.chainTag(), CHAIN_TRACK));
+            notifies.add(ComboGraphs.comboWindow(move.chainFrom(), until - move.chainFrom(), move.chainTag(),
+                    CHAIN_TRACK));
         }
         for (AresMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef,
@@ -1182,6 +1202,9 @@ public final class AresWitherQueenExample {
             // named apart from an aimed move's Turn: a move with both would show two tracks of one name
             tracks.add(new NotifyTrack(TRACK_TRACK));
             notifies.add(trackWindow(move.track(), duration, trackTrack));
+            int steerTrack = tracks.size();
+            tracks.add(new NotifyTrack(STEER_TRACK));
+            notifies.add(steerWindow(move.track(), duration, steerTrack));
         }
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
@@ -1242,6 +1265,20 @@ public final class AresWitherQueenExample {
         window.setRotationType(com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING);
         window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
         window.setWarpMaxRotationRate(track.rate());
+        float from = Math.min(track.from(), duration);
+        return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(track.to(), duration) - from), notifyTrack,
+                window);
+    }
+
+    /**
+     * <b>The same stretch, for whoever wears her</b>: a Turn Window that turns her after the camera — the mouse sweeps
+     * the beam with no key held (the user, 2026-10-27: 放 laser 的时候鼠标转就直接控制角色转向) — at
+     * {@link AresMoves#LASER_STEER_RATE}. A player's body only ({@link SteeredBy#PLAYER}): the boss's brain looks at her
+     * target, and her Track window above already turns her after it.
+     */
+    private static NotifyEvent steerWindow(AresMoves.Track track, float duration, int notifyTrack) {
+        TurnWindowNotify window = new TurnWindowNotify(TurnMode.CONTROL_ROTATION, AresMoves.LASER_STEER_RATE)
+                .setSteeredBy(SteeredBy.PLAYER);
         float from = Math.min(track.from(), duration);
         return NotifyEvent.state(0, from, Math.max(0.05f, Math.min(track.to(), duration) - from), notifyTrack,
                 window);
@@ -1314,7 +1351,8 @@ public final class AresWitherQueenExample {
 
     /**
      * Four sections, one per direction, in {@link AresMoves#DODGE_SECTIONS}'s order; each committed
-     * until its travel is spent, so the rest — the body standing back up — can be walked out of.
+     * until its travel is spent, so the rest — the body standing back up — can be walked out of (its Input Lock
+     * Window, Move Ends It After).
      */
     private static String writeDodgeMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -1329,15 +1367,18 @@ public final class AresWitherQueenExample {
             segments.add(new MontageSegment(ref, at, duration));
             sections.add(new MontageSection(section, at));
             // one track is enough here: the sections follow one another, and so do their windows
-            notifies.add(tagWindow(at, Math.min(AresMoves.DODGE_COMMITTED_UNTIL.get(i), duration),
-                    AresMoves.DODGE_TRAVEL, COMMITTED_TRACK));
+            float travel = Math.min(AresMoves.DODGE_COMMITTED_UNTIL.get(i), duration);
+            notifies.add(tagWindow(at, travel, AresMoves.DODGE_TRAVEL, COMMITTED_TRACK));
+            // and moving walks out of the rest — one a section, as only one of them plays
+            notifies.add(ComboGraphs.lockWindow(at, at + travel, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
             at += duration;
         }
         Montage montage = new Montage(prefix + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(DODGE_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f, true, "", 0, numbered(notifies),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
         return write(MontageResource.INSTANCE, folder, prefix + DODGE, montage);
     }
 
@@ -1360,13 +1401,16 @@ public final class AresWitherQueenExample {
             sections.add(new MontageSection(section, at));
             notifies.add(tagWindow(at, duration, AresMoves.PARRY_SWING, COMMITTED_TRACK));
             notifies.add(tagWindow(at, duration, AresMoves.PARRY, CHAIN_TRACK));
+            // no jumping out of it; the whole swing is committed, so there is no tail to walk out of
+            notifies.add(ComboGraphs.lockWindow(at, at + duration, LOCK_TRACK, LOCKED_WHILE_SWINGING,
+                    SteeredBy.PLAYER));
             at += duration;
         }
         Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(PARRY_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies));
+                -1f, true, "", 0, numbered(notifies), MOVE_TRACKS);
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
@@ -1429,7 +1473,11 @@ public final class AresWitherQueenExample {
                 new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0,
-                numbered(List.of(tagWindow(0f, Math.min(committed, duration), window, COMMITTED_TRACK))));
+                numbered(List.of(tagWindow(0f, Math.min(committed, duration), window, COMMITTED_TRACK),
+                        // and moving walks out of the recovery, as out of a move's
+                        ComboGraphs.lockWindow(0f, Math.min(committed, duration), 1, LOCKED_WHILE_SWINGING,
+                                SteeredBy.PLAYER))),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
     }
 
@@ -1592,7 +1640,7 @@ public final class AresWitherQueenExample {
      *
      * @param turn   how it waits its turn — see {@link Turn}
      * @param window the tag of its committed window — the one whose opening lets its {@code starting}
-     *               tag go and whose closing lets moving walk out of the recovery
+     *               tag go (walking out of the recovery is its montage's Input Lock Window)
      * @param dodge  whether the section comes from the triggering event's magnitude
      * @param mix    how its root motion takes the body, and whether the camera and the keys may still
      *               turn her while it plays — on its play; {@link AresMoves.Move#turning} for a move
@@ -1716,9 +1764,8 @@ public final class AresWitherQueenExample {
             wire(model, healing, "trueExec", healed[0], "trigger");
         }
 
-        // its window opening lets the starting tag go, and once it has closed moving walks out of the recovery
-        ComboGraphs.windowAndWalkOut(model, fork, PortIds.out(2), window, turn.starting(), AresMoves.MOVE, montageRef,
-                480, 600);
+        // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
+        ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
         int marked = turn.waits() ? 1 : 0;
         int aimedEnds = aiming == null ? 0 : 1;

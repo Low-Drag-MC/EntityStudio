@@ -1169,6 +1169,39 @@ public class AresWitherQueenScenario implements UIScenario {
                             - (side == ctx.<Recorder>get(CLIENT) ? HITCH_MS / 1000f : 0f),
                             "no earlier than 5.6, less the hitch on the player's copy"));
         });
+        // ⭐ the user, 2026-10-27: 放 laser 的时候鼠标转就直接控制角色转向 — her big laser's Turn Window for whoever wears
+        // her: the camera alone, no key held, turns her after it, at its rate and not round at once (doc 57 §4.1)
+        s.group("the camera alone steers her big laser, at its rate", g -> {
+            startRecording(g);
+            g.step("hold shift", ctx -> Modifier.CROUCH.hold(true));
+            hold(g, "hold", ATTACK);
+            watch(g, "the big laser plays", ctx -> position(ctx, "BigLaser") > 0.5f
+                    && serverPosition(ctx, "BigLaser") > 0.5f);
+            g.step("let go of shift; note her facing and turn the camera a quarter, no key held", ctx -> {
+                Modifier.CROUCH.hold(false);
+                ctx.put(FACING_BEFORE, facings(ctx));
+                ctx.put(PRESSED_AT, System.nanoTime());
+                ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 90f);
+                ctx.mc().player.yRotO = ctx.mc().player.getYRot();
+            });
+            // ⚠️ a wait of its own: settleMs is the pause AFTER the step it is put on, and on the check it ran at once
+            g.timeoutMs(5_000).waitUntil("a second of the laser", ctx ->
+                    (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L >= 1000);
+            g.check("⭐ she turned after it, on both sides, about "
+                    + (int) AresMoves.LASER_STEER_RATE + "° a second — not round at once", ctx -> {
+                float[] before = ctx.get(FACING_BEFORE);
+                float[] after = facings(ctx);
+                boolean ok = true;
+                for (int side = 0; side < 2; side++) {
+                    float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                    ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° in a second of the laser");
+                    ok &= turned > AresMoves.LASER_STEER_RATE * 0.5f && turned < AresMoves.LASER_STEER_RATE * 1.6f;
+                }
+                return ok;
+            });
+            g.timeoutMs(10_000).waitUntil("the laser over", ctx -> position(ctx, "BigLaser") < 0f);
+            settle(g);
+        });
     }
 
     /** How long the big laser's hitch freezes the client for. */

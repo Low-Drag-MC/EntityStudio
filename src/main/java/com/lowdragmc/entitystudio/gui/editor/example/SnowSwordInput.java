@@ -179,7 +179,8 @@ public final class SnowSwordInput {
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
-        // every frame the keys are held: a move in its recovery hears it and ends
+        // every frame the keys are held: the block, lowering, hears it and ends (a move's recovery is walked out of by
+        // its montage's Input Lock Window)
         wire(model, setMove, "next", sendEvent(model, SnowSwordMoves.MOVE, 640, 0), "trigger");
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);

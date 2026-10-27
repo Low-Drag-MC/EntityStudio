@@ -85,8 +85,9 @@ public final class SnowSwordMoves {
     /** The back side button, held: the special. */
     public static final String SPECIAL = "event.snow.special";
     /**
-     * <b>The player is asking to move</b> — sent every frame the move keys are held, and heard by a move in
-     * its recovery, which ends itself: walking out of the tail of a swing; and by the block as it is lowered.
+     * <b>The player is asking to move</b> — sent every frame the move keys are held, and heard by the block as it is
+     * lowered, which ends itself. A move walks out of its recovery by its montage's Input Lock Window instead
+     * ({@code ComboGraphs.lockWindow}), whoever asks it to move.
      */
     public static final String MOVE = "event.snow.move";
 

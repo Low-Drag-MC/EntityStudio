@@ -258,7 +258,7 @@ public final class AresWitherQueenInput {
 
     /**
      * <pre>
-     * [Move] Triggered   ─► Set Movement Input(Move) ─► Send Gameplay Event(event.ares.move)
+     * [Move] Triggered   ─► Set Movement Input(Move)                     (a move's Input Lock Window walks out of it)
      * [Jump] Triggered   ─► Set Movement Input(Jump)
      * [Sprint] Triggered ─► Set Movement Input(Sprint)
      * [Look] Triggered   ─► Add Control Rotation
@@ -288,8 +288,8 @@ public final class AresWitherQueenInput {
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
-        // every frame the keys are held: a move in its recovery hears it and ends
-        wire(model, setMove, "next", ComboGraphs.sendEvent(model, AresMoves.MOVE, 640, 0), "trigger");
+        // ⚠️ no event for a move in its recovery to hear any more: its montage's Input Lock Window ends it on the walk
+        // itself (ComboGraphs.lockWindow), whoever asks the body to move
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
         InputExample.inputEvent(model, BuiltinInputs.SPRINT, 320, CharacterIntentBlock.SPRINT);

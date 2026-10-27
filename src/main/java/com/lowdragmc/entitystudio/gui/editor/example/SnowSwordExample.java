@@ -84,6 +84,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -299,15 +300,24 @@ public final class SnowSwordExample {
     // ---- the montages ----
 
     /**
-     * The committed windows' track, the chain windows', the blows', and the next-press windows' — a track each, because
-     * they overlap.
+     * The committed windows' track, the chain windows', the blows', the next-press windows' and the input lock's — a
+     * track each, because they overlap.
      */
     static final int COMMITTED_TRACK = 0;
     static final int CHAIN_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
     static final int NEXT_TRACK = 3;
+    static final int LOCK_TRACK = 4;
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Next")};
+            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Next"),
+            new NotifyTrack("Lock")};
+    /**
+     * What a move's committed part holds back: jumping and crouching (the user, 2026-10-27: 攻击的时候不可以一边打一边跳).
+     * Not the walk — see {@code ComboGraphs.lockWindow}.
+     */
+    static final List<com.lowdragmc.entitystudio.core.movement.MoveInputField> LOCKED_WHILE_SWINGING = List.of(
+            com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.JUMP,
+            com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.CROUCH);
     /** And the one a move has when it readies the slash ({@link SnowSwordMoves.Move#readyWindow}). */
     public static final String READY_TRACK = "Ready";
     /** The aim windows' tracks: a thing locked onto, carried to and faced; the way a key asked — see {@link #aimWindow}. */
@@ -892,9 +902,9 @@ public final class SnowSwordExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, its clips, its windows</b> — committed, chain and attack a track each, and the slash's readiness
-     * on a fourth when it has one; see {@link SnowSwordMoves} for what the windows mean and where their times come
-     * from. Each clip is played up to where it stops ({@link SnowSwordMoves.Move#ends}), one after another.
+     * <b>One move, its clips, its windows</b> — committed, chain, attack, next and the input lock a track each, the
+     * slash's readiness and the aim windows on more when it has them; see {@link SnowSwordMoves} for what the windows
+     * mean and where their times come from. Each clip is played up to where it stops ({@link SnowSwordMoves.Move#ends}), one after another.
      */
     private static String writeMoveMontage(String prefix, String folder, SnowSwordMoves.Move move,
                                            SourceClips clips, String damageRef) {
@@ -913,16 +923,21 @@ public final class SnowSwordExample {
         }
         float length = at;
         List<NotifyEvent> notifies = new ArrayList<>();
-        notifies.add(tagWindow(0f, Math.min(move.committedUntil(), length), move.committedTag(), COMMITTED_TRACK));
+        float committed = Math.min(move.committedUntil(), length);
+        notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
+        // no jumping or crouching while it swings; moving walks out of what follows (the user, 2026-10-27:
+        // 攻击的时候不可以一边打一边跳)
+        notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
         if (move.chainTag() != null) {
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
             // in the chain from its first frame: the chain's first stage refuses it, so a press before the blade
             // lands starts nothing — not the chain over (user report, 2026-10-03: "只能连击刀第二段就没了")
             notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, until - SnowSwordMoves.CHAIN_OPEN, move.chainTag(),
                     CHAIN_TRACK));
-            // and the next stage from its last blow (SnowSwordMoves.Move.chainOpens)
+            // and the next stage from its last blow (SnowSwordMoves.Move.chainOpens): a Combo Window
             float opens = move.chainOpens();
-            notifies.add(tagWindow(opens, until - opens, SnowSwordMoves.next(move.chainTag()), NEXT_TRACK));
+            notifies.add(ComboGraphs.comboWindow(opens, until - opens, SnowSwordMoves.next(move.chainTag()),
+                    NEXT_TRACK));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
@@ -1064,15 +1079,18 @@ public final class SnowSwordExample {
             float length = Math.min(SnowSwordMoves.PARRY_ENDS.get(i), SourceClips.durationOf(ref));
             segments.add(new MontageSegment(ref, at, 0f, length, 1f, 1));
             sections.add(new MontageSection(section, at));
-            notifies.add(tagWindow(at, Math.min(SnowSwordMoves.PARRY_SLIDE, length), SnowSwordMoves.PARRY_SWING,
-                    COMMITTED_TRACK));
+            float slide = Math.min(SnowSwordMoves.PARRY_SLIDE, length);
+            notifies.add(tagWindow(at, slide, SnowSwordMoves.PARRY_SWING, COMMITTED_TRACK));
+            // and walking out of the parry once its slide is over — one a section, as only one of them plays
+            notifies.add(ComboGraphs.lockWindow(at, at + slide, 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
             at += length;
         }
         Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(REACTION_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0, numbered(notifies), new NotifyTrack[]{new NotifyTrack("Committed")});
+                -1f, true, "", 0, numbered(notifies),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
@@ -1088,7 +1106,10 @@ public final class SnowSwordExample {
                 new MontageBlend(REACTION_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0,
-                numbered(List.of(tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK))));
+                numbered(List.of(tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK),
+                        ComboGraphs.lockWindow(0f, Math.min(committed, length), 1, LOCKED_WHILE_SWINGING,
+                                SteeredBy.ANYONE))),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
     }
 
@@ -1141,7 +1162,7 @@ public final class SnowSwordExample {
      *   │     ─► Sequence ─► [hot blood: Switch Has Authority ─► Apply Gameplay Effect To Self(hot blood)]
      *   │                └─► Play Montage And Wait(section from the event, for a parry)
      *   │                      ─► On Completed / On Interrupted ─► End Ability
-     *   └─► (its window, and walking out after it — ComboGraphs.windowAndWalkOut)
+     *   └─► (its window opening lets its starting tag go — ComboGraphs.windowOpens)
      * On End ─► Sequence ─► Branch(queued) ─► Remove Loose Tag(its marker)
      *                    └► Branch(starting) ─► Remove Loose Tag(starting)
      * </pre>
@@ -1211,9 +1232,8 @@ public final class SnowSwordExample {
         wire(model, play, "onCompleted", endAbility(model, new Vector2f(4200, -120)), "trigger");
         wire(model, play, "onInterrupted", endAbility(model, new Vector2f(4200, 120)), "trigger");
 
-        // its window opening lets the starting tag go, and once it has closed moving walks out of the recovery
-        ComboGraphs.windowAndWalkOut(model, fork, PortIds.out(2), window, turn.starting(), SnowSwordMoves.MOVE,
-                montageRef, 480, 600);
+        // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
+        ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
         int marked = turn.waits() ? 1 : 0;
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
