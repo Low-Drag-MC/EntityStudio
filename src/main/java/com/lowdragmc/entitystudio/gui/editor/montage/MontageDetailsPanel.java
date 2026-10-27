@@ -26,6 +26,7 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
     public MontageDetailsPanel(MontageEditorState state) {
         this.state = state;
         addClass("es-clip-details");
+        setId("es_montage_details");
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);

@@ -20,11 +20,17 @@ final class MoveWindowHosts {
      */
     @Nullable
     static MovementComponent moverOf(@Nullable Object host) {
-        Entity entity = host instanceof Entity e ? e : null;
-        if (entity == null && host instanceof ESObject object) {
-            PrefabInstance tree = object.tree();
-            entity = tree == null ? null : tree.host();
-        }
+        Entity entity = entityOf(host);
         return entity == null ? null : ESEntityRuntime.drivingMover(entity);
+    }
+
+    /** The entity {@code host}'s tree hangs on, or null — a preview's has none. */
+    @Nullable
+    static Entity entityOf(@Nullable Object host) {
+        if (host instanceof Entity entity) {
+            return entity;
+        }
+        PrefabInstance tree = host instanceof ESObject object ? object.tree() : null;
+        return tree == null ? null : tree.host();
     }
 }

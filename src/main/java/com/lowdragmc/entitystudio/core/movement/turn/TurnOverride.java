@@ -89,7 +89,9 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
             }
             case CONTROL_ROTATION -> {
                 if (asked.has(MoveFlags.LOOK)) {
-                    Orientation.forward(asked.yaw, asked.pitch, facing);
+                    // ⚠️ the heading alone: at a pitch of ±90 the float cosine is a hair past zero the wrong way, and
+                    // the vanishing level part of a full look points backwards — straight down turned the body round
+                    Orientation.forward(asked.yaw, 0f, facing);
                     world = true;
                 }
             }
@@ -110,7 +112,11 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
         } else {
             out.orientTo(facing.x, facing.y, facing.z);
         }
-        TurnOverrideIntentBlock how = out.block(TurnOverrideIntentBlock.TYPE);
+        writeHow(out.block(TurnOverrideIntentBlock.TYPE));
+    }
+
+    /** The half the simulation needs: how fast, and whether under a clip — see {@link TurnOverrideIntentBlock}. */
+    public void writeHow(TurnOverrideIntentBlock how) {
         boolean locked = mode == TurnMode.LOCKED;
         how.rate = locked ? 0f : rate;
         // a locked body is the clip's to turn; one that follows something keeps following under the clip, as

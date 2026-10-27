@@ -220,6 +220,14 @@ public final class MoveIntent {
         return index < blocks.length ? (T) blocks[index] : null;
     }
 
+    /** Takes the slice out, so this request carries none of it — for a block whose presence is what it says. */
+    public void remove(MoveIntentBlockType<?> type) {
+        int index = type.index();
+        if (index < blocks.length) {
+            blocks[index] = null;
+        }
+    }
+
     /** Same request, different number — what redundant resends of one tick's input are. */
     public MoveIntent withSeq(int seq) {
         MoveIntent copy = copy();

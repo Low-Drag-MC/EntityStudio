@@ -63,11 +63,17 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     @Configurable(name = "es.notify.input_lock.ends_on_move", tips = "es.notify.input_lock.ends_on_move.tips")
     private boolean endsOnMove;
 
-    /** {@link #fields} resolved, kept with the text it was resolved from; replaced, never changed. */
+    @Configurable(name = "es.notify.window.steered_by", tips = "es.notify.window.steered_by.tips")
+    private SteeredBy steeredBy = SteeredBy.ANYONE;
+
+    /**
+     * {@link #fields} resolved, kept with the text it was resolved from and the registry as it stood — a block another
+     * mod registers later (its class loaded later) is found the next time; replaced, never changed.
+     */
     @Nullable
     private volatile Resolved resolved;
 
-    private record Resolved(String from, List<MoveInputField> fields) {
+    private record Resolved(String from, int generation, List<MoveInputField> fields) {
     }
 
     /** What one open window took, on what — so its end gives back exactly that. */
@@ -88,7 +94,8 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     public List<MoveInputField> fields() {
         Resolved now = resolved;
         String from = fields;
-        if (now == null || !now.from().equals(from)) {
+        int generation = MoveIntentBlocks.generation();
+        if (now == null || !now.from().equals(from) || now.generation() != generation) {
             List<MoveInputField> found = new ArrayList<>();
             for (String id : from.split(",")) {
                 MoveInputField field = id.isBlank() ? null : MoveIntentBlocks.field(id.trim());
@@ -96,7 +103,7 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
                     found.add(field);
                 }
             }
-            now = new Resolved(from, List.copyOf(found));
+            now = new Resolved(from, generation, List.copyOf(found));
             resolved = now;
         }
         return now.fields();
@@ -113,6 +120,16 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
 
     public InputLockWindowNotify setEndsOnMove(boolean endsOnMove) {
         this.endsOnMove = endsOnMove;
+        return this;
+    }
+
+    public SteeredBy steeredBy() {
+        return steeredBy;
+    }
+
+    /** Which bodies it holds — every one that plays it, or only a player's, or only one no player steers. */
+    public InputLockWindowNotify setSteeredBy(@Nullable SteeredBy steeredBy) {
+        this.steeredBy = steeredBy == null ? SteeredBy.ANYONE : steeredBy;
         return this;
     }
 
@@ -147,8 +164,8 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     public Open begin(NotifyContext ctx) {
         MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
         List<MoveInputField> locking = fields();
-        if (mover == null) {
-            return null;   // a preview, or a body nothing moves: nothing to hold back
+        if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
+            return null;   // a preview, a body nothing moves, or one the window is not for: nothing to hold back
         }
         for (MoveInputField field : locking) {
             mover.inputLocks().lock(field, true);

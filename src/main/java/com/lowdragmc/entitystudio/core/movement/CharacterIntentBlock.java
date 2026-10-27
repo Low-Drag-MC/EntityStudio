@@ -136,24 +136,25 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
             block -> TYPE.cast(block).suggestedMovementMode = "");
 
     /** Held, not pressed — Unreal's {@code bIsJumpPressed}; the edge is taken in the simulation. */
-    public static final MoveInputField JUMP = button("jump", MoveFlags.JUMP);
+    public static final MoveInputField JUMP = button("jump", MoveFlags.JUMP, true);
     /** Vanilla's sneak: a crouch on the ground. Unreal's {@code bWantsToCrouch}, which it keeps on the component. */
-    public static final MoveInputField CROUCH = button("crouch", MoveFlags.SNEAK);
+    public static final MoveInputField CROUCH = button("crouch", MoveFlags.SNEAK, false);
     /** The sprint key, by vanilla's rules — held starts a sprint, letting go does not end it. */
-    public static final MoveInputField SPRINT = button("sprint", MoveFlags.SPRINT);
+    public static final MoveInputField SPRINT = button("sprint", MoveFlags.SPRINT, false);
     /** Downward while swimming or flying — Jump's counterpart there. */
-    public static final MoveInputField DESCEND = button("descend", MoveFlags.DESCEND);
+    public static final MoveInputField DESCEND = button("descend", MoveFlags.DESCEND, false);
     /** Flips creative flight on or off: a request for a change, so holding it flips once. */
-    public static final MoveInputField TOGGLE_FLIGHT = button("toggle_flight", MoveFlags.TOGGLE_FLY);
+    public static final MoveInputField TOGGLE_FLIGHT = button("toggle_flight", MoveFlags.TOGGLE_FLY, true);
     /** Lying down — slower than a crouch, and it wins over one. */
-    public static final MoveInputField PRONE = button("prone", MoveFlags.PRONE);
+    public static final MoveInputField PRONE = button("prone", MoveFlags.PRONE, false);
 
     /** The buttons and the bit each is stored as, for the builder's {@code flag} — see {@link #buttonsIn}. */
     private static final List<MoveInputField> BUTTONS = List.of(JUMP, CROUCH, SPRINT, DESCEND, TOGGLE_FLIGHT, PRONE);
     private static final int[] BUTTON_BITS = {MoveFlags.JUMP, MoveFlags.SNEAK, MoveFlags.SPRINT, MoveFlags.DESCEND,
             MoveFlags.TOGGLE_FLY, MoveFlags.PRONE};
 
-    private static MoveInputField button(String id, int bit) {
+    /** @param press whether the simulation acts on it going down — see {@link MoveInputField#waitsForRelease()} */
+    private static MoveInputField button(String id, int bit, boolean press) {
         return TYPE.declare(id, MoveInputField.Merge.BUTTON,
                 List.of(new MoveInputField.Pin(id, MoveInputField.ValueType.BOOL, true)),
                 (out, values) -> {
@@ -162,7 +163,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                     }
                 },
                 block -> new Object[]{TYPE.cast(block).has(bit)},
-                block -> TYPE.cast(block).flags &= ~bit);
+                block -> TYPE.cast(block).flags &= ~bit, press);
     }
 
     /** Every button field whose bit is in {@code flags} — what a raw flag write means in fields. */

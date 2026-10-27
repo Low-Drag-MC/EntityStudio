@@ -75,6 +75,8 @@ public final class MoveWindowsGameTest {
         float lookYaw = Float.NaN;
         /** Unreal's example producer's facing: the push, and the last one after it stops; else no facing at all. */
         boolean facesPush;
+        /** Says nothing at all — an AI standing still with nothing to look at. */
+        boolean silent;
         int overridden;
         final OrientationPolicy orientation = new OrientationPolicy();
 
@@ -85,6 +87,9 @@ public final class MoveWindowsGameTest {
 
         @Override
         public void produceInput(int simTick, MoveIntentBuilder out) {
+            if (silent) {
+                return;
+            }
             if (!Float.isNaN(lookYaw)) {
                 out.look(lookYaw, 0f);
             }
@@ -132,6 +137,16 @@ public final class MoveWindowsGameTest {
     private static final Montage TURN_MONTAGE = montage("turn", 3f, NotifyEvent.state(1, 0.2f, 0.6f, 0,
             new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)));
 
+    private static final String PLAYERS_ONLY = "estest:mw_players_only";
+    /** Both windows, for a player's body only — and the body here is nobody's. */
+    private static final Montage PLAYERS_ONLY_MONTAGE = montage("players_only", 2f,
+            NotifyEvent.state(1, 0.1f, 0.8f, 0, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 60f)
+                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+            NotifyEvent.state(2, 0.1f, 0.8f, 1, new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), false)
+                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER)),
+            NotifyEvent.state(3, 0.1f, 0.8f, 2, new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP), false)
+                    .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.NOT_PLAYER)));
+
     private static ESAssets library() {
         return ESGameTestHelpers.clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 1f, 3f, false)
                         : constX("idle", "spine", 0f, 1f, true), ref -> null,
@@ -139,6 +154,7 @@ public final class MoveWindowsGameTest {
                     case LOCK -> LOCK_MONTAGE;
                     case WALK_OUT -> WALK_OUT_MONTAGE;
                     case TURN -> TURN_MONTAGE;
+                    case PLAYERS_ONLY -> PLAYERS_ONLY_MONTAGE;
                     default -> null;
                 });
     }
@@ -222,8 +238,6 @@ public final class MoveWindowsGameTest {
         assertEq(helper, "⭐ it does not walk inside the window", 0.0,
                 Math.hypot(after.x - held.x, after.z - held.z), 0.02);
         assertEq(helper, "⭐ nor jump", held.y, after.y, 0.01);
-        assertTrue(helper, "and the jump is not on what it asks",
-                !body.mover().inputLocks().isWaitingForRelease(CharacterIntentBlock.JUMP));
 
         until(helper, body, "the window closed", () -> !body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE),
                 12);
@@ -268,7 +282,7 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "⭐ a push inside the window ends nothing", run.isActive() && play.isActive());
 
         until(helper, body, "⭐ and once it has passed, the push ends the move", () -> !run.isActive(), 10);
-        assertTrue(helper, "its montage goes with it (Stop When Ability Ends)", !play.isActive());
+        assertTrue(helper, "and its play with it", !play.isActive());
         helper.succeed();
     }
 
@@ -354,6 +368,76 @@ public final class MoveWindowsGameTest {
         ticks(body, 4);
         assertEq(helper, "⭐ and once it is gone the body stays there, not back to the old push", turned,
                 body.mover().yaw(), 1f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A tick nobody steers still holds the window</b>: an AI that says nothing — no request applied — under a
+     * Locked override does not turn for what else asks it to face, and once the override is gone it does at once (the
+     * held request carries no stale override).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTickNobodySteersStillHoldsTheTurn(GameTestHelper helper) {
+        Body body = body(helper);
+        body.steer().silent = true;
+        body.mover().settings().characterMovement().turningRate = -1f;
+        body.mover().state().yaw = 0f;
+        var locked = com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(TurnMode.LOCKED, 0f);
+        body.mover().pushTurnOverride(locked);
+        org.joml.Vector3f east = com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f,
+                new org.joml.Vector3f());
+        for (int i = 0; i < 3; i++) {
+            body.mover().setOrientationIntent(east);
+            ticks(body, 1);
+        }
+        assertEq(helper, "⭐ held where it faced", 0f, body.mover().yaw(), EPS);
+        body.mover().popTurnOverride(locked);
+        body.mover().setOrientationIntent(east);
+        ticks(body, 1);
+        assertEq(helper, "⭐ and turned once the override went", 90f,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(body.mover().yaw()), 0.5f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>"The keys steer the swing, but may not walk"</b>: a turn following the push inside a lock on the push turns
+     * the body toward the push — the facing is read off the request before the lock takes the push out — and the body
+     * stays where it is.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTurnFollowingThePushSteersInsideALockOnIt(GameTestHelper helper) {
+        Body body = body(helper);
+        body.mover().state().yaw = 0f;
+        body.mover().inputLocks().lock(CharacterIntentBlock.MOVE, true);
+        body.mover().pushTurnOverride(com.lowdragmc.entitystudio.core.movement.turn.TurnOverride.of(
+                TurnMode.MOVEMENT, -1f));
+        body.steer().strafe = 1f;   // hard left of where it faces
+        Vec3 from = body.entity().position();
+        ticks(body, 3);
+        assertEq(helper, "⭐ turned to face its push", 90f,
+                Math.abs(com.lowdragmc.entitystudio.core.movement.MovementUtils.wrapDegrees(body.mover().yaw())), 1f);
+        assertEq(helper, "⭐ and did not walk", 0.0,
+                Math.hypot(body.x() - from.x, body.z() - from.z), 0.02);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Steered By</b>: a window for a player's body passes a body nobody steers by, and one for a body no player
+     * steers holds it — what lets the worn queen's laser follow the mouse and leave the boss's to its brain.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWindowHoldsOnlyTheBodiesItIsFor(GameTestHelper helper) {
+        Body body = body(helper);
+        body.montages().play(PLAYERS_ONLY_MONTAGE, PLAYERS_ONLY, 1f, 0f, true);
+        until(helper, body, "the not-player window opened",
+                () -> body.mover().inputLocks().isLocked(CharacterIntentBlock.JUMP), 8);
+        assertTrue(helper, "⭐ a player's turn window does not turn a body nobody steers",
+                body.mover().turnOverride() == null);
+        assertTrue(helper, "⭐ nor does a player's lock hold it",
+                !body.mover().inputLocks().isLocked(CharacterIntentBlock.MOVE));
         helper.succeed();
     }
 
@@ -529,6 +613,40 @@ public final class MoveWindowsGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐⭐ <b>On the player's own client</b>: the press waits there, and comes out predicted — the start runs on the
+     * client and asks the server for it under its own key — the tick the recovery opens on the client's play.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBufferedPressOnThePlayersClientIsPredictedWhenItsWindowOpens(GameTestHelper helper) {
+        AbilitySystemComponent server = bare(new AbilitySystemComponent());
+        int attackHandle = server.grantAbility(attack(), 1);
+        int dodge = server.grantAbility(waitingDodge(), 1);
+        AbilityCopies.Telling client = bare(new AbilityCopies.Telling());
+        AbilityCopies.tell(server, client);
+        assertTrue(helper, "set up: the client has both grants", client.ability(attackHandle) != null
+                && client.ability(dodge) != null);
+        assertTrue(helper, "set up: the attack starts, predicted", client.tryActivateAbility(attackHandle));
+        AbilityActivation attack = client.activation(attackHandle);
+        client.playMontage(attack, SWING, 1f, "", 0f);
+        int asked = client.told.size();
+
+        advance(client, 0.3f);
+        assertTrue(helper, "pressed in the blow: not now", !client.tryActivateAbility(dodge));
+        assertTrue(helper, "⭐ waiting on the client", client.hasBufferedStart());
+        assertEq(helper, "and nothing asked of the server yet", asked, client.told.size());
+
+        advance(client, 0.85f);
+        AbilityActivation dodged = client.activation(dodge);
+        assertTrue(helper, "⭐ the recovery opened here: it came out", dodged != null && dodged.isActive());
+        assertTrue(helper, "⭐ predicted, and asked of the server — " + client.told, client.told.size() > asked
+                && client.told.get(asked).startsWith("try "));
+        assertTrue(helper, "and it cut the attack short, telling the server so — " + client.told,
+                !attack.isActive() && client.told.contains("cancel " + attack.activationKey().current()));
+        helper.succeed();
+    }
+
     /** A press that does not buffer is refused and forgotten — nothing waits. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -571,6 +689,29 @@ public final class MoveWindowsGameTest {
         helper.succeed();
     }
 
+    // ---- where they are offered ----
+
+    /**
+     * ⭐ The editor's Add Notify offers all four on a montage, and on a clip all but the interruptible window — which is
+     * read off a montage's own track only (a clip is played by several moves).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theWindowsAreOfferedWhereTheyWork(GameTestHelper helper) {
+        var onMontage = com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
+                com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
+                com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
+        var onClip = com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
+                com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
+                com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE);
+        assertTrue(helper, "a montage offers all four", onMontage.containsAll(List.of(InputLockWindowNotify.TYPE,
+                TurnWindowNotify.TYPE, InterruptWindowNotify.TYPE, ComboWindowNotify.TYPE)));
+        assertTrue(helper, "a clip the lock, the turn and the combo", onClip.containsAll(List.of(
+                InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE)));
+        assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
+        helper.succeed();
+    }
+
     // ---- what is saved ----
 
     /** ⭐ The buffer is saved with the ability, and nothing is written for none. */
@@ -605,15 +746,23 @@ public final class MoveWindowsGameTest {
         assertEq(helper, "the lock's fields", List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH),
                 lockBack.fields());
         assertTrue(helper, "and its walk-out", lockBack.endsOnMove());
+        InputLockWindowNotify players = new InputLockWindowNotify().setSteeredBy(
+                com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
+        InputLockWindowNotify playersBack = new InputLockWindowNotify();
+        playersBack.load(players.save());
+        assertTrue(helper, "⭐ and whom it holds — the queen's are a player's only, and the boss must not get them",
+                playersBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
         assertEq(helper, "a fresh one locks the walk, the jump and the crouch",
                 List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.VELOCITY, CharacterIntentBlock.JUMP,
                         CharacterIntentBlock.CROUCH), new InputLockWindowNotify().fields());
 
-        TurnWindowNotify turn = new TurnWindowNotify(TurnMode.WARP_TARGET, 45f).setWarpTarget("Track");
+        TurnWindowNotify turn = new TurnWindowNotify(TurnMode.WARP_TARGET, 45f).setWarpTarget("Track")
+                .setSteeredBy(com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
         TurnWindowNotify turnBack = new TurnWindowNotify();
         turnBack.load(turn.save());
-        assertTrue(helper, "the turn's mode, rate and target", turnBack.mode() == TurnMode.WARP_TARGET
-                && turnBack.rate() == 45f && "Track".equals(turnBack.warpTarget()));
+        assertTrue(helper, "the turn's mode, rate, target and bodies", turnBack.mode() == TurnMode.WARP_TARGET
+                && turnBack.rate() == 45f && "Track".equals(turnBack.warpTarget())
+                && turnBack.steeredBy() == com.lowdragmc.entitystudio.runtime.notify.SteeredBy.PLAYER);
 
         InterruptWindowNotify window = new InterruptWindowNotify(List.of("estest.mw.dodge", "estest.mw.skill"));
         InterruptWindowNotify windowBack = new InterruptWindowNotify();

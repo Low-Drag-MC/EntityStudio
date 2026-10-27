@@ -26,12 +26,13 @@ import java.util.List;
  * a mover around its producers — a Java call to {@code addInputVector}, a flag held by {@code /es hold} — is not a
  * request and is not held back, as Unreal's {@code bForce} goes past {@code IsMoveInputIgnored}.
  *
- * <h2>A button held through a lock waits for its release</h2>
+ * <h2>A press held through a lock waits for its release</h2>
  *
- * <p>A button is held, and the simulation takes the press from the held bit going up ({@link CharacterIntentBlock#JUMP}).
+ * <p>A jump is held, and the simulation takes the press from the held bit going up ({@link CharacterIntentBlock#JUMP}).
  * Let go of while still held, a jump pressed in the middle of a swing would fire the tick the swing's lock ended — a
- * jump nobody pressed then. So a {@link MoveInputField.Merge#BUTTON button} still down when its last lock goes stays
- * held back until it comes up once, Enhanced Input's {@code bIgnoreAllPressedKeysUntilRelease} for one key.
+ * jump nobody pressed then. So a {@linkplain MoveInputField#waitsForRelease() press} still down when its last lock
+ * goes stays held back until it comes up once, Enhanced Input's {@code bIgnoreAllPressedKeysUntilRelease} for one key.
+ * A level — a crouch held — comes back at once.
  *
  * <p>Not persisted, not replicated: each side's windows take and give back their own.
  */
@@ -71,7 +72,7 @@ public final class MoveInputLocks {
             fields.set(at, fields.get(last));
             counts[at] = counts[last];
             fields.remove(last);
-            if (field.merge() == MoveInputField.Merge.BUTTON) {
+            if (field.waitsForRelease()) {
                 untilReleased.add(field);
             }
         }

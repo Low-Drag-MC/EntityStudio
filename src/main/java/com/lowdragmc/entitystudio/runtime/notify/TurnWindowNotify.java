@@ -24,7 +24,8 @@ import java.util.Locale;
  * leaves the facing to the clip.
  *
  * <p>Windows nest: the last one opened is the one in force, and a {@link TurnMode#DEFAULT} window inside another is
- * a span of the body's own rules.
+ * a span of the body's own rules. {@link SteeredBy} picks the bodies it holds: a montage a player wears and a boss
+ * plays can let the mouse steer the player's swing and leave the boss's to its brain.
  *
  * <p>⚠️ Ours: Unreal has no such notify. A project there writes a notify state that flips its character's rotation
  * settings and back; Motion Warping's Facing window ({@link MotionWarpNotify}) is the engine's one way of turning a
@@ -45,6 +46,9 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
 
     @Configurable(name = "es.notify.turn.warp_target", tips = "es.notify.turn.warp_target.tips")
     private String warpTarget = "";
+
+    @Configurable(name = "es.notify.window.steered_by", tips = "es.notify.window.steered_by.tips")
+    private SteeredBy steeredBy = SteeredBy.ANYONE;
 
     /** What one open window pushed, on what — so its end takes back exactly that. */
     public record Open(MovementComponent mover, TurnOverride override) {
@@ -85,6 +89,16 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
         return this;
     }
 
+    public SteeredBy steeredBy() {
+        return steeredBy;
+    }
+
+    /** Which bodies it holds — every one that plays it, or only a player's, or only one no player steers. */
+    public TurnWindowNotify setSteeredBy(@Nullable SteeredBy steeredBy) {
+        this.steeredBy = steeredBy == null ? SteeredBy.ANYONE : steeredBy;
+        return this;
+    }
+
     /** The override it pushes, as configured now. */
     public TurnOverride override() {
         return new TurnOverride(mode, rate, warpTarget);
@@ -110,8 +124,8 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     @Nullable
     public Open begin(NotifyContext ctx) {
         MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
-        if (mover == null) {
-            return null;   // a preview, or a body nothing moves
+        if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
+            return null;   // a preview, a body nothing moves, or one the window is not for
         }
         TurnOverride override = override();
         mover.pushTurnOverride(override);

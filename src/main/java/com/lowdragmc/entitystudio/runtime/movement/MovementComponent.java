@@ -2958,9 +2958,8 @@ public abstract class MovementComponent extends ESComponent
     }
 
     private void applyMoveWindows() {
-        if (!inputLocks.isEmpty()) {
-            inputLocks.clearLockedIn(intentBuilder);
-        }
+        // the facing first, from the request as the producers made it: "the keys steer the swing, but may not walk"
+        // is a turn window following the push inside a lock on it, and the lock has to take the push out after
         TurnOverride turn = turnOverride();
         // ⚠️ only on a gather somebody steers: writing the facing mints a request, and a body nobody drives would
         // then start applying empty ones (gatherAndApply says why that is not harmless)
@@ -2978,6 +2977,10 @@ public abstract class MovementComponent extends ESComponent
                 found.get(i).onOrientationOverridden();
             }
         }
+        if (!inputLocks.isEmpty()) {
+            inputLocks.clearLockedIn(intentBuilder);
+        }
+        // after the locks: a body whose walk is still held is not asked to move
         if (!endOnMove.isEmpty()) {
             CharacterIntentBlock asked = intentBuilder.peekCharacter();
             boolean moving = asked != null && (asked.moveInputType == MoveInputType.VELOCITY
@@ -2995,6 +2998,22 @@ public abstract class MovementComponent extends ESComponent
                 }
             }
         }
+    }
+
+    /**
+     * <b>A tick nobody steered, on a body this copy simulates for itself</b> — an AI standing still with nothing to
+     * look at: no request is applied, and the blocks of the last one are held ({@link #receiveIntentBlocks}). The turn
+     * override is kept in step with them anyway — put in while one is in force, so a Locked window holds the body
+     * against its turn generator; taken out once none is, so a window that closed on such a tick does not go on
+     * holding it. A predicting client's held blocks are the server's business as much as its own, and are left alone.
+     */
+    private void holdTurnOverride() {
+        TurnOverride turn = turnOverride();
+        if (turn == null || !turn.overrides()) {
+            pendingIntent.remove(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE);
+            return;
+        }
+        turn.writeHow(pendingIntent.block(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE));
     }
 
     /**
@@ -3599,6 +3618,8 @@ public abstract class MovementComponent extends ESComponent
         MoveIntent intent = gatherInput();
         if (intent != null && intentBuilder.touched()) {
             intent.applyTo(this);
+        } else if (intent != null && prediction == null && role != MovementRole.AUTONOMOUS) {
+            holdTurnOverride();
         }
         // after, and OR-ed: see commandedFlags. A producer is authoritative for the bits it
         // considered, and this is deliberately not one of them.

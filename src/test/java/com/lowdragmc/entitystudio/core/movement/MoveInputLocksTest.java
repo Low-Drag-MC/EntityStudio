@@ -102,6 +102,26 @@ class MoveInputLocksTest {
         assertTrue(CharacterIntentBlock.of(pressed.build(0)).has(MoveFlags.JUMP), "pressed again: a jump");
     }
 
+    /**
+     * ⭐ A crouch is a level too: held through a swing, the body crouches as the swing lets go — not stands until shift
+     * is pressed again.
+     */
+    @Test
+    void aHeldLevelComesBackTheTickItsLockGoes() {
+        MoveInputLocks locks = new MoveInputLocks();
+        locks.lock(CharacterIntentBlock.CROUCH, true);
+        locks.lock(CharacterIntentBlock.CROUCH, false);
+        assertFalse(locks.isWaitingForRelease(CharacterIntentBlock.CROUCH));
+        MoveIntentBuilder held = gathered();
+        held.set(CharacterIntentBlock.CROUCH, true);
+        locks.clearLockedIn(held);
+        assertTrue(CharacterIntentBlock.of(held.build(0)).has(MoveFlags.SNEAK));
+        assertTrue(CharacterIntentBlock.JUMP.waitsForRelease() && CharacterIntentBlock.TOGGLE_FLIGHT.waitsForRelease(),
+                "the two the simulation acts on as they go down");
+        assertFalse(CharacterIntentBlock.SPRINT.waitsForRelease() || CharacterIntentBlock.DESCEND.waitsForRelease()
+                || CharacterIntentBlock.PRONE.waitsForRelease() || CharacterIntentBlock.MOVE.waitsForRelease());
+    }
+
     /** A walk is a level, not a press: it comes back the tick its lock goes, which is what walking out of a swing is. */
     @Test
     void aPushDoesNotWaitForARelease() {

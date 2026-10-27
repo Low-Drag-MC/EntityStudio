@@ -118,9 +118,10 @@ public final class MoveInputField {
     private final Reader reader;
     @Nullable
     private final Clearer clearer;
+    private final boolean waitsForRelease;
 
     MoveInputField(MoveIntentBlockType<?> block, String id, int index, List<Pin> pins, Merge merge,
-                   Writer writer, Reader reader, @Nullable Clearer clearer) {
+                   Writer writer, Reader reader, @Nullable Clearer clearer, boolean waitsForRelease) {
         this.block = block;
         this.id = id;
         this.index = index;
@@ -129,6 +130,7 @@ public final class MoveInputField {
         this.writer = writer;
         this.reader = reader;
         this.clearer = clearer;
+        this.waitsForRelease = waitsForRelease;
     }
 
     /** The block this is a field of. */
@@ -214,6 +216,16 @@ public final class MoveInputField {
      */
     public boolean lockable() {
         return clearer != null;
+    }
+
+    /**
+     * Whether it is a press rather than a level — a button the simulation acts on as it goes down (Jump, Toggle
+     * Flight), not one it acts on for as long as it is held (Crouch, Sprint). A press still down when its lock goes is
+     * held back until it is let go of, or it would fire a press nobody made then; a level comes back at once, as a
+     * crouch held through a swing crouches as the swing lets go ({@link MoveInputLocks}).
+     */
+    public boolean waitsForRelease() {
+        return waitsForRelease;
     }
 
     /** Takes it out of {@code block} — see {@link Clearer}. Nothing, for a field that is not {@link #lockable()}. */

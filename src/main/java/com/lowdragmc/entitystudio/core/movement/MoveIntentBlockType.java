@@ -167,10 +167,20 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      * a lock can take out of a request ({@link MoveInputField#lockable()}) — {@code clearer} says how. A field declared
      * without one is never offered to an Input Lock Window.
      */
+    public MoveInputField declare(String fieldId, MoveInputField.Merge merge, List<MoveInputField.Pin> pins,
+                                  MoveInputField.Writer writer, MoveInputField.Reader reader,
+                                  @Nullable MoveInputField.Clearer clearer) {
+        return declare(fieldId, merge, pins, writer, reader, clearer, false);
+    }
+
+    /**
+     * The same, for a button the simulation acts on as it goes down — a press, not a level
+     * ({@link MoveInputField#waitsForRelease()}).
+     */
     public synchronized MoveInputField declare(String fieldId, MoveInputField.Merge merge,
                                                List<MoveInputField.Pin> pins, MoveInputField.Writer writer,
                                                MoveInputField.Reader reader,
-                                               @Nullable MoveInputField.Clearer clearer) {
+                                               @Nullable MoveInputField.Clearer clearer, boolean waitsForRelease) {
         MoveInputField existing = field(fieldId);
         if (existing != null) {
             if (existing.merge() == merge && existing.pins().equals(pins)) {
@@ -211,7 +221,8 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
                         + "of " + id + " already is");
             }
         }
-        MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader, clearer);
+        MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader, clearer,
+                waitsForRelease && merge == MoveInputField.Merge.BUTTON);
         List<MoveInputField> grown = new ArrayList<>(fields);
         grown.add(field);
         fields = List.copyOf(grown);
