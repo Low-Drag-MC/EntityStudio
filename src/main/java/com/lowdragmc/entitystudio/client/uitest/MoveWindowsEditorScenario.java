@@ -43,6 +43,9 @@ public class MoveWindowsEditorScenario implements UIScenario {
     private final TurnWindowNotify turn = new TurnWindowNotify(TurnMode.CONTROL_ROTATION, 45f);
     private final InterruptWindowNotify interrupt = new InterruptWindowNotify(List.of("ability.dodge"));
     private final ComboWindowNotify combo = new ComboWindowNotify(GameplayTag.of("combo.next"));
+    private final com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify context =
+            new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(
+                    com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.DEFAULT_CONTROLS);
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -98,6 +101,11 @@ public class MoveWindowsEditorScenario implements UIScenario {
         s.group("a Combo Window: the tag the next stage requires", g -> {
             inspect(g, combo);
             g.settleMs(300).screenshot("move_windows_04_combo");
+        });
+
+        s.group("an Input Context Window: the context the player's keys take on for the span", g -> {
+            inspect(g, context);
+            g.settleMs(300).screenshot("move_windows_05_input_context");
         });
     }
 

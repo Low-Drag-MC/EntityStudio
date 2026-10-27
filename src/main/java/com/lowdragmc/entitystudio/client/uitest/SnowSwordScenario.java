@@ -213,6 +213,7 @@ public class SnowSwordScenario implements UIScenario {
         block(s);
         struck(s);
         noJumpingMidSwing(s);
+        inputContextWindow(s);
         walkOutOfTheRecovery(s);
 
         // ⚠️⚠️ Leave the client as it was found: the scenarios after this one in the same run start from it
@@ -1925,6 +1926,34 @@ public class SnowSwordScenario implements UIScenario {
             g.check("⭐ it never left the ground", ctx -> ctx.get(SWITCH + "jump.rose") == null);
             g.step("let go", ctx -> release(ctx));
             g.timeoutMs(5_000).waitUntil("the swing over", ctx -> position(ctx, "Light1") < 0f);
+        });
+    }
+
+    private static final String WINDOW_CONTEXT = "estest:snow_window_context";
+
+    /**
+     * ⭐ <b>An Input Context Window on the player's own body</b> (doc 57, Unreal's Add / Remove Mapping Context around a
+     * move): its context is asked for on this client while the playhead is inside the window, and only then — a copy of
+     * the first light stage's montage carrying nothing but the window, played on this client's own blueprint.
+     */
+    private static void inputContextWindow(ScenarioBuilder s) {
+        s.group("an input context window adds its context to the player's for its span", g -> {
+            g.step("play a montage with only the window, here", ctx -> {
+                Montage light = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).montages().get("Light1"));
+                Montage windowed = new Montage("SnowWindowContext", Montage.DEFAULT_GROUP,
+                        List.of(light.slotTrack(0)), Montage.defaultSections(), light.blendIn(), light.blendOut(),
+                        -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[]{
+                        com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(1, 0.2f, 0.4f, 0,
+                                new com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify(WINDOW_CONTEXT))});
+                ctx.require("not asked for before",
+                        !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+                blueprint(ctx).montages().play(windowed, "", 1f, 0f, true);
+            });
+            g.timeoutMs(5_000).waitUntil("⭐ asked for inside the window",
+                    ctx -> com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+            g.timeoutMs(5_000).waitUntil("⭐ and given back once it closes",
+                    ctx -> !com.lowdragmc.entitystudio.runtime.input.MappingContexts.isAdded(WINDOW_CONTEXT));
+            g.step("stop it", ctx -> blueprint(ctx).montages().stop(0f, null));
         });
     }
 
