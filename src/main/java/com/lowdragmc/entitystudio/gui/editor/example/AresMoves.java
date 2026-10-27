@@ -60,7 +60,7 @@ import java.util.List;
  *
  * <pre>
  *   state.ares.committed                    every move waits until nothing under it is held
- *     .attack.&lt;move&gt;   .attack.starting     an attack's — the dodge and the block cut it
+ *     .attack.&lt;move&gt;   .attack.starting     an attack's — the block cuts it; the dodge only in its recovery
  *     .firm.skill.&lt;move&gt; .firm.skill.starting a skill's — the dodge and the block wait for it
  *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
  *     .firm.parry.swing  .firm.parry.starting a parry's — and for this
@@ -68,6 +68,12 @@ import java.util.List;
  *     .reaction                             a dodge, a block or a parry waiting: a move goes after it
  *   state.ares.queued                       a move waiting: every other move is refused (first press wins)
  * </pre>
+ *
+ * <p>⭐ <b>When an attack may be cut short is its montage's</b> (doc 57): two Interruptible Windows on every attack —
+ * the block, a parry, a reaction and the boss's own over the whole of it ({@link #CUT_AN_ATTACK_ANY_TIME}), the
+ * dodge over its recovery, from the end of its committed part. A dodge pressed before that waits up to
+ * {@link #DODGE_BUFFER_SECONDS} for the recovery to let it in. An attack committed to its end (her big laser) has no
+ * recovery, and no dodge out of it.
  *
  * <p>⚠️ <b>The {@code starting} tags close a gap of one frame.</b> A committed window that opens at 0
  * only opens at the first update after the play — one frame on the player's client, one tick on the
@@ -842,6 +848,23 @@ public final class AresMoves {
 
     public static final String BLOCKED_ABILITY = "ability.ares.reaction.blocked";
     public static final String HIT_ABILITY = "ability.ares.reaction.hit";
+    /** Every reaction of hers is under this: a blow taken on the block, a blow that got through. */
+    public static final String REACTION_ABILITIES = "ability.ares.reaction";
+    /** And every ability the boss adds is under this: her entrance, her turn, her break, her death. */
+    public static final String BOSS_ABILITIES = "ability.ares.boss";
+
+    /**
+     * <b>What may cut an attack short at any point of it</b> — an Interruptible Window over the whole of every attack:
+     * the block, a parry, a reaction, and the boss's turn, break and death, as all of them always could. The dodge is not
+     * here: it has a window of its own over the attack's recovery (the user, 2026-10-27: 收招段能闪，出伤段闪不出).
+     */
+    public static final List<String> CUT_AN_ATTACK_ANY_TIME = List.of(BLOCK_ABILITY, PARRY_ABILITY,
+            REACTION_ABILITIES, BOSS_ABILITIES);
+    /**
+     * How long a dodge pressed while an attack's blade is still out waits for the attack's recovery to let it in,
+     * seconds — later than that, the press is dropped.
+     */
+    public static final float DODGE_BUFFER_SECONDS = 0.3f;
 
     /** The block montage's section a blow the block takes plays — {@code block_hit}, back to the loop after. */
     public static final String BLOCK_HIT = "hit";

@@ -86,6 +86,7 @@ import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
@@ -449,6 +450,12 @@ public final class AresWitherQueenExample {
     public static final String TRACK_TRACK = "Track";
     /** And the one its window for whoever wears her is on: the camera steering her as it plays. */
     public static final String STEER_TRACK = "Steer";
+    /**
+     * An attack's two Interruptible Windows' tracks: what may cut it short all through it, and the dodge over its
+     * recovery — see {@code writeMoveMontage}.
+     */
+    public static final String INTERRUPT_TRACK = "Interrupt";
+    public static final String DODGE_WINDOW_TRACK = "Dodge";
     /** The vortex's own script, by asset suffix — see {@link #vortexScript}. */
     public static final String VORTEX = "Vortex";
 
@@ -1167,6 +1174,21 @@ public final class AresWitherQueenExample {
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
+        if (move.kind() == AresMoves.Kind.ATTACK) {
+            // ⭐ who may cut an attack short, and when (the user, 2026-10-27: 收招段能闪，出伤段闪不出): the block, a
+            // parry, a blow's reaction and the boss's turn, break and death all through it — as before — and the dodge
+            // only once the swing is spent; pressed earlier, it waits (AresMoves.DODGE_BUFFER_SECONDS)
+            int anyTimeTrack = tracks.size();
+            tracks.add(new NotifyTrack(INTERRUPT_TRACK));
+            notifies.add(NotifyEvent.state(0, 0f, duration, anyTimeTrack,
+                    new InterruptWindowNotify(AresMoves.CUT_AN_ATTACK_ANY_TIME)));
+            if (committed < duration - 0.05f) {
+                int recoveryTrack = tracks.size();
+                tracks.add(new NotifyTrack(DODGE_WINDOW_TRACK));
+                notifies.add(NotifyEvent.state(0, committed, duration - committed, recoveryTrack,
+                        new InterruptWindowNotify(List.of(AresMoves.DODGE_ABILITY))));
+            }
+        }
         if (!move.fx().isEmpty()) {
             int fxTrack = tracks.size();
             tracks.add(new NotifyTrack(FX_TRACK));
@@ -1520,10 +1542,12 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The dodge cuts an attack — its activation cancels every attack ability, waiting or playing — and
-     * waits for a skill or a dodge ({@link AresMoves#FIRM_COMMITTED}). It is not refused by a waiting
-     * move, and goes before it: it is how a player takes back a press they regret, and a skill that was
-     * waiting still comes out, after it.
+     * The dodge cuts an attack — its activation cancels every attack ability, waiting or playing — once the attack's
+     * recovery lets it in (its montage's Interruptible Window); pressed while the blade is still out, it waits up to
+     * {@link AresMoves#DODGE_BUFFER_SECONDS} for that. It waits for a skill or a dodge
+     * ({@link AresMoves#FIRM_COMMITTED}). It is not refused by a waiting move, and goes before it — a waiting press is
+     * tried again as the swing's committed part ends, before the queued move hears of it: it is how a player takes
+     * back a press they regret, and a skill that was waiting still comes out, after it.
      *
      * <p>Refused under its own committed part ({@link AresMoves#DODGE_COMMITTED}, its window and its
      * {@code starting} tag both): pressed again then, it would restart on the spot.
@@ -1537,7 +1561,9 @@ public final class AresWitherQueenExample {
                 GameplayTagContainer.ofNames(List.of(AresMoves.ATTACK_ABILITY)),
                 null, "", "", null,
                 List.of(AbilityTrigger.onEvent(AresMoves.DODGE)),
-                net(true));
+                net(true))
+                // pressed while an attack's blade is still out, it waits for the attack's recovery to let it in
+                .withBufferSeconds(AresMoves.DODGE_BUFFER_SECONDS);
     }
 
     /**
