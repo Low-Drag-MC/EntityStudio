@@ -93,6 +93,9 @@ public final class AbilityCodec {
             net.putString("instancing", settings.net().instancingPolicy().name());
             tag.put("net", net);
         }
+        if (settings.buffers()) {
+            tag.putFloat("bufferSeconds", settings.bufferSeconds());
+        }
         return tag;
     }
 
@@ -109,7 +112,8 @@ public final class AbilityCodec {
                 readTriggers(tag),
                 readNet(tag),
                 TagNbt.readRequirements(tag.getCompound("source")),
-                TagNbt.readRequirements(tag.getCompound("target")));
+                TagNbt.readRequirements(tag.getCompound("target")),
+                tag.getFloat("bufferSeconds"));
     }
 
     private static com.lowdragmc.entitystudio.core.ability.AbilityNetSettings readNet(CompoundTag tag) {

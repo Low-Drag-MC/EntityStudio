@@ -206,6 +206,66 @@ public final class MoveInputDocs {
         }
     }
 
+    /**
+     * <b>Which fields to hold back</b> — an Input Lock Window's checklist: every {@linkplain MoveInputField#lockable()
+     * lockable} field of every block a graph is offered, a fold per block when there is more than one, so another
+     * mod's button is listed beside Jump.
+     *
+     * @param fields what is ticked, as {@link MoveInputField#qualifiedIds} writes it
+     */
+    public static Configurator lockableFieldChecklist(Supplier<String> fields, Consumer<String> setFields) {
+        List<MoveIntentBlockType<?>> blocks = MoveIntentBlocks.authorable().stream()
+                .filter(type -> type.fields().stream().anyMatch(MoveInputField::lockable))
+                .toList();
+        ConfiguratorGroup list = new ConfiguratorGroup("es.notify.input_lock.fields", false);
+        list.setTips("es.notify.input_lock.fields.tips");
+        list.setId("es_input_lock_fields");
+        for (MoveIntentBlockType<?> type : blocks) {
+            ConfiguratorGroup into = list;
+            if (blocks.size() > 1) {
+                into = new ConfiguratorGroup(type.labelKey(), false);
+                list.addConfigurator(into);
+            }
+            for (MoveInputField field : type.fields()) {
+                if (!field.lockable()) {
+                    continue;
+                }
+                BooleanConfigurator row = new BooleanConfigurator(field.labelKey(),
+                        () -> lockedIn(fields.get()).contains(field),
+                        on -> setFields.accept(toggleLocked(fields.get(), field, Boolean.TRUE.equals(on))),
+                        false, true);
+                row.setId("es_input_lock_field_" + type.id().replace(':', '_') + "_" + field.id());
+                row.setTips(fieldTips(field));
+                into.addConfigurator(row);
+            }
+        }
+        return list;
+    }
+
+    /** The fields {@code fields} names, whatever block each is in. */
+    private static List<MoveInputField> lockedIn(String fields) {
+        List<MoveInputField> found = new ArrayList<>();
+        for (String id : fields.split(",")) {
+            MoveInputField field = id.isBlank() ? null : MoveIntentBlocks.field(id.trim());
+            if (field != null && !found.contains(field)) {
+                found.add(field);
+            }
+        }
+        return found;
+    }
+
+    /** The ticked fields with {@code field} ticked or not — block by block, each in its block's order. */
+    private static String toggleLocked(String fields, MoveInputField field, boolean on) {
+        List<MoveInputField> picked = lockedIn(fields);
+        picked.remove(field);
+        if (on) {
+            picked.add(field);
+        }
+        picked.sort((a, b) -> a.block() == b.block() ? Integer.compare(a.index(), b.index())
+                : a.block().id().compareTo(b.block().id()));
+        return MoveInputField.qualifiedIds(picked);
+    }
+
     /** The ticked fields with {@code field} ticked or not, in the block's order whatever order they were ticked in. */
     private static String toggle(MoveIntentBlockType<?> type, String fields, MoveInputField field, boolean on) {
         List<MoveInputField> picked = new ArrayList<>(type.fieldsNamed(fields));

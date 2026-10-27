@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
 import org.joml.Vector3f;
 
 /**
@@ -253,7 +254,17 @@ public final class MoveSolver {
             Vector3f target = MovementUtils.intendedOrientation(state, scratch.slice, settings,
                     env.up, scratch.target);
             TurnGenerator turning = mode.turnGenerator();
-            if (turning == null) {
+            // ⭐ A Turn Window's rate, when one was open as the request was made (TurnOverride): the facing it wrote
+            // into the request, at its own rate, in place of the mode's rate AND its generator — a leash would pin
+            // "the camera steers the laser" to the edge of itself.
+            TurnOverrideIntentBlock override = scratch.slice.peekIntentBlock(TurnOverrideIntentBlock.TYPE);
+            if (override != null) {
+                Vector3f turn = MovementUtils.angularVelocityToward(state, target, override.rate,
+                        scratch.slice.dt, scratch.turn);
+                scratch.proposed.angularPitch = turn.x;
+                scratch.proposed.angularYaw = turn.y;
+                scratch.proposed.angularRoll = turn.z;
+            } else if (turning == null) {
                 if (character != null) {
                     Vector3f turn = MovementUtils.angularVelocityToward(state, target,
                             character.turningRate, scratch.slice.dt, scratch.turn);
@@ -274,6 +285,10 @@ public final class MoveSolver {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             }
             if (layered) {
+                if (override != null && scratch.layered.angularIsRootMotion) {
+                    // the Turn Window's say over the play's: whether the turn above goes on under the clip
+                    scratch.layered.rootMotionTurn = override.rootMotionTurn;
+                }
                 // the body's up, in the body's frame
                 mixer.mixProposedMoves(scratch.layered, LOCAL_UP, scratch.slice.dt, settings,
                         scratch.proposed);

@@ -34,6 +34,10 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(MotionWarpNotify.TYPE);
         NotifyTypes.register(RootMotionScaleNotify.TYPE);
         NotifyTypes.register(ScriptRootMotionNotify.TYPE);
+        NotifyTypes.register(InputLockWindowNotify.TYPE);
+        NotifyTypes.register(TurnWindowNotify.TYPE);
+        NotifyTypes.register(InterruptWindowNotify.TYPE);
+        NotifyTypes.register(ComboWindowNotify.TYPE);
         com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies.bootstrap();
     }
 }

@@ -392,6 +392,12 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         orientation.forget();
     }
 
+    /** The last direction pushed is forgotten: the body faced as a Turn Window said, not toward it. */
+    @Override
+    public void onOrientationOverridden() {
+        orientation.forget();
+    }
+
     // ---- facing: Unreal's two flags, on the producer where Unreal has them ----
 
     /**

@@ -171,6 +171,7 @@ public final class MoveIntentBlocks {
         touch(CharacterIntentBlock.TYPE);
         touch(MontageMoveIntentBlock.TYPE);
         touch(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        touch(com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

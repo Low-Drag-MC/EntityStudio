@@ -56,6 +56,21 @@ public final class AbilitySystemSettings {
     @Nullable
     public static GameplayTag activateFailTagsMissingTag;
 
+    /**
+     * Ours: added when what it would cancel is playing a montage whose interruptible windows do not let it, now
+     * ({@link InterruptWindows}). None by default, as Unreal's are.
+     */
+    @Nullable
+    public static GameplayTag activateFailInterruptWindowTag;
+
+    /**
+     * Ours: how far outside an interruptible window the server still counts a client's start as inside it, seconds — the
+     * client started the move's montage first, so its playhead is ahead of the server's by about the time its request
+     * took to arrive, and a press it made as a window opened finds the server's still shut. Asked only of a start a
+     * client asked for.
+     */
+    public static float interruptWindowSlackSeconds = 0.25f;
+
     private AbilitySystemSettings() {
     }
 }

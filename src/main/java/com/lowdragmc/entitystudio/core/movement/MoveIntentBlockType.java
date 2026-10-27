@@ -157,9 +157,20 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
      *                               already has; a default that is not its pin's type; a button that is not one
      *                               BOOL; more than {@link #MAX_FIELDS} fields
      */
+    public MoveInputField declare(String fieldId, MoveInputField.Merge merge, List<MoveInputField.Pin> pins,
+                                  MoveInputField.Writer writer, MoveInputField.Reader reader) {
+        return declare(fieldId, merge, pins, writer, reader, null);
+    }
+
+    /**
+     * {@link #declare(String, MoveInputField.Merge, List, MoveInputField.Writer, MoveInputField.Reader)}, for a field
+     * a lock can take out of a request ({@link MoveInputField#lockable()}) — {@code clearer} says how. A field declared
+     * without one is never offered to an Input Lock Window.
+     */
     public synchronized MoveInputField declare(String fieldId, MoveInputField.Merge merge,
                                                List<MoveInputField.Pin> pins, MoveInputField.Writer writer,
-                                               MoveInputField.Reader reader) {
+                                               MoveInputField.Reader reader,
+                                               @Nullable MoveInputField.Clearer clearer) {
         MoveInputField existing = field(fieldId);
         if (existing != null) {
             if (existing.merge() == merge && existing.pins().equals(pins)) {
@@ -200,7 +211,7 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
                         + "of " + id + " already is");
             }
         }
-        MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader);
+        MoveInputField field = new MoveInputField(this, fieldId, fields.size(), pins, merge, writer, reader, clearer);
         List<MoveInputField> grown = new ArrayList<>(fields);
         grown.add(field);
         fields = List.copyOf(grown);

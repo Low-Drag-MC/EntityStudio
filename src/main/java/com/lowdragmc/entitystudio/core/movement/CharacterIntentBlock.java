@@ -79,16 +79,29 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
             block -> {
                 CharacterIntentBlock character = TYPE.cast(block);
                 return new Object[]{new Vector2f(character.forward, character.strafe)};
+            },
+            block -> {
+                CharacterIntentBlock character = TYPE.cast(block);
+                character.forward = 0f;
+                character.strafe = 0f;
             });
 
-    /** A velocity in blocks per second, world space — Unreal's {@code SetVelocityInput}. Wins over {@link #MOVE}. */
+    /**
+     * A velocity in blocks per second, world space — Unreal's {@code SetVelocityInput}. Wins over {@link #MOVE}. What
+     * a path follower asks with, so a lock that should stop an AI walking takes this as well as the push.
+     */
     public static final MoveInputField VELOCITY = TYPE.declare("velocity", MoveInputField.Merge.SET,
             List.of(new MoveInputField.Pin("velocity", MoveInputField.ValueType.VECTOR3, new Vector3f())),
             (out, values) -> {
                 Vector3f velocity = (Vector3f) values[0];
                 out.moveVelocity(velocity.x, velocity.y, velocity.z);
             },
-            block -> new Object[]{new Vector3f(TYPE.cast(block).velocity)});
+            block -> new Object[]{new Vector3f(TYPE.cast(block).velocity)},
+            block -> {
+                CharacterIntentBlock character = TYPE.cast(block);
+                character.moveInputType = MoveInputType.DIRECTIONAL_INTENT;
+                character.velocity.zero();
+            });
 
     /** Which way the body should try to face; zero is "deliberately do not turn" — Unreal's {@code OrientationIntent}. */
     public static final MoveInputField ORIENTATION_INTENT = TYPE.declare("orientation_intent",
@@ -119,7 +132,8 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
             MoveInputField.Merge.SET,
             List.of(new MoveInputField.Pin("suggested_movement_mode", MoveInputField.ValueType.MOVEMENT_MODE, "")),
             (out, values) -> out.suggestMode((String) values[0]),
-            block -> new Object[]{TYPE.cast(block).suggestedMovementMode});
+            block -> new Object[]{TYPE.cast(block).suggestedMovementMode},
+            block -> TYPE.cast(block).suggestedMovementMode = "");
 
     /** Held, not pressed — Unreal's {@code bIsJumpPressed}; the edge is taken in the simulation. */
     public static final MoveInputField JUMP = button("jump", MoveFlags.JUMP);
@@ -147,7 +161,8 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                         out.flag(bit, true);
                     }
                 },
-                block -> new Object[]{TYPE.cast(block).has(bit)});
+                block -> new Object[]{TYPE.cast(block).has(bit)},
+                block -> TYPE.cast(block).flags &= ~bit);
     }
 
     /** Every button field whose bit is in {@code flags} — what a raw flag write means in fields. */

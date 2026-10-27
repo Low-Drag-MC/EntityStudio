@@ -42,6 +42,11 @@ import org.jetbrains.annotations.Nullable;
  * @param sourceRequirements     what an event's instigator must and must not have held, by the event's own
  *                               {@code instigatorTags}
  * @param targetRequirements     what its target must and must not have held, by its {@code targetTags}
+ * @param bufferSeconds          ours: how long a start refused because what it would cancel is outside the windows that
+ *                               let it ({@link InterruptWindows}) waits for one to open, then starts — 0 refuses it
+ *                               outright. Only that refusal waits: one for a cooldown, a cost or a tag is final. The
+ *                               press of the player who made it waits on their own client, which predicts the start
+ *                               when it comes; a newer press that waits too replaces it
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
@@ -54,7 +59,11 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               java.util.List<AbilityTrigger> triggers,
                               AbilityNetSettings net,
                               GameplayTagRequirements sourceRequirements,
-                              GameplayTagRequirements targetRequirements) {
+                              GameplayTagRequirements targetRequirements,
+                              float bufferSeconds) {
+
+    /** Longer than this, a press is not waiting for a window; it is a queue nobody asked for. */
+    public static final float MAX_BUFFER_SECONDS = 5f;
 
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
@@ -79,6 +88,17 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                 costEffect, cooldownEffect, additionalCosts, triggers, net, null, null);
     }
 
+    /** Everything but how long a refused start waits, which is then not at all. */
+    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
+                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
+                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
+                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
+                           AbilityNetSettings net, GameplayTagRequirements sourceRequirements,
+                           GameplayTagRequirements targetRequirements) {
+        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
+                costEffect, cooldownEffect, additionalCosts, triggers, net, sourceRequirements, targetRequirements, 0f);
+    }
+
     /** The tags, one cost and a cooldown, and nothing else. */
     public static AbilitySettings of(GameplayTagContainer assetTags,
                                      GameplayTagRequirements activationRequirements,
@@ -100,28 +120,40 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, replacement, net, sourceRequirements, targetRequirements);
+                additionalCosts, replacement, net, sourceRequirements, targetRequirements, bufferSeconds);
     }
 
     /** This settings with {@code replacement} as its network half. */
     public AbilitySettings withNet(AbilityNetSettings replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements);
+                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements, bufferSeconds);
     }
 
     /** This settings with {@code replacement} as what a starting event's instigator must hold. */
     public AbilitySettings withSourceRequirements(@Nullable GameplayTagRequirements replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, replacement, targetRequirements);
+                additionalCosts, triggers, net, replacement, targetRequirements, bufferSeconds);
     }
 
     /** This settings with {@code replacement} as what a starting event's target must hold. */
     public AbilitySettings withTargetRequirements(@Nullable GameplayTagRequirements replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, replacement);
+                additionalCosts, triggers, net, sourceRequirements, replacement, bufferSeconds);
+    }
+
+    /** This settings waiting {@code seconds} for a window when refused for being outside one — see {@link #bufferSeconds}. */
+    public AbilitySettings withBufferSeconds(float seconds) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, triggers, net, sourceRequirements, targetRequirements, seconds);
+    }
+
+    /** Whether a start refused for being outside every window that lets it waits for one. */
+    public boolean buffers() {
+        return bufferSeconds > 0f;
     }
 
 
@@ -140,6 +172,8 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         net = net == null ? AbilityNetSettings.DEFAULT : net;
         sourceRequirements = sourceRequirements == null ? new GameplayTagRequirements() : sourceRequirements;
         targetRequirements = targetRequirements == null ? new GameplayTagRequirements() : targetRequirements;
+        // a NaN or a negative waits for nothing
+        bufferSeconds = bufferSeconds > 0f ? Math.min(bufferSeconds, MAX_BUFFER_SECONDS) : 0f;
         // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against
         // downstream.
         if (triggers == null || triggers.isEmpty()) {
@@ -173,6 +207,7 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
                 && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty()
-                && net.isDefault() && sourceRequirements.isEmpty() && targetRequirements.isEmpty();
+                && net.isDefault() && sourceRequirements.isEmpty() && targetRequirements.isEmpty()
+                && bufferSeconds == 0f;
     }
 }

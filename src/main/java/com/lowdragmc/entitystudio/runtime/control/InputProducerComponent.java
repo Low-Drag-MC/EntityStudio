@@ -57,4 +57,13 @@ public abstract class InputProducerComponent extends ESComponent {
      *                wants to rate-limit or to stamp something. Never used to look anything up
      */
     public abstract void produceInput(int simTick, MoveIntentBuilder out);
+
+    /**
+     * The facing this producer asked for this tick was overruled: a turn override (a Turn Window) wrote its own after
+     * every producer had spoken ({@code MovementComponent.pushTurnOverride}). A producer that remembers a facing to go on
+     * asking for forgets it here — {@code PlayerInputComponent}'s last direction pushed — or the body turns back to it the
+     * tick the override ends, toward wherever the player was heading before the window. Nothing by default.
+     */
+    public void onOrientationOverridden() {
+    }
 }

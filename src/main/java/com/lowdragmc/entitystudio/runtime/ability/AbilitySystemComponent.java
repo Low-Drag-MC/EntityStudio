@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.InterruptWindows;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
@@ -1854,9 +1855,13 @@ public class AbilitySystemComponent extends ESComponent
      */
     private boolean mayActivate(AbilitySpec spec, @Nullable AbilityActivation source, @Nullable GameplayEventData event,
                                 @Nullable GameplayTagContainer relevant) {
+        refusedOutsideWindows = false;
         try {
-            return refusal(spec, source, event == null ? null : event.instigatorTags(),
-                    event == null ? null : event.targetTags(), relevant) == null;
+            String why = refusal(spec, source, event == null ? null : event.instigatorTags(),
+                    event == null ? null : event.targetTags(), relevant);
+            // identity: the one reason a start may wait out (bufferUntilWindow)
+            refusedOutsideWindows = why == OUTSIDE_INTERRUPT_WINDOWS;
+            return why == null;
         } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
                     "whether '{}' may start could not be asked — what it asks threw; the start is refused",
@@ -2946,6 +2951,12 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         if (!mayActivate(spec, source, event, failureTags)) {
+            // ours (doc 57): refused only for what it would cancel being outside its windows, it waits for one — here,
+            // where the start was asked for; never on the server answering a client, whose own copy waited already
+            if (refusedOutsideWindows && spec.def().settings().buffers() && !retryingBuffered
+                    && !(isAuthority() && key.isValidKey())) {
+                bufferUntilWindow(spec, event);
+            }
             // "At least let the user know that the native CanActivateAbility rejected it" (:1819-1823)
             if (failureTags.isEmpty()) {
                 addFailTag(failureTags, AbilitySystemSettings.activateFailCanActivateAbilityTag);
@@ -3033,6 +3044,107 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private final GameplayTagContainer failureTags = new GameplayTagContainer();
+
+    // ---- interruptible windows and the press that waits for one (doc 57 §4.3–4.4) ----
+
+    /** {@link #refusal}'s reason when what it would cancel is outside its windows — compared by identity. */
+    private static final String OUTSIDE_INTERRUPT_WINDOWS = "what it would cancel is outside the windows that let it";
+
+    /** Whether the last {@link #mayActivate} refused for {@link #OUTSIDE_INTERRUPT_WINDOWS} and for nothing before it. */
+    private boolean refusedOutsideWindows;
+
+    /** Set while {@link #tickBufferedStart} retries, so a retry refused again does not wait again. */
+    private boolean retryingBuffered;
+
+    /** The one start waiting for a window, or null — a newer one replaces it, the last press wins. */
+    @Nullable
+    private BufferedStart buffered;
+
+    /** @param left seconds it goes on waiting, counted down by this component's own update */
+    private record BufferedStart(int handle, @Nullable GameplayEventData event, float left) {
+    }
+
+    /**
+     * <b>Whether a start of {@code spec} is refused by the interruptible windows of what it would cancel</b> — see
+     * {@link InterruptWindows} for the rule. Asked of the run whose montage is the current one (Unreal's animating
+     * ability), the only run whose play says when it may be cut: one that would not be cancelled — not matched by the
+     * start's {@code Cancel Abilities With Tag}, or made uncancellable — does not refuse anything.
+     *
+     * <p>On the server answering a client, a window counts {@link AbilitySystemSettings#interruptWindowSlackSeconds}
+     * wider either side: the client's playhead runs ahead of the server's.
+     */
+    private boolean outsideInterruptWindows(AbilitySpec spec) {
+        GameplayTagContainer cancels = spec.def().settings().cancelAbilitiesWithTag();
+        AbilityActivation running = animatingAbility;
+        if (cancels.isEmpty() || running == null || !running.isActive() || !running.canBeCanceled()
+                || !running.spec().def().settings().assetTags().hasAny(cancels)) {
+            return false;
+        }
+        MontageInstance play = activeCurrentMontage();
+        if (play == null) {
+            return false;
+        }
+        InterruptWindows windows = InterruptWindows.of(play.montage());
+        if (!windows.managed()) {
+            return false;
+        }
+        // a client's key in force: the server answering what that client did
+        float slack = isAuthority() && scopedPredictionKey.isValidKey() && !scopedPredictionKey.isServerInitiated()
+                ? Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds) : 0f;
+        return !windows.allows(play.position(), spec.def().settings().assetTags(), slack);
+    }
+
+    /** Keeps the start for {@link AbilitySettings#bufferSeconds}, in place of whatever was waiting. */
+    private void bufferUntilWindow(AbilitySpec spec, @Nullable GameplayEventData event) {
+        buffered = new BufferedStart(spec.handle(), event, spec.def().settings().bufferSeconds());
+    }
+
+    /**
+     * The waiting start, retried the tick what it would cancel lets it — through the whole activation again, so
+     * everything else is asked afresh: a cooldown begun meanwhile refuses it for good. Forgotten once its time is up,
+     * or its grant gone.
+     */
+    private void tickBufferedStart(float deltaSeconds) {
+        BufferedStart waiting = buffered;
+        if (waiting == null) {
+            return;
+        }
+        AbilitySpec spec = ability(waiting.handle());
+        if (spec == null || waiting.left() < 0f) {
+            buffered = null;
+            return;
+        }
+        if (outsideInterruptWindows(spec)) {
+            // counted after the ask, so a press with time left on this tick is still tried on it
+            buffered = new BufferedStart(waiting.handle(), waiting.event(), waiting.left() - deltaSeconds);
+            return;
+        }
+        buffered = null;
+        retryingBuffered = true;
+        try {
+            internalTryActivateAbility(waiting.handle(), PredictionKey.NONE, waiting.event());
+        } catch (Exception | LinkageError e) {
+            remoteStartThrew(waiting.handle(), "its buffered press", e);
+        } finally {
+            retryingBuffered = false;
+        }
+    }
+
+    /** Whether a start is waiting for a window — for the debugger and the tests. */
+    public boolean hasBufferedStart() {
+        return buffered != null;
+    }
+
+    /** The grant of the start waiting for a window, or -1. */
+    public int bufferedStartHandle() {
+        BufferedStart waiting = buffered;
+        return waiting == null ? -1 : waiting.handle();
+    }
+
+    /** Forgets the start waiting for a window, if any — a body that is let go, an input that should not carry over. */
+    public void clearBufferedStart() {
+        buffered = null;
+    }
 
     /**
      * Asked of a copy that does not run it — Unreal tells who hears refusals only when its networking failure tag is set
@@ -3272,6 +3384,12 @@ public class AbilitySystemComponent extends ESComponent
         // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)
         if (isAbilityInputBlocked(spec.inputId())) {
             return "its input is blocked";
+        }
+        // ours (doc 57): what it would cancel says when it may be — its montage's interruptible windows; a block by
+        // another name, so it comes with the blocks, before the ability's own answer
+        if (outsideInterruptWindows(spec)) {
+            addFailTag(relevant, AbilitySystemSettings.activateFailInterruptWindowTag);
+            return OUTSIDE_INTERRUPT_WINDOWS;
         }
         // and last, only once everything built in passed, the ability's own answer (:549-573)
         if (source != null) {
@@ -4650,6 +4768,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * The instance whose montage that play is, while it is still active — {@link #getAnimatingAbility()} asked about
+     * one play by its {@code MontageInstance} id, as a montage window knows it ({@code NotifyContext.montageInstanceId}).
+     * Null for a play no ability made, or one already blending out.
+     */
+    @Nullable
+    public AbilityActivation abilityPlaying(int montageInstanceId) {
+        MontageInstance active = activeCurrentMontage();
+        return active != null && active.instanceId() == montageInstanceId ? animatingAbility : null;
+    }
+
+    /**
      * The montage this body's abilities are playing, as the library names it, while it is active — empty once it blends
      * out, or before one plays: Unreal's {@code GetCurrentMontage} ({@code :3772-3781}).
      */
@@ -5508,6 +5637,7 @@ public class AbilitySystemComponent extends ESComponent
             wasOwnerCopy = owner;
         }
         tickTasks(deltaSeconds);
+        tickBufferedStart(deltaSeconds);
         // ⚠️ retried here because there is no event for "the body is in a world now": a component built before its entity
         // exists (every prefab assembled in code) has nothing to bridge to at onLoaded
         if (!attributeBridgeInstalled) {

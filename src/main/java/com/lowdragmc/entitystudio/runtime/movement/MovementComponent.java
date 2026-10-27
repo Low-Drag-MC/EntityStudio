@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
@@ -2897,6 +2899,135 @@ public abstract class MovementComponent extends ESComponent
         return ControllerComponent.of(ControllerComponent.searchRoot(tree(), owner()));
     }
 
+    // ---- move windows: what a montage's windows hold the body's requests to (doc 57) ----
+
+    /**
+     * <b>Which of this body's request fields are held back</b> — jump, crouch, walk, or any field another mod's block
+     * declared lockable. An Input Lock Window takes and gives back its own; Java may too, for any span. Applied to every
+     * request this body's producers gather, a player's and an AI's alike — see {@link MoveInputLocks} for where it
+     * bites and where it does not.
+     */
+    public MoveInputLocks inputLocks() {
+        return inputLocks;
+    }
+
+    /**
+     * <b>Holds the body's turning to {@code override}</b> until {@link #popTurnOverride} gives it back. Overrides stack,
+     * and the last one pushed is the one in force — a window inside another says what happens for its span, and the
+     * outer one's comes back after it. Applied as requests are gathered, like {@link #inputLocks()}.
+     */
+    public void pushTurnOverride(TurnOverride override) {
+        turnOverrides.add(Objects.requireNonNull(override, "override"));
+    }
+
+    /** Gives back {@code override} — the push of that very object, wherever it is in the stack. */
+    public void popTurnOverride(TurnOverride override) {
+        for (int i = turnOverrides.size() - 1; i >= 0; i--) {
+            if (turnOverrides.get(i) == override) {
+                turnOverrides.remove(i);
+                return;
+            }
+        }
+    }
+
+    /** The turn override in force, or null — the last one pushed. */
+    @Nullable
+    public TurnOverride turnOverride() {
+        return turnOverrides.isEmpty() ? null : turnOverrides.get(turnOverrides.size() - 1);
+    }
+
+    /** Something a request to move ends — see {@link #endOnMove}. */
+    public interface EndOnMove {
+
+        /** Whether it is still there to end; one that is not is forgotten. */
+        boolean live();
+
+        /** Ends it — the request this tick asked to move. */
+        void end();
+    }
+
+    /**
+     * <b>Ends {@code ending} the first tick this body is asked to move</b> — walking out of the tail of a swing: an
+     * Input Lock Window's "move ends it after", and anything else that wants the same. Asked as requests are gathered,
+     * after the locks: a body whose walk is still held is not asked to move. Forgotten once it is no longer
+     * {@linkplain EndOnMove#live() live}.
+     */
+    public void endOnMove(EndOnMove ending) {
+        endOnMove.removeIf(e -> !e.live());
+        endOnMove.add(Objects.requireNonNull(ending, "ending"));
+    }
+
+    private void applyMoveWindows() {
+        if (!inputLocks.isEmpty()) {
+            inputLocks.clearLockedIn(intentBuilder);
+        }
+        TurnOverride turn = turnOverride();
+        // ⚠️ only on a gather somebody steers: writing the facing mints a request, and a body nobody drives would
+        // then start applying empty ones (gatherAndApply says why that is not harmless)
+        if (turn != null && turn.overrides() && intentBuilder.touched()) {
+            CharacterIntentBlock asked = intentBuilder.peekCharacter();
+            float baseYaw = 0f;
+            if (asked != null && asked.usingMovementBase) {
+                float found = movementBaseYaw(asked.movementBaseId);
+                baseYaw = Float.isNaN(found) ? 0f : found;
+            }
+            turn.applyTo(intentBuilder, turn.facesWarpTarget() ? towardWarpTarget(turn.warpTarget()) : null,
+                    baseYaw, turnScratch);
+            List<InputProducerComponent> found = producers();
+            for (int i = 0; i < found.size(); i++) {
+                found.get(i).onOrientationOverridden();
+            }
+        }
+        if (!endOnMove.isEmpty()) {
+            CharacterIntentBlock asked = intentBuilder.peekCharacter();
+            boolean moving = asked != null && (asked.moveInputType == MoveInputType.VELOCITY
+                    ? asked.velocity.lengthSquared() > 1e-6f : !asked.isIdle());
+            for (int i = endOnMove.size() - 1; i >= 0; i--) {
+                if (i >= endOnMove.size()) {
+                    continue;   // what an end did shortened the list
+                }
+                EndOnMove ending = endOnMove.get(i);
+                if (!ending.live()) {
+                    endOnMove.remove(i);
+                } else if (moving) {
+                    endOnMove.remove(i);
+                    ending.end();
+                }
+            }
+        }
+    }
+
+    /**
+     * Where the warp target of that name is from the body, in the body's frame, or null when it has none: this tick's
+     * as this client resolved it for its request, or — a body this copy steers itself — as the last tick's sample did.
+     */
+    @Nullable
+    private Vector3f towardWarpTarget(String name) {
+        Entity host = hostEntity();
+        if (host == null) {
+            return null;
+        }
+        var snapshot = intentBuilder.peek(com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock.TYPE);
+        var target = (snapshot != null ? snapshot.targets : env.warpTargets).find(name);
+        if (target == null || !target.isResolved()) {
+            return null;
+        }
+        Vector3f toward = turnTarget.set((float) (target.x() - host.getX()), (float) (target.y() - host.getY()),
+                (float) (target.z() - host.getZ()));
+        Vector3f up = upDirection(turnUp);
+        if (!MovementUtils.isWorldUp(up)) {
+            MovementUtils.worldToLocal(up, toward);
+        }
+        return toward;
+    }
+
+    private final MoveInputLocks inputLocks = new MoveInputLocks();
+    private final List<TurnOverride> turnOverrides = new ArrayList<>(2);
+    private final List<EndOnMove> endOnMove = new ArrayList<>(1);
+    private final Vector3f turnScratch = new Vector3f();
+    private final Vector3f turnTarget = new Vector3f();
+    private final Vector3f turnUp = new Vector3f();
+
     public void setIntentFlag(int flag, boolean on) {
         pendingFlags = MoveFlags.with(pendingFlags, flag, on);
     }
@@ -3439,6 +3570,9 @@ public abstract class MovementComponent extends ESComponent
             asked.moveInputType = MoveInputType.DIRECTIONAL_INTENT;
             asked.velocity.zero();
         }
+        // and what a montage's windows hold the body to — here for the same two reasons: after every producer, and
+        // so it is what goes on the wire
+        applyMoveWindows();
         // ⚠️ No orientation policy here any more. There was one — "face the travel, or the camera,
         // and remember the last direction" applied to whatever every producer had gathered — and it
         // is Unreal's AMoverExamplesCharacter::ProduceInput, i.e. a PRODUCER's code, sitting in the

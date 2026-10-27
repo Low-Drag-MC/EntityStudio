@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import net.minecraft.nbt.CompoundTag;
 
@@ -80,6 +81,8 @@ public class AbilityDocument implements IConfigurable {
     private boolean retriggerInstancedAbility;
     private boolean replicateInputDirectly;
     private InstancingPolicy instancingPolicy = InstancingPolicy.INSTANCED_PER_EXECUTION;
+    /** How long a start refused outside every interruptible window that lets it waits for one — see {@link AbilitySettings#bufferSeconds}. */
+    private float bufferSeconds;
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -190,6 +193,7 @@ public class AbilityDocument implements IConfigurable {
         retriggerInstancedAbility = settings.net().retriggerInstancedAbility();
         replicateInputDirectly = settings.net().replicateInputDirectly();
         instancingPolicy = settings.net().instancingPolicy();
+        bufferSeconds = settings.bufferSeconds();
     }
 
     public AbilitySettings toSettings() {
@@ -208,7 +212,8 @@ public class AbilityDocument implements IConfigurable {
                 new GameplayTagRequirements(GameplayTagContainer.of(sourceRequiredTags.explicit()),
                         GameplayTagContainer.of(sourceBlockedTags.explicit()), sourceQuery),
                 new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
-                        GameplayTagContainer.of(targetBlockedTags.explicit()), targetQuery));
+                        GameplayTagContainer.of(targetBlockedTags.explicit()), targetQuery),
+                bufferSeconds);
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -268,8 +273,15 @@ public class AbilityDocument implements IConfigurable {
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
         others.setTips("es.ability.group.others.tips");
+        NumberConfigurator buffer = new NumberConfigurator("es.ability.buffer_seconds", () -> bufferSeconds,
+                changed(value -> bufferSeconds = value.floatValue()), 0f, true);
+        buffer.setRange(0, AbilitySettings.MAX_BUFFER_SECONDS).setWheel(0.05f);
+        buffer.setTips("es.ability.buffer_seconds.tips");
+        buffer.setId("es_ability_buffer_seconds");
         others.addConfigurators(
                 tagRow("es.ability.cancel_tags", "es.ability.cancel_tags.tips", cancelTags),
+                // with what it cancels: how long a start waits when what it would cancel is not yet in a window letting it
+                buffer,
                 tagRow("es.ability.block_tags", "es.ability.block_tags.tips", blockTags));
         father.addConfigurators(others);
 

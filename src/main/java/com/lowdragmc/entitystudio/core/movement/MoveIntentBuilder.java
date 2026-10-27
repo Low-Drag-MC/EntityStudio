@@ -103,6 +103,23 @@ public final class MoveIntentBuilder {
         return this;
     }
 
+    /**
+     * <b>Takes a field back out</b> of what has been gathered — whatever the producers wrote into it, under whatever
+     * rule — and forgets that it was written. What a lock on the field does ({@link MoveInputLocks}). Not a
+     * contribution, and nothing is minted: a block nobody wrote has nothing to take out.
+     */
+    public MoveIntentBuilder clear(MoveInputField field) {
+        MoveIntentBlock block = staging.peek(field.block());
+        if (block != null && field.lockable()) {
+            field.clear(block);
+            int index = field.block().index();
+            if (index < written.length) {
+                written[index] &= ~(1L << field.index());
+            }
+        }
+        return this;
+    }
+
     /** Whether this gather wrote {@code field}. */
     public boolean wrote(MoveInputField field) {
         int index = field.block().index();
@@ -405,6 +422,12 @@ public final class MoveIntentBuilder {
     @org.jetbrains.annotations.Nullable
     public CharacterIntentBlock peekCharacter() {
         return staging.peek(CharacterIntentBlock.TYPE);
+    }
+
+    /** A block as it stands, or null if nothing wrote it — {@link #peekCharacter()} for any block, as untouching. */
+    @org.jetbrains.annotations.Nullable
+    public <T extends MoveIntentBlock> T peek(MoveIntentBlockType<T> type) {
+        return staging.peek(type);
     }
 
     /**
