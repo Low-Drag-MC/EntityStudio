@@ -1182,6 +1182,7 @@ public final class AresWitherQueenExample {
             tracks.add(new NotifyTrack(INTERRUPT_TRACK));
             notifies.add(NotifyEvent.state(0, 0f, duration, anyTimeTrack,
                     new InterruptWindowNotify(AresMoves.CUT_AN_ATTACK_ANY_TIME)));
+            // a recovery shorter than a tick is none: nobody could press into it
             if (committed < duration - 0.05f) {
                 int recoveryTrack = tracks.size();
                 tracks.add(new NotifyTrack(DODGE_WINDOW_TRACK));
@@ -1568,8 +1569,9 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>A parry to one side</b>: started by the block key pressed with a side held, as the dodge is by
-     * its key — the side comes with the event — and in every other way the dodge: it cuts an attack,
-     * waits for a skill, and is refused inside its own swing.
+     * its key — the side comes with the event — and in most other ways the dodge: it waits for a skill and is refused
+     * inside its own swing. Unlike the dodge it cuts an attack anywhere in it (every attack's whole-move window lists
+     * it, {@link AresMoves#CUT_AN_ATTACK_ANY_TIME}), and does not wait for one: it has no buffer.
      */
     private static AbilitySettings parrySettings() {
         return new AbilitySettings(
@@ -1584,8 +1586,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The block cuts an attack as the dodge does and waits for the same things; {@link AresMoves#BLOCKING}
-     * is its graph's to hold, not an owned tag, so that it is held only while the block is really up.
+     * The block cuts an attack anywhere in it, as the parry does ({@link AresMoves#CUT_AN_ATTACK_ANY_TIME}), and waits
+     * for what the dodge waits for; {@link AresMoves#BLOCKING} is its graph's to hold, not an owned tag, so that it is
+     * held only while the block is really up.
      */
     private static AbilitySettings blockSettings() {
         return new AbilitySettings(

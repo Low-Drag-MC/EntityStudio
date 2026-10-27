@@ -138,8 +138,6 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final double PIG_AHEAD = 2.5;
     private static final String PAUSED_AT = "es.ares.paused_at";
     private static final String PRESSED_AT = "es.ares.pressed_at";
-    /** Whether a press was seen waiting for a window on this client — see {@link #interruptions}. */
-    private static final String BUFFERED = "es.ares.buffered";
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
@@ -1270,10 +1268,11 @@ public class AresWitherQueenScenario implements UIScenario {
             .findFirst().orElseThrow().committedUntil();
 
     /**
-     * Where a dodge is pressed "just before" that recovery: early enough that the press — taken on the next client tick —
-     * still lands in the blow, late enough that its wait for the recovery is inside {@link AresMoves#DODGE_BUFFER_SECONDS}.
+     * Where a dodge is pressed "just before" that recovery: late enough that its wait for the recovery is inside
+     * {@link AresMoves#DODGE_BUFFER_SECONDS}, and otherwise as early as can be — the press is taken on the next client
+     * tick, frames long under load, and has to land while the blow still plays.
      */
-    private static final float JUST_BEFORE_RECOVERY = LIGHT1_RECOVERY - 0.25f;
+    private static final float JUST_BEFORE_RECOVERY = LIGHT1_RECOVERY - AresMoves.DODGE_BUFFER_SECONDS + 0.02f;
 
     /**
      * ⭐ <b>When the dodge may cut an attack</b> (the user, 2026-10-27: 收招段能闪，出伤段闪不出 — doc 57): only in the
@@ -1285,8 +1284,8 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("a dodge pressed early in an attack's blow is dropped: the swing plays on", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
-            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
-            tap(g, "tap alt", DODGE);
+            // as early in the blow as it shows: well before the dodge's wait for the recovery begins
+            tapWhen(g, "tap alt, as the first stage swings", DODGE, ctx -> position(ctx, "Light1") > 0.1f);
             watch(g, "into its recovery, well past the dodge's wait", ctx -> {
                 float at = position(ctx, "Light1");
                 return at < 0f || at > LIGHT1_RECOVERY + 0.2f;
@@ -1300,7 +1299,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // ⚠️ heard, not polled for: under load a frame is longer than the wait
             g.step("listen for her client refusing the dodge", ctx -> {
                 List<AbilitySystemComponent.AbilityFailed> refused = new ArrayList<>();
-                ctx.put(BUFFERED, refused);
+                ctx.put(REFUSED, refused);
                 ctx.put(STOP_LISTENING, clientSystem(ctx).onAbilityFailed(failed -> {
                     if (!started(ctx, AresWitherQueenExample.DODGE) && failed.spec().def().settings().assetTags()
                             .hasTag(GameplayTag.of(AresMoves.DODGE_ABILITY))) {
@@ -1316,7 +1315,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // refused as it was pressed — still in the blow — and out all the same with no second press: it waited
             g.check("⭐ having waited on this client for the recovery", ctx -> {
                 ctx.<Runnable>get(STOP_LISTENING).run();
-                return !ctx.<List<AbilitySystemComponent.AbilityFailed>>get(BUFFERED).isEmpty();
+                return !ctx.<List<AbilitySystemComponent.AbilityFailed>>get(REFUSED).isEmpty();
             });
             // ⭐ on the server too: it held the client's request until its own play reached the recovery, rather than let
             // it in early by the allowance it gives a client (AbilitySystemComponent.refusedByInterruptWindows)
@@ -1351,8 +1350,8 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("a dodge pressed just before the recovery takes back an attack that was still waiting", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
-            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
-            tap(g, "tap again, in its swing", ATTACK);
+            // from its first frame: what follows has to fit in before the recovery, frames long under load
+            tapWhen(g, "tap again, as the first stage swings", ATTACK, ctx -> position(ctx, "Light1") > 0f);
             watch(g, "so the second waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
             tapWhen(g, "tap alt, near the end of its blow", DODGE, ctx -> position(ctx, "Light1") > JUST_BEFORE_RECOVERY);
             watch(g, "the dodge takes over", ctx -> started(ctx, AresWitherQueenExample.DODGE));
@@ -1363,8 +1362,8 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("a skill waiting behind an attack comes out after a dodge pressed just before the recovery", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
-            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
-            tap(g, "tap G, in its swing", SKILL);
+            // from its first frame: what follows has to fit in before the recovery, frames long under load
+            tapWhen(g, "tap G, as the first stage swings", SKILL, ctx -> position(ctx, "Light1") > 0f);
             watch(g, "so the skill waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
             tapWhen(g, "tap alt, near the end of its blow", DODGE, ctx -> position(ctx, "Light1") > JUST_BEFORE_RECOVERY);
             watch(g, "the skill follows", ctx -> position(ctx, "SkillA") > 0f, 10_000);
@@ -1381,8 +1380,8 @@ public class AresWitherQueenScenario implements UIScenario {
         s.group("a skill waiting behind an attack comes out after a parry made meanwhile", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
-            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.3f);
-            tap(g, "tap G, in its swing", SKILL);
+            // from its first frame: what follows has to fit in before the recovery, frames long under load
+            tapWhen(g, "tap G, as the first stage swings", SKILL, ctx -> position(ctx, "Light1") > 0f);
             watch(g, "so the skill waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
             g.settleMs(200).step("hold left", ctx -> HeldKeys.hold(ctx.mc().player, 0f, 1f, false));
             tap(g, "click right: a parry", BLOCK);

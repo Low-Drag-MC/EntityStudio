@@ -72,8 +72,8 @@ import java.util.List;
  * <p>⭐ <b>When an attack may be cut short is its montage's</b> (doc 57): two Interruptible Windows on every attack —
  * the block, a parry, a reaction and the boss's own over the whole of it ({@link #CUT_AN_ATTACK_ANY_TIME}), the
  * dodge over its recovery, from the end of its committed part. A dodge pressed before that waits up to
- * {@link #DODGE_BUFFER_SECONDS} for the recovery to let it in. An attack committed to its end (her big laser) has no
- * recovery, and no dodge out of it.
+ * {@link #DODGE_BUFFER_SECONDS} for the recovery to let it in. Her big laser is no exception: committed until the beam
+ * has settled (5.72 s of a 6.25 s clip), it may be dodged out of for its last half second.
  *
  * <p>⚠️ <b>The {@code starting} tags close a gap of one frame.</b> A committed window that opens at 0
  * only opens at the first update after the play — one frame on the player's client, one tick on the
