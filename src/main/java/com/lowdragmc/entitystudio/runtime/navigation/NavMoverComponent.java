@@ -435,6 +435,14 @@ public class NavMoverComponent extends InputProducerComponent {
      * for a body that keeps facing it. The look — the control rotation — is the controller's focus. Neither written,
      * the body keeps its facing and looks where it faces.
      *
+     * <p>⚠️ Nothing to look at, the look goes back to the body's own — Unreal's {@code UpdateControlRotation} with no
+     * focal point and {@code bSetControlRotationFromPawnOrientation}, the control rotation set to the pawn's every tick
+     * ({@code AIController.cpp:445-466}). Here that is the mover's look let go: it is held from the last request that
+     * carried one ({@code MovementComponent.setControlRotation}), so a request that only leaves it out kept the last
+     * focus for ever — and her Rotate To Look turned her back to it after a montage had turned her away, a step left
+     * before every turn to the right. Not a look of the body's angles written every tick: that says somebody is
+     * looking, and the body-to-look leash holds a body that is told to face its look to where it already faces.
+     *
      * @return whether it wrote anything
      */
     private boolean face(@Nullable AIControllerComponent controller, PathFollower.Command command,
@@ -442,6 +450,11 @@ public class NavMoverComponent extends InputProducerComponent {
         float[] look = controller == null ? null : controller.updateControlRotation();
         if (look != null) {
             out.look(look[0], look[1]);
+        } else if (controller != null && controller.controlRotationFromPawn()) {
+            MovementComponent mover = mover();
+            if (mover != null && mover.hasControlRotation()) {
+                mover.clearControlRotation();
+            }
         }
         boolean going = command.active && (command.faceX != 0 || command.faceZ != 0);
         if (going) {

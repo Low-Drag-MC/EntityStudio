@@ -656,6 +656,51 @@ public final class AINodesGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * <b>Nothing to look at, the mover's look is let go</b> — Unreal's control rotation set to the pawn's every tick with
+     * no focal point ({@code AIController.cpp:445-466}). The mover holds the look of the last request that carried one;
+     * only left out, it kept the last focus for ever, and a body turned away by something else was turned back to it
+     * (the boss's step left before a turn right). Switched off, the last look stays — Unreal's control rotation is not
+     * touched then either.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void withNothingToLookAtTheMoversLookIsLetGo(GameTestHelper helper) {
+        deck(helper, 2, 2, 22, 8);
+        Body body = Body.at(helper, 4, 5, emptyScript(), true);
+        CharacterMovementComponent[] mover = new CharacterMovementComponent[1];
+        Vec3[] east = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> body.ready(helper))
+                .thenExecute(() -> {
+                    mover[0] = body.following.owner().getComponent(CharacterMovementComponent.class);
+                    helper.assertTrue(mover[0] != null, "the body's mover");
+                    east[0] = body.entity.getEyePosition().add(5, 0, 0);
+                    body.ai.setFocalPoint(east[0], AIControllerComponent.FOCUS_GAMEPLAY);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(mover[0].hasControlRotation()
+                        && Math.abs(mover[0].controlYaw() + 90f) < 1f, "the mover looks east: "
+                        + mover[0].hasControlRotation() + " " + mover[0].controlYaw()))
+                .thenExecute(() -> body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY))
+                .thenWaitUntil(() -> helper.assertTrue(!mover[0].hasControlRotation(),
+                        "nothing to look at: the look let go, the body's facing again — not still east at "
+                                + mover[0].controlYaw()))
+                .thenExecute(() -> {
+                    body.ai.setControlRotationFromPawn(false);
+                    body.ai.setFocalPoint(east[0], AIControllerComponent.FOCUS_GAMEPLAY);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(mover[0].hasControlRotation(), "looking east again"))
+                .thenExecute(() -> body.ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY))
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    helper.assertTrue(mover[0].hasControlRotation() && Math.abs(mover[0].controlYaw() + 90f) < 1f,
+                            "switched off, the last look stays: " + mover[0].hasControlRotation() + " "
+                                    + mover[0].controlYaw());
+                    body.entity.discard();
+                })
+                .thenSucceed();
+    }
+
     // ---- the navigation library ----
 
     /**
