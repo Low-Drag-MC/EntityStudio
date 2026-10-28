@@ -2,6 +2,21 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Array;
@@ -414,13 +429,18 @@ public final class StateTreeStructs {
 
     /**
      * A class's default value, as an Unreal property's: 0 / false for numbers and bools (boxed too), an empty string, an
-     * enum's first constant, no tag, an empty container of the declared kind, a new object for a struct; null for anything
-     * else — an object reference, or a container it cannot make, such as an {@code EnumSet} without its enum.
+     * enum's first constant, no tag, an empty container of the declared kind, a new object for a struct, Minecraft's
+     * zero or none for its values ({@link #minecraftDefault}); null for anything else — an object reference, or a container
+     * it cannot make, such as an {@code EnumSet} without its enum.
      */
     @Nullable
     public static Object defaultValue(Class<?> type) {
         if (type == GameplayTag.class) {
             return GameplayTag.NONE;
+        }
+        Object minecraft = minecraftDefault(type);
+        if (minecraft != null) {
+            return minecraft;
         }
         Class<?> boxed = box(type);
         if (boxed == Boolean.class) {
@@ -466,6 +486,57 @@ public final class StateTreeStructs {
         }
         if (isStruct(type)) {
             return instantiate(type);
+        }
+        return null;
+    }
+
+    /**
+     * A Minecraft value's default, as an Unreal struct's is its default-constructed one (a vector zero, an empty text): a
+     * position at the origin, no item, no fluid, an empty text or compound, air for a block, an item or a block state —
+     * what Minecraft itself has for "nothing" — or null where it has none (an entity type, a resource location: left
+     * unset, as Unreal's object reference is None). ⚠️ Without it a parameter retyped to a position held null, and the
+     * Details row's editor read its x off it (2026-10-29, a crash).
+     */
+    @Nullable
+    private static Object minecraftDefault(Class<?> type) {
+        if (type == BlockPos.class) {
+            return BlockPos.ZERO;
+        }
+        if (type == Vec3i.class) {
+            return Vec3i.ZERO;
+        }
+        if (type == Vec3.class) {
+            return Vec3.ZERO;
+        }
+        if (type == ChunkPos.class) {
+            return ChunkPos.ZERO;
+        }
+        if (type == AABB.class) {
+            return new AABB(0, 0, 0, 0, 0, 0);
+        }
+        if (type == ItemStack.class) {
+            return ItemStack.EMPTY;
+        }
+        if (type == FluidStack.class) {
+            return FluidStack.EMPTY;
+        }
+        if (type == net.minecraft.network.chat.Component.class) {
+            return net.minecraft.network.chat.Component.empty();
+        }
+        if (type == CompoundTag.class) {
+            return new CompoundTag();
+        }
+        if (type == Block.class) {
+            return Blocks.AIR;
+        }
+        if (type == BlockState.class) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (type == Item.class) {
+            return Items.AIR;
+        }
+        if (type == Fluid.class) {
+            return Fluids.EMPTY;
         }
         return null;
     }

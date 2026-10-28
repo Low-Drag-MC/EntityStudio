@@ -54,8 +54,14 @@ public final class StateTreeParameterRows {
             return row;
         }
         Object fallback = type.defaultValue();
+        // ⚠️ an unset value is shown as the editor's own default, never handed to it: LDLib2's editors read their value as
+        // they are built (a position's x, a stack's item) and a parameter can be unset — a type with no "none" of its own,
+        // a value saved before its type had a default, a mod's type — which crashed the game as the row was made
+        Object unset = fallback != null ? fallback
+                : ((IConfiguratorAccessor<Object>) accessor).defaultValue(null, rawClass(type));
         Supplier<Object> copy = () -> {
-            Object value = get.get();
+            Object read = get.get();
+            Object value = read != null ? read : unset;
             // a row that edits its value in place (a list, a vector) edits a copy: what is held changes when it is handed back
             return value instanceof List<?> || value != null && StateTreeStructs.isStruct(value.getClass())
                     ? StateTreeStructs.copyValue(value) : value;

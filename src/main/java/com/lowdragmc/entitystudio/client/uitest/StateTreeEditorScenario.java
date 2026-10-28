@@ -49,6 +49,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -895,6 +900,51 @@ public class StateTreeEditorScenario implements UIScenario {
                     .check("the + undone in one step", ctx -> List.of().equals(data(ctx).rootParameters.get("NewProperty")))
                     .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
                     .check("redone: the float 0 back", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")));
+        });
+        // ⚠️ the user, 2026-10-29: a parameter made a block position crashed the game — it held null, and the row's editor
+        // read its x off it as the row was made
+        s.group("a parameter made a block position: at the origin, its row up, the game still here", g -> {
+            clickInDetails(g, "NewProperty_1's name", ctx -> "#es_st_parameter_root_NewProperty_1");
+            g.waitUntil("its menu", ctx -> menuSays(ctx).contains("Array"));
+            clickMenuEntryAt(g, "its type", 0);
+            g.waitUntil("the type list open", ctx -> ctx.exists("#es_st_type_search"))
+                    .typeInto("#es_st_type_search", "pos")
+                    .waitUntil("Block Pos found", ctx -> ctx.exists("#es_st_type_found_net_minecraft_core_blockpos"));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_net_minecraft_core_blockpos"));
+            g.check("a block position at the origin", ctx -> data(ctx).rootParameters.typeOf("NewProperty_1")
+                            .equals(StateTreePropertyType.of(BlockPos.class))
+                            && BlockPos.ZERO.equals(data(ctx).rootParameters.get("NewProperty_1")))
+                    .waitUntil("its value row up", ctx -> ctx.exists("#es_st_parameter_value_root_NewProperty_1"))
+                    // and every type a parameter can be — the types the type list reads (an Event Graph pin's, a node
+                    // graph's variable's) — makes its row, unset as well as at its default
+                    .check("every type's row made, unset or at its default", ctx -> {
+                        List<String> failed = new ArrayList<>();
+                        List<TypeHandle> handles = new ArrayList<>(EsEventGraph.pinTypes());
+                        handles.addAll(EsStateTreeNodeGraph.variableTypes());
+                        int made = 0;
+                        for (TypeHandle handle : handles) {
+                            if (!(handle.resolve() instanceof Class<?> raw) || raw == void.class || raw == Void.class) {
+                                continue;
+                            }
+                            for (boolean unset : new boolean[]{true, false}) {
+                                try {
+                                    StateTreePropertyType type = StateTreePropertyType.of(raw);
+                                    Object value = unset ? null : type.defaultValue();
+                                    StateTreeParameterRows.valueRow("", type, () -> value, v -> {
+                                    });
+                                    made++;
+                                } catch (RuntimeException e) {
+                                    failed.add(raw.getSimpleName() + (unset ? " unset" : " default") + ": " + e);
+                                }
+                            }
+                        }
+                        ctx.log(made + " rows made; failed: " + failed);
+                        return made > 40 && failed.isEmpty();
+                    });
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone: a Bool again", ctx -> data(ctx).rootParameters.typeOf("NewProperty_1")
+                            .equals(StateTreePropertyType.of(boolean.class)));
         });
         s.group("a parameter renamed: a taken name stays red in the field, a good one is cleaned and taken", g -> {
             clickInDetails(g, "NewProperty's name", ctx -> "#es_st_parameter_root_NewProperty");
