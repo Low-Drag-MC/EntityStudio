@@ -81,7 +81,11 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.body.StanceShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
@@ -162,6 +166,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.FLYING_VAR;
@@ -540,8 +545,13 @@ public final class AresWitherQueenExample {
     /** A blow's stagger: at once. */
     static final Turn HIT_TURN = Turn.reaction(AresMoves.startingTag(AresMoves.HIT_COMMITTED));
 
-    /** What {@link #install} wrote, and the folder of the library it wrote it into. */
-    public record Installed(ResourceLocation prefabRef,
+    /**
+     * What {@link #install} wrote, and the folder of the library it wrote it into.
+     *
+     * @param prefabRef the prefab a player wears, or null when the build wrote none ({@link Build#worn})
+     * @param size      the size it was built at ({@link Build#size})
+     */
+    public record Installed(@Nullable ResourceLocation prefabRef,
                             String folder,
                             String blueprintRef,
                             String walkSpaceRef,
@@ -556,7 +566,8 @@ public final class AresWitherQueenExample {
                             @Nullable ResourceLocation vortexRef,
                             ResourceLocation targetHealthRef,
                             Looks looks,
-                            SourceModel source) {
+                            SourceModel source,
+                            float size) {
     }
 
     /**
@@ -569,8 +580,25 @@ public final class AresWitherQueenExample {
                         String guardBarScriptRef) {
     }
 
+    /**
+     * <b>How she is built</b>: from which source entry, under what names, at what size.
+     *
+     * @param sourceEntry the source entry's name, or null for the file's own (found by file name, whatever it is called)
+     *                    — a size is baked into the model and every clip as they are imported ({@link ImportSettings}),
+     *                    so she at another size is a second import of the same file, an entry of its own
+     * @param size        how much larger than the worn queen: her fitted height, and every distance this writes in
+     *                    blocks — her blade's volume, a beam, an effect's place and scale, her chest, her guard's bar
+     * @param worn        whether to write the prefab a player wears; the boss writes her own on what this builds
+     */
+    public record Build(String sourceFile, @Nullable String sourceEntry, String prefix, String prefabName,
+                        String folder, float size, boolean worn) {
+    }
+
+    /** The worn queen: the file's own entry, at {@link #FIT_HEIGHT}. */
+    public static final Build WORN = new Build(SOURCE, null, PREFIX, PREFAB, FOLDER, 1f, true);
+
     public static Installed install() {
-        Installed installed = install(SOURCE, PREFIX, PREFAB, FOLDER);
+        Installed installed = install(WORN);
         // the prefab an earlier version left at the top of prefabs/, so the library does not list her twice
         File old = PrefabLoader.fileFor(PrefabLoader.defaultId(OLD_PREFAB));
         if (old.isFile() && !old.delete()) {
@@ -580,9 +608,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * Builds the whole character on {@code sourceName} and writes it into the project — every asset
-     * of hers into {@code folder} of the library, with a provider on it for each type
-     * ({@link ResourceFolders#folder}), so the resource panels list her apart from everything else.
+     * Builds the whole character as {@code build} says and writes it into the project — every asset of hers into its
+     * folder of the library, with a provider on it for each type ({@link ResourceFolders#folder}), so the resource
+     * panels list her apart from everything else.
      *
      * <p>⚠️ Her source model's entry stays where it is: it is the file's, not hers, and anything else
      * made on that model points at it where it is.
@@ -590,8 +618,12 @@ public final class AresWitherQueenExample {
      * @throws IllegalStateException when the source is not in the library or lacks a clip this needs —
      *                               every one is load-bearing
      */
-    public static Installed install(String sourceFile, String prefix, String prefabName, String folder) {
-        Registered registered = source(sourceFile);
+    public static Installed install(Build build) {
+        String prefix = build.prefix();
+        String prefabName = build.prefabName();
+        String folder = build.folder();
+        float size = build.size();
+        Registered registered = source(build.sourceFile(), build.sourceEntry(), FIT_HEIGHT * size);
         SourceModel source = registered.model();
         String sourceRef = registered.ref();
         SourceClips clips = new SourceClips(source.uuid());
@@ -630,7 +662,7 @@ public final class AresWitherQueenExample {
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         ResourceLocation vortexRef = null;
         for (AresMoves.Move move : AresMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef);
+            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef, size);
             montages.put(move.name(), montage);
             Aiming aiming = null;
             if (move.aimed() != null) {
@@ -718,20 +750,25 @@ public final class AresWitherQueenExample {
         // blocks
         ResourceLocation targetHealthRef = CharacterExample.writePrefab(prefabName + TARGET_HEALTH_SUFFIX,
                 targetHealth(write(ScriptResource.INSTANCE, folder, prefix + TARGET_HEALTH, targetHealthScript())));
+        // ⚠️ her cues once, whatever size she is built at: a cue is found by its tag across the library, so a second
+        // asset for one would make which of them plays a toss-up — the worn queen's, under her names
         Looks looks = new Looks(
-                write(GameplayCueResource.INSTANCE, folder, prefix + GHOST_TRAIL_CUE, ghostTrailCue()),
-                write(GameplayCueResource.INSTANCE, folder, prefix + BLOCK_HIT_CUE, blockHitCue()),
+                write(GameplayCueResource.INSTANCE, FOLDER, PREFIX + GHOST_TRAIL_CUE, ghostTrailCue()),
+                write(GameplayCueResource.INSTANCE, FOLDER, PREFIX + BLOCK_HIT_CUE, blockHitCue()),
                 write(ScriptResource.INSTANCE, folder, prefix + MARKS, marksScript(targetHealthRef)),
                 write(UIResource.INSTANCE, folder, prefix + GUARD_BAR, UITemplate.of(guardBarPanel())),
                 write(ScriptResource.INSTANCE, folder, prefix + GUARD_BAR, guardBarScript()));
 
-        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef, looks);
-        ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
+        ResourceLocation prefabRef = null;
+        if (build.worn()) {
+            ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef, looks, size);
+            prefabRef = CharacterExample.writePrefab(prefabName, root);
+        }
         // the folders' listings are read once and kept: a library that has just been written under them
         // is re-read by whoever asks next
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks, source);
+                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks, source, size);
     }
 
     // ---- the source ----
@@ -763,34 +800,48 @@ public final class AresWitherQueenExample {
      * and corrected to them if it is — {@code SkirtExample.source}'s rule, and for its reason: a model
      * facing backwards, or whose swings leave her standing, says nothing, it is simply wrong.
      *
-     * <p>⚠️ Found by <b>file name</b>, not display name — a person may have named the entry anything,
-     * and a second entry for the same file would be a second uuid and a second copy of its cache. The
-     * uuid is carried across a correction for the same reason.
+     * <p>⚠️ The file's own entry is found by <b>file name</b>, not display name — a person may have named
+     * the entry anything, and a second entry for the same file would be a second uuid and a second copy of
+     * its cache. The uuid is carried across a correction for the same reason.
+     *
+     * <p>⭐ An entry of hers at another size ({@code entry} named) is that second entry on purpose — a size is baked
+     * into the cache — found by its name, kept at {@code fitHeight} (the example's size, not an author's), and never
+     * taken for the file's own.
+     *
+     * @param entry     the entry's name, or null for the file's own
+     * @param fitHeight what a new entry is fitted to, and a named one kept at
      */
-    private static Registered source(String file) {
-        for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
-            SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
-            if (found == null || !found.fileName().equalsIgnoreCase(file)) {
+    private static Registered source(String file, @Nullable String entry, float fitHeight) {
+        for (var listed : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
+            SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, listed.getKey());
+            if (found == null || !found.fileName().equalsIgnoreCase(file)
+                    || (entry != null ? !entry.equals(listed.getValue()) : SIZED_SOURCES.contains(listed.getValue()))) {
                 continue;
             }
             ImportSettings wanted = importSettings(found.settings());
+            if (entry != null) {
+                wanted = wanted.withFitHeight(fitHeight);
+            }
             if (found.settings().equals(wanted)) {
-                return new Registered(entry.getKey(), found);
+                return new Registered(listed.getKey(), found);
             }
             SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), wanted);
             SourceCache.ensureParsed(corrected);
-            return new Registered(writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected), corrected);
+            return new Registered(writeAsset(SourceModelResource.INSTANCE, listed.getValue(), corrected), corrected);
         }
         if (!new File(SourceCache.sourcesDir(), file).isFile()) {
             throw new IllegalStateException("no " + file + " in " + SourceCache.sourcesDir()
                     + " — put it there (or import it in the Resources panel) and try again");
         }
         SourceModel model = new SourceModel(file, SourceModel.create(file).uuid(),
-                importSettings(ImportSettings.DEFAULT.withFitHeight(FIT_HEIGHT)));
+                importSettings(ImportSettings.DEFAULT.withFitHeight(fitHeight)));
         SourceCache.ensureParsed(model);
-        String name = file.substring(0, file.lastIndexOf('.'));
+        String name = entry != null ? entry : file.substring(0, file.lastIndexOf('.'));
         return new Registered(writeAsset(SourceModelResource.INSTANCE, name, model), model);
     }
+
+    /** The names of her source entries at another size — the boss's — which are never the file's own. */
+    static final Set<String> SIZED_SOURCES = Set.of(AresWitherQueenBoss.SOURCE_ENTRY);
 
     // ---- the walk ----
 
@@ -1149,10 +1200,11 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>One move, one clip, its windows</b> — committed, chain, attack and the input lock, a track each; see
-     * {@link AresMoves} for what the windows mean and where their times come from.
+     * {@link AresMoves} for what the windows mean and where their times come from. A beam and an effect are placed and
+     * sized for her at {@code size} ({@link Build#size}).
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
-                                           SourceClips clips, String damageRef, String beamDamageRef) {
+                                           SourceClips clips, String damageRef, String beamDamageRef, float size) {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = SourceClips.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -1170,7 +1222,7 @@ public final class AresWitherQueenExample {
                     move.damage()));
         }
         if (move.beam() != null) {
-            notifies.add(beamWindow(move.beam(), duration, beamDamageRef));
+            notifies.add(beamWindow(move.beam(), duration, beamDamageRef, size));
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
@@ -1194,7 +1246,7 @@ public final class AresWitherQueenExample {
             int fxTrack = tracks.size();
             tracks.add(new NotifyTrack(FX_TRACK));
             for (AresMoves.Fx fx : move.fx()) {
-                notifies.add(fxNotify(fx, duration, fxTrack));
+                notifies.add(fxNotify(fx, duration, fxTrack, size));
             }
         }
         if (move.heal() != null || move.aimed() != null) {
@@ -1242,15 +1294,16 @@ public final class AresWitherQueenExample {
     /**
      * <b>A beam's Attack Window</b>: over a box of its own in her space ({@link AttackNotify.SourceMode#SHAPE},
      * on no bone) rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds}
-     * — the same damage effect as a blow, with the beam's number on it.
+     * — the same damage effect as a blow, with the beam's number on it. Its box grows with her ({@code size}), as the
+     * effect drawing it does.
      */
-    private static NotifyEvent beamWindow(AresMoves.Beam beam, float duration, String damageRef) {
+    private static NotifyEvent beamWindow(AresMoves.Beam beam, float duration, String damageRef, float size) {
         AttackNotify attack = new AttackNotify(AresMoves.BEAM);
         attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
         AttackNotify.ShapeSource shape = attack.shape();
         shape.shape.kind = EsShape.Kind.BOX;
-        shape.shape.halfExtents.set(beam.halfExtents());
-        shape.offset = new Vector3f(beam.centre());
+        shape.shape.halfExtents.set(beam.halfExtents()).mul(size);
+        shape.offset = new Vector3f(beam.centre()).mul(size);
         attack.rules().reHitSeconds(beam.reHitSeconds());
         attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, beam.damage());
         float from = Math.min(beam.from(), duration);
@@ -1309,21 +1362,22 @@ public final class AresWitherQueenExample {
 
     /**
      * <b>A Photon FX a move shows</b>, placed in her space and following her: a Play Effect fired once, or a
-     * Timed Photon FX over its stretch — see {@link AresMoves.Fx}.
+     * Timed Photon FX over its stretch — see {@link AresMoves.Fx}. Placed and scaled for her at {@code size}.
      */
-    private static NotifyEvent fxNotify(AresMoves.Fx fx, float duration, int track) {
+    private static NotifyEvent fxNotify(AresMoves.Fx fx, float duration, int track, float size) {
         float at = Math.min(fx.at(), duration);
-        Vector3f scale = new Vector3f(fx.scale());
+        Vector3f scale = new Vector3f(fx.scale() * size);
+        Vector3f offset = new Vector3f(fx.offset()).mul(size);
         if (!fx.window()) {
             PlayPhotonFxNotify fired = new PlayPhotonFxNotify(fx.fx());
-            fired.setLocationOffset(new Vector3f(fx.offset()));
+            fired.setLocationOffset(offset);
             fired.setRotationOffset(new Vector3f(fx.rotation()));
             fired.setScale(scale);
             fired.setPlayRate(fx.playRate());
             return NotifyEvent.instant(0, at, track, fired);
         }
         TimedPhotonFxNotify shown = new TimedPhotonFxNotify(fx.fx());
-        shown.setLocationOffset(new Vector3f(fx.offset()));
+        shown.setLocationOffset(offset);
         shown.setRotationOffset(new Vector3f(fx.rotation()));
         shown.setScale(scale);
         shown.setPlayRate(fx.playRate());
@@ -1350,14 +1404,15 @@ public final class AresWitherQueenExample {
      *
      * <p>Placed and sized as it was fitted to the blade in the editor: a box half a block across,
      * stretched 2.23 along the blade and 1.31 across it by its object's scale, three quarters of a block
-     * out from the socket. A volume follows its object's scale per axis, as Unreal's and Unity's do.
+     * out from the socket. A volume follows its object's scale per axis, as Unreal's and Unity's do. At another
+     * {@code size} all of it with her: the joint carries no scale — hers is baked into the rig as it is imported.
      *
      * <p>⚠️ An Attack Volume and not a Hurt Box, which is what was fitted: a hurt box is what gets
      * <b>hit</b> — her weapon would take blows as if it were her — and a window sweeps a volume as its
      * own object type, which for a hurt box is {@code es:hurt}, and the Hurt Box preset ignores
      * {@code es:hurt}: its sweep would pass through every hurt box it was meant to cut.
      */
-    private static void addWeaponVolume(ESObject root) {
+    private static void addWeaponVolume(ESObject root, float size) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
         ESObject joint = byName.get(WEAPON_JOINT);
@@ -1366,8 +1421,8 @@ public final class AresWitherQueenExample {
                     + "' to hang the blade's volume on; the rig has " + byName.keySet());
         }
         ESObject blade = new ESObject(AresMoves.WEAPON_COLLIDER);
-        blade.transform().localPosition(0f, -0.3369f, 0.7472f);
-        blade.transform().localScale(1f, 2.23f, 1.3083f);
+        blade.transform().localPosition(0f, -0.3369f * size, 0.7472f * size);
+        blade.transform().localScale(size, 2.23f * size, 1.3083f * size);
         blade.addComponent(ColliderComponent.attackVolume(EsShape.box(0.25f, 0.25f, 0.25f)));
         joint.addChild(blade);
     }
@@ -2410,8 +2465,8 @@ public final class AresWitherQueenExample {
 
     /** <b>The worn queen</b>: {@link #body} and what makes it a player's — the keys, the controller, the camera. */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        AresWitherQueenInput.Built input, String guardRef, Looks looks) {
-        ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, steered -> {
+                                        AresWitherQueenInput.Built input, String guardRef, Looks looks, float size) {
+        ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, size, steered -> {
             PlayerInputComponent playerInput = new PlayerInputComponent();
             // the body faces the camera, so the angle between that and where she walks is the four-way axis
             playerInput.setOrientRotationToMovement(false);
@@ -2443,10 +2498,13 @@ public final class AresWitherQueenExample {
      * ({@link AresWitherQueenBoss}): the model and its blueprint, the blade, her ability system with {@code setRefs} (and
      * {@code attributeSets}, or its defaults when null), her mover, what {@code steering} adds right after it, her guard,
      * with {@code marks} a bar over whatever she strikes, and the warp her aimed move carries her by.
+     *
+     * @param size her size ({@link Build#size}) — what her blade's volume, her chest and her guard's bar are placed by,
+     *             and, above 1, the room her body takes ({@link #bodyShape}); {@code source} imported at it
      */
     static ESObject body(String name, SourceModel source, String blueprintRef, List<String> setRefs,
                          @Nullable List<String> attributeSets, String guardRef, Looks looks, boolean marks,
-                         java.util.function.Consumer<ESObject> steering) {
+                         float size, java.util.function.Consumer<ESObject> steering) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -2466,7 +2524,7 @@ public final class AresWitherQueenExample {
         // without this the blows cannot hit anything, and nothing on screen says why
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
-        addWeaponVolume(root);
+        addWeaponVolume(root, size);
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(setRefs);
@@ -2482,6 +2540,9 @@ public final class AresWitherQueenExample {
         // body
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
+        if (size != 1f) {
+            root.addComponent(bodyShape(size));
+        }
         steering.accept(root);
 
         // her guard, a script of its own: what steers her is one concern and a blow is another. ⚠️ Also what Play
@@ -2499,7 +2560,7 @@ public final class AresWitherQueenExample {
         // the warp targets an aimed move carries her to — and where its circle's aim starts from, at her chest
         root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
         ESObject aimFrom = new ESObject(AIM_ORIGIN);
-        aimFrom.transform().localPosition(0f, 1.3f, 0f);
+        aimFrom.transform().localPosition(0f, 1.3f * size, 0f);
         root.addChild(aimFrom);
 
         // the bones her ghost trail streams from — the cue finds them by name, so the model must have them
@@ -2511,7 +2572,7 @@ public final class AresWitherQueenExample {
 
         // her guard's bar over her head, off until she blocks — its script turns it on and fills it
         ESObject guardBar = new ESObject(GUARD_BAR);
-        guardBar.transform().localPosition(0f, GUARD_BAR_HEIGHT, 0f);
+        guardBar.transform().localPosition(0f, GUARD_BAR_HEIGHT * size, 0f);
         WorldUIComponent guardUi = new WorldUIComponent();
         guardUi.setTemplate(AssetRef.of(looks.guardBarUiRef()));
         guardUi.setDrawSize(GUARD_BAR_WIDTH, GUARD_BAR_THICKNESS);
@@ -2525,5 +2586,19 @@ public final class AresWitherQueenExample {
         guardBar.addComponent(guardBarScript);
         root.addChild(guardBar);
         return root;
+    }
+
+    /**
+     * The room she takes at {@code size}: the box a character takes at 1 ({@link StudioEntity#CHARACTER_BOX}, what a
+     * body with a mover and no shape gets) grown with her — standing only, as she never crouches, swims or glides. At 1
+     * none is added: worn, she is the player's box.
+     */
+    static BodyShapeComponent bodyShape(float size) {
+        BodyShapeComponent shape = new BodyShapeComponent();
+        StanceShape standing = shape.shape(Stance.STANDING);
+        standing.width = StudioEntity.CHARACTER_BOX.width() * size;
+        standing.height = StudioEntity.CHARACTER_BOX.height() * size;
+        standing.eyeHeight = StudioEntity.CHARACTER_BOX.height() * 0.85f * size;
+        return shape;
     }
 }

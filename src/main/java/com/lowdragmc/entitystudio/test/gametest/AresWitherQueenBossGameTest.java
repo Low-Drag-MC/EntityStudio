@@ -375,22 +375,30 @@ public final class AresWitherQueenBossGameTest {
     private static final String FAR_BATCH = "ares_boss_far";
 
     /**
-     * ⭐ <b>Further off, her far moves — and her heal once she is hurt</b>: twelve blocks off, picks are only the scythe and
-     * the big laser (the dash's reach ends at twelve); with those two cooling there is nothing for her to do, not even her
-     * heal, unhurt; at half her health, her heal comes.
+     * ⭐ <b>Further off, her far moves — and her heal once she is hurt</b>: twelve of her blocks off — twelve at a
+     * player's height, grown with her ({@link AresWitherQueenBoss#SIZE}) — picks are only the scythe and the big laser
+     * (the dash's reach ends there); with those two cooling there is nothing for her to do, not even her heal, unhurt; at
+     * half her health, her heal comes. Woken nearer first: that far is past her sight, which does not grow with her.
      */
     @GameTest(template = "nav_area", batch = FAR_BATCH, timeoutTicks = 900)
     @PrefixGameTestTemplate(false)
     public static void furtherOffSheUsesHerFarMovesAndHurtHerHeal(GameTestHelper helper) {
         Boss boss = boss(helper);
-        player(helper, 12);
+        ServerPlayer player = player(helper, 12);
+        int[] from = new int[1];
         int[] idle = new int[1];
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(boss.picks().size() >= 12, "twelve picks: " + boss.picks()))
+                .thenWaitUntil(() -> helper.assertTrue(!boss.picks().isEmpty(), "she wakes and picks: " + boss.picks()))
+                .thenExecute(() -> standAhead(helper, player, 12 * AresWitherQueenBoss.SIZE))
+                // what she picked nearer played out
+                .thenIdle(10)
+                .thenExecute(() -> from[0] = boss.picks().size())
+                .thenWaitUntil(() -> helper.assertTrue(boss.picks().size() - from[0] >= 12, "twelve picks: "
+                        + boss.picks()))
                 .thenExecute(() -> {
-                    List<String> picks = boss.picks();
+                    List<String> picks = boss.picks().subList(from[0], boss.picks().size());
                     helper.assertTrue(picks.stream().allMatch(move -> move.equals("Scythe") || move.equals("BigLaser")),
-                            "⭐ twelve blocks off, only the scythe and the big laser: " + picks);
+                            "⭐ twelve of her blocks off, only the scythe and the big laser: " + picks);
                     helper.assertTrue(picks.contains("BigLaser"), "the big laser among them: " + picks);
                     boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.scythe"));
                     boss.abilities.addLooseTag(GameplayTag.of("cooldown.ares.biglaser"));

@@ -103,7 +103,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
      * Where her ultimate is handed to her by its event: this far off her, blocks, and this far off where she faces,
      * degrees — so its turn toward the point has something to turn.
      */
-    private static final double ULTIMATE_AHEAD = 6;
+    // six of her blocks: she lunges some four as she turns, grown with her (AresWitherQueenBoss.SIZE) as her moves are
+    private static final double ULTIMATE_AHEAD = 6 * AresWitherQueenBoss.SIZE;
     private static final double ULTIMATE_ASIDE = 60;
     private static final String SPOT = "es.boss.ultimate_spot";
     private static final String TURNED_OFF = "es.boss.ultimate_turned_off";
@@ -765,7 +766,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
     /** How far into the montage of her move {@code move} she is on the server, seconds — or -1 when it is not playing. */
     private static float into(ServerContext sc, String move) {
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(boss(sc), AnimationBlueprintComponent.class);
-        String name = AresWitherQueenExample.PREFIX + move;
+        // her moves are the queen's built at her size, named from that build
+        String name = AresWitherQueenBoss.BODY_PREFIX + move;
         return blueprint == null ? -1f : blueprint.montages().instances().stream()
                 .filter(instance -> instance.isActive() && name.equals(instance.montage().name()))
                 .map(instance -> instance.position()).findFirst().orElse(-1f);

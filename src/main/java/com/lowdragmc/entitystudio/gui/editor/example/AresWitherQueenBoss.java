@@ -220,6 +220,26 @@ public final class AresWitherQueenBoss {
     public static final String PREFAB = "ares_wither_queen/ares_wither_queen_boss";
     public static final String PREFIX = "AresWitherQueenBoss";
 
+    /**
+     * <b>How much larger she is than the worn queen</b> — about three blocks tall to the worn queen's 1.8 (the user,
+     * 2026-10-28: 不要搞缩放，用大一点的 — chosen over the file's own size, 4.8 blocks). Baked in as her model and every
+     * clip are imported ({@link #SOURCE_ENTRY}), so her moves carry her that much further; every distance of hers in
+     * blocks grows with it — her blade, her beam and her effects ({@link AresWitherQueenExample.Build#size}), the room
+     * she takes, and what her brain reads her target's distance against ({@link #PICKS}, {@link #CLOSE_ENOUGH}). Not her
+     * senses, nor how far her ultimate may be aimed: those are the fight's, not her body's.
+     */
+    public static final float SIZE = 1.65f;
+    /** Her model's library entry at {@link #SIZE}: the queen's file, imported again — a size is baked into the import. */
+    public static final String SOURCE_ENTRY = "ares_wither_queen_boss";
+    /**
+     * What every asset of the queen built at her size is named from — not {@link #PREFIX}, which her own (her brain,
+     * her entrance) are: her move set and her tag table would take one name.
+     */
+    public static final String BODY_PREFIX = "AresWitherQueenBossBody";
+    /** The queen at her size: her own source entry, her names, no prefab a player wears — {@link #install} writes hers. */
+    public static final AresWitherQueenExample.Build BODY = new AresWitherQueenExample.Build(
+            AresWitherQueenExample.SOURCE, SOURCE_ENTRY, BODY_PREFIX, PREFAB, AresWitherQueenExample.FOLDER, SIZE, false);
+
     /** Her health: four hundred, on her own attribute set (doc 52 §4.18.3 item 4). */
     public static final float MAX_HEALTH = 400f;
     /** Her bar's title — the bar's own words, as the wither's is its name. */
@@ -252,8 +272,8 @@ public final class AresWitherQueenBoss {
     /** The montage notify the summons answer, and when — skill B's swipe, where its heal is. */
     public static final String SUMMON = "Summon";
     public static final float SUMMON_AT = 0.82f;
-    /** How far to either side of her each one stands up, blocks. */
-    public static final float SUMMON_ASIDE = 2.5f;
+    /** How far to either side of her each one stands up, blocks — grown with her ({@link #SIZE}). */
+    public static final float SUMMON_ASIDE = 2.5f * SIZE;
     /**
      * Her side (her AI controller's Team), which her summons are put on as they stand up: none of her blows hurts them,
      * and they neither pick her as a target nor turn on her (doc 52 §4.19.20). Declared in her tag table, and given a row
@@ -305,10 +325,10 @@ public final class AresWitherQueenBoss {
     public static final float FORGETS_AFTER = 10f;
     /** What the evaluator's Distance is with nobody to be at. */
     static final float FAR_AWAY = 1000f;
-    /** The distances its scores read, blocks: from 0 to this. */
-    static final float SCORED_RANGE = 16f;
-    /** How near walking up brings her. */
-    static final float CLOSE_ENOUGH = 2.5f;
+    /** The distances its scores read, blocks: from 0 to this — grown with her ({@link #SIZE}), as {@link #PICKS} are. */
+    static final float SCORED_RANGE = 16f * SIZE;
+    /** How near walking up brings her — grown with her ({@link #SIZE}): her reach is. */
+    static final float CLOSE_ENOUGH = 2.5f * SIZE;
 
     /** The tree's states, by name. */
     public static final String DORMANT = "Dormant";
@@ -382,6 +402,15 @@ public final class AresWitherQueenBoss {
      * much it weighs against the others.
      */
     record Pick(String move, float weight, float... keys) {
+
+        /** {@code keys} as tuned on her at a player's height, each distance grown with her ({@link #SIZE}). */
+        static Pick grown(String move, float weight, float... keys) {
+            float[] at = keys.clone();
+            for (int i = 0; i < at.length; i += 2) {
+                at[i] *= SIZE;
+            }
+            return new Pick(move, weight, at);
+        }
     }
 
     /**
@@ -390,13 +419,13 @@ public final class AresWitherQueenBoss {
      * ({@link #ULTIMATE}); walking up, what she does when nothing here scores.
      */
     static final List<Pick> PICKS = List.of(
-            new Pick("Heavy", 0.6f, 0f, 1f, 3f, 1f, 5f, 0f),
-            new Pick("SkillA", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
-            new Pick("SkillC", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
-            new Pick("Dash", 0.7f, 3f, 0f, 6f, 1f, 10f, 0.5f, 12f, 0f),
-            new Pick("Scythe", 0.7f, 3f, 0f, 6f, 1f, 11f, 0.5f, 13f, 0f),
+            Pick.grown("Heavy", 0.6f, 0f, 1f, 3f, 1f, 5f, 0f),
+            Pick.grown("SkillA", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
+            Pick.grown("SkillC", 0.8f, 0f, 1f, 4f, 1f, 6f, 0f),
+            Pick.grown("Dash", 0.7f, 3f, 0f, 6f, 1f, 10f, 0.5f, 12f, 0f),
+            Pick.grown("Scythe", 0.7f, 3f, 0f, 6f, 1f, 11f, 0.5f, 13f, 0f),
             // near too, now and then (the user, 10-27: 被近战几乎不会触发大激光，我希望也有概率触发)
-            new Pick("BigLaser", 0.9f, 0f, 0.4f, 5f, 0.4f, 9f, 1f, 14f, 0.8f, 16f, 0.5f));
+            Pick.grown("BigLaser", 0.9f, 0f, 0.4f, 5f, 0.4f, 9f, 1f, 14f, 0.8f, 16f, 0.5f));
 
     /** The light chain's first stage, what picking the chain starts — the rest is the chain's own doing. */
     static final String LIGHT_FIRST = "Light1";
@@ -415,11 +444,12 @@ public final class AresWitherQueenBoss {
                             Map<String, String> nodes) {
     }
 
-    /** The queen, then the boss on her. */
+    /** The queen built at her size ({@link #BODY}), then the boss on her. */
     public static Installed install() {
-        return install(AresWitherQueenExample.install());
+        return install(AresWitherQueenExample.install(BODY));
     }
 
+    /** The boss on {@code queen} — the queen built at {@link #SIZE}: the clips, distances and room are hers at it. */
     public static Installed install(AresWitherQueenExample.Installed queen) {
         String folder = queen.folder();
         SourceClips clips = new SourceClips(queen.source().uuid());
@@ -488,7 +518,7 @@ public final class AresWitherQueenBoss {
                 // hers first: an attribute two sets give is the first one's — her four hundred over the default twenty
                 List.of(vitalsRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA),
                 // no bar over whatever she strikes: the player she fights keeps their own hearts
-                queen.guardScriptRef(), queen.looks(), false, steered -> {
+                queen.guardScriptRef(), queen.looks(), false, queen.size(), steered -> {
                     addBrain(steered, treeRef);
                     addToughness(steered, toughnessRef);
                 });
