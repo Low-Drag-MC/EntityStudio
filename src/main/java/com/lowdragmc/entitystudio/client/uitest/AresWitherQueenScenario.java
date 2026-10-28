@@ -2016,11 +2016,17 @@ public class AresWitherQueenScenario implements UIScenario {
                 ctx.put(SKULL_FRAMES, 0);
                 ctx.put(SKULLS_AT, new float[0]);
                 ctx.put(SKULL_LAST, new float[0]);
+                ctx.put(SKULL_FRAME, Integer.MIN_VALUE);
             });
             watch(g, "from the press to well into the loop, frame by frame", ctx -> {
                 float[] now = skulls(ctx);
                 float[] before = ctx.get(SKULLS_AT);
-                if (now.length == 6 && before.length == 6) {
+                float seconds = poseFrameSeconds(ctx, SKULL_FRAME);
+                if (seconds < 0) {
+                    // not one frame since the last read: its movement is over a time not known — and not joined to
+                    // the next frame's
+                    ctx.put(SKULL_LAST, new float[0]);
+                } else if (now.length == 6 && before.length == 6) {
                     // ⚠️ In sixtieths of a second: a slow frame moves the skulls further for no jump at all (0.072 in
                     // one stalled frame, five scenarios run in one client, 2026-10-02), and a jump is a jump in any
                     // frame. The frame is the client's own, not the gap between two polls
@@ -2029,7 +2035,7 @@ public class AresWitherQueenScenario implements UIScenario {
                     // ahead of the frame, so a frame that ran a tick after one that ran none moved the skulls a tick's
                     // work further than it said. Alone a tick is quick; under parallel clients it is not — 0.067 a
                     // sixtieth under four, 0.075 under two, on a swing that runs at 0.043 alone (2026-10-03 to -05)
-                    float frame = Math.max(ESFrameDriver.frameSeconds(), 1f / 60f);
+                    float frame = Math.max(seconds, 1f / 60f);
                     float moved = Math.max(dist(now, before, 0), dist(now, before, 3));
                     // over two frames, as parrySeam measures. A real jump still shows: the 0.1 out and back this guards
                     // is 0.1 over both frames, and a 0.1 step beside an ordinary frame is 0.07
@@ -2071,7 +2077,7 @@ public class AresWitherQueenScenario implements UIScenario {
                 HeldKeys.hold(ctx.mc().player, 0f, -1f, false);
                 ctx.put(SEAM_LOG, new ArrayList<String>());
                 ctx.put(SEAM_AT, new float[0]);
-                ctx.put(SEAM_TIME, System.nanoTime());
+                ctx.put(SEAM_FRAME, Integer.MIN_VALUE);
                 ctx.put(SEAM_SINCE, System.nanoTime());
             });
             watch(g, "strafing, frame by frame", ctx -> {
@@ -2118,14 +2124,15 @@ public class AresWitherQueenScenario implements UIScenario {
 
     private static final String SEAM_LOG = "es.ares.seam_log";
     private static final String SEAM_AT = "es.ares.seam_at";
-    private static final String SEAM_TIME = "es.ares.seam_time";
+    /** The frame driver's frame the joints were last read in ({@link #poseFrameSeconds}). */
+    private static final String SEAM_FRAME = "es.ares.seam_frame";
     private static final String SEAM_SINCE = "es.ares.seam_since";
     private static final String SEAM_BODY = "es.ares.seam_body";
 
     /**
-     * How fast over two consecutive {@link #sampleSeam} lines: their distances over their times. ⚠️ Two, not
-     * one: a poll is not exactly a frame apart, and one a few milliseconds after the last read a whole
-     * frame's movement as if it happened in that sliver — a real pop still stands out over two.
+     * How fast over two consecutive {@link #sampleSeam} lines: their distances over their times — each the frame the
+     * pose was advanced by ({@link #poseFrameSeconds}). Two, not one: a frame of a few milliseconds beside ordinary
+     * ones still moves the swing a little for its sliver, and a real pop still stands out over two.
      */
     private static double seamSpeed(String first, String second) {
         double seconds = seamField(first, 2) + seamField(second, 2);
@@ -2142,8 +2149,9 @@ public class AresWitherQueenScenario implements UIScenario {
     private static void sampleSeam(TestContext ctx) {
         float[] now = seamJoints(ctx);
         float[] before = ctx.get(SEAM_AT);
-        long at = System.nanoTime();
-        if (now.length > 0 && now.length == before.length) {
+        // the frame the pose moved by — a pair across a missed frame, or none, is not logged
+        float dt = poseFrameSeconds(ctx, SEAM_FRAME);
+        if (now.length > 0 && now.length == before.length && dt > 0) {
             float jump = 0f;
             int which = 0;
             for (int i = 0; i < now.length; i += 3) {
@@ -2153,7 +2161,6 @@ public class AresWitherQueenScenario implements UIScenario {
                     which = i / 3;
                 }
             }
-            float dt = (at - ctx.<Long>get(SEAM_TIME)) / 1e9f;
             // and the body, as drawn: how fast it travels across the ground this frame
             net.minecraft.world.phys.Vec3 drawn = ctx.mc().player.getPosition(
                     com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks());
@@ -2163,7 +2170,6 @@ public class AresWitherQueenScenario implements UIScenario {
                     jump, jump / Math.max(dt, 1e-4f), dt, which, travel, playing(ctx)));
         }
         ctx.put(SEAM_AT, now);
-        ctx.put(SEAM_TIME, at);
         ctx.put(SEAM_BODY, ctx.mc().player.getPosition(com.lowdragmc.entitystudio.client.fx.ClientFrames.partialTicks()));
     }
 
@@ -2210,6 +2216,23 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String SKULLS_AT = "es.ares.skulls_at";
     /** The last frame's distance and length, for {@link #blockSeam}'s two-frame speed. */
     private static final String SKULL_LAST = "es.ares.skull_last";
+    /** The frame driver's frame the skulls were last read in ({@link #poseFrameSeconds}). */
+    private static final String SKULL_FRAME = "es.ares.skull_frame";
+
+    /**
+     * How long the pose read now was advanced for since the one read at the last poll: the frame driver's frame —
+     * {@code ESFrameDriver}'s, timed at {@code RenderFrameEvent.Pre}, which is what the pose was moved by — or -1 when
+     * that is not exactly one frame. ⚠️ Not the gap between the two polls: a poll does not sit at the same point of
+     * every frame, and under parallel clients one 3 ms after the last read a whole frame's movement in it (37.6 blocks
+     * a second on a parry that runs at 7, 2026-10-28). And a poll that missed a frame would read two frames' movement
+     * against one frame's time; one twice in a frame reads none.
+     */
+    private static float poseFrameSeconds(TestContext ctx, String lastFrameKey) {
+        int frame = ESFrameDriver.frame();
+        int last = ctx.<Integer>get(lastFrameKey);
+        ctx.put(lastFrameKey, frame);
+        return frame == last + 1 ? ESFrameDriver.frameSeconds() : -1f;
+    }
 
     /** The two skulls' joints in the drawn pose, model space: x, y, z of each, or nothing. */
     private static float[] skulls(TestContext ctx) {
