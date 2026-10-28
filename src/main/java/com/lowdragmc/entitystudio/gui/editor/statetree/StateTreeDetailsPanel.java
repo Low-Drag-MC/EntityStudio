@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -250,7 +251,10 @@ final class StateTreeDetailsPanel extends UIElement {
             boolean single = ids.size() == 1;
             father.addConfigurators(stateCategory(state, schema, single));
             if (!single) {
+                capCategories(father);
                 Configurator many = new Configurator("es.state_tree.editor.details.multiple");
+                // a sentence, not a row's name: it wraps in the pane
+                StateTreeWidgets.wrap(many.label);
                 father.addConfigurators(many);
                 return;
             }
@@ -268,6 +272,16 @@ final class StateTreeDetailsPanel extends UIElement {
                 father.addConfigurators(tasksCategory(schema, state.id));
             }
             father.addConfigurators(transitionsCategory(state));
+            capCategories(father);
+        }
+
+        /** Every row's name in the categories at most its share of the row ({@link StateTreeWidgets#capLabels}). */
+        private static void capCategories(ConfiguratorGroup father) {
+            for (Configurator category : father.getConfigurators()) {
+                if (category instanceof ConfiguratorGroup group) {
+                    StateTreeWidgets.capLabels(group);
+                }
+            }
         }
 
         // ---- State ----
@@ -595,20 +609,23 @@ final class StateTreeDetailsPanel extends UIElement {
             ConfiguratorGroup group = StateTreeNodeEditor.foldKey(new ConfiguratorGroup("", false), id);
             group.setId("es_st_transition_" + id);
             Label summary = new Label();
-            summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current));
-            // the sentence takes what the header has left and rolls on hover, so the menu stays on the header
-            summary.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
-                    .textAlignVertical(Vertical.CENTER)
-                    .textColor(current != null && current.transitionEnabled ? 0xFFFFFFFF : 0xFF808080));
-            summary.layout(l -> {
-                l.widthPercent(100);
-                l.height(14);
-            });
-            summary.setOverflowVisible(false);
+            summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current, true));
+            // the sentence takes what the header has left and rolls on hover, so the menu stays on the header — in the
+            // header's colours (ore's header line is light), muted while the transition is off
+            StateTreeWidgets.fit(summary);
+            summary.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+            summary.layout(l -> l.height(14));
+            boolean[] on = {current != null && current.transitionEnabled};
+            summary.addClass(on[0] ? StateTreeWidgets.HEADER_TEXT : StateTreeWidgets.HEADER_MUTED);
             summary.addEventListener(UIEvents.TICK, e -> {
                 StateTreeEditorTransition t = transition(stateId, id);
                 if (t != null) {
-                    summary.setText(StateTreeTexts.transition(data(), t));
+                    summary.setText(StateTreeTexts.transition(data(), t, true));
+                    if (t.transitionEnabled != on[0]) {
+                        on[0] = t.transitionEnabled;
+                        summary.removeClass(on[0] ? StateTreeWidgets.HEADER_MUTED : StateTreeWidgets.HEADER_TEXT);
+                        summary.addClass(on[0] ? StateTreeWidgets.HEADER_TEXT : StateTreeWidgets.HEADER_MUTED);
+                    }
                 }
             });
             // the group has no title of its own: the sentence fills the header from the left
@@ -730,9 +747,9 @@ final class StateTreeDetailsPanel extends UIElement {
                                      java.util.function.Supplier<StateTreeStateLink> getter,
                                      java.util.function.Consumer<StateTreeStateLink> setter) {
             Configurator row = new Configurator(nameKey);
-            Button button = new Button();
+            // a state's name or a path: as wide as the row lets it, rolling on hover
+            Button button = StateTreeWidgets.fit(new Button());
             button.setId("es_st_link_" + nameKey.substring(nameKey.lastIndexOf('.') + 1));
-            button.layout(l -> l.flex(1));
             Component[] shown = new Component[1];
             Runnable show = () -> {
                 StateTreeStateLink link = getter.get();
@@ -810,20 +827,24 @@ final class StateTreeDetailsPanel extends UIElement {
         return field;
     }
 
+    /**
+     * A glyph button on a group's header line, square — no padding: the theme's (ore: 2, and 4 below) left a 12 px button
+     * a few pixels for its glyph, drawn off-centre.
+     */
     static Button headerButton(String glyph, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
         Button button = new Button();
         button.setText(glyph);
         button.layout(l -> {
-            l.width(12);
-            l.height(12);
+            l.width(StateTreeWidgets.HEADER_BUTTON);
+            l.height(StateTreeWidgets.HEADER_BUTTON);
+            l.paddingAll(0);
+            l.flexShrink(0);
         });
+        button.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER).textAlignVertical(Vertical.CENTER));
         button.style(style -> style.tooltips(Component.translatable(tooltipKey)));
         button.setOnClick(onClick::accept);
         // a header button must not also fold the group it sits on
-        button.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
-        button.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
-        button.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
-        return button;
+        return StateTreeWidgets.keepsTheFold(button);
     }
 
     /**
@@ -837,7 +858,12 @@ final class StateTreeDetailsPanel extends UIElement {
         Label counted = new Label();
         counted.setId("es_st_count_" + idPart);
         counted.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-        counted.layout(l -> l.height(14));
+        counted.layout(l -> {
+            l.height(14);
+            l.flexShrink(0);
+        });
+        // beside the title, in the header's colours
+        counted.addClass(StateTreeWidgets.HEADER_MUTED);
         int at = group.lineContainer.getChildren().indexOf(group.label);
         group.lineContainer.addChildAt(counted, at < 0 ? 0 : at + 1);
         String[] shown = {null};
@@ -860,10 +886,10 @@ final class StateTreeDetailsPanel extends UIElement {
     static Configurator idRow(UUID id) {
         Configurator row = new Configurator("es.state_tree.editor.details.id");
         row.setId("es_st_id_" + id);
-        Label text = new Label();
+        // 32 digits, wider than the pane often is: clipped, rolling on hover
+        Label text = StateTreeWidgets.fit(new Label());
         text.setText(Component.literal(StateTreeStateRow.idText(id)));
-        text.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
-                .textColor(ColorPattern.LIGHT_GRAY.color));
+        text.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textColor(ColorPattern.LIGHT_GRAY.color));
         text.layout(l -> l.height(14));
         row.addInlineChild(text);
         return row;

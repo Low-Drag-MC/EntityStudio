@@ -3,14 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -40,19 +37,15 @@ final class StateTreeViewOptions extends UIElement {
     @Nullable
     private UIElement flagMenu;
 
-    /** Unreal's eye button: no tooltip, as Unreal's has none. */
+    /**
+     * Unreal's eye button: no tooltip, as Unreal's has none — a face of its own and the height of "+ Add State" beside it,
+     * its icon recoloured by the theme (white on ore's light face vanished).
+     */
     static Button button() {
-        Button button = new Button();
-        button.setId("es_st_view_options");
-        button.noText().buttonStyle(style -> style.baseTexture(Icons.EYE)
-                .hoverTexture(Icons.EYE.copy().setColor(ColorPattern.LIGHT_GRAY.color))
-                .pressedTexture(Icons.EYE.copy().setColor(ColorPattern.GRAY.color)));
-        button.layout(l -> {
-            l.width(12);
-            l.height(12);
-        });
-        button.setOnClick(e -> new StateTreeViewOptions().open(button));
-        return button;
+        Button[] button = new Button[1];
+        button[0] = StateTreeWidgets.iconButton(Icons.EYE, null, 14, e -> new StateTreeViewOptions().open(button[0]));
+        button[0].setId("es_st_view_options");
+        return button[0];
     }
 
     private StateTreeViewOptions() {
@@ -63,7 +56,8 @@ final class StateTreeViewOptions extends UIElement {
             l.flexDirection(FlexDirection.COLUMN);
             l.paddingAll(2);
         });
-        style(style -> style.backgroundTexture(new ColorRectTexture(0xF0252525)));
+        // the theme's popup panel, as LDLib2's own colour picker — not a dark fill of its own
+        addClass("panel_bg");
 
         ConfiguratorGroup stateView = new ConfiguratorGroup("es.state_tree.editor.view.state_view", false);
         stateView.addConfigurators(flagsRow("es.state_tree.editor.view.display_node",
@@ -112,13 +106,12 @@ final class StateTreeViewOptions extends UIElement {
                                   IntConsumer toggle) {
         Configurator row = new Configurator(nameKey);
         row.setTips(tipsKey);
-        Button button = new Button();
-        button.setId(id);
         // the row's width, its words from the left and rolling on hover when they do not fit
-        button.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignHorizontal(Horizontal.LEFT));
+        Button button = StateTreeWidgets.fit(new Button());
+        button.setId(id);
+        button.textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT));
         button.layout(l -> {
-            l.height(12);
-            l.flex(1);
+            l.height(14);
             l.paddingHorizontal(3);
         });
         int[] shown = {-1};

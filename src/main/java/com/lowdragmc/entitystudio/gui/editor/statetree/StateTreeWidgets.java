@@ -1,0 +1,222 @@
+package com.lowdragmc.entitystudio.gui.editor.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Consumer;
+
+/**
+ * <b>The small pieces every StateTree pane builds the same way</b> — so that a name too long for its room, an icon on a
+ * light button face, and words on a light header line come out right everywhere at once.
+ *
+ * <p>⚠️ What LDLib2 does by default, and why each of these exists:
+ * <ul>
+ *   <li>a Label's text is drawn at its full width past its box and over its neighbours (no wrap, overflow visible), and a
+ *       Button's text sizes the button to itself (adaptive width) — with nothing able to shrink, a long name pushes what
+ *       follows off the pane. Hover roll needs a bounded width, a non-adaptive text and the overflow clipped
+ *       ({@link #fit});</li>
+ *   <li>the themes recolour a button's icon only when it is the button's pre-icon and the button carries
+ *       {@code __white_icon__} (ore: {@code button.__white_icon__ > .__icon__ { color: #222 }}) — an icon set as the
+ *       button's own texture keeps its white on ore's light button face ({@link #iconButton});</li>
+ *   <li>ore draws a configurator group's header line light and darkens only the group's own title; anything else put on
+ *       the line keeps the white text of a dark pane ({@link #HEADER_TEXT}, in {@code entitystudio:lss/ore.lss}).</li>
+ * </ul>
+ */
+public final class StateTreeWidgets {
+
+    private StateTreeWidgets() {
+    }
+
+    /** Words on a group's header line, which ore draws light: dark there, as the group's own title is. */
+    public static final String HEADER_TEXT = "es-st-header-text";
+    /** The same, for words that say something is off or secondary — a switched-off transition, a count. */
+    public static final String HEADER_MUTED = "es-st-header-muted";
+    /** The same, for a badge that changes what the item does — a condition forced true or false. */
+    public static final String HEADER_WARN = "es-st-header-warn";
+
+    /** How big a button on a group's header line is: the line is 14 high. */
+    public static final int HEADER_BUTTON = 12;
+
+    /**
+     * {@code text} takes what its row has left — and no more: clipped there, rolling on hover to show the rest.
+     *
+     * @return {@code text}
+     */
+    public static <T extends TextElement> T fit(T text) {
+        text.textStyle(style -> style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
+        text.setOverflowVisible(false);
+        text.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
+        return text;
+    }
+
+    /**
+     * {@code text} as wide as its words — up to {@code maxWidth}, past which it is clipped and rolls on hover: a name in a
+     * row of things that are as wide as they are (a state's box, a chip), where taking what the row has left would not do.
+     * The roll needs only the words to be wider than the box they are drawn in ({@code TextElement}), which the cap makes
+     * them.
+     *
+     * @return {@code text}
+     */
+    public static <T extends TextElement> T capped(T text, float maxWidth) {
+        text.textStyle(style -> style.adaptiveWidth(true).textWrap(TextWrap.HOVER_ROLL));
+        text.setOverflowVisible(false);
+        text.layout(l -> {
+            l.maxWidth(maxWidth);
+            l.minWidth(0);
+        });
+        return text;
+    }
+
+    /** The most of its row a row's name takes ({@link #capLabels}): the rest is its value's. */
+    public static final float LABEL_SHARE = 55;
+
+    /**
+     * {@code text} as wide as its words — up to {@code percent} of its row, past which it is clipped and rolls on hover: in
+     * a wide pane a long name shows whole, in a narrow one what follows keeps its share.
+     *
+     * @return {@code text}
+     */
+    public static <T extends TextElement> T cappedShare(T text, float percent) {
+        text.textStyle(style -> style.adaptiveWidth(true).textWrap(TextWrap.HOVER_ROLL));
+        text.setOverflowVisible(false);
+        text.layout(l -> {
+            l.maxWidthPercent(percent);
+            l.minWidth(0);
+        });
+        return text;
+    }
+
+    /**
+     * Every row's name under {@code root} at most {@link #LABEL_SHARE} of its row ({@link #cappedShare}) — LDLib2 sizes a
+     * row's name to its words and lets nothing shrink, so a long one pushed its value (a checkbox, a field) off the pane. A
+     * group's own title is left as it is: its line has nothing it could push.
+     */
+    public static void capLabels(Configurator root) {
+        if (root instanceof ConfiguratorGroup group) {
+            for (Configurator child : group.getConfigurators()) {
+                capLabels(child);
+            }
+        } else {
+            cappedShare(root.label, LABEL_SHARE);
+        }
+    }
+
+    /**
+     * {@code text} — a sentence, a message — takes what its row has left and breaks into as many lines as it needs, the
+     * row growing with it.
+     *
+     * @return {@code text}
+     */
+    public static <T extends TextElement> T wrap(T text) {
+        text.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
+        text.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
+        return text;
+    }
+
+    /**
+     * A button whose words can be long — a name, a path, a type — takes what its row has left, its words clipped there and
+     * rolling on hover.
+     *
+     * @return {@code button}
+     */
+    public static Button fit(Button button) {
+        button.textStyle(style -> style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
+        button.text.setOverflowVisible(false);
+        button.text.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
+        button.setOverflowVisible(false);
+        button.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
+        return button;
+    }
+
+    /**
+     * {@code element} keeps its size however little room its row has — a button beside a name that {@link #fit}s.
+     *
+     * @return {@code element}
+     */
+    public static <T extends UIElement> T rigid(T element) {
+        element.layout(l -> l.flexShrink(0));
+        return element;
+    }
+
+    /** The colour of an OUT pill — Unreal's orange-brown. */
+    public static final int OUT_PILL = 0xFF8A5A2B;
+    /** The colour of an IN or CONTEXT pill — Unreal's blue. */
+    public static final int IN_PILL = 0xFF4A6E9A;
+
+    /**
+     * Unreal's IN / OUT / CONTEXT mark beside a property's name: white words on a fill of their own — readable on any
+     * theme, as the fill is the pill's — keeping its size however little room the row has.
+     */
+    public static Label pill(StateTreeProperty.Usage usage, Component text, Component tips) {
+        Label pill = new Label();
+        pill.setText(text);
+        pill.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF).textAlignVertical(Vertical.CENTER));
+        pill.layout(l -> {
+            l.paddingHorizontal(2);
+            l.flexShrink(0);
+        });
+        pill.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
+                ? OUT_PILL : IN_PILL)).tooltips(tips));
+        return pill;
+    }
+
+    /**
+     * An icon-only button, {@code size} square: the icon its pre-icon, which the theme recolours to suit the button face
+     * ({@code __white_icon__}) — the icons are white so that one set serves every theme. As the transport bar's.
+     */
+    public static Button iconButton(IGuiTexture icon, @Nullable String tipsKey, int size, Consumer<UIEvent> onClick) {
+        Button button = new Button();
+        button.noText().addPreIcon(icon).setOnClick(onClick::accept);
+        button.layout(l -> {
+            l.width(size);
+            l.height(size);
+            l.paddingAll(1);   // the theme's padding left a speck of the icon at this size
+            l.flexShrink(0);
+        });
+        button.addClass("__white_icon__");
+        if (tipsKey != null) {
+            button.style(style -> style.tooltips(Component.translatable(tipsKey)));
+        }
+        return button;
+    }
+
+    /** The same on a group's header line: its press does not also fold the group it sits on. */
+    public static Button headerIconButton(IGuiTexture icon, String tipsKey, int size, Consumer<UIEvent> onClick) {
+        Button button = iconButton(icon, tipsKey, size, onClick);
+        keepsTheFold(button);
+        return button;
+    }
+
+    /** A press on {@code element}, on a group's header line, is not also a press on the line — which folds the group. */
+    public static <T extends UIElement> T keepsTheFold(T element) {
+        element.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        element.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        element.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        return element;
+    }
+}

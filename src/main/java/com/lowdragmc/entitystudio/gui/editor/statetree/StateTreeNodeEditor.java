@@ -36,7 +36,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -72,13 +71,6 @@ import java.util.function.Supplier;
  * fill (IN), fills (OUT) or that the context fills (CONTEXT) marked and given their type rather than a value.
  */
 final class StateTreeNodeEditor {
-
-    /** Unreal's operand colours ({@code StateTreeEditorStyle}): AND pink, OR blue, MULTIPLY green. */
-    private static final int AND_COLOR = 0xFFE55BB5;
-    private static final int OR_COLOR = 0xFF4FA8FF;
-    private static final int MULTIPLY_COLOR = 0xFF5BD173;
-    /** Unreal's task completion icon colour (Tasks cyan, #56C3BD). */
-    private static final int COMPLETION_COLOR = 0xFF56C3BD;
 
     /**
      * Where a node list lives — found again in the document's data for every edit and every frame, as an undo makes every
@@ -328,7 +320,7 @@ final class StateTreeNodeEditor {
      * the compile, the task's settings and the option; looked at on the title's tick, as a hidden mark is not ticked.
      */
     private Label tickMark(ListRef ref, UUID id, Label title) {
-        Label mark = plain("", 0xFF9A9A9A);
+        Label mark = headerWord("", StateTreeWidgets.HEADER_MUTED);
         mark.setId("es_st_node_tick_" + id);
         StateTreeEditorTickMarks.TaskMark[] shown = {null};
         Runnable show = () -> {
@@ -398,7 +390,7 @@ final class StateTreeNodeEditor {
         }
         // 3: the brackets that open here
         if (parens[0] > 0) {
-            line.addChild(plain("(".repeat(parens[0]), 0xFFFFFFFF));
+            line.addChild(headerWord("(".repeat(parens[0]), StateTreeWidgets.HEADER_TEXT));
         }
         // 4: the completion switch — tasks, when the schema says how tasks complete
         if (base instanceof StateTreeTaskBase task && schema() != null && schema().allowTasksCompletion()) {
@@ -407,11 +399,13 @@ final class StateTreeNodeEditor {
         // 5–6: the icon and the title
         String glyph = base == null ? "" : StateTreeNodeIcons.glyph(base);
         if (!glyph.isEmpty()) {
-            line.addChild(plain(glyph, base.getIconColor()));
+            line.addChild(StateTreeWidgets.rigid(coloured(glyph, base.getIconColor())));
         }
-        Label title = new Label();
+        // the title takes what the header has left and rolls on hover, so the buttons after it stay on the header
+        Label title = StateTreeWidgets.fit(new Label());
         title.setId("es_st_node_title_" + id);
-        title.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        title.addClass(StateTreeWidgets.HEADER_TEXT);
+        title.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
         int[] shownVersion = {Integer.MIN_VALUE};
         Runnable showTitle = () -> {
             if (shownVersion[0] == host.document().version()) {
@@ -420,7 +414,7 @@ final class StateTreeNodeEditor {
             shownVersion[0] = host.document().version();
             Found now = find(ref, id);
             if (now != null) {
-                title.setText(StateTreeTexts.nodeTitle(data(), now.node));
+                title.setText(StateTreeTexts.nodeTitle(data(), now.node, true));
             }
         };
         showTitle.run();
@@ -433,23 +427,26 @@ final class StateTreeNodeEditor {
         }
         // 8: the brackets that close here
         if (parens[1] > 0) {
-            line.addChild(plain(")".repeat(parens[1]), 0xFFFFFFFF));
+            line.addChild(headerWord(")".repeat(parens[1]), StateTreeWidgets.HEADER_TEXT));
         }
         // 9: what it is switched to, then its menu
         if (base instanceof StateTreeTaskBase task && !task.taskEnabled) {
-            StateTreeDetailsPanel.addToHeader(group, badge("es.state_tree.editor.node.disabled", ChatFormatting.GRAY));
+            StateTreeDetailsPanel.addToHeader(group, headerWord(Component.translatable("es.state_tree.editor.node.disabled")
+                    .getString(), StateTreeWidgets.HEADER_MUTED));
         }
         if (base instanceof StateTreeConditionBase condition
                 && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
-            StateTreeDetailsPanel.addToHeader(group, badge(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
-                    ? "es.state_tree.editor.node.true" : "es.state_tree.editor.node.false", ChatFormatting.GOLD));
+            StateTreeDetailsPanel.addToHeader(group, headerWord(Component.translatable(
+                    condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE ? "es.state_tree.editor.node.true"
+                            : "es.state_tree.editor.node.false").getString(), StateTreeWidgets.HEADER_WARN));
         }
         // a node written as a graph: Unreal's Browse to BP and Edit BP (StateTreeEditorNodeDetails.cpp:623-686, 2055-2120)
         if (base instanceof StateTreeGraphNodes.GraphNode graphNode && !graphNode.graph().isEmpty()) {
-            Button browse = iconButton(Icons.FOLDER, "es.state_tree.editor.node.browse_graph",
-                    e -> browseTo(graphNode.graph()));
+            Button browse = StateTreeWidgets.headerIconButton(Icons.FOLDER, "es.state_tree.editor.node.browse_graph",
+                    StateTreeWidgets.HEADER_BUTTON, e -> browseTo(graphNode.graph()));
             browse.setId("es_st_node_browse_" + id);
-            Button open = iconButton(Icons.EDIT_FILE, "es.state_tree.editor.node.edit_graph", e -> openGraph(graphNode.graph()));
+            Button open = StateTreeWidgets.headerIconButton(Icons.EDIT_FILE, "es.state_tree.editor.node.edit_graph",
+                    StateTreeWidgets.HEADER_BUTTON, e -> openGraph(graphNode.graph()));
             open.setId("es_st_node_edit_" + id);
             StateTreeDetailsPanel.addToHeader(group, browse);
             StateTreeDetailsPanel.addToHeader(group, open);
@@ -483,8 +480,8 @@ final class StateTreeNodeEditor {
     private UIElement operand(ListRef ref, Found found, boolean writable) {
         boolean conditions = ref.kind() == StateTreeNodeTypes.Kind.CONDITION;
         if (found.index == 0) {
-            return plain(Component.translatable(conditions ? "es.state_tree.editor.operand.if"
-                    : "es.state_tree.editor.operand.is").getString(), 0xFFB0B0B0);
+            return headerWord(Component.translatable(conditions ? "es.state_tree.editor.operand.if"
+                    : "es.state_tree.editor.operand.is").getString(), StateTreeWidgets.HEADER_MUTED);
         }
         ExpressionOperand operand = found.node.expressionOperand;
         Button button = smallButton(Component.translatable(StateTreeTexts.enumKey(operand)).getString(),
@@ -509,14 +506,18 @@ final class StateTreeNodeEditor {
                     editor.openMenu(e.x, e.y, menu);
                 });
         button.setId("es_st_node_operand_" + found.node.id);
-        int color = switch (operand) {
-            case OR -> OR_COLOR;
-            case MULTIPLY -> MULTIPLY_COLOR;
-            default -> AND_COLOR;
-        };
-        button.textStyle(style -> style.textColor(color));
-        button.layout(l -> l.width(34));
-        return button;
+        // Unreal's colour for each, from the stylesheet: a button's face is light in ore, dark elsewhere
+        button.addClass(switch (operand) {
+            case OR -> "es-st-operand-or";
+            case MULTIPLY -> "es-st-operand-multiply";
+            default -> "es-st-operand-and";
+        });
+        // as wide as its word — MULTIPLY is wider than AND — and no narrower than the shortest, so a column lines up
+        button.layout(l -> {
+            l.minWidth(34);
+            l.paddingHorizontal(3);
+        });
+        return StateTreeWidgets.rigid(button);
     }
 
     /**
@@ -536,7 +537,7 @@ final class StateTreeNodeEditor {
                     }
                 }));
         button.setId("es_st_node_completion_" + id);
-        button.textStyle(style -> style.textColor(considered ? COMPLETION_COLOR : 0xFF808080));
+        button.addClass(considered ? "es-st-completion-on" : "es-st-completion-off");
         button.setActive(writable && task.canEditTaskConsideredForCompletion());
         if (!task.taskEnabled) {
             button.style(style -> style.opacity(0f));
@@ -618,21 +619,26 @@ final class StateTreeNodeEditor {
             PropertyBindingPath path = dataId == null ? null
                     : new PropertyBindingPath(dataId, List.of(new PropertyBindingPath.Segment(field.getName(), -1)));
             if (dataId != null && usage != StateTreeProperty.Usage.PARAMETER) {
-                Configurator row = pillRow(field, usage);
+                Configurator row = capLabel(pillRow(field, usage));
                 group.addConfigurators(row);
                 bindings.attach(row, path);
             } else if (field.isAnnotationPresent(Configurable.class)) {
                 int before = group.getConfigurators().size();
                 ConfiguratorParser.createFieldConfigurator(field, group, field.getDeclaringClass(), new HashMap<>(), holder);
-                if (path != null) {
-                    for (Configurator row : group.getConfigurators().subList(before, group.getConfigurators().size())) {
-                        if (row.getSourceField() == field) {
-                            bindings.attachAll(row, path);
-                        }
+                for (Configurator row : group.getConfigurators().subList(before, group.getConfigurators().size())) {
+                    capLabel(row);
+                    if (path != null && row.getSourceField() == field) {
+                        bindings.attachAll(row, path);
                     }
                 }
             }
         }
+    }
+
+    /** {@code row}'s names at most their share of the row ({@link StateTreeWidgets#capLabels}). */
+    private static <T extends Configurator> T capLabel(T row) {
+        StateTreeWidgets.capLabels(row);
+        return row;
     }
 
     /** Unreal's order of a node's flattened properties ({@code StateTreeEditorNodeDetails.cpp:1188-1191}). */
@@ -663,13 +669,13 @@ final class StateTreeNodeEditor {
                 row = new Configurator();
                 row.setLabel(Component.literal(name));
                 marked(row, entry.type().type(), entry.usage(), base != null && base.findsContext(name));
-                group.addConfigurators(row);
+                group.addConfigurators(capLabel(row));
                 bindings.attach(row, path);
             } else {
                 row = entry.type().type() == StateTreeStateLink.class && !entry.type().isContainer()
                         ? linkRow(ref, node.id, name)
                         : StateTreeParameterRows.valueRow(name, entry.type(), () -> bag.get(name), value -> bag.set(name, value));
-                group.addConfigurators(row);
+                group.addConfigurators(capLabel(row));
                 bindings.attachAll(row, path);
             }
             row.setId("es_st_property_" + node.id + "_" + name.replaceAll("[^A-Za-z0-9_]", "_"));
@@ -680,8 +686,8 @@ final class StateTreeNodeEditor {
     private Configurator linkRow(ListRef ref, UUID id, String property) {
         Configurator row = new Configurator();
         row.setLabel(Component.literal(property));
-        Button button = new Button();
-        button.layout(l -> l.flex(1));
+        // a state's name or a path: as wide as the row lets it, rolling on hover
+        Button button = StateTreeWidgets.fit(new Button());
         Supplier<StateTreeStateLink> current = () -> {
             Found found = find(ref, id);
             return found != null && found.node.instanceData() instanceof StateTreePropertyBag bag
@@ -748,26 +754,24 @@ final class StateTreeNodeEditor {
             case OUTPUT -> "es.state_tree.editor.pill.out.tips";
             default -> "es.state_tree.editor.pill.context_property.tips";
         };
-        Label mark = new Label();
-        mark.setText(Component.translatable("es.state_tree.editor.pill." + pill));
-        mark.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));
-        mark.layout(l -> l.paddingHorizontal(2));
-        mark.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
-                ? 0xFF8A5A2B : 0xFF4A6E9A)).tooltips(Component.translatable(tips)));
-        Label type = new Label();
+        Label mark = StateTreeWidgets.pill(usage, Component.translatable("es.state_tree.editor.pill." + pill),
+                Component.translatable(tips));
+        // a type name as wide as it is (no more than half the cell), the context it is joined to after it taking the rest —
+        // each clipped, rolling on hover
+        Label type = usage == StateTreeProperty.Usage.CONTEXT ? StateTreeWidgets.cappedShare(new Label(), 50)
+                : StateTreeWidgets.fit(new Label());
         type.setText(Component.literal(typeName(valueType)));
-        type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
-                .textAlignVertical(Vertical.CENTER));
+        type.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
         // the mark beside the name (Unreal's name cell), the type the value — which a binding folds away
         row.lineContainer.addChildAt(mark, row.lineContainer.getChildren().indexOf(row.label) + 1);
         row.addInlineChild(type);
         if (usage == StateTreeProperty.Usage.CONTEXT) {
             String context = contextFor(valueType);
-            Label joined = new Label();
+            Label joined = StateTreeWidgets.fit(new Label());
             joined.setText(context != null ? Component.literal("↪ " + context)
                     : onOwner ? Component.translatable("es.state_tree.editor.node.context.on_owner")
                     : Component.translatable("es.state_tree.editor.node.context.not_found").withStyle(ChatFormatting.GOLD));
-            joined.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+            joined.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
             if (context != null) {
                 joined.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.node.context.connected",
                         context)));
@@ -1035,9 +1039,11 @@ final class StateTreeNodeEditor {
         }
         TextField field = new TextField().setText(found.node.getNode().name, false);
         field.setId("es_st_node_rename");
+        // the title's room on the header, and LDLib2's field height: at 12 the theme's padding left the text no room
         field.layout(l -> {
-            l.width(90);
-            l.height(12);
+            l.flex(1);
+            l.minWidth(60);
+            l.height(14);
         });
         boolean[] cancelled = new boolean[1];
         field.addEventListener(UIEvents.BLUR, e -> {
@@ -1070,40 +1076,30 @@ final class StateTreeNodeEditor {
     // bits
     // =====================================================================================================================
 
-    private static Label plain(String text, int color) {
+    /**
+     * A word on a node's header line, coloured by the stylesheet ({@code cssClass}, one of {@link StateTreeWidgets}'
+     * header classes): the line is light in ore, where a dark pane's white would vanish.
+     */
+    private static Label headerWord(String text, String cssClass) {
+        Label label = new Label();
+        label.setText(Component.literal(text));
+        label.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        label.addClass(cssClass);
+        return StateTreeWidgets.rigid(label);
+    }
+
+    /** A glyph in a colour of its own — a node type's icon, its colour the type's. */
+    private static Label coloured(String text, int color) {
         Label label = new Label();
         label.setText(Component.literal(text));
         label.textStyle(style -> style.adaptiveWidth(true).textColor(color).textAlignVertical(Vertical.CENTER));
         return label;
     }
 
-    private static Label badge(String key, ChatFormatting color) {
-        Label label = new Label();
-        label.setText(Component.translatable(key).withStyle(color));
-        label.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-        return label;
-    }
-
     /** A small button on a node's header: does not fold the node it sits on. */
     private static Button smallButton(String text, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
         Button button = StateTreeDetailsPanel.headerButton(text, tooltipKey, onClick);
-        button.layout(l -> l.height(12));
-        return button;
-    }
-
-    private static Button iconButton(IGuiTexture icon, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
-        Button button = new Button();
-        button.noText().buttonStyle(style -> {
-            style.baseTexture(icon);
-            style.hoverTexture(icon.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-            style.pressedTexture(icon.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-        });
-        button.layout(l -> {
-            l.width(12);
-            l.height(12);
-        });
-        button.style(style -> style.tooltips(Component.translatable(tooltipKey)));
-        button.setOnClick(onClick::accept);
+        button.layout(l -> l.height(StateTreeWidgets.HEADER_BUTTON));
         return button;
     }
 

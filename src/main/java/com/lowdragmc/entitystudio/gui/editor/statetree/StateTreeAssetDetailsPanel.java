@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
@@ -16,7 +17,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -215,6 +215,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             father.addConfigurators(globalTasks);
 
             father.addConfigurators(themeCategory());
+            // every row's name at most its share of the row, as in the state's Details
+            StateTreeWidgets.capLabels(father);
         }
 
         /**
@@ -233,9 +235,10 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             Label elements = new Label();
             elements.setText(Component.translatable(count == 1 ? "es.state_tree.editor.asset.set_element"
                     : "es.state_tree.editor.asset.set_elements", count));
-            elements.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
-                    .textAlignVertical(Vertical.CENTER));
-            StateTreeDetailsPanel.addToHeader(colors, elements);
+            elements.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+            // on the group's header line, light in ore: the header's muted colour
+            elements.addClass(StateTreeWidgets.HEADER_MUTED);
+            StateTreeDetailsPanel.addToHeader(colors, StateTreeWidgets.rigid(elements));
             if (host.document().writable) {
                 Button add = StateTreeDetailsPanel.headerButton("+", "es.state_tree.editor.asset.add_element",
                         e -> editColors("es.state_tree.editor.undo.add_child",
@@ -306,7 +309,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             row.addInlineChild(swatch);
             row.addInlineChild(name);
             if (host.document().writable) {
-                Button menu = StateTreeDetailsPanel.headerButton("▾", "es.state_tree.editor.asset.element_actions", e -> {
+                // the item menu's glyph, as a node's and a transition's
+                Button menu = StateTreeDetailsPanel.headerButton("⋯", "es.state_tree.editor.asset.element_actions", e -> {
                     Editor editor = host.getEditor();
                     if (editor != null) {
                         var items = TreeBuilder.Menu.start();
@@ -335,20 +339,18 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         /** Unreal's Context row ({@code StateTreeEditorDataDetails.cpp:67-147}): name, CONTEXT, the type. */
         private Configurator contextRow(StateTreeSchema.ContextDataDesc desc) {
             Configurator row = new Configurator();
-            Label name = new Label();
+            // the name as wide as it is (no more than half the row), the pill after it, the type the rest — each clipped,
+            // rolling on hover
+            Label name = StateTreeWidgets.cappedShare(new Label(), 50);
             name.setText(Component.literal(desc.name()));
-            name.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-            Label pill = new Label();
-            pill.setText(Component.translatable("es.state_tree.editor.pill.context"));
-            pill.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));
-            pill.layout(l -> l.paddingHorizontal(2));
-            pill.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF4A6E9A))
-                    .tooltips(Component.translatable("es.state_tree.editor.pill.context.tips")));
-            Label type = new Label();
+            name.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+            Label pill = StateTreeWidgets.pill(StateTreeProperty.Usage.CONTEXT,
+                    Component.translatable("es.state_tree.editor.pill.context"),
+                    Component.translatable("es.state_tree.editor.pill.context.tips"));
+            Label type = StateTreeWidgets.fit(new Label());
             type.setId("es_st_context_type_" + desc.name());
             type.setText(Component.literal(desc.type().getSimpleName()));
-            type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
-                    .textAlignVertical(Vertical.CENTER));
+            type.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
             row.inlineContainer.layout(l -> {
                 l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
                 l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);

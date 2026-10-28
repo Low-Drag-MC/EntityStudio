@@ -115,17 +115,25 @@ public final class StateTreeTexts {
      * entered again.
      */
     public static Component transition(StateTreeEditorData data, StateTreeEditorTransition transition) {
+        return transition(data, transition, false);
+    }
+
+    /**
+     * {@link #transition}, for a group's header line ({@code onHeader}): emphasis and the subdued words by slant, not colour
+     * — see {@link #headerText}.
+     */
+    public static Component transition(StateTreeEditorData data, StateTreeEditorTransition transition, boolean onHeader) {
         boolean ends = transition.state.linkType == TransitionType.SUCCEEDED
                 || transition.state.linkType == TransitionType.FAILED;
         // Unreal's trigger is bold: coloured instead, as text()'s bold parts are
-        MutableComponent text = Component.empty().append(trigger(transition).copy().withStyle(ChatFormatting.YELLOW))
+        MutableComponent text = Component.empty().append(emphasis(trigger(transition).copy(), onHeader))
                 .append(" ")
-                .append(Component.translatable(ends ? "es.state_tree.editor.transition.return"
-                        : "es.state_tree.editor.transition.go_to").withStyle(ChatFormatting.GRAY))
+                .append(subdued(Component.translatable(ends ? "es.state_tree.editor.transition.return"
+                        : "es.state_tree.editor.transition.go_to"), onHeader))
                 .append(" ").append(target(data, transition.state));
         if (transition.reactivateTargetState == ReactivateRule.FORCE_CHANGED) {
-            text.append(" ").append(Component.translatable("es.state_tree.editor.transition.reactivate")
-                    .withStyle(ChatFormatting.GRAY));
+            text.append(" ").append(subdued(Component.translatable("es.state_tree.editor.transition.reactivate"),
+                    onHeader));
         }
         return text;
     }
@@ -135,6 +143,19 @@ public final class StateTreeTexts {
      * size), its subdued ones grey.
      */
     public static MutableComponent text(StateTreeText text) {
+        return text(text, false);
+    }
+
+    /**
+     * What a node says, on a group's header line — which a theme may draw light (ore's is): the highlight and the grey of
+     * {@link #text} are colours of the words' own, which no stylesheet can change, and a yellow or a light grey all but
+     * vanishes there. So the bold parts are as plain as the rest, in the header's colour, and the subdued ones slanted.
+     */
+    public static MutableComponent headerText(StateTreeText text) {
+        return text(text, true);
+    }
+
+    private static MutableComponent text(StateTreeText text, boolean onHeader) {
         MutableComponent out;
         if (text.literal() != null) {
             out = Component.literal(text.literal());
@@ -142,20 +163,28 @@ public final class StateTreeTexts {
             Object[] args = text.args();
             Object[] drawn = new Object[args.length];
             for (int i = 0; i < args.length; i++) {
-                drawn[i] = args[i] instanceof StateTreeText part ? text(part) : String.valueOf(args[i]);
+                drawn[i] = args[i] instanceof StateTreeText part ? text(part, onHeader) : String.valueOf(args[i]);
             }
             out = Component.translatable(text.key(), drawn);
         } else {
             out = Component.empty();
             for (StateTreeText part : text.parts()) {
-                out.append(text(part));
+                out.append(text(part, onHeader));
             }
         }
         return switch (text.style()) {
-            case BOLD -> out.withStyle(ChatFormatting.YELLOW);
-            case SUBDUED -> out.withStyle(ChatFormatting.GRAY);
+            case BOLD -> emphasis(out, onHeader);
+            case SUBDUED -> subdued(out, onHeader);
             case PLAIN -> out;
         };
+    }
+
+    private static MutableComponent emphasis(MutableComponent text, boolean onHeader) {
+        return onHeader ? text : text.withStyle(ChatFormatting.YELLOW);
+    }
+
+    private static MutableComponent subdued(MutableComponent text, boolean onHeader) {
+        return text.withStyle(onHeader ? ChatFormatting.ITALIC : ChatFormatting.GRAY);
     }
 
     /**
@@ -163,11 +192,16 @@ public final class StateTreeTexts {
      * name; "None" for no node.
      */
     public static Component nodeTitle(StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node) {
+        return nodeTitle(data, node, false);
+    }
+
+    /** {@link #nodeTitle}, for the node's header line ({@code onHeader}) — see {@link #headerText}. */
+    public static Component nodeTitle(StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node, boolean onHeader) {
         if (node == null || node.getNode() == null) {
             return Component.translatable("es.state_tree.editor.node.none");
         }
         StateTreeText title = StateTreeEditorDescriptions.title(data, node);
-        return title != null ? text(title) : nodeName(node);
+        return title != null ? text(title, onHeader) : nodeName(node);
     }
 
     /** A node type's name, for the picker and tooltips. */

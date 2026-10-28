@@ -51,6 +51,12 @@ final class StateTreeStateRow extends UIElement {
     private static final int CHIP = 0xFF2B2B2B;
     private static final int CHIP_DISABLED = 0xFF1E1E1E;
     private static final int TRANSITION = 0xFFCE85C7;
+    /** How wide a state's name (and a linked state's name) may be in its box before it is clipped and rolls. */
+    private static final float NAME_WIDTH = 200;
+    /** How wide a task's, a condition's or a transition's chip may be. */
+    private static final float CHIP_WIDTH = 220;
+    /** The rename field's width. */
+    private static final float RENAME_WIDTH = 90;
     /** A row a dragged chip would go onto. */
     private static final IGuiTexture DROP = new ColorRectTexture(0x404FA8FF);
 
@@ -127,8 +133,11 @@ final class StateTreeStateRow extends UIElement {
             return;
         }
         StateTreeEditorData data = panel.document().data();
+        // the transitions go under the box when the pane is too narrow for both, as the tasks line wraps — not cut off at the
+        // pane's edge
         UIElement first = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
+            l.wrap(FlexWrap.WRAP);
             l.alignItems(AlignItems.CENTER);
             l.gapAll(4);
         });
@@ -212,10 +221,11 @@ final class StateTreeStateRow extends UIElement {
             mark.style(style -> style.tooltips(warning));
             box.addChild(mark);
         }
-        name = new Label();
+        // as wide as it is, up to NAME_WIDTH — past it clipped, rolling on hover
+        name = StateTreeWidgets.capped(new Label(), NAME_WIDTH);
         name.setText(StateTreeTexts.stateName(state));
         name.textStyle(style -> style.textColor(state.enabled ? 0xFFFFFFFF : 0xFF909090)
-                .textAlignVertical(Vertical.CENTER).adaptiveWidth(true));
+                .textAlignVertical(Vertical.CENTER));
         name.layout(l -> l.heightPercent(100));
         name.style(style -> style.tooltips(Component.translatable(StateTreeTexts.enumKey(state.type) + ".tips")));
         box.addChild(name);
@@ -232,7 +242,8 @@ final class StateTreeStateRow extends UIElement {
             }
         }
         if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
-            Label linked = glyph("↪ " + StateTreeTexts.linkedName(state), 0xFFE0E0E0, null);
+            Label linked = StateTreeWidgets.capped(glyph("↪ " + StateTreeTexts.linkedName(state), 0xFFE0E0E0, null),
+                    NAME_WIDTH);
             linked.setId("es_st_row_linked_" + state.id);
             box.addChild(linked);
         }
@@ -327,8 +338,10 @@ final class StateTreeStateRow extends UIElement {
      * Parent when an ancestor has one, else Root.
      */
     private UIElement transitions(StateTreeEditorData data, StateTreeEditorState state) {
+        // each group of transitions goes onto the next line when the pane is too narrow for them all
         UIElement row = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
+            l.wrap(FlexWrap.WRAP);
             l.alignItems(AlignItems.CENTER);
             l.gapAll(4);
         });
@@ -592,8 +605,9 @@ final class StateTreeStateRow extends UIElement {
             this.transition = transition;
             setId("es_st_chip_" + itemId);
             setText(text);
-            textStyle(style -> style.adaptiveWidth(true).textColor(transition ? TRANSITION : 0xFFE0E0E0)
-                    .textAlignVertical(Vertical.CENTER));
+            // as wide as its words, up to CHIP_WIDTH — a long description past it clipped, rolling on hover
+            StateTreeWidgets.capped(this, CHIP_WIDTH);
+            textStyle(style -> style.textColor(transition ? TRANSITION : 0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
             if (background != 0) {
                 layout(l -> l.paddingHorizontal(3));
                 style(style -> style.backgroundTexture(new ColorRectTexture(background)));
@@ -656,9 +670,12 @@ final class StateTreeStateRow extends UIElement {
         TextField field = new TextField().setText(state.name);
         field.setId("es_st_rename");
         field.layout(l -> {
-            l.width(90);
+            l.width(RENAME_WIDTH);
             l.heightPercent(100);
         });
+        // the field sits in the name, emptied while it is typed in: the name keeps the field's room, so the field does not
+        // cover the marks after it (rebuilt as the rename ends)
+        label.layout(l -> l.minWidth(RENAME_WIDTH));
         boolean[] cancelled = new boolean[1];
         field.addEventListener(UIEvents.BLUR, e -> {
             String typed = field.getText().trim();

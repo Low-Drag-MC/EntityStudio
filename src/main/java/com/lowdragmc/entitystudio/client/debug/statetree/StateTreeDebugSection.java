@@ -15,10 +15,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTrace;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeTexts;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
@@ -29,8 +31,10 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeReading;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -143,9 +147,11 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
 
         debugger.layout(l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         timeline.layout(l -> l.height(timeline.preferredHeight()));
+        // the pane's width — a line in the column — clipped there and rolling on hover
         Label eventsHeader = new Label();
-        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0).adaptiveWidth(true));
-        eventsHeader.layout(l -> l.height(10).paddingHorizontal(2));
+        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0).adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
+        eventsHeader.setOverflowVisible(false);
+        eventsHeader.layout(l -> l.height(10).paddingHorizontal(2).widthPercent(100));
         eventsHeader.bindDataSource(SupplierDataSource.of(this::eventsHeaderText));
         events.layout(l -> l.widthPercent(100).flex(1));
         debugger.addChildren(timeline, eventsHeader, events);
@@ -154,8 +160,10 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         debuggerPane = new View("es.state_tree.debugger.pane", Icons.INFORMATION);
         debuggerPane.addChild(debugger);
 
-        message.textStyle(style -> style.textColor(0xFF9A9A9A).adaptiveWidth(true));
-        message.layout(l -> l.paddingAll(3));
+        // a sentence or two: wrapped in the pane
+        message.textStyle(style -> style.textColor(0xFF9A9A9A).adaptiveWidth(false).adaptiveHeight(true)
+                .textWrap(TextWrap.WRAP));
+        message.layout(l -> l.paddingAll(3).widthPercent(100));
         addChildren(toolbar(), body);
         // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped while
         // another tab of the body is looked at — and from the section's building, so a tab building its sections again
@@ -176,15 +184,16 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         });
         bar.setFocusable(true);
         bar.addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
+        // the editor's transport icons, as the clip and montage editors' (TransportBar) — not glyphs in the font
         bar.addChildren(
-                button("es_st_debugger_previous_change", "|◀", "es.state_tree.debugger.previous_change.tips",
-                        () -> scrubTo(history.previousChange(scrubTick))),
-                button("es_st_debugger_previous_frame", "◀", "es.state_tree.debugger.previous_frame.tips",
-                        () -> scrubTo(history.previousFrame(scrubTick))),
-                button("es_st_debugger_next_frame", "▶", "es.state_tree.debugger.next_frame.tips",
-                        () -> scrubTo(history.nextFrame(scrubTick))),
-                button("es_st_debugger_next_change", "▶|", "es.state_tree.debugger.next_change.tips",
-                        () -> scrubTo(history.nextChange(scrubTick))));
+                transport("es_st_debugger_previous_change", ESIcons.TRANSPORT_TO_START,
+                        "es.state_tree.debugger.previous_change.tips", () -> scrubTo(history.previousChange(scrubTick))),
+                transport("es_st_debugger_previous_frame", ESIcons.TRANSPORT_STEP_BACK,
+                        "es.state_tree.debugger.previous_frame.tips", () -> scrubTo(history.previousFrame(scrubTick))),
+                transport("es_st_debugger_next_frame", ESIcons.TRANSPORT_STEP_FORWARD,
+                        "es.state_tree.debugger.next_frame.tips", () -> scrubTo(history.nextFrame(scrubTick))),
+                transport("es_st_debugger_next_change", ESIcons.TRANSPORT_TO_END,
+                        "es.state_tree.debugger.next_change.tips", () -> scrubTo(history.nextChange(scrubTick))));
         Button follow = button("es_st_debugger_live", "", "es.state_tree.debugger.live.tips", () -> {
             live = !live;
             if (live) {
@@ -215,11 +224,12 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         treePicker.setId("es_st_debugger_tree");
         bar.addChild(treePicker);
 
-        Label status = new Label();
+        // the active states' path: what the bar has left, clipped there and rolling on hover — not drawn over the banner
+        Label status = StateTreeWidgets.fit(new Label());
         status.setId("es_st_debugger_status");
         status.bindDataSource(SupplierDataSource.of(this::statusText));
-        status.textStyle(style -> style.textColor(0xFFE0E0E0).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-        status.layout(l -> l.heightPercent(100).flex(1));
+        status.textStyle(style -> style.textColor(0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
+        status.layout(l -> l.heightPercent(100));
         bar.addChild(status);
 
         banner.setId("es_st_debugger_breakpoint");
@@ -258,6 +268,13 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         button.setId(id);
         button.style(style -> style.tooltips(Component.translatable(tips)));
         button.textStyle(style -> style.adaptiveWidth(true));
+        return StateTreeWidgets.rigid(button);
+    }
+
+    /** A transport button: its icon, recoloured by the theme to suit the button face. */
+    private static Button transport(String id, IGuiTexture icon, String tips, Runnable action) {
+        Button button = StateTreeWidgets.iconButton(icon, tips, 14, e -> action.run());
+        button.setId(id);
         return button;
     }
 

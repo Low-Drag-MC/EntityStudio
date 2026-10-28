@@ -61,9 +61,10 @@ final class StateTreeCompilerResultsPanel extends UIElement {
     }
 
     private UIElement line(StateTreeCompilerLog.Message message, int index) {
+        // a message runs onto as many lines as it needs, beside its severity and state on the first
         UIElement line = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
+            l.alignItems(AlignItems.FLEX_START);
             l.gapAll(4);
             l.paddingHorizontal(2);
         });
@@ -76,7 +77,7 @@ final class StateTreeCompilerResultsPanel extends UIElement {
                     case INFO -> ChatFormatting.GRAY;
                 }));
         severity.textStyle(style -> style.adaptiveWidth(true));
-        line.addChild(severity);
+        line.addChild(StateTreeWidgets.rigid(severity));
         if (message.stateId() != null) {
             Label state = new Label();
             state.setText(Component.literal(message.stateName().isEmpty() ? "None" : message.stateName())
@@ -84,13 +85,13 @@ final class StateTreeCompilerResultsPanel extends UIElement {
             state.textStyle(style -> style.adaptiveWidth(true));
             state.setId("es_st_result_state_" + index);
             state.addEventListener(UIEvents.CLICK, e -> host.document().select(List.of(message.stateId())));
-            line.addChild(state);
+            line.addChild(StateTreeWidgets.rigid(state));
         }
-        Label text = new Label();
+        Label text = StateTreeWidgets.wrap(new Label());
         String where = message.where().isEmpty() || message.where().equals(message.stateName()) ? ""
                 : "'" + message.where() + "': ";
         text.setText(Component.literal(where + message.text()));
-        text.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0));
+        text.textStyle(style -> style.textColor(0xFFE0E0E0));
         line.addChild(text);
         return line;
     }

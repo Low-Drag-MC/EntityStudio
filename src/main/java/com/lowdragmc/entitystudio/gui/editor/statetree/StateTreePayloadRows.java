@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -43,14 +43,12 @@ final class StateTreePayloadRows {
         ConfiguratorGroup row = new FieldsGroup("es.state_tree.editor.details.payload_struct", payload, new ArrayList<>());
         row.setId("es_st_payload_" + idPart);
         row.setTips("es.state_tree.editor.details.payload_struct.tips");
-        Button pick = new Button();
+        // a type name: as wide as the header lets it, rolling on hover
+        Button pick = StateTreeWidgets.fit(new Button());
         pick.setText(payload == null ? Component.translatable("es.state_tree.editor.type.none")
                 : StateTreeTypeCatalog.nameOf(StateTreePropertyType.of(payload)));
         pick.setId("es_st_payload_pick_" + idPart);
-        pick.layout(l -> {
-            l.flex(1);
-            l.height(14);
-        });
+        pick.layout(l -> l.height(14));
         pick.setOnClick(e -> {
             if (writable) {
                 StateTreeTypePicker.show(owner, e.x, e.y, getter.get(), true,
@@ -107,16 +105,19 @@ final class StateTreePayloadRows {
         StateTreePropertyType type = field.type();
         Configurator row = field.opens() == null ? new Configurator() : new FieldsGroup("", field.opens(), visited);
         row.setLabel(Component.literal(StateTreeNodeEditor.humanize(field.field().getName())));
-        Label out = new Label();
-        out.setText(Component.translatable("es.state_tree.editor.pill.out"));
-        out.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));
-        out.layout(l -> l.paddingHorizontal(2));
-        out.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF8A5A2B))
-                .tooltips(Component.translatable("es.state_tree.editor.pill.out.tips")));
-        Label typeName = new Label();
+        Label out = StateTreeWidgets.pill(StateTreeProperty.Usage.OUTPUT,
+                Component.translatable("es.state_tree.editor.pill.out"),
+                Component.translatable("es.state_tree.editor.pill.out.tips"));
+        // a type name: clipped, rolling on hover — and on a field that opens, on a group's header line, which is light in
+        // ore: the header's muted colour there
+        Label typeName = StateTreeWidgets.fit(new Label());
         typeName.setText(StateTreeTypeCatalog.nameOf(type));
-        typeName.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
-                .textAlignVertical(Vertical.CENTER));
+        typeName.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+        if (field.opens() == null) {
+            typeName.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        } else {
+            typeName.addClass(StateTreeWidgets.HEADER_MUTED);
+        }
         row.inlineContainer.layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);

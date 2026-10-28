@@ -12,10 +12,10 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -38,8 +38,10 @@ import java.util.function.Supplier;
 final class StateTreeBindingRows {
 
     /** The error mark's colour, and the colour of a mark nothing is bound to. */
-    private static final int ERROR = 0xFFFF5555;
-    private static final int UNBOUND = 0xFF9A9A9A;
+    private static final int ERROR = 0xFFE04848;
+    private static final int UNBOUND = 0xFF8A8A8A;
+    /** The bound mark's blue — mid-dark, so that it reads on a light button face (ore's) as on a dark one. */
+    private static final int BOUND = 0xFF3F86DA;
 
     /** What makes a property function's input rows — each with its binding column — into a group. */
     @FunctionalInterface
@@ -97,8 +99,14 @@ final class StateTreeBindingRows {
         button.layout(l -> {
             l.height(14);
             l.paddingHorizontal(2);
+            l.minWidth(0);
         });
-        button.textStyle(style -> style.adaptiveWidth(true));
+        button.setOverflowVisible(false);
+        button.text.setOverflowVisible(false);
+        button.text.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
         Button reset = StateTreeDetailsPanel.headerButton("↺", "es.state_tree.binding.reset", e -> resetRow(path));
         reset.setId("es_st_bind_reset_" + key);
         int[] shownVersion = {Integer.MIN_VALUE};
@@ -112,8 +120,10 @@ final class StateTreeBindingRows {
             button.setText(at != null && at.function() != null ? functionLabel(shown, at.function()) : label(shown));
             button.style(style -> style.tooltips(StateTreeTexts.text(shown.tooltip())));
             boolean bound = shown.look() != StateTreeEditorBindings.Look.UNBOUND;
-            // Unreal's value box folds while the exact path is bound; the button takes the row
+            // Unreal's value box folds while the exact path is bound; the button takes the row, its path clipped there
+            // and rolling on hover — unbound, it is as wide as its mark
             button.layout(l -> l.setFlexGrow(bound ? 1 : 0));
+            button.textStyle(style -> style.adaptiveWidth(!bound).textWrap(bound ? TextWrap.HOVER_ROLL : TextWrap.NONE));
             fold(row, bound);
             reset.setDisplay(writable && (StateTreeEditorBindings.boundAtOrUnder(data(), path)
                     || StateTreeEditorBindings.differsFromDefault(data(), path)));
@@ -285,17 +295,21 @@ final class StateTreeBindingRows {
         }
         int color = function.getNode().getIconColor();
         return Component.literal(glyph + " ").withStyle(style -> style.withColor(color & 0xFFFFFF))
-                .append(StateTreeTexts.text(shown.text()).withStyle(ChatFormatting.WHITE));
+                .append(StateTreeTexts.text(shown.text()));
     }
 
-    /** The button's words: the type's mark alone, or the source with the mark before it — red when it does not fit. */
+    /**
+     * The button's words: the type's mark alone, or the source with the mark before it — red when it does not fit. The
+     * source in the button's own text colour, which the theme gives (dark on ore's light face): a white of its own vanished
+     * there.
+     */
     private static Component label(StateTreeEditorBindings.Shown shown) {
         return switch (shown.look()) {
-            case UNBOUND -> Component.literal("◆").withStyle(style -> style.withColor(UNBOUND));
-            case BOUND -> Component.literal("◆ ").withStyle(style -> style.withColor(0xFF7CB7FF))
-                    .append(StateTreeTexts.text(shown.text()).withStyle(ChatFormatting.WHITE));
-            case MISMATCH, MISSING_SOURCE -> Component.literal("⚠ ").withStyle(style -> style.withColor(ERROR))
-                    .append(StateTreeTexts.text(shown.text()).withStyle(ChatFormatting.WHITE));
+            case UNBOUND -> Component.literal("◆").withStyle(style -> style.withColor(UNBOUND & 0xFFFFFF));
+            case BOUND -> Component.literal("◆ ").withStyle(style -> style.withColor(BOUND & 0xFFFFFF))
+                    .append(StateTreeTexts.text(shown.text()));
+            case MISMATCH, MISSING_SOURCE -> Component.literal("⚠ ").withStyle(style -> style.withColor(ERROR & 0xFFFFFF))
+                    .append(StateTreeTexts.text(shown.text()));
         };
     }
 

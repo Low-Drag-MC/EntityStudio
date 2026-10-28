@@ -159,3 +159,52 @@
 .es-skeleton-preview {
   background: #151515;
 }
+
+// ---------------------------------------------------------------- StateTree editor
+//
+// A configurator group's header line is light here (BTN_DEFAULT), and ore darkens only the group's own
+// title on it (.__configurator_label__). The StateTree panes put more on that line — a node's title and
+// brackets, a transition's sentence, a category's count, a badge — which kept a dark pane's white and
+// all but vanished. These give them the title's colours (StateTreeWidgets.HEADER_TEXT and friends).
+//
+// ⚠️ Plain class selectors: the classes are only ever put on header-line elements. Qualified by the line
+// (`.__configurator-group__ > .__configurator_line__ .x`) they reached a direct child of the line but not
+// one inside its inline container — a node's title stayed white.
+.es-st-header-text {
+  color: #222;
+  text-shadow: false;
+}
+
+// Something off or secondary on the line: a switched-off transition, a count, IF / IS, a tick mark.
+.es-st-header-muted {
+  color: #666;
+  text-shadow: false;
+}
+
+// A badge that changes what the node does: a condition forced true or false.
+.es-st-header-warn {
+  color: #8A5A00;
+  text-shadow: false;
+}
+
+// Unreal's operand and completion colours are for a dark button face; ore's is light, so the same hues,
+// darkened. More specific than ore's `button:host .__button_text__`, which would make them all #222.
+button.es-st-operand-and .__button_text__ {
+  color: #A3196F;
+}
+
+button.es-st-operand-or .__button_text__ {
+  color: #1F62B0;
+}
+
+button.es-st-operand-multiply .__button_text__ {
+  color: #23803A;
+}
+
+button.es-st-completion-on .__button_text__ {
+  color: #17736E;
+}
+
+button.es-st-completion-off .__button_text__ {
+  color: #777;
+}

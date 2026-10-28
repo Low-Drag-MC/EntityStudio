@@ -24,6 +24,10 @@ import java.util.List;
 final class StateTreeBindingsPanel extends UIElement {
 
     private static final int ERROR = 0xFFFF5555;
+    /** A cell's padding either side, its ⚠ slot, and the gap after it — which a column title starts after too. */
+    private static final int CELL_PADDING = 2;
+    private static final int ICON_SLOT = 8;
+    private static final int CELL_GAP = 1;
 
     private final StateTreeEditorView host;
     private final ScrollerView scroller = new ScrollerView();
@@ -42,13 +46,15 @@ final class StateTreeBindingsPanel extends UIElement {
         header.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF2A2A2A)));
         for (String key : List.of("es.state_tree.bindings.source", "es.state_tree.bindings.path",
                 "es.state_tree.bindings.target", "es.state_tree.bindings.path")) {
-            Label title = new Label();
+            // clipped and rolling as a cell is, white on the header's own dark fill whatever the theme's text is, and
+            // starting where a cell's words do — after its ⚠ slot and the gap
+            Label title = StateTreeWidgets.fit(new Label());
             title.setText(Component.translatable(key));
-            title.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+            title.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textColor(0xFFFFFFFF));
             title.layout(l -> {
-                l.flex(1);
                 l.height(12);
-                l.paddingHorizontal(2);
+                l.paddingLeft(CELL_PADDING + ICON_SLOT + CELL_GAP);
+                l.paddingRight(CELL_PADDING);
             });
             header.addChild(title);
         }
@@ -97,19 +103,21 @@ final class StateTreeBindingsPanel extends UIElement {
     private UIElement cell(StateTreeEditorBindings.Cell content, String id, PropertyBindingPath focus) {
         UIElement cell = new UIElement().layout(l -> {
             l.flex(1);
+            l.minWidth(0);
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
             l.height(12);
-            l.paddingHorizontal(2);
-            l.gapAll(1);
+            l.paddingHorizontal(CELL_PADDING);
+            l.gapAll(CELL_GAP);
         });
         cell.setId(id);
         Label icon = new Label();
         icon.setText(Component.literal(content.error() == null ? "" : "⚠"));
         icon.textStyle(style -> style.textColor(ERROR).textAlignVertical(Vertical.CENTER));
         icon.layout(l -> {
-            l.width(8);
+            l.width(ICON_SLOT);
             l.height(12);
+            l.flexShrink(0);
         });
         if (content.error() != null) {
             icon.setId(id + "_error");

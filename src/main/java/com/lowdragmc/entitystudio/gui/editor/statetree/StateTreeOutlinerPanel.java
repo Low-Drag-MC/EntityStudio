@@ -112,9 +112,10 @@ final class StateTreeOutlinerPanel extends UIElement {
             l.gapAll(2);
         });
         search.setId("es_st_outliner_search");
+        // LDLib2's field height: at 12 the theme's padding left the text no room
         search.layout(l -> {
             l.flex(1);
-            l.height(12);
+            l.height(14);
         });
         search.textFieldStyle(style -> style.placeholder(Component.translatable("es.state_tree.outliner.search")));
         search.setTextResponder(text -> searchAt = System.currentTimeMillis() + SEARCH_DELAY_MS);
@@ -547,20 +548,23 @@ final class StateTreeOutlinerPanel extends UIElement {
             icon.setText(Component.literal(StateTreeStateRow.selectionGlyphText(state)));
             icon.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
                     .textColor(state.enabled ? colour : 0xFF707070));
-            icon.layout(l -> l.heightPercent(100));
-            Label name = new Label();
+            icon.layout(l -> {
+                l.heightPercent(100);
+                l.flexShrink(0);
+            });
+            // the narrow pane's names: clipped where the pane ends, rolling on hover
+            Label name = StateTreeWidgets.fit(new Label());
             name.setId("es_st_outliner_name_" + id);
             name.setText(lit(StateTreeTexts.stateName(state).getString(), applied));
-            name.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
+            name.textStyle(style -> style.textAlignVertical(Vertical.CENTER)
                     .textColor(state.enabled ? 0xFFFFFFFF : 0xFF808080));
             name.layout(l -> l.heightPercent(100));
             addChildren(icon, name);
             if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
-                Label linked = new Label();
+                Label linked = StateTreeWidgets.fit(new Label());
                 linked.setId("es_st_outliner_linked_" + id);
                 linked.setText(Component.literal("↪ " + StateTreeTexts.linkedName(state)));
-                linked.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
-                        .textColor(0xFF9A9A9A));
+                linked.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textColor(0xFF9A9A9A));
                 linked.layout(l -> l.heightPercent(100));
                 addChild(linked);
             }

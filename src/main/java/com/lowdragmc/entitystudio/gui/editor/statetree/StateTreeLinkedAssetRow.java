@@ -5,12 +5,10 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -40,18 +38,9 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
         setCanDropPredicate(object -> object instanceof DraggedAsset dragged && dragged.value() instanceof CompoundTag payload
                 && StateTreeResource.INSTANCE.getResourceInstance().getResource(dragged.path()) != null
                 && ofThisKind(payload));
-        edit = new Button();
-        edit.noText().buttonStyle(style -> {
-            style.baseTexture(Icons.EDIT_FILE);
-            style.hoverTexture(Icons.EDIT_FILE.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-            style.pressedTexture(Icons.EDIT_FILE.copy().setColor(ColorPattern.LIGHT_GRAY.color));
-        });
-        edit.layout(l -> {
-            l.width(14);
-            l.height(14);
-        });
-        edit.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.details.linked_asset.edit")));
-        edit.setOnClick(e -> host.openTree(getValue()));
+        // its icon recoloured by the theme, on a face of its own
+        edit = StateTreeWidgets.iconButton(Icons.EDIT_FILE, "es.state_tree.editor.details.linked_asset.edit", 14,
+                e -> host.openTree(getValue()));
         edit.setId("es_st_linked_asset_edit");
         edit.setDisplay(false);
         inlineContainer.addChild(edit);

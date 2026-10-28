@@ -50,6 +50,8 @@ final class StateTreeParametersEditor {
 
     /** Unreal's warning on a property's row ({@code PropertyBagDetails.cpp:1545-1564}): yellow. */
     static final int WARNING_COLOR = 0xFFFFCC00;
+    /** How wide a parameter's name may be before it is clipped and rolls — one column for every row. */
+    static final int NAME_WIDTH = 120;
 
     private final StateTreeEditorView host;
     private final UIElement owner;
@@ -198,12 +200,13 @@ final class StateTreeParametersEditor {
                 mark.style(style -> style.tooltips(warning));
                 row.lineContainer.addChildAt(mark, at++);
             }
-            Button name = new Button();
+            // a name of the author's: a column no wider than NAME_WIDTH, clipped and rolling on hover past it
+            Button name = StateTreeWidgets.fit(new Button());
             name.setText(Component.literal(entry.name()));
-            name.textStyle(style -> style.adaptiveWidth(true));
             name.layout(l -> {
                 l.height(14);
                 l.paddingHorizontal(3);
+                l.maxWidth(NAME_WIDTH);
             });
             name.setId("es_st_parameter_" + ref.idPart() + "_" + entry.name());
             name.style(style -> style.tooltips(StateTreeTypeCatalog.nameOf(entry.type())));
@@ -234,10 +237,11 @@ final class StateTreeParametersEditor {
      * it cannot be changed, as Unreal's row under an edit condition that is off.
      */
     private static Label plainName(StateTreePropertyBag.Entry entry, String id, boolean editable) {
-        Label name = new Label();
+        // the same column as an editable bag's name button
+        Label name = StateTreeWidgets.fit(new Label());
         name.setText(Component.literal(entry.name()));
         name.textStyle(style -> {
-            style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER);
+            style.textAlignVertical(Vertical.CENTER);
             if (!editable) {
                 style.textColor(0xFF808080);
             }
@@ -245,6 +249,7 @@ final class StateTreeParametersEditor {
         name.layout(l -> {
             l.height(14);
             l.paddingHorizontal(3);
+            l.maxWidth(NAME_WIDTH);
         });
         name.setId(id);
         name.style(style -> style.tooltips(StateTreeTypeCatalog.nameOf(entry.type())));
@@ -300,12 +305,12 @@ final class StateTreeParametersEditor {
     private Configurator valueRow(BagRef ref, UUID id, StateTreePropertyType type) {
         if (!StateTreeParameterRows.hasEditor(type)) {
             Configurator row = new Configurator();
-            Label typeName = new Label();
+            // a type's name, or a sentence: clipped, rolling on hover
+            Label typeName = StateTreeWidgets.fit(new Label());
             boolean onComponent = ref.stateId() == null && StateTreeComponent.isPrefabReference(type);
             typeName.setText(onComponent ? Component.translatable("es.state_tree.editor.parameters.set_on_component")
                     : StateTreeTypeCatalog.nameOf(type));
-            typeName.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
-                    .textAlignVertical(Vertical.CENTER));
+            typeName.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
             if (onComponent) {
                 typeName.style(style -> style.tooltips(
                         Component.translatable("es.state_tree.editor.parameters.set_on_component.tips")));

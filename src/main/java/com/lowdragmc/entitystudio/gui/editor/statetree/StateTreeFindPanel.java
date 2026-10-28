@@ -52,8 +52,9 @@ final class StateTreeFindPanel extends UIElement {
             l.flexDirection(FlexDirection.COLUMN);
         });
         search.setId("es_st_find_search");
+        // LDLib2's field height, as the outliner's search: at 12 the theme's padding left the text no room
         search.layout(l -> {
-            l.height(12);
+            l.height(14);
             l.marginAll(2);
         });
         search.textFieldStyle(style -> style.placeholder(Component.translatable("es.state_tree.find.hint")));
@@ -146,8 +147,10 @@ final class StateTreeFindPanel extends UIElement {
             default -> text.append(Component.literal(row.text));
         }
         label.setText(text);
-        label.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-        label.layout(l -> l.height(10));
+        // a path or "Name = Value": clipped where the pane ends, rolling on hover — and the outliner's row height
+        StateTreeWidgets.fit(label);
+        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+        label.layout(l -> l.height(11));
         return label;
     }
 
