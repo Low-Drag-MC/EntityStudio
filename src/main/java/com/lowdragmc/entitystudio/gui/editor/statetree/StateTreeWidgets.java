@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -13,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import dev.vfyjxf.taffy.style.AlignItems;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -163,6 +165,48 @@ public final class StateTreeWidgets {
         return element;
     }
 
+    /**
+     * The slack between what a row starts with and a type at its end ({@link #typeAtEnd}) — the only thing in the row that
+     * stretches, as the ABP's variable list's ({@code AbpOutlinerPanel.spacer}).
+     */
+    public static UIElement spacer() {
+        return new UIElement().layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+        });
+    }
+
+    /** The most of its row a type at the end of it takes ({@link #typeAtEnd}), with only the slack before it. */
+    public static final float TYPE_SHARE = 60;
+    /**
+     * The same where words of their own share the row — a context's name, what it is joined to: those say more than the
+     * type, and keep the most of a narrow pane.
+     */
+    public static final float TYPE_SHARE_BESIDE_WORDS = 40;
+
+    /** {@link #typeAtEnd(Component, boolean, float)}, up to {@link #TYPE_SHARE} of the row. */
+    public static Label typeAtEnd(Component type, boolean onHeader) {
+        return typeAtEnd(type, onHeader, TYPE_SHARE);
+    }
+
+    /**
+     * A type's name at the end of its row, a {@link #spacer} or a {@link #fit} before it — as the ABP's variable list puts
+     * it: as wide as its words, up to {@code share} percent of the row, against the right edge, so a column of them reads
+     * down the pane. Clipped past its share, rolling on hover; grey, or on a group's header line — light in ore — its muted
+     * colour.
+     */
+    public static Label typeAtEnd(Component type, boolean onHeader, float share) {
+        Label label = cappedShare(new Label(), share);
+        label.setText(type);
+        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+        if (onHeader) {
+            label.addClass(HEADER_MUTED);
+        } else {
+            label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        }
+        return label;
+    }
+
     /** The colour of an OUT pill — Unreal's orange-brown. */
     public static final int OUT_PILL = 0xFF8A5A2B;
     /** The colour of an IN or CONTEXT pill — Unreal's blue. */
@@ -171,14 +215,23 @@ public final class StateTreeWidgets {
     /**
      * Unreal's IN / OUT / CONTEXT mark beside a property's name: white words on a fill of their own — readable on any
      * theme, as the fill is the pill's — keeping its size however little room the row has.
+     *
+     * <p>⚠️ The words are capitals, which the font draws in the top seven of its nine pixels: in a box of the line's height
+     * they sat a pixel high in their fill, so they are drawn from a pixel down in a box that height. And the box is placed by
+     * itself — a configurator's line puts a box of its own height at its top — centred with two pixels under it: its words
+     * then start where a centred neighbour's do, (row − 9) / 2 down, on a row of any height.
      */
     public static Label pill(StateTreeProperty.Usage usage, Component text, Component tips) {
         Label pill = new Label();
         pill.setText(text);
-        pill.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF).textAlignVertical(Vertical.CENTER));
+        pill.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF).textAlignVertical(Vertical.TOP));
         pill.layout(l -> {
+            l.height(9);
+            l.paddingTop(1);
             l.paddingHorizontal(2);
             l.flexShrink(0);
+            l.alignSelf(AlignItems.CENTER);
+            l.marginBottom(2);
         });
         pill.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
                 ? OUT_PILL : IN_PILL)).tooltips(tips));

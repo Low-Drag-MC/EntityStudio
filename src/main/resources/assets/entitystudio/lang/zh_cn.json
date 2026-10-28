@@ -3975,6 +3975,7 @@
   "es.state_tree.debugger.status.failed": "失败",
   "es.state_tree.debugger.status.unset": "未设置",
   "es.state_tree.debugger.no_events": "这一刻什么也没发生",
+  "es.state_tree.debugger.nothing_recorded": "还没有录到东西",
   "es.state_tree.debugger.events_at": "第 %s 刻（%s 秒）",
   "es.state_tree.debugger.log": "日志：%s",
   "es.state_tree.debugger.no_active_states": "没有激活的状态",

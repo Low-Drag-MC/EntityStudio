@@ -34,7 +34,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -756,16 +755,15 @@ final class StateTreeNodeEditor {
         };
         Label mark = StateTreeWidgets.pill(usage, Component.translatable("es.state_tree.editor.pill." + pill),
                 Component.translatable(tips));
-        // a type name as wide as it is (no more than half the cell), the context it is joined to after it taking the rest —
-        // each clipped, rolling on hover
-        Label type = usage == StateTreeProperty.Usage.CONTEXT ? StateTreeWidgets.cappedShare(new Label(), 50)
-                : StateTreeWidgets.fit(new Label());
-        type.setText(Component.literal(typeName(valueType)));
-        type.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
+        // the type at the end of the cell, as the ABP's variable list: the context it is joined to, or the slack, before it
+        Label type = StateTreeWidgets.typeAtEnd(Component.literal(typeName(valueType)), false,
+                usage == StateTreeProperty.Usage.CONTEXT ? StateTreeWidgets.TYPE_SHARE_BESIDE_WORDS
+                        : StateTreeWidgets.TYPE_SHARE);
         // the mark beside the name (Unreal's name cell), the type the value — which a binding folds away
         row.lineContainer.addChildAt(mark, row.lineContainer.getChildren().indexOf(row.label) + 1);
-        row.addInlineChild(type);
-        if (usage == StateTreeProperty.Usage.CONTEXT) {
+        if (usage != StateTreeProperty.Usage.CONTEXT) {
+            row.addInlineChild(StateTreeWidgets.spacer());
+        } else {
             String context = contextFor(valueType);
             Label joined = StateTreeWidgets.fit(new Label());
             joined.setText(context != null ? Component.literal("↪ " + context)
@@ -781,6 +779,7 @@ final class StateTreeNodeEditor {
             }
             row.addInlineChild(joined);
         }
+        row.addInlineChild(type);
         return row;
     }
 

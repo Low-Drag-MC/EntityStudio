@@ -167,7 +167,7 @@ public final class StateTreeTimelineView extends UIElement {
         StateTreeDebugHistory history = host.history();
         Font font = Minecraft.getInstance().font;
         DrawerHelper.drawSolidRect(graphics, x, y, w, h, BACKGROUND);
-        drawRuler(graphics, x, y, w);
+        drawRuler(graphics, x, y, w, h);
         List<Integer> executions = history.executions();
         float rowsTop = y + RULER + 1;
         // ⚠️ clipped by hand, not with a scissor: the window this is in may be drawn moved, and a scissor is not
@@ -227,7 +227,7 @@ public final class StateTreeTimelineView extends UIElement {
     }
 
     /** Unreal's ruler ({@code SSimpleTimeSlider.cpp:63-206}): minor ticks at least 5 px apart, every tenth major and labelled. */
-    private void drawRuler(GuiGraphics graphics, float x, float y, float w) {
+    private void drawRuler(GuiGraphics graphics, float x, float y, float w, float h) {
         DrawerHelper.drawSolidRect(graphics, x, y, w, RULER, RULER_BACKGROUND);
         double ppt = pixelsPerTick();
         long minor = 1;
@@ -250,7 +250,8 @@ public final class StateTreeTimelineView extends UIElement {
             float tick = isMajor ? RULER - 2 : (Math.floorMod(t, major / 2) == 0 ? 5 : 3);
             DrawerHelper.drawSolidRect(graphics, sx, y + RULER - tick, 1, tick, RULER_TICK);
             if (isMajor) {
-                DrawerHelper.drawSolidRect(graphics, sx, y + RULER, 1, getContentHeight(), MAJOR_LINE);
+                // down to the timeline's bottom, not a ruler's height past it onto the line under it
+                DrawerHelper.drawSolidRect(graphics, sx, y + RULER, 1, h - RULER, MAJOR_LINE);
                 DrawerHelper.drawText(graphics, StateTreeDebugTexts.seconds(t), sx + 2, y + 1, TEXT_SCALE, RULER_TEXT,
                         false);
             }

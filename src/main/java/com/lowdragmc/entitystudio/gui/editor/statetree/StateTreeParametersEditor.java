@@ -25,6 +25,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -305,17 +307,25 @@ final class StateTreeParametersEditor {
     private Configurator valueRow(BagRef ref, UUID id, StateTreePropertyType type) {
         if (!StateTreeParameterRows.hasEditor(type)) {
             Configurator row = new Configurator();
-            // a type's name, or a sentence: clipped, rolling on hover
-            Label typeName = StateTreeWidgets.fit(new Label());
             boolean onComponent = ref.stateId() == null && StateTreeComponent.isPrefabReference(type);
-            typeName.setText(onComponent ? Component.translatable("es.state_tree.editor.parameters.set_on_component")
-                    : StateTreeTypeCatalog.nameOf(type));
-            typeName.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
             if (onComponent) {
-                typeName.style(style -> style.tooltips(
+                // a sentence: what the row has, clipped, rolling on hover
+                Label where = StateTreeWidgets.fit(new Label());
+                where.setText(Component.translatable("es.state_tree.editor.parameters.set_on_component"));
+                where.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                        .textAlignVertical(Vertical.CENTER));
+                where.style(style -> style.tooltips(
                         Component.translatable("es.state_tree.editor.parameters.set_on_component.tips")));
+                row.addInlineChild(where);
+            } else {
+                // the type at the end of the row, as the ABP's variable list
+                row.inlineContainer.layout(l -> {
+                    l.flexDirection(FlexDirection.ROW);
+                    l.alignItems(AlignItems.CENTER);
+                });
+                row.addInlineChild(StateTreeWidgets.spacer());
+                row.addInlineChild(StateTreeWidgets.typeAtEnd(StateTreeTypeCatalog.nameOf(type), false));
             }
-            row.addInlineChild(typeName);
             return row;
         }
         Object fallback = type.defaultValue();

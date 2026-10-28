@@ -6,9 +6,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorBorderTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -21,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -55,9 +54,18 @@ final class StateTreeOutlinerPanel extends UIElement {
     /** Unreal's {@code Colors.StateLinkingIn} (yellow) and {@code Colors.StateLinkedOut} (green). */
     private static final IGuiTexture LINKING_IN = new ColorBorderTexture(1, 0xFFFFFF00);
     private static final IGuiTexture LINKED_OUT = new ColorBorderTexture(1, 0xFF00FF00);
-    /** A state active in the run the debugger shows: Unreal's yellow ring, and lit within. */
-    private static final IGuiTexture ACTIVE = GuiTextureGroup.of(new ColorRectTexture(0x33FFFF00),
-            new ColorBorderTexture(2, StateTreeDebugSource.ACTIVE));
+    /**
+     * A state active in the run the debugger shows: Unreal's yellow ring, and lit within — a pixel, a pixel in from the row's
+     * top and bottom, as Unreal's debugger tree pads its rings ({@code SCompactTreeDebuggerView.cpp:139-142}): the active
+     * states are a parent and its children one under another, and rings to the row's edges ran into one block.
+     */
+    private static final IGuiTexture ACTIVE = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
+        DrawerHelper.drawSolidRect(graphics, x, y + 1, width, height - 2, 0x33FFFF00);
+        DrawerHelper.drawBorder(graphics, x, y + 1, width, height - 2, StateTreeDebugSource.ACTIVE, 1);
+    };
+    /** A row's height; while a run is shown, two more — room for its ring's gap above and below the name. */
+    private static final int ROW_HEIGHT = 11;
+    private static final int DEBUG_ROW_HEIGHT = 13;
     /**
      * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset
      * ({@code SCompactTreeView.cpp:246-266, 408-431}).
@@ -496,17 +504,17 @@ final class StateTreeOutlinerPanel extends UIElement {
         Row(UUID id) {
             this.id = id;
             setId("es_st_outliner_row_" + id);
+            // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active states
+            // over both, as Unreal's compact debugger tree rings them (SCompactTreeView.cpp:141-182)
+            StateTreeDebugSource debug = host.debugSource();
             layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
                 l.alignItems(AlignItems.CENTER);
                 l.flex(1);
-                l.height(11);
+                l.height(debug != null ? DEBUG_ROW_HEIGHT : ROW_HEIGHT);
                 l.paddingHorizontal(1);
                 l.gapAll(3);
             });
-            // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active states
-            // over both, as Unreal's compact debugger tree rings them (SCompactTreeView.cpp:141-182)
-            StateTreeDebugSource debug = host.debugSource();
             style(style -> style.overlayTexture(DynamicTexture.of(() -> debug != null && debug.isStateActive(id) ? ACTIVE
                     : links.in().contains(id) ? LINKING_IN : links.out().contains(id) ? LINKED_OUT : IGuiTexture.EMPTY)));
             addEventListener(UIEvents.TICK, e -> {

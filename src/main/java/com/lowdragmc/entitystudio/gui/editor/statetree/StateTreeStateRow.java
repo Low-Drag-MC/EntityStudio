@@ -75,11 +75,13 @@ final class StateTreeStateRow extends UIElement {
         this.panel = panel;
         this.id = id;
         setId("es_st_row_" + id);
+        // while a run is shown, the lines a pixel further apart: their rings and task edges each have a gap to the next
+        int spacing = panel.host().debugSource() != null ? 2 : 1;
         layout(l -> {
             l.flexDirection(FlexDirection.COLUMN);
             l.flex(1);
-            l.paddingVertical(1);
-            l.gapAll(1);
+            l.paddingVertical(spacing);
+            l.gapAll(spacing);
         });
         addEventListener(UIEvents.TICK, e -> {
             if (!renaming && (builtVersion != panel.document().version()
@@ -194,9 +196,10 @@ final class StateTreeStateRow extends UIElement {
             UUID stateId = state.id;
             box.setId("es_st_row_box_" + stateId);
             box.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTicks) -> {
-                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333)
+                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333) — within the box, as
+                // Unreal's border is, and a pixel: drawn out past it, it ran into the rings of the lines above and below
                 if (debug.isStateActive(stateId)) {
-                    DrawerHelper.drawBorder(graphics, x - 1, y - 1, w + 2, h + 2, StateTreeDebugSource.ACTIVE, 2);
+                    DrawerHelper.drawBorder(graphics, x, y, w, h, StateTreeDebugSource.ACTIVE, 1);
                 }
                 // its breakpoint dot, at the box's top left (:313-328)
                 if (debug.hasAnyBreakpoint(stateId)) {

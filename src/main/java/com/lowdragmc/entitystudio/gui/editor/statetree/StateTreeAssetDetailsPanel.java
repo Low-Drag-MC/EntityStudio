@@ -16,7 +16,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -339,18 +338,17 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         /** Unreal's Context row ({@code StateTreeEditorDataDetails.cpp:67-147}): name, CONTEXT, the type. */
         private Configurator contextRow(StateTreeSchema.ContextDataDesc desc) {
             Configurator row = new Configurator();
-            // the name as wide as it is (no more than half the row), the pill after it, the type the rest — each clipped,
-            // rolling on hover
+            // the name as wide as it is (no more than half the row), the pill after it, the type at the end as the ABP's
+            // variable list — each clipped, rolling on hover
             Label name = StateTreeWidgets.cappedShare(new Label(), 50);
             name.setText(Component.literal(desc.name()));
             name.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
             Label pill = StateTreeWidgets.pill(StateTreeProperty.Usage.CONTEXT,
                     Component.translatable("es.state_tree.editor.pill.context"),
                     Component.translatable("es.state_tree.editor.pill.context.tips"));
-            Label type = StateTreeWidgets.fit(new Label());
+            Label type = StateTreeWidgets.typeAtEnd(Component.literal(desc.type().getSimpleName()), false,
+                    StateTreeWidgets.TYPE_SHARE_BESIDE_WORDS);
             type.setId("es_st_context_type_" + desc.name());
-            type.setText(Component.literal(desc.type().getSimpleName()));
-            type.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color).textAlignVertical(Vertical.CENTER));
             row.inlineContainer.layout(l -> {
                 l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
                 l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
@@ -358,6 +356,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             });
             row.addInlineChild(name);
             row.addInlineChild(pill);
+            row.addInlineChild(StateTreeWidgets.spacer());
             row.addInlineChild(type);
             return row;
         }

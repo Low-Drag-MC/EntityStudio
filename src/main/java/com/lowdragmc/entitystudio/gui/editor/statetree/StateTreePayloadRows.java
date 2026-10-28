@@ -6,9 +6,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -108,22 +106,15 @@ final class StateTreePayloadRows {
         Label out = StateTreeWidgets.pill(StateTreeProperty.Usage.OUTPUT,
                 Component.translatable("es.state_tree.editor.pill.out"),
                 Component.translatable("es.state_tree.editor.pill.out.tips"));
-        // a type name: clipped, rolling on hover — and on a field that opens, on a group's header line, which is light in
-        // ore: the header's muted colour there
-        Label typeName = StateTreeWidgets.fit(new Label());
-        typeName.setText(StateTreeTypeCatalog.nameOf(type));
-        typeName.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
-        if (field.opens() == null) {
-            typeName.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-        } else {
-            typeName.addClass(StateTreeWidgets.HEADER_MUTED);
-        }
+        // the type at the end of the row, as the ABP's variable list — on a field that opens, on a group's header line
+        Label typeName = StateTreeWidgets.typeAtEnd(StateTreeTypeCatalog.nameOf(type), field.opens() != null);
         row.inlineContainer.layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
             l.gapAll(3);
         });
         row.addInlineChild(out);
+        row.addInlineChild(StateTreeWidgets.spacer());
         row.addInlineChild(typeName);
         return row;
     }

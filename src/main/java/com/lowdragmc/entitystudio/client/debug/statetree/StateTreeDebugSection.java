@@ -64,7 +64,8 @@ import java.util.UUID;
  * ←/→ and Ctrl+←/→), follows it live, forgets it, and at a breakpoint resumes or steps the frozen world on.
  *
  * <pre>
- * ┌ |◀ ◀ ▶ ▶|  ● Live  Clear │ tree ▾ │ Running · Root.Combat.Attack · 1.2s   ⏸ Stopped at … [Resume] [Step] ┐
+ * ┌ |◀ ◀ ▶ ▶|  ● Live  Clear │ tree ▾ │ Running · Root.Combat.Attack · 1.2s ────────────────────────────────────┐
+ * ├ ⏸ Stopped at a breakpoint: Entered 'Root.Combat.Attack' …                     (while it waits)  [Resume] [Step] ┤
  * ├ Outliner ┬ States (rings, task marks, breakpoint dots) ─────────────────────────┬ Details ─────────────────┤
  * │          ├ Debugger: timeline ─────────────────────────────────────────────────┤                          │
  * │          │ [Root.Intro   ][Root.Combat.Chase      ][Root.Combat.Attack] ◆        │                          │
@@ -90,6 +91,8 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
     private final StateTreeDebugHistory history = new StateTreeDebugHistory();
     private final StateTreeTimelineView timeline = new StateTreeTimelineView(this);
     private final StateTreeFrameEventsView events = new StateTreeFrameEventsView();
+    /** The tick the events are of — hidden while there is none: the events say "nothing recorded" once, not twice. */
+    private final Label eventsHeader = new Label();
     private final UIElement body = new UIElement();
     /** Unreal's Debugger tab: the timeline over the tick's events — docked under the States view, or alone without one. */
     private final UIElement debugger = new UIElement();
@@ -148,11 +151,13 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         debugger.layout(l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         timeline.layout(l -> l.height(timeline.preferredHeight()));
         // the pane's width — a line in the column — clipped there and rolling on hover
-        Label eventsHeader = new Label();
-        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0).adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
+        eventsHeader.textStyle(style -> style.textColor(0xFFB0B0B0).adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL)
+                .textAlignVertical(Vertical.CENTER));
         eventsHeader.setOverflowVisible(false);
-        eventsHeader.layout(l -> l.height(10).paddingHorizontal(2).widthPercent(100));
+        eventsHeader.layout(l -> l.height(11).paddingHorizontal(3).widthPercent(100));
         eventsHeader.bindDataSource(SupplierDataSource.of(this::eventsHeaderText));
+        eventsHeader.setId("es_st_debugger_events_tick");
+        eventsHeader.setDisplay(false);
         events.layout(l -> l.widthPercent(100).flex(1));
         debugger.addChildren(timeline, eventsHeader, events);
         debugger.setFocusable(true);
@@ -164,7 +169,7 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         message.textStyle(style -> style.textColor(0xFF9A9A9A).adaptiveWidth(false).adaptiveHeight(true)
                 .textWrap(TextWrap.WRAP));
         message.layout(l -> l.paddingAll(3).widthPercent(100));
-        addChildren(toolbar(), body);
+        addChildren(toolbar(), banner(), body);
         // ⚠️ held from the tab's opening, in front or not, until it closes: a run stopped at a breakpoint stays stopped while
         // another tab of the body is looked at — and from the section's building, so a tab building its sections again
         // hands its hold from the old to the new without letting go
@@ -224,24 +229,34 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         treePicker.setId("es_st_debugger_tree");
         bar.addChild(treePicker);
 
-        // the active states' path: what the bar has left, clipped there and rolling on hover — not drawn over the banner
+        // the active states' path: what the bar has left, clipped there and rolling on hover
         Label status = StateTreeWidgets.fit(new Label());
         status.setId("es_st_debugger_status");
         status.bindDataSource(SupplierDataSource.of(this::statusText));
         status.textStyle(style -> style.textColor(0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.heightPercent(100));
         bar.addChild(status);
+        return bar;
+    }
 
+    /**
+     * The breakpoint's bar, under the toolbar while the run waits at one: what it stopped at, and Resume and Step at its
+     * end. ⚠️ A line of its own: on the toolbar it took the room of the active states' path, which it says again.
+     */
+    private UIElement banner() {
         banner.setId("es_st_debugger_breakpoint");
         banner.layout(l -> {
+            l.widthPercent(100);
+            l.height(16);
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
             l.gapAll(2);
             l.paddingHorizontal(3);
-            l.heightPercent(100);
         });
         banner.style(style -> style.backgroundTexture(new ColorRectTexture(0xC0602020)));
-        bannerText.textStyle(style -> style.textColor(0xFFFFFFFF).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        // a breakpoint's element can have a long name: what the bar has left, clipped there and rolling on hover
+        StateTreeWidgets.fit(bannerText);
+        bannerText.textStyle(style -> style.textColor(0xFFFFFFFF).textAlignVertical(Vertical.CENTER));
         bannerText.layout(l -> l.heightPercent(100));
         Button resume = button("es_st_debugger_resume", "", "es.state_tree.debugger.resume.tips",
                 () -> DebugClient.command(context.address(), StateTreeDebugCommands.RESUME, Unit.INSTANCE));
@@ -251,8 +266,7 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         frame.setText(Component.translatable("es.state_tree.debugger.step"));
         banner.addChildren(bannerText, resume, frame);
         banner.setDisplay(false);
-        bar.addChild(banner);
-        return bar;
+        return banner;
     }
 
     /** The Live button's words: a red dot while it follows the run, a hollow one while somebody looks back. */
@@ -327,12 +341,11 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         return Component.literal(text.toString());
     }
 
+    /** The tick the events are of; read only while there is one — the header is hidden else ({@link #refreshEvents}). */
     private Component eventsHeaderText() {
         long tick = shownEventsTick();
-        if (tick == Long.MIN_VALUE) {
-            return Component.translatable("es.state_tree.debugger.no_events");
-        }
-        return Component.translatable("es.state_tree.debugger.events_at", tick, StateTreeDebugTexts.seconds(tick));
+        return tick == Long.MIN_VALUE ? Component.empty()
+                : Component.translatable("es.state_tree.debugger.events_at", tick, StateTreeDebugTexts.seconds(tick));
     }
 
     @Nullable
@@ -618,7 +631,12 @@ public final class StateTreeDebugSection extends UIElement implements DebugSecti
         }
         eventsTick = tick;
         eventsVersion = history.version();
-        events.show(tick == Long.MIN_VALUE ? List.of() : history.eventsAt(tick), this::description);
+        eventsHeader.setDisplay(tick != Long.MIN_VALUE);
+        if (tick == Long.MIN_VALUE) {
+            events.showNothingRecorded();
+        } else {
+            events.show(history.eventsAt(tick), this::description);
+        }
     }
 
     @Override

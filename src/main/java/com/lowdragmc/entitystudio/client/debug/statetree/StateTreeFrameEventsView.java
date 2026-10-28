@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.debug.statetree;
 
 import com.lowdragmc.entitystudio.core.debug.StateTreeDebugSnapshot.Event;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -26,10 +27,14 @@ public final class StateTreeFrameEventsView extends UIElement {
 
     private static final int TEXT = 0xFFE6E6E6;
     private static final int SUBDUED = 0xFF8A8A8A;
+    private static final String NOTHING_RECORDED = "es.state_tree.debugger.nothing_recorded";
+    private static final String NO_EVENTS = "es.state_tree.debugger.no_events";
 
     private final ScrollerView scroller = new ScrollerView();
     private final TreeList<StateTreeFrameEventRow> tree = new TreeList<>();
+    /** What there is to say with no rows: that nothing is recorded yet, or that the tick did nothing. */
     private final Label empty = new Label();
+    private String emptyKey = NOTHING_RECORDED;
     private List<Event> shown = List.of();
     @Nullable
     private StateTreeFrameEventRow root;
@@ -41,9 +46,12 @@ public final class StateTreeFrameEventsView extends UIElement {
             l.heightPercent(100);
             l.flexDirection(FlexDirection.COLUMN);
         });
-        empty.setText(Component.translatable("es.state_tree.debugger.no_events"));
-        empty.textStyle(style -> style.textColor(SUBDUED).adaptiveWidth(true));
-        empty.layout(l -> l.paddingAll(3));
+        empty.setId("es_st_debugger_events_empty");
+        empty.setText(Component.translatable(emptyKey));
+        // a sentence: wrapped in the pane
+        empty.textStyle(style -> style.textColor(SUBDUED).adaptiveWidth(false).adaptiveHeight(true)
+                .textWrap(TextWrap.WRAP));
+        empty.layout(l -> l.paddingAll(3).widthPercent(100));
         scroller.layout(l -> {
             l.widthPercent(100);
             l.flex(1);
@@ -58,6 +66,19 @@ public final class StateTreeFrameEventsView extends UIElement {
 
     /** The events of a tick, nested — again only when they are not the ones already shown. */
     public void show(List<Event> events, Function<UUID, @Nullable Component> description) {
+        show(events, description, NO_EVENTS);
+    }
+
+    /** No tick to show the events of: nothing recorded yet, or all of it cleared — said here, the one place it is said. */
+    public void showNothingRecorded() {
+        show(List.of(), id -> null, NOTHING_RECORDED);
+    }
+
+    private void show(List<Event> events, Function<UUID, @Nullable Component> description, String emptyKey) {
+        if (!emptyKey.equals(this.emptyKey)) {
+            this.emptyKey = emptyKey;
+            empty.setText(Component.translatable(emptyKey));
+        }
         if (events.equals(shown)) {
             return;
         }

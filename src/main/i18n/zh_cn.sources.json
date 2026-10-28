@@ -3975,6 +3975,7 @@
   "es.state_tree.debugger.status.failed": "09fef5d8d9a3/3e3c8068bb0e",
   "es.state_tree.debugger.status.unset": "1431f68f359f/55a04b58cd2c",
   "es.state_tree.debugger.no_events": "1310535bfa14/365100e2118b",
+  "es.state_tree.debugger.nothing_recorded": "201ae78c71ed/26cb8231f268",
   "es.state_tree.debugger.events_at": "eede11456498/29ae1027dbec",
   "es.state_tree.debugger.log": "40c84133783c/7e82e6e86dd5",
   "es.state_tree.debugger.no_active_states": "6ca63b5c1588/9e137fc6b1be",

@@ -3991,6 +3991,7 @@
   "es.state_tree.debugger.status.failed": "Failed",
   "es.state_tree.debugger.status.unset": "Unset",
   "es.state_tree.debugger.no_events": "Nothing happened in this tick",
+  "es.state_tree.debugger.nothing_recorded": "Nothing recorded yet",
   "es.state_tree.debugger.events_at": "Tick %s (%ss)",
   "es.state_tree.debugger.log": "Log: %s",
   "es.state_tree.debugger.no_active_states": "No active states",
