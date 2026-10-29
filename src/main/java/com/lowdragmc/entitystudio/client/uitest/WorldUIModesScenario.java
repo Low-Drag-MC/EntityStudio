@@ -44,6 +44,10 @@ public class WorldUIModesScenario implements UIScenario {
 
     private static final String BASELINE = "es.world_ui_modes.baseline";
     private static final String FROZEN = "es.world_ui_modes.frozen";
+    /** How many frames running the head-on reading has come out the same. */
+    private static final String STEADY = "es.world_ui_modes.steady";
+    /** Frames running the head-on reading has to hold before it is the one compared against. */
+    private static final int STEADY_FRAMES = 5;
     private static final String BILLBOARD_FROM_ABOVE = "es.world_ui_modes.billboard_above";
     private static final String ONE_SIDED = "es.world_ui_modes.one_sided";
     private static final String BLEND_REFERENCE = "es.world_ui_modes.blend_reference";
@@ -74,14 +78,26 @@ public class WorldUIModesScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        // ⚠️ Twice, keeping the larger: something passing in front of the bar can only hide pixels, and once
-        // (2026-10-01) the head-on reading came back 223 short of the full bar the frozen one then showed — a red on a
-        // gate that had held
+        // ⚠️ Once it has held the same over several frames running, not after a fixed wait: just after the subject
+        // appears the bar is not yet the picture it settles to, and under parallel clients the head-on reading came
+        // back short of the full bar the frozen one then showed — 223 pixels (2026-10-01), and 132 of 18 496 with the
+        // larger of two readings 300 ms apart (2026-10-29) — a red on a gate that had held
         WorldUIFixture.spawnSubject(s)
-                .step("measure it head on", ctx -> ctx.put(BASELINE, WorldUIPixels.countBarRed(ctx)))
-                .settleMs(300)
-                .step("and again, keeping the larger", ctx -> ctx.put(BASELINE,
-                        Math.max(ctx.<Integer>get(BASELINE), WorldUIPixels.countBarRed(ctx))))
+                .step("start reading it head on", ctx -> {
+                    ctx.put(BASELINE, -1);
+                    ctx.put(STEADY, 0);
+                })
+                .timeoutMs(10_000)
+                .waitUntil("read head on: the same over " + STEADY_FRAMES + " frames running", ctx -> {
+                    int now = WorldUIPixels.countBarRed(ctx);
+                    if (now != ctx.<Integer>get(BASELINE)) {
+                        ctx.log("head on: " + now + " bar pixels");
+                    }
+                    int steady = now == ctx.<Integer>get(BASELINE) ? ctx.<Integer>get(STEADY) + 1 : 1;
+                    ctx.put(BASELINE, now);
+                    ctx.put(STEADY, steady);
+                    return steady >= STEADY_FRAMES;
+                })
                 .check("the bar is on screen to begin with",
                         ctx -> ctx.<Integer>get(BASELINE) > 20);
 
