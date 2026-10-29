@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.canvas.BoxElement;
+import com.lowdragmc.entitystudio.gui.editor.canvas.BoxGraphCanvas;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
@@ -16,14 +18,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.GraphView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.ElementRenameColorCommands;
@@ -37,112 +32,41 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
-import net.minecraft.client.gui.GuiGraphics;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Unreal-style state machine canvas (design decision: option B), built on the low-level
- * {@link com.lowdragmc.lowdraglib2.gui.ui.elements.GraphView} transform canvas — pan, wheel
- * zoom, grid and scissor clipping come from the base. States are real
- * {@link StateBoxElement}s (styled/classed, absolute-positioned in the contentRoot); only the
- * transition graphics are custom-drawn here, in {@code drawBackgroundAdditional} — which runs
- * before children render, so they naturally sit under the boxes.
+ * The Unreal-style state machine canvas (design decision: option B) — the {@link BoxGraphCanvas} over a state machine's
+ * graph model: states are its {@link StateNodeModel}s and the Entry pill, arrows its wires. The entry wire is a plain arrow;
+ * every state-to-state wire is a transition marker on its pair's shared line. Click selects (properties land in the
+ * blueprint's graph's own inspector panel), double-click on a marker dives into its rule graph and on a state into its
+ * body, right-click opens its menu.
  *
- * <p><b>Transitions.</b> Every pair of states shares ONE line, however many transitions run
- * between them, and each transition is a small round arrow marker placed beside that line —
- * pointing the way it travels, with the two directions on opposite sides (exactly Unreal's state
- * machine graph). The markers are the handles: click selects (properties land in the blueprint's
- * graph's own inspector panel), double-click dives into its rule graph, right-click opens its menu.
- * The previous one-line-per-transition layout became unreadable as soon as a pair had more than
- * a single rule.
- *
- * <p>While the blueprint's preview runs, states glow by how much pose weight is flowing through
- * them, so the active state and any crossfade are visible on the graph (see {@link AnimGraphDebug}).
+ * <p>While the blueprint's preview runs, states glow by how much pose weight is flowing through them, and a crossfade in
+ * flight lights its line, so the active state and any crossfade are visible on the graph (see {@link AnimGraphDebug}).
  */
-public class StateMachineCanvas extends GraphView {
-
-    private static final float ENTRY_ARROW_OFFSET = 6;
-    private static final float ARROW_HIT = 5;
-    private static final int ARROW_COLOR = 0xFFB8B8B8;
-    /** A crossfade running along the line — the state boxes' live green, so the two read as one thing. */
-    private static final int ACTIVE_TRANSITION_COLOR = 0xFF50C878;
-    private static final int ENTRY_ARROW_COLOR = 0xFF8A8A8A;
-    private static final int SELECTED_COLOR = 0xFFFF8800;
-    /** A transition that is switched off: dimmer than the entry arrow, which is already quiet. */
-    private static final int DISABLED_COLOR = 0xFF5A5A5A;
-    /** Public because the screenshot test counts pixels of exactly this fill. */
-    public static final int DISABLED_FILL = 0xFF6E6E6E;
-    /** Transition marker: radius, distance from the shared line, spacing between siblings. */
-    private static final float MARKER_RADIUS = 7;
-    private static final float MARKER_OFFSET = 11;
-    private static final float MARKER_SPACING = 19;
-    private static final int MARKER_FILL = 0xFFDCDCDC;
-    private static final int MARKER_BORDER = 0xFF2A2A2A;
-    private static final int MARKER_GLYPH = 0xFF202020;
-    /** Stroke width of the transition lines and arrowheads, in world units. */
-    private static final float LINE_THICKNESS = 1.8f;
-    private static final float GLYPH_THICKNESS = 1.6f;
-    /** Padding around the content when framing the graph on open, in world units. */
-    private static final float FIT_PADDING = 24;
-    /** Never frame below this zoom — a "fitted" graph whose nodes are unreadable is worse than
-     *  one you have to pan. State boxes stop showing their inner body below roughly this. */
-    private static final float FIT_MIN_SCALE = 0.8f;
-
-    private record TransitionDrag(AbstractNodeModel fromNode) {
-    }
-
-    /** One transition marker: the wire it stands for, where it sits and which way it travels. */
-    private record Marker(WireModel wire, Vector2f position, Vector2f direction) {
-    }
+public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireModel> {
 
     private final ESAnimGraphView host;
-    private final SDFRectTexture markerTexture = new SDFRectTexture();
     @Nullable
     private AnimStateMachineGraph graph;
-    private final Map<UUID, StateBoxElement> boxes = new HashMap<>();
-    private String topologySignature = "";
-    @Nullable
-    private UUID selectedWire;
-    @Nullable
-    private AbstractNodeModel selectedState;
-    @Nullable
-    private TransitionDrag activeTransition;
     /** True while this canvas is itself handing the inspector a new configurable (see {@link #inspect}). */
     private boolean selfInspecting;
-    private float ghostWorldX, ghostWorldY;
-    /** Frame the graph once, on the first tick after load where the boxes actually have a size. */
-    private boolean pendingFit;
+    /** The crossfades in flight this frame, read once before the arrows are drawn. */
+    private List<AnimGraphDebug.LiveTransition> live = List.of();
 
     public StateMachineCanvas(ESAnimGraphView host) {
         this.host = host;
         addClass("es-sm-canvas");
-        Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100));
-
-        addEventListener(UIEvents.MOUSE_DOWN, this::onCanvasMouseDown);
-        addEventListener(UIEvents.DOUBLE_CLICK, this::onCanvasDoubleClick);
-        addEventListener(UIEvents.MOUSE_UP, this::onCanvasMouseUp);
-        addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onTransitionDragUpdate);
-        addEventListener(UIEvents.DRAG_END, this::onTransitionDragEnd);
-        addEventListener(UIEvents.DRAG_PERFORM, this::onCanvasDragPerform);
-        addEventListener(UIEvents.TICK, e -> sync());
     }
 
     public void load(AnimStateMachineGraph graph) {
         this.graph = graph;
-        this.selectedWire = null;
-        this.selectedState = null;
-        this.activeTransition = null;
-        this.topologySignature = "";
-        this.pendingFit = true;
-        sync();
+        reloaded();
     }
 
     @Nullable
@@ -150,112 +74,120 @@ public class StateMachineCanvas extends GraphView {
         return graph == null ? null : (AnimStateMachineGraphModel) graph.graphModel;
     }
 
-    // ---- coordinates: world (model space) ↔ canvas-local, via the base offset/scale
+    // ---- the graph model, as boxes and arrows ----
 
-    public Vector2f mouseToWorld(UIEvent event) {
-        Vector2f local = getLocalMouse(event.x, event.y);
-        return new Vector2f(
-                getOffsetX() + (local.x - getContentX()) / getScale(),
-                getOffsetY() + (local.y - getContentY()) / getScale());
+    @Override
+    protected boolean hasGraph() {
+        return model() != null;
     }
 
-    private float viewX(float worldX) {
-        return getContentX() + (worldX - getOffsetX()) * getScale();
-    }
-
-    private float viewY(float worldY) {
-        return getContentY() + (worldY - getOffsetY()) * getScale();
-    }
-
-    // ---- model → element sync (boxes are rebuilt on topology change; positions follow per tick)
-
-    private void sync() {
+    @Override
+    protected List<AbstractNodeModel> nodes() {
+        List<AbstractNodeModel> out = new ArrayList<>();
         var model = model();
         if (model == null) {
-            return;
+            return out;
         }
-        StringBuilder signature = new StringBuilder();
         for (AbstractNodeModel node : model.getNodeModels()) {
-            if (isState(node) || isEntry(node)) {
-                signature.append(node.getUid()).append(';');
+            if (node != null && (isState(node) || isEntryNode(node))) {
+                out.add(node);
             }
         }
-        if (!signature.toString().equals(topologySignature)) {
-            topologySignature = signature.toString();
-            rebuildBoxes(model);
-        }
-        for (StateBoxElement box : boxes.values()) {
-            box.syncPosition();
-        }
-        // Entry sits at (-260, 0) while the canvas starts at offset (0,0) — i.e. off screen to the
-        // left. Frame the content once, but only after layout has given the boxes a real size,
-        // otherwise the fit collapses onto a zero-sized rect. Must happen before any pan/zoom:
-        // fitToChildren reads on-screen positions and only agrees with world space at identity.
-        if (pendingFit && !boxes.isEmpty()
-                && boxes.values().stream().anyMatch(box -> box.getSizeWidth() > 0)) {
-            pendingFit = false;
-            fitToChildren(FIT_PADDING, FIT_MIN_SCALE);
-        }
+        return out;
     }
 
-    private void rebuildBoxes(AnimStateMachineGraphModel model) {
-        clearAllContentChildren();
-        boxes.clear();
-        for (AbstractNodeModel node : model.getNodeModels()) {
-            if (node == null) {
-                continue;
-            }
-            boolean entry = isEntry(node);
-            if (!entry && !isState(node)) {
-                continue;
-            }
-            StateBoxElement box = new StateBoxElement(this, node, entry);
-            boxes.put(node.getUid(), box);
-            addContentChild(box);
+    @Override
+    protected boolean isEntry(AbstractNodeModel node) {
+        return isEntryNode(node);
+    }
+
+    @Override
+    protected UUID idOf(AbstractNodeModel node) {
+        return node.getUid();
+    }
+
+    @Override
+    protected Vector2f positionOf(AbstractNodeModel node) {
+        return node.getPosition();
+    }
+
+    @Override
+    protected void setPositionOf(AbstractNodeModel node, Vector2f position) {
+        node.setPosition(position);
+    }
+
+    @Override
+    protected BoxElement<AbstractNodeModel> createBox(AbstractNodeModel node) {
+        return new StateBoxElement(this, node, isEntryNode(node));
+    }
+
+    @Override
+    protected List<WireModel> links() {
+        List<WireModel> out = new ArrayList<>();
+        var model = model();
+        if (model == null) {
+            return out;
         }
+        for (WireModel wire : model.getWireModels()) {
+            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null
+                    && isBox(wire.getFromPort().getNodeModel()) && isBox(wire.getToPort().getNodeModel())) {
+                out.add(wire);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    protected UUID idOfLink(WireModel wire) {
+        return wire.getUid();
+    }
+
+    @Override
+    protected AbstractNodeModel fromOf(WireModel wire) {
+        return wire.getFromPort().getNodeModel();
+    }
+
+    @Override
+    protected AbstractNodeModel toOf(WireModel wire) {
+        return wire.getToPort().getNodeModel();
+    }
+
+    /** Entry → first state: a single line with a mid arrow (Entry has one wire). */
+    @Override
+    protected boolean isPlainArrow(WireModel wire) {
+        return !(isState(fromOf(wire)) && isState(toOf(wire)));
+    }
+
+    private static boolean isBox(@Nullable AbstractNodeModel node) {
+        return node != null && (isState(node) || isEntryNode(node));
     }
 
     private static boolean isState(AbstractNodeModel node) {
         return node instanceof StateNodeModel;
     }
 
-    private static boolean isEntry(AbstractNodeModel node) {
+    private static boolean isEntryNode(AbstractNodeModel node) {
         return node instanceof ICustomNodeModel custom && custom.getNode() instanceof EntryEditorNode;
     }
 
-    // ---- selection
-
-    public boolean isSelected(AbstractNodeModel node) {
-        return selectedState == node;
-    }
-
-    /** Whether a state or transition is currently selected — used by the autotest harness. */
-    public boolean hasSelection() {
-        return selectedState != null || selectedWire != null;
-    }
+    // ---- selection ----
 
     public void selectState(@Nullable AbstractNodeModel node) {
-        if (node == null) {
-            clearSelection();
-            return;
-        }
+        selectNode(node);
+    }
+
+    @Override
+    protected void showNode(AbstractNodeModel node) {
         inspect(RenameColorConfigurableHelper.build(node, host));
-        // set AFTER inspecting: handing the inspector a new configurable runs the PREVIOUS
-        // onClose, which is what drops the old selection
-        selectedState = node;
-        selectedWire = null;
     }
 
-    private void selectTransition(WireModel wire) {
-        IConfigurable configurable = transitionConfigurable(wire);
-        inspect(configurable);
-        selectedWire = wire.getUid();
-        selectedState = null;
+    @Override
+    protected void showLink(WireModel wire) {
+        inspect(transitionConfigurable(wire));
     }
 
-    public void clearSelection() {
-        selectedState = null;
-        selectedWire = null;
+    @Override
+    protected void showNothing() {
         inspect(null);
     }
 
@@ -285,8 +217,7 @@ public class StateMachineCanvas extends GraphView {
 
     private void onInspectorTakenOver() {
         if (!selfInspecting) {
-            selectedState = null;
-            selectedWire = null;
+            dropSelection();
         }
     }
 
@@ -436,7 +367,12 @@ public class StateMachineCanvas extends GraphView {
         return node.getTitle() == null ? "State" : node.getTitle().getString();
     }
 
-    // ---- interaction: dives, transition drag, drops, menus
+    // ---- interaction: dives, menus, drops ----
+
+    @Override
+    protected boolean openNode(AbstractNodeModel node) {
+        return diveIntoState(node);
+    }
 
     public boolean diveIntoState(AbstractNodeModel node) {
         if (!(node instanceof StateNodeModel state)) {
@@ -450,157 +386,48 @@ public class StateMachineCanvas extends GraphView {
         return true;
     }
 
+    @Override
+    protected void openLink(WireModel wire) {
+        host.diveIntoRule(wire);
+    }
+
     /**
      * Whether the graph may not be changed from here — the graph view's flag, which this canvas (a plain
-     * canvas, not the framework's graph view) does not carry itself. Every gesture below that would edit
-     * asks it: the framework refuses commands, but a state's position and a created state are written
+     * canvas, not the framework's graph view) does not carry itself. Every gesture that would edit asks
+     * it: the framework refuses commands, but a state's position and a created state are written
      * straight to the model.
      */
+    @Override
     public boolean isReadOnly() {
         return host.isReadOnly();
     }
 
-    public void beginTransitionDrag(AbstractNodeModel fromNode, UIEvent event) {
-        if (isReadOnly()) {
-            return;   // the ghost line would promise a transition the command will never make
-        }
-        activeTransition = new TransitionDrag(fromNode);
-        Vector2f world = mouseToWorld(event);
-        ghostWorldX = world.x;
-        ghostWorldY = world.y;
-        startDrag(activeTransition, null);
-    }
-
-    private void onTransitionDragUpdate(UIEvent event) {
-        if (activeTransition == null || event.dragHandler.getDraggingObject() != activeTransition) {
-            return;
-        }
-        Vector2f world = mouseToWorld(event);
-        ghostWorldX = world.x;
-        ghostWorldY = world.y;
-    }
-
-    private void onTransitionDragEnd(UIEvent event) {
-        TransitionDrag drag = activeTransition;
-        activeTransition = null;
-        if (drag == null || event.dragHandler.getDraggingObject() != drag) {
-            return;
-        }
-        Vector2f world = mouseToWorld(event);
-        BoxHit target = boxAt(world.x, world.y);
-        if (target == null || target.entry || target.node == drag.fromNode) {
-            return;
-        }
-        createTransition(drag.fromNode, target.node);
-    }
-
-    /**
-     * Dropping an animation clip here creates a state that plays it — the state machine level's
-     * form of "drag an animation into the graph" (a state machine holds no pose nodes itself).
-     */
-    private void onCanvasDragPerform(UIEvent event) {
-        var model = model();
-        if (model == null || event.dragHandler == null || isReadOnly()) {
-            return;
-        }
-        Object payload = event.dragHandler.getDraggingObject();
-        String ref = AnimAssetNodes.clipRefOf(payload);
-        boolean blendSpace = false;
-        if (ref == null) {
-            ref = AnimAssetNodes.blendSpaceRefOf(payload);
-            blendSpace = ref != null;
-        }
-        if (ref == null) {
-            return;
-        }
-        Vector2f world = mouseToWorld(event);
-        AnimAssetNodes.createStateForAsset(model, ref,
-                new Vector2f(world.x - StateBoxElement.STATE_W / 2, world.y - StateBoxElement.STATE_H / 2),
-                blendSpace);
-        event.stopPropagation();
-    }
-
-    private void onCanvasMouseDown(UIEvent event) {
-        if (graph == null || event.button != 0) {
-            return;
-        }
-        // box clicks never reach here (StateBoxElement stops propagation) — markers or empty space
-        Vector2f world = mouseToWorld(event);
-        Marker marker = markerAt(world.x, world.y);
-        if (marker != null) {
-            selectTransition(marker.wire);
-            event.stopPropagation(); // no pan while selecting a transition
-        } else {
-            clearSelection();
-            // base class handles the pan drag
+    @Override
+    protected void fillLinkMenu(TreeBuilder.Menu menu, WireModel target) {
+        // read-only still looks at a rule; it only offers nothing that would change one
+        menu.leaf("es.menu.edit_rule", () -> host.diveIntoRule(target));
+        if (!isReadOnly()) {
+            menu.leaf("es.menu.delete_transition", () ->
+                    host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
         }
     }
 
-    private void onCanvasDoubleClick(UIEvent event) {
-        if (graph == null) {
-            return;
-        }
-        Vector2f world = mouseToWorld(event);
-        Marker marker = markerAt(world.x, world.y);
-        if (marker != null) {
-            host.diveIntoRule(marker.wire);
-            event.stopPropagation();
-        }
-    }
-
-    private void onCanvasMouseUp(UIEvent event) {
-        if (graph == null || event.button != 1) {
-            return;
-        }
-        var mui = getModularUI();
-        if (mui == null
-                || new Vector2f(event.x, event.y).sub(mui.getLastMouseDownX(), mui.getLastMouseDownY()).lengthSquared() >= 1f) {
-            return;
-        }
-        Vector2f world = mouseToWorld(event);
-        Marker marker = markerAt(world.x, world.y);
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        if (marker != null) {
-            WireModel target = marker.wire;
-            // read-only still looks at a rule; it only offers nothing that would change one
-            menu.leaf("es.menu.edit_rule", () -> host.diveIntoRule(target));
-            if (!isReadOnly()) {
-                menu.leaf("es.menu.delete_transition", () ->
-                        host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
-            }
-        } else if (!isReadOnly() && boxAt(world.x, world.y) == null) {
+    @Override
+    protected void fillCanvasMenu(TreeBuilder.Menu menu, Vector2f world) {
+        if (!isReadOnly()) {
             float wx = world.x, wy = world.y;
             menu.leaf("es.menu.add_state", () -> host.addStateAt(new Vector2f(wx, wy)));
         }
-        if (!menu.isEmpty()) {
-            showMenu(menu, event);
-            event.stopPropagation();
-        }
     }
 
-    public void showStateMenu(AbstractNodeModel node, UIEvent event) {
+    @Override
+    protected void fillNodeMenu(TreeBuilder.Menu menu, AbstractNodeModel node) {
         if (isReadOnly()) {
             return;   // rename and delete, both of which a read-only graph refuses
         }
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.leaf("es.menu.rename_state", () -> renameState(node));
         menu.leaf("es.menu.delete_state", () ->
                 host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(node))));
-        showMenu(menu, event);
-    }
-
-    private void showMenu(TreeBuilder.Menu menu, UIEvent event) {
-        var mui = getModularUI();
-        if (mui == null) {
-            return;
-        }
-        var layoutOffset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
-        var contextMenu = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
-                .setOnNodeClicked(TreeBuilder.Menu::handle);
-        contextMenu.addClass("__node-graph-view_context-menu__");
-        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(layoutOffset.x).top(layoutOffset.y));
-        mui.ui.rootElement.addChild(contextMenu);
     }
 
     private void renameState(AbstractNodeModel node) {
@@ -612,18 +439,41 @@ public class StateMachineCanvas extends GraphView {
                 .show(this);
     }
 
-    // ---- structural edits
+    /**
+     * Dropping an animation clip here creates a state that plays it — the state machine level's
+     * form of "drag an animation into the graph" (a state machine holds no pose nodes itself).
+     */
+    @Override
+    protected boolean drop(Object payload, Vector2f world) {
+        var model = model();
+        String ref = AnimAssetNodes.clipRefOf(payload);
+        boolean blendSpace = false;
+        if (ref == null) {
+            ref = AnimAssetNodes.blendSpaceRefOf(payload);
+            blendSpace = ref != null;
+        }
+        if (model == null || ref == null) {
+            return false;
+        }
+        AnimAssetNodes.createStateForAsset(model, ref,
+                new Vector2f(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2),
+                blendSpace);
+        return true;
+    }
 
-    private void createTransition(AbstractNodeModel fromNode, AbstractNodeModel toNode) {
+    // ---- structural edits ----
+
+    @Override
+    protected void createLink(AbstractNodeModel fromNode, AbstractNodeModel toNode) {
         PortModel fromPort = findPort(fromNode, "out", false);
         PortModel toPort = findPort(toNode, "in", true);
         if (fromPort == null || toPort == null) {
             return;
         }
-        if (isEntry(fromNode)) {
+        if (isEntryNode(fromNode)) {
             // Entry has exactly one target: retarget by dropping its previous wires first
             List<GraphElementModel> stale = new ArrayList<>();
-            for (WireModel wire : wires()) {
+            for (WireModel wire : links()) {
                 if (wire.getFromPort().getNodeModel() == fromNode) {
                     stale.add(wire);
                 }
@@ -648,302 +498,6 @@ public class StateMachineCanvas extends GraphView {
         return null;
     }
 
-    // ---- geometry (from the model + box constants; boxes and transitions share it)
-
-    private record BoxHit(AbstractNodeModel node, float x, float y, float w, float h, boolean entry) {
-        boolean contains(float px, float py) {
-            return px >= x && px <= x + w && py >= y && py <= y + h;
-        }
-
-        Vector2f center() {
-            return new Vector2f(x + w / 2, y + h / 2);
-        }
-    }
-
-    private List<BoxHit> boxHits() {
-        List<BoxHit> out = new ArrayList<>();
-        var model = model();
-        if (model == null) {
-            return out;
-        }
-        for (AbstractNodeModel node : model.getNodeModels()) {
-            if (node == null) {
-                continue;
-            }
-            boolean entry = isEntry(node);
-            if (!entry && !isState(node)) {
-                continue;
-            }
-            Vector2f pos = node.getPosition();
-            float w = entry ? StateBoxElement.ENTRY_W : StateBoxElement.STATE_W;
-            float h = entry ? StateBoxElement.ENTRY_H : StateBoxElement.STATE_H;
-            out.add(new BoxHit(node, pos.x, pos.y, w, h, entry));
-        }
-        return out;
-    }
-
-    @Nullable
-    private BoxHit boxAt(float worldX, float worldY) {
-        List<BoxHit> all = boxHits();
-        for (int i = all.size() - 1; i >= 0; i--) {
-            if (all.get(i).contains(worldX, worldY)) {
-                return all.get(i);
-            }
-        }
-        return null;
-    }
-
-    @Nullable
-    private BoxHit boxOf(AbstractNodeModel node) {
-        for (BoxHit box : boxHits()) {
-            if (box.node == node) {
-                return box;
-            }
-        }
-        return null;
-    }
-
-    private List<WireModel> wires() {
-        List<WireModel> out = new ArrayList<>();
-        var model = model();
-        if (model == null) {
-            return out;
-        }
-        for (WireModel wire : model.getWireModels()) {
-            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null) {
-                out.add(wire);
-            }
-        }
-        return out;
-    }
-
-    private static boolean isTransition(WireModel wire) {
-        return wire.getFromPort().getNodeModel() instanceof StateNodeModel
-                && wire.getToPort().getNodeModel() instanceof StateNodeModel;
-    }
-
-    /**
-     * State→state wires grouped by the unordered pair they connect, keyed so both directions land
-     * in the same bucket. This grouping IS the feature: one line per pair, markers per transition.
-     */
-    private Map<String, List<WireModel>> transitionPairs() {
-        Map<String, List<WireModel>> pairs = new LinkedHashMap<>();
-        for (WireModel wire : wires()) {
-            if (!isTransition(wire)) {
-                continue;
-            }
-            pairs.computeIfAbsent(pairKey(wire), key -> new ArrayList<>()).add(wire);
-        }
-        return pairs;
-    }
-
-    private static String pairKey(WireModel wire) {
-        UUID from = wire.getFromPort().getNodeModel().getUid();
-        UUID to = wire.getToPort().getNodeModel().getUid();
-        return from.compareTo(to) <= 0 ? from + "|" + to : to + "|" + from;
-    }
-
-    /** The shared border-to-border line of a pair, or null when a box is missing. */
-    @Nullable
-    private Vector2f[] pairLine(WireModel anyWireOfPair) {
-        BoxHit from = boxOf(anyWireOfPair.getFromPort().getNodeModel());
-        BoxHit to = boxOf(anyWireOfPair.getToPort().getNodeModel());
-        if (from == null || to == null) {
-            return null;
-        }
-        Vector2f a = from.center();
-        Vector2f b = to.center();
-        Vector2f dir = new Vector2f(b).sub(a);
-        if (dir.lengthSquared() < 1e-4f) {
-            dir.set(1, 0);
-        }
-        dir.normalize();
-        return new Vector2f[]{
-                rectEdgePoint(from, dir),
-                rectEdgePoint(to, new Vector2f(dir).negate())};
-    }
-
-    /**
-     * Marker placements for one pair. Direction decides the side of the line (so opposing
-     * transitions never overlap) and siblings step along it.
-     */
-    private List<Marker> markersOf(List<WireModel> pair) {
-        List<Marker> markers = new ArrayList<>();
-        if (pair.isEmpty()) {
-            return markers;
-        }
-        Vector2f[] line = pairLine(pair.getFirst());
-        if (line == null) {
-            return markers;
-        }
-        // reference direction = the first wire's; the opposite direction mirrors across the line
-        AbstractNodeModel referenceFrom = pair.getFirst().getFromPort().getNodeModel();
-        Vector2f dir = new Vector2f(line[1]).sub(line[0]);
-        if (dir.lengthSquared() < 1e-4f) {
-            dir.set(1, 0);
-        }
-        dir.normalize();
-        Vector2f perp = new Vector2f(-dir.y, dir.x);
-        Vector2f mid = new Vector2f(line[0]).add(line[1]).mul(0.5f);
-
-        List<WireModel> forward = new ArrayList<>();
-        List<WireModel> backward = new ArrayList<>();
-        for (WireModel wire : pair) {
-            (wire.getFromPort().getNodeModel() == referenceFrom ? forward : backward).add(wire);
-        }
-        addDirection(markers, forward, mid, dir, perp, 1f);
-        addDirection(markers, backward, mid, dir, perp, -1f);
-        return markers;
-    }
-
-    private static void addDirection(List<Marker> out, List<WireModel> wires, Vector2f mid,
-                                     Vector2f dir, Vector2f perp, float side) {
-        for (int i = 0; i < wires.size(); i++) {
-            float along = (i - (wires.size() - 1) / 2f) * MARKER_SPACING;
-            Vector2f position = new Vector2f(mid)
-                    .add(dir.x * along, dir.y * along)
-                    .add(perp.x * MARKER_OFFSET * side, perp.y * MARKER_OFFSET * side);
-            Vector2f travel = side > 0 ? new Vector2f(dir) : new Vector2f(dir).negate();
-            out.add(new Marker(wires.get(i), position, travel));
-        }
-    }
-
-    private static Vector2f rectEdgePoint(BoxHit box, Vector2f dir) {
-        Vector2f center = box.center();
-        float hw = box.w / 2, hh = box.h / 2;
-        float tx = Math.abs(dir.x) < 1e-5f ? Float.MAX_VALUE : hw / Math.abs(dir.x);
-        float ty = Math.abs(dir.y) < 1e-5f ? Float.MAX_VALUE : hh / Math.abs(dir.y);
-        float t = Math.min(tx, ty);
-        return new Vector2f(center.x + dir.x * t, center.y + dir.y * t);
-    }
-
-    @Nullable
-    private Marker markerAt(float worldX, float worldY) {
-        float reach = Math.max(MARKER_RADIUS, ARROW_HIT / getScale());
-        for (List<WireModel> pair : transitionPairs().values()) {
-            for (Marker marker : markersOf(pair)) {
-                if (marker.position.distance(worldX, worldY) <= reach) {
-                    return marker;
-                }
-            }
-        }
-        return null;
-    }
-
-    // ---- drawing (runs before children render → transitions sit under the boxes; base draws the grid)
-
-    @Override
-    public void drawBackgroundAdditional(GUIContext guiContext) {
-        super.drawBackgroundAdditional(guiContext);
-        if (model() == null) {
-            return;
-        }
-        GuiGraphics graphics = guiContext.graphics;
-        // read once a frame, not per pair: the same answer for every line on the canvas
-        List<AnimGraphDebug.LiveTransition> live = liveTransitions();
-        for (List<WireModel> pair : transitionPairs().values()) {
-            drawPair(graphics, pair, live);
-        }
-        for (WireModel wire : wires()) {
-            if (!isTransition(wire)) {
-                drawEntryArrow(graphics, wire);
-            }
-        }
-        if (activeTransition != null) {
-            BoxHit from = boxOf(activeTransition.fromNode);
-            if (from != null) {
-                Vector2f center = from.center();
-                drawLine(graphics, center.x, center.y, ghostWorldX, ghostWorldY, SELECTED_COLOR);
-            }
-        }
-    }
-
-    /**
-     * One shared line for the pair, an arrowhead per travelled direction, a marker per transition — and,
-     * while a crossfade along it runs, Unreal's active-transition highlight
-     * ({@code SGraphNodeAnimTransition.cpp:366-417}) with a dot at how far it has got.
-     */
-    private void drawPair(GuiGraphics graphics, List<WireModel> pair, List<AnimGraphDebug.LiveTransition> live) {
-        Vector2f[] line = pairLine(pair.getFirst());
-        if (line == null) {
-            return;
-        }
-        // ⚠️ The LINE only dims when every transition on it is off, because the line belongs to the
-        // pair rather than to a transition: with one of three disabled, the pair is still a way
-        // through, and the marker that is off says so itself.
-        boolean allDisabled = true;
-        for (WireModel wire : pair) {
-            allDisabled &= isDisabled(wire);
-        }
-        int lineColor = allDisabled ? DISABLED_COLOR : ARROW_COLOR;
-        // The shared line stays neutral even when one of its transitions is selected: the pair is
-        // not the selection, one marker on it is, and the marker's ring already says which.
-        drawLine(graphics, line[0].x, line[0].y, line[1].x, line[1].y, lineColor);
-        // an arrowhead per travelled direction, so the line reads as directional on its own;
-        // line[0] is on the first wire's SOURCE box, so "forward" points at line[1]
-        int forwardCount = countForward(pair);
-        Vector2f dir = new Vector2f(line[1]).sub(line[0]).normalize();
-        if (forwardCount > 0) {
-            drawArrowHead(graphics, line[1], dir, lineColor);
-        }
-        if (forwardCount < pair.size()) {
-            drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), lineColor);
-        }
-        // over the neutral line, under the markers: a crossfade in flight is the line lit along its
-        // direction, with a dot at how far it has got
-        for (WireModel wire : pair) {
-            float alpha = liveAlpha(wire, live);
-            if (alpha < 0f) {
-                continue;
-            }
-            // line[0] sits on the pair's first wire's source; a wire the other way runs line[1] → line[0]
-            boolean forward = wire.getFromPort().getNodeModel() == pair.getFirst().getFromPort().getNodeModel();
-            Vector2f start = forward ? line[0] : line[1];
-            Vector2f end = forward ? line[1] : line[0];
-            drawLine(graphics, start.x, start.y, end.x, end.y, ACTIVE_TRANSITION_COLOR, LINE_THICKNESS * 2.5f);
-            float px = start.x + (end.x - start.x) * alpha;
-            float py = start.y + (end.y - start.y) * alpha;
-            float radius = MARKER_RADIUS * 0.45f * getScale();
-            drawCircle(graphics, viewX(px), viewY(py), radius, ACTIVE_TRANSITION_COLOR, 0, 0);
-        }
-        for (Marker marker : markersOf(pair)) {
-            drawMarker(graphics, marker);
-        }
-    }
-
-    private static int countForward(List<WireModel> pair) {
-        AbstractNodeModel reference = pair.getFirst().getFromPort().getNodeModel();
-        int count = 0;
-        for (WireModel wire : pair) {
-            if (wire.getFromPort().getNodeModel() == reference) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    /** Entry → first state: a single line with a mid arrow, unchanged (Entry has one wire). */
-    private void drawEntryArrow(GuiGraphics graphics, WireModel wire) {
-        BoxHit from = boxOf(wire.getFromPort().getNodeModel());
-        BoxHit to = boxOf(wire.getToPort().getNodeModel());
-        if (from == null || to == null) {
-            return;
-        }
-        Vector2f a = from.center();
-        Vector2f b = to.center();
-        Vector2f dir = new Vector2f(b).sub(a);
-        if (dir.lengthSquared() < 1e-4f) {
-            dir.set(1, 0);
-        }
-        dir.normalize();
-        Vector2f perp = new Vector2f(-dir.y, dir.x);
-        Vector2f start = rectEdgePoint(from, dir).add(new Vector2f(perp).mul(ENTRY_ARROW_OFFSET));
-        Vector2f end = rectEdgePoint(to, new Vector2f(dir).negate()).add(new Vector2f(perp).mul(ENTRY_ARROW_OFFSET));
-        drawLine(graphics, start.x, start.y, end.x, end.y, ENTRY_ARROW_COLOR);
-        Vector2f mid = new Vector2f(start).add(end).mul(0.5f);
-        drawArrowHead(graphics, mid, dir, ENTRY_ARROW_COLOR);
-    }
-
     /**
      * Whether this transition is switched off — the {@code disabled} option on its rule graph's
      * Result node, the one the compiler refuses to bake.
@@ -952,7 +506,8 @@ public class StateMachineCanvas extends GraphView {
      * went on drawing a live transition until something else invalidated it would be worse than
      * the two map lookups this costs.
      */
-    public boolean isDisabled(WireModel wire) {
+    @Override
+    public boolean isLinkDisabled(WireModel wire) {
         var model = model();
         GraphModel rule = model == null ? null : model.ruleGraphFor(wire.getUid());
         NodeModel resultModel = rule == null ? null : findRuleResult(rule);
@@ -961,151 +516,33 @@ public class StateMachineCanvas extends GraphView {
                 && result.readBoolOption("disabled", false);
     }
 
+    public boolean isDisabled(WireModel wire) {
+        return isLinkDisabled(wire);
+    }
+
     /** How many transitions are drawn switched off — what a test asks instead of reading pixels. */
     public int disabledTransitionCount() {
-        int count = 0;
-        for (List<WireModel> pair : transitionPairs().values()) {
-            for (WireModel wire : pair) {
-                if (isDisabled(wire)) {
-                    count++;
-                }
-            }
-        }
-        return count;
+        return disabledLinkCount();
     }
 
-    /** A "V" opening backwards from {@code tip}, pointing along {@code dir}. */
-    private void drawArrowHead(GuiGraphics graphics, Vector2f tip, Vector2f dir, int color) {
-        Vector2f perp = new Vector2f(-dir.y, dir.x);
-        float bx = tip.x - dir.x * 8, by = tip.y - dir.y * 8;
-        drawLine(graphics, tip.x, tip.y, bx + perp.x * 5, by + perp.y * 5, color);
-        drawLine(graphics, tip.x, tip.y, bx - perp.x * 5, by - perp.y * 5, color);
-    }
-
-    /** The transition handle: a round chip carrying a small arrow that shows which way it goes. */
-    private void drawMarker(GuiGraphics graphics, Marker marker) {
-        boolean selected = marker.wire.getUid().equals(selectedWire);
-        // ⚠️ A disabled transition is not compiled at all, so it is not a transition that rarely
-        // fires — it is one that cannot. Drawn greyed out for the same reason Unreal greys it: the
-        // switch is three groups down the details panel, and the graph is where you are looking.
-        boolean off = isDisabled(marker.wire);
-        float radius = MARKER_RADIUS * getScale();
-        float cx = viewX(marker.position.x);
-        float cy = viewY(marker.position.y);
-        if (selected) {
-            drawCircle(graphics, cx, cy, radius + 2.5f * getScale(), SELECTED_COLOR, 0, 0);
-        }
-        drawCircle(graphics, cx, cy, radius, off ? DISABLED_FILL : MARKER_FILL,
-                off ? DISABLED_COLOR : MARKER_BORDER, Math.max(1f, getScale()));
-        // glyph, in world space so it scales with the canvas like everything else
-        Vector2f dir = marker.direction;
-        Vector2f perp = new Vector2f(-dir.y, dir.x);
-        Vector2f tip = new Vector2f(marker.position).add(dir.x * MARKER_RADIUS * 0.5f, dir.y * MARKER_RADIUS * 0.5f);
-        Vector2f tail = new Vector2f(marker.position).sub(dir.x * MARKER_RADIUS * 0.35f, dir.y * MARKER_RADIUS * 0.35f);
-        drawLine(graphics, tip.x, tip.y, tail.x + perp.x * MARKER_RADIUS * 0.45f,
-                tail.y + perp.y * MARKER_RADIUS * 0.45f, MARKER_GLYPH, GLYPH_THICKNESS);
-        drawLine(graphics, tip.x, tip.y, tail.x - perp.x * MARKER_RADIUS * 0.45f,
-                tail.y - perp.y * MARKER_RADIUS * 0.45f, MARKER_GLYPH, GLYPH_THICKNESS);
-    }
-
-    private void drawCircle(GuiGraphics graphics, float centerX, float centerY, float radius,
-                            int fill, int border, float stroke) {
-        markerTexture.rotate(0f);
-        markerTexture.setColor(fill).setBorderColor(border).setStroke(stroke).setRadius(radius);
-        markerTexture.draw(graphics, 0, 0, centerX - radius, centerY - radius, radius * 2, radius * 2, 0);
-    }
-
-    private void drawLine(GuiGraphics graphics, float worldX1, float worldY1, float worldX2, float worldY2, int color) {
-        drawLine(graphics, worldX1, worldY1, worldX2, worldY2, color, LINE_THICKNESS);
-    }
-
-    /**
-     * One stroke, drawn as a rotated rounded rect — an SDF capsule rather than a quad strip.
-     * Quad-strip lines are hard-edged and visibly stair-stepped on the diagonals a state machine is
-     * made of; the signed-distance shader anti-aliases the edge and rounds the caps, so strokes
-     * join cleanly and the arrowheads stop looking like two glued rectangles.
-     */
-    private void drawLine(GuiGraphics graphics, float worldX1, float worldY1, float worldX2, float worldY2,
-                          int color, float worldThickness) {
-        float x1 = viewX(worldX1), y1 = viewY(worldY1);
-        float x2 = viewX(worldX2), y2 = viewY(worldY2);
-        float dx = x2 - x1, dy = y2 - y1;
-        float length = (float) Math.sqrt(dx * dx + dy * dy);
-        float thickness = Math.max(1f, worldThickness * getScale());
-        if (length < 1e-3f) {
-            return;
-        }
-        // the capsule is drawn axis-aligned around the midpoint and rotated into place (Transform2D
-        // pivots on the centre), with the corner radius at half the thickness = round caps
-        markerTexture.rotate((float) Math.toDegrees(Math.atan2(dy, dx)));
-        markerTexture.setColor(color).setStroke(0f).setRadius(thickness / 2f);
-        markerTexture.draw(graphics, 0, 0,
-                (x1 + x2) / 2f - length / 2f, (y1 + y2) / 2f - thickness / 2f, length, thickness, 0);
-        markerTexture.rotate(0f);
-    }
-
-    /**
-     * The box element of the first state on the canvas, and screen points inside its two
-     * interaction zones — used by the client autotest harness to check that the drawn frame really
-     * is the transition-drag zone. Zone points go through the same {@code viewX/viewY} projection as
-     * the markers, so they are honest screen coordinates on a panned/zoomed canvas.
-     */
+    /** The first state's box — what the screenshot test hovers to check the frame really is the transition-drag zone. */
     @Nullable
     public StateBoxElement firstStateBox() {
-        for (BoxHit box : boxHits()) {
-            if (!box.entry) {
-                return boxes.get(box.node.getUid());
-            }
-        }
-        return null;
+        return (StateBoxElement) firstBox();
     }
 
-    /** A point on that state's outer frame band — where dragging pulls a transition. */
-    @Nullable
-    public Vector2f frameZonePoint() {
-        for (BoxHit box : boxHits()) {
-            if (!box.entry) {
-                // middle of the band, not its edge: it is only a handful of screen pixels wide
-                return new Vector2f(viewX(box.x + StateBoxElement.FRAME_INSET / 2f),
-                        viewY(box.y + box.h / 2f));
-            }
-        }
-        return null;
-    }
-
-    /** A point inside that state's body — where dragging moves the state. */
-    @Nullable
-    public Vector2f bodyZonePoint() {
-        for (BoxHit box : boxHits()) {
-            if (!box.entry) {
-                Vector2f centre = box.center();
-                return new Vector2f(viewX(centre.x), viewY(centre.y));
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Transition marker centres in screen coordinates, in draw order — used by the client autotest
-     * harness to click a marker for real (the markers are drawn, not laid out, so they have no
-     * element the harness could target).
-     */
-    public List<Vector2f> markerScreenPositions() {
-        List<Vector2f> positions = new ArrayList<>();
-        for (List<WireModel> pair : transitionPairs().values()) {
-            for (Marker marker : markersOf(pair)) {
-                positions.add(new Vector2f(viewX(marker.position.x), viewY(marker.position.y)));
-            }
-        }
-        return positions;
-    }
-
-    // ---- live preview feedback (states glow with the pose weight flowing through them)
+    // ---- live preview feedback (states glow with the pose weight flowing through them) ----
 
     /** A state's share of its machine and how long it has run, or null — what its popup says. */
     @Nullable
     public AnimGraphDebug.LiveState liveState(AbstractNodeModel node) {
         return AnimGraphDebug.stateOf(AnimGraphDebug.instanceOf(this), node.getUid());
+    }
+
+    /** Read once a frame, not per pair: the same answer for every line on the canvas. */
+    @Override
+    protected void beginDrawingLinks() {
+        live = liveTransitions();
     }
 
     /**
@@ -1117,9 +554,9 @@ public class StateMachineCanvas extends GraphView {
         if (instance == null || model() == null) {
             return List.of();
         }
-        for (BoxHit box : boxHits()) {
-            if (!box.entry) {
-                return AnimGraphDebug.transitionsOf(instance, box.node.getUid());
+        for (AbstractNodeModel node : nodes()) {
+            if (isState(node)) {
+                return AnimGraphDebug.transitionsOf(instance, node.getUid());
             }
         }
         return List.of();
@@ -1130,14 +567,13 @@ public class StateMachineCanvas extends GraphView {
      * the two states it joins and its direction, so two transitions between the same pair the same way
      * light up together (Unreal lights the one transition node; we draw the pair as one line).
      */
-    private float liveAlpha(WireModel wire, List<AnimGraphDebug.LiveTransition> live) {
-        return liveAlpha(wire.getFromPort().getNodeModel().getUid(), wire.getToPort().getNodeModel().getUid(), live);
-    }
-
-    private static float liveAlpha(java.util.UUID from, java.util.UUID to, List<AnimGraphDebug.LiveTransition> live) {
+    @Override
+    protected float linkProgress(WireModel wire) {
         if (live.isEmpty()) {
             return -1f;
         }
+        UUID from = wire.getFromPort().getNodeModel().getUid();
+        UUID to = wire.getToPort().getNodeModel().getUid();
         float alpha = -1f;
         for (AnimGraphDebug.LiveTransition transition : live) {
             if (transition.from().equals(from) && transition.to().equals(to)) {

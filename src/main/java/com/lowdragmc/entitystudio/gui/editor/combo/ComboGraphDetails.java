@@ -1,0 +1,210 @@
+package com.lowdragmc.entitystudio.gui.editor.combo;
+
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboWindows;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * <b>What the combo graph tab's Details pane shows</b> (doc 57 §11.3): the selected move's fields, or the selected way on's.
+ * Every row writes straight into the tab's graph and then records the edit ({@link ComboGraphEditorView#commit}).
+ */
+final class ComboGraphDetails {
+
+    private ComboGraphDetails() {
+    }
+
+    /** A move: what it plays, where it may be cut, what it costs and holds, whether anything follows it. */
+    static IConfigurable move(ComboGraphEditorView host, ComboMove move) {
+        return IConfigurable.create(father -> {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.combo.move", false);
+            group.setId("es_combo_move_details");
+            // ⚠️ not re-read from the move as it is typed: the move keeps the name stripped, and a field put back to that
+            // on every keystroke eats the space before the next word, and snaps a cleared field back to the old name
+            StringConfigurator name = new StringConfigurator("es.combo.move.name", move::name,
+                    edit(host, "es.combo.undo.rename_move", value -> {
+                        if (value != null && !value.isBlank()) {
+                            move.setName(value.strip());
+                        }
+                    }), "Move", false);
+            name.setTips("es.combo.move.name.tips");
+            name.textField.setId("es_combo_move_name");
+            var montage = AssetPickers.row("es.combo.move.montage", ESAssetKinds.MONTAGE, move::montage,
+                    edit(host, "es.combo.undo.edit", ref -> {
+                        // a move given its first montage plays it out, as one made by dropping the montage does
+                        if (move.montage().isEmpty() && ref != null && !ref.isEmpty()) {
+                            Montage asset = AssetLookup.findByRef(MontageResource.INSTANCE, ref);
+                            if (asset != null) {
+                                move.setCancelAt(asset.length());
+                            }
+                        }
+                        move.setMontage(ref);
+                    }));
+            montage.setTips("es.combo.move.montage.tips");
+            NumberConfigurator rate = new NumberConfigurator("es.combo.move.play_rate", move::playRate,
+                    edit(host, "es.combo.undo.edit", value -> move.setPlayRate(value.floatValue())), 1f, true);
+            rate.setRange(0.05f, 10f).setWheel(0.05f);
+            NumberConfigurator cancelAt = new NumberConfigurator("es.combo.move.cancel_at", move::cancelAt,
+                    edit(host, "es.combo.undo.edit", value -> move.setCancelAt(value.floatValue())), 0f, true);
+            cancelAt.setRange(0f, 600f).setWheel(0.05f);
+            cancelAt.setTips("es.combo.move.cancel_at.tips");
+            cancelAt.textField.setId("es_combo_move_cancel_at");
+            BooleanConfigurator finisher = new BooleanConfigurator("es.combo.move.finisher", move::finisher,
+                    edit(host, "es.combo.undo.edit", move::setFinisher), false, true);
+            finisher.setTips("es.combo.move.finisher.tips");
+            group.addConfigurators(name, montage, rate, cancelAt, finisher);
+
+            ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
+            var cooldown = AssetPickers.row("es.combo.move.cooldown", ESAssetKinds.EFFECT, move::cooldownEffect,
+                    edit(host, "es.combo.undo.edit", move::setCooldownEffect));
+            cooldown.setTips("es.combo.move.cooldown.tips");
+            ArrayConfiguratorGroup<String> effects = new ArrayConfiguratorGroup<>("es.combo.move.start_effects", false,
+                    move::startEffects, (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
+                    true);
+            effects.setTips("es.combo.move.start_effects.tips");
+            effects.setAddDefault(() -> "");
+            effects.setCanAdd(true);
+            effects.setCanRemove(true);
+            effects.setCanReorder(true);
+            // ⚠️ written back: the list re-reads its source every frame, so an add or pick not written here is undone
+            effects.setOnUpdate(edit(host, "es.combo.undo.edit", list -> move.setStartEffects(new ArrayList<>(list))));
+            costs.addConfigurators(cooldown, effects);
+
+            ConfiguratorGroup tags = new ConfiguratorGroup("es.combo.move.group.tags", false);
+            tags.addConfigurators(
+                    GameplayTagContainerConfigurator.of("es.combo.move.cancel_tags", move::cancelAbilitiesWithTag,
+                            edit(host, "es.combo.undo.edit", move::setCancelAbilitiesWithTag), true)
+                            .setTips("es.combo.move.cancel_tags.tips"),
+                    GameplayTagContainerConfigurator.of("es.combo.move.owned_tags", move::ownedTags,
+                            edit(host, "es.combo.undo.edit", move::setOwnedTags), true)
+                            .setTips("es.combo.move.owned_tags.tips"));
+            father.addConfigurators(group, costs, tags);
+        });
+    }
+
+    /**
+     * A way on: the press it takes, the window of the move it leaves it must be pressed in, what the body must hold, and
+     * where it is tried among its move's ways for one press.
+     */
+    static IConfigurable link(ComboGraphEditorView host, ComboLink link) {
+        ComboGraph graph = host.graph();
+        ComboMove from = graph.move(link.from());
+        ComboMove to = graph.move(link.to());
+        String title = (from == null ? net.minecraft.network.chat.Component.translatable("es.node.entry").getString()
+                : from.name()) + " → " + (to == null ? "?" : to.name());
+        return IConfigurable.create(father -> {
+            ConfiguratorGroup group = new ConfiguratorGroup(title, false);
+            group.setId("es_combo_link_details");
+            GameplayTagConfigurator input = new GameplayTagConfigurator("es.combo.link.input",
+                    () -> link.input().name(), edit(host, "es.combo.undo.edit", value -> {
+                        // an author still typing has not named a tag yet
+                        GameplayTag tag = value == null || value.isEmpty() ? GameplayTag.NONE : GameplayTag.tryOf(value);
+                        if (tag != null) {
+                            link.setInput(tag);
+                        }
+                    }), true);
+            input.setTips("es.combo.link.input.tips");
+            input.setId("es_combo_link_input");
+            group.addConfigurator(input);
+            if (from != null) {
+                List<String> windows = windowNames(from, link.window());
+                SelectorConfigurator<String> window = new SelectorConfigurator<>("es.combo.link.window", link::window,
+                        edit(host, "es.combo.undo.edit", link::setWindow), "", true, windows,
+                        name -> name.isEmpty() ? "es.combo.link.window.whole" : name);
+                window.setTips("es.combo.link.window.tips");
+                window.selector.setId("es_combo_link_window");
+                group.addConfigurator(window);
+            }
+            // ⚠️ the row writes into the requirements' own two containers in place and hands the same one back: only
+            // the edit is left to record
+            group.addConfigurators(
+                    GameplayTagContainerConfigurator.of("es.combo.link.require_tags", () -> link.requirements().require(),
+                            edit(host, "es.combo.undo.edit", tags -> { }), true)
+                            .setTips("es.combo.link.require_tags.tips"),
+                    GameplayTagContainerConfigurator.of("es.combo.link.ignore_tags", () -> link.requirements().ignore(),
+                            edit(host, "es.combo.undo.edit", tags -> { }), true)
+                            .setTips("es.combo.link.ignore_tags.tips"));
+            int siblings = graph.linksFrom(link.from()).size();
+            if (siblings > 1) {
+                NumberConfigurator order = new NumberConfigurator("es.combo.link.order",
+                        () -> orderOf(host.graph(), link) + 1,
+                        edit(host, "es.combo.undo.edit", value -> reorder(host.graph(), link, value.intValue() - 1)),
+                        1, true);
+                order.setRange(1, siblings).setWheel(1);
+                order.setTips("es.combo.link.order.tips");
+                order.textField.setId("es_combo_link_order");
+                group.addConfigurator(order);
+            }
+            father.addConfigurator(group);
+        });
+    }
+
+    /**
+     * The windows a way from {@code from} may name: the whole move, and every combo window on its montage — and the name
+     * already set, should the montage not have it (yet), so choosing does not lose it.
+     */
+    private static List<String> windowNames(ComboMove from, String current) {
+        List<String> names = new ArrayList<>();
+        names.add("");
+        Montage montage = from.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, from.montage());
+        if (montage != null) {
+            for (ComboWindows.Window window : ComboWindows.of(montage).windows()) {
+                if (!names.contains(window.name())) {
+                    names.add(window.name());
+                }
+            }
+        }
+        if (!names.contains(current)) {
+            names.add(current);
+        }
+        return names;
+    }
+
+    /** Where {@code link} is among its move's ways, from 0. */
+    private static int orderOf(ComboGraph graph, ComboLink link) {
+        return Math.max(0, graph.linksFrom(link.from()).indexOf(link));
+    }
+
+    /** Puts {@code link} at {@code index} among its move's ways — before the sibling there, or after the last. */
+    private static void reorder(ComboGraph graph, ComboLink link, int index) {
+        List<ComboLink> siblings = graph.linksFrom(link.from());
+        int from = siblings.indexOf(link);
+        int to = Math.max(0, Math.min(index, siblings.size() - 1));
+        if (from < 0 || from == to) {
+            return;
+        }
+        // the sibling's place in the whole list: taken out first, a link moving later lands just after it (everything
+        // behind it shifted up one), one moving earlier just before it
+        graph.moveLink(link.id(), graph.links().indexOf(siblings.get(to)));
+    }
+
+    /**
+     * {@code setter}, then the edit recorded as an undo step named {@code nameKey} — one row's: each call is one row, and
+     * its run of changes (a number typed, a picker browsed) is one step.
+     */
+    private static <T> Consumer<T> edit(ComboGraphEditorView host, String nameKey, Consumer<T> setter) {
+        Object row = new Object();
+        return value -> {
+            setter.accept(value);
+            host.commit(nameKey, row);
+        };
+    }
+}

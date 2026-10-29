@@ -111,6 +111,7 @@ public class ESPrefabProject implements IProject {
                 com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource.INSTANCE,
                 EffectResource.INSTANCE,
                 AbilityResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource.INSTANCE,
                 AbilitySetResource.INSTANCE,
                 AttributeSetResource.INSTANCE,
                 CalculationResource.INSTANCE,

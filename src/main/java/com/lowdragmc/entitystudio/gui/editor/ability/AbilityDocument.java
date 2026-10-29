@@ -266,7 +266,12 @@ public class AbilityDocument implements IConfigurable {
         }));
         rows.addButton.setId("es_ability_trigger_add");
         rows.removeButton.setId("es_ability_trigger_remove");
-        triggered.addConfigurators(rows,
+        // with what starts it: every press its ways on take starts it, beside the triggers above (doc 57 §11.4)
+        var combo = AssetPickers.row("es.ability.combo_graph", ESAssetKinds.COMBO_GRAPH, () -> comboGraph,
+                changed(value -> comboGraph = value == null ? "" : value));
+        combo.setTips("es.ability.combo_graph.tips");
+        combo.setId("es_ability_combo_graph");
+        triggered.addConfigurators(rows, combo,
                 // only an event says who caused it and to whom, so these sit with what starts it
                 tagRow("es.ability.source_required_tags", "es.ability.source_required_tags.tips", sourceRequiredTags),
                 tagRow("es.ability.source_blocked_tags", "es.ability.source_blocked_tags.tips", sourceBlockedTags),

@@ -211,6 +211,7 @@ public final class EditorAssetBridge {
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> Icons.WIDGET_GROUP);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> Icons.WIDGET_GROUP);
