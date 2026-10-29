@@ -1078,6 +1078,34 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
     }
 
+    /**
+     * A move of its combo graph is starting, its montage not yet played — the body's {@code On Combo Move Starting}: what
+     * the play is played with is still the ability's to say ({@link #setComboMoveTurn}).
+     */
+    public void comboMoveStarting(String move, String from) {
+        if (!ended) {
+            try {
+                body.onComboMoveStarting(this, move, from);
+            } catch (Exception | LinkageError e) {
+                hookThrew("combo", "heard a combo move start", e);
+            }
+        }
+    }
+
+    /**
+     * <b>Set Combo Move Turn</b> — ours (doc 57 §11.4): whether the body may turn while the montage of the combo move now
+     * starting carries it, for its play — what an aim found something for locks. Heard only from {@code On Combo Move
+     * Starting}; the move's own setting otherwise.
+     *
+     * @param turn whether the body may turn under the play: locked, the mover's own rule, or allowed
+     * @return whether it was heard
+     */
+    @ScriptCallable(keywords = {"combo", "turn", "root motion"})
+    public boolean setComboMoveTurn(com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn turn) {
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = combo();
+        return combo != null && combo.setTurnForThisMove(turn);
+    }
+
     /** A move of its combo graph began — the body's {@code On Combo Move Started} (doc 57 §11.4). */
     public void comboMoveStarted(String move, String from) {
         if (!ended) {

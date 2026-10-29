@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -38,10 +39,11 @@ import java.util.UUID;
  * is. The ability does not end between moves; it ends when the last one ends with nothing pressed after it, or something
  * cuts the combo short (a block, a dodge, walking out of a recovery, its own montage stopped by another).
  *
- * <p>What a move does as it starts, beside playing its montage — in this order: the abilities it cancels go, its montage
- * plays, its cooldown and its start effects go on the body, it takes the tags it holds while it plays, and the ability's
- * own graph hears {@code On Combo Move Started}. As it ends — the next move taking over, the combo ending — it gives back
- * the tags and the graph hears {@code On Combo Move Ended}.
+ * <p>What a move does as it starts, beside playing its montage — in this order: the abilities it cancels go, the ability's
+ * own graph hears {@code On Combo Move Starting} (and may lock the play's turning, {@link #setTurnForThisMove}), its
+ * montage plays with the move's mix and turn, it takes the tags it holds while it plays, its cooldown and its start
+ * effects go on the body, and the graph hears {@code On Combo Move Started}. As it ends — the next move taking over, the
+ * combo ending — it gives back the tags and the graph hears {@code On Combo Move Ended}.
  *
  * <p>A press taken before the playing move's cancel point waits for it ({@code pending}) — the first such press; one
  * after it while it waits does nothing, as the first press of a queued combo wins.
@@ -130,6 +132,11 @@ public final class ComboRun implements AbilityTask {
     private boolean switching;
     /** How many moves have been started — what tells a start that another began from inside it ({@link #startMove}). */
     private int starts;
+    /** Set while the ability's code hears a move is starting — the only time {@link #setTurnForThisMove} is heard. */
+    private boolean startingMove;
+    /** The turn the move starting is played with, set by the ability's code as it starts; null for the move's own. */
+    @Nullable
+    private RootMotionTurn turnForThisMove;
 
     private ComboRun(AbilityActivation run, ComboGraph graph, @Nullable GameplayTag startedBy, @Nullable String startAt) {
         this.run = run;
@@ -227,6 +234,21 @@ public final class ComboRun implements AbilityTask {
 
     public ComboGraph graph() {
         return graph;
+    }
+
+    /**
+     * <b>The turn the move starting is played with</b> — its own ({@link ComboMove#turn}) unless the ability's code says
+     * otherwise as it hears the move start ({@code On Combo Move Starting}): an aimed move locks its turning for its play,
+     * as Play Montage And Wait's {@code Turn During Root Motion} pin let it. Heard only then.
+     *
+     * @return whether it was heard
+     */
+    public boolean setTurnForThisMove(RootMotionTurn turn) {
+        if (!startingMove || turn == null) {
+            return false;
+        }
+        turnForThisMove = turn;
+        return true;
     }
 
     // ---- what it is told ----
@@ -407,7 +429,8 @@ public final class ComboRun implements AbilityTask {
                 continue;
             }
             ComboLink link = graph.link(press.link());
-            if (playedOut || press.position() >= move.cancelAt() || position() >= move.cancelAt()) {
+            if (playedOut || link.immediate() || press.position() >= move.cancelAt()
+                    || position() >= move.cancelAt()) {
                 // the client went on with it at once — or this side's own play is past the point it waits for
                 goUnder(link, press.key());
             } else {
@@ -580,6 +603,18 @@ public final class ComboRun implements AbilityTask {
                 return;   // what it cancelled took this run with it
             }
         }
+        // the ability's code, before the montage plays: what it decides the play is played with — an aim, which locks
+        // the turning of the play it finds something for (setTurnForThisMove)
+        turnForThisMove = null;
+        startingMove = true;
+        try {
+            run.comboMoveStarting(next.name(), previous == null ? "" : previous.name());
+        } finally {
+            startingMove = false;
+        }
+        if (!stillStarting(start)) {
+            return;
+        }
         boolean begun;
         try (ScopedPredictionWindow ignored = !window ? null : system.isAuthority()
                 ? ScopedPredictionWindow.server(system, key) : ScopedPredictionWindow.reinstall(system, key)) {
@@ -601,8 +636,9 @@ public final class ComboRun implements AbilityTask {
         switching = true;
         MontagePlays.Played played;
         try {
+            RootMotionTurn turn = turnForThisMove != null ? turnForThisMove : next.turn();
             played = system.playMontage(run, MontagePlays.blueprintOf(system.owner()), next.montage(), next.playRate(),
-                    null, 0f, true, 0, RootMotionMix.DEFAULT, "Combo");
+                    null, 0f, true, 0, new RootMotionMix(next.mixMode(), turn), "Combo");
         } finally {
             switching = false;
         }

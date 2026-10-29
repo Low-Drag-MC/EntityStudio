@@ -214,6 +214,31 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Event On Combo Move Starting</b> — ours (doc 57 §11.4): a move of the ability's combo graph is about to start, the
+     * one before it ended and its montage not yet played — what the play is played with is the ability's to say here (an
+     * aim, and Set Combo Move Turn for one it found something for).
+     */
+    @NodeAttribute(name = "es_ability_combo_move_starting", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnComboMoveStarting extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The move's name. */
+        @OutputPort
+        public String move;
+        /** The name of the move it goes on from; empty for the first. */
+        @OutputPort
+        public String from;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ComboMoveCall call = callOf(ctx);
+            ctx.setOutput("move", call == null ? "" : call.move());
+            ctx.setOutput("from", call == null ? "" : call.from());
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Event On Combo Move Started</b> — ours (doc 57 §11.4): a move of the ability's combo graph began, after its
      * montage, its cooldown, its start effects and its tags. What differs by move beside what the move says — an aim, a
      * heal.

@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -70,7 +73,16 @@ final class ComboGraphDetails {
             BooleanConfigurator finisher = new BooleanConfigurator("es.combo.move.finisher", move::finisher,
                     edit(host, "es.combo.undo.edit", move::setFinisher), false, true);
             finisher.setTips("es.combo.move.finisher.tips");
-            group.addConfigurators(name, montage, rate, cancelAt, finisher);
+            // how its play takes the body — Play Montage And Wait's two pins, for one move
+            var mix = new SelectorConfigurator<>("es.combo.move.mix_mode", move::mixMode,
+                    edit(host, "es.combo.undo.edit", move::setMixMode), MoveMixMode.OVERRIDE_ALL, true,
+                    List.of(MoveMixMode.values()), EnumAccessor::getEnumDisplayKey);
+            mix.setTips("es.combo.move.mix_mode.tips");
+            var turn = new SelectorConfigurator<>("es.combo.move.turn", move::turn,
+                    edit(host, "es.combo.undo.edit", move::setTurn), RootMotionTurn.MOVER_SETTING, true,
+                    List.of(RootMotionTurn.values()), EnumAccessor::getEnumDisplayKey);
+            turn.setTips("es.combo.move.turn.tips");
+            group.addConfigurators(name, montage, rate, cancelAt, finisher, mix, turn);
 
             ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
             var cooldown = AssetPickers.row("es.combo.move.cooldown", ESAssetKinds.EFFECT, move::cooldownEffect,
@@ -132,6 +144,10 @@ final class ComboGraphDetails {
                 window.setTips("es.combo.link.window.tips");
                 window.selector.setId("es_combo_link_window");
                 group.addConfigurator(window);
+                BooleanConfigurator immediate = new BooleanConfigurator("es.combo.link.immediate", link::immediate,
+                        edit(host, "es.combo.undo.edit", link::setImmediate), false, true);
+                immediate.setTips("es.combo.link.immediate.tips");
+                group.addConfigurator(immediate);
             }
             // ⚠️ the row writes into the requirements' own two containers in place and hands the same one back: only
             // the edit is left to record

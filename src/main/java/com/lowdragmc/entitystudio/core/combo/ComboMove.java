@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.combo;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,6 +30,8 @@ public final class ComboMove {
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
     private GameplayTagContainer ownedTags = new GameplayTagContainer();
     private boolean finisher;
+    private MoveMixMode mixMode = MoveMixMode.OVERRIDE_ALL;
+    private RootMotionTurn turn = RootMotionTurn.MOVER_SETTING;
     private float x;
     private float y;
 
@@ -143,6 +147,33 @@ public final class ComboMove {
 
     public ComboMove setFinisher(boolean finisher) {
         this.finisher = finisher;
+        return this;
+    }
+
+    /**
+     * How its montage's root motion takes the body — Play Montage And Wait's {@code Root Motion Mix Mode} (Mover's
+     * {@code EMoveMixMode}), for one move. Unreal's default, {@code OverrideAll}.
+     */
+    public MoveMixMode mixMode() {
+        return mixMode;
+    }
+
+    public ComboMove setMixMode(@Nullable MoveMixMode mixMode) {
+        this.mixMode = mixMode == null ? MoveMixMode.OVERRIDE_ALL : mixMode;
+        return this;
+    }
+
+    /**
+     * Whether the body may turn while its montage carries it — Play Montage And Wait's {@code Turn During Root Motion},
+     * for one move; the ability's code may lock it for one play as the move starts ({@code AbilityActivation
+     * .setComboMoveTurn}).
+     */
+    public RootMotionTurn turn() {
+        return turn;
+    }
+
+    public ComboMove setTurn(@Nullable RootMotionTurn turn) {
+        this.turn = turn == null ? RootMotionTurn.MOVER_SETTING : turn;
         return this;
     }
 

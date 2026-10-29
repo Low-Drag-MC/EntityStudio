@@ -163,6 +163,10 @@ public interface AbilityBody {
     default void onWaitingForConfirmInputEnd(AbilityActivation run) {
     }
 
+    /** A move of its combo graph is starting — see {@link GameplayAbility#onComboMoveStarting}. */
+    default void onComboMoveStarting(AbilityActivation run, String move, String from) {
+    }
+
     /** A move of its combo graph began — see {@link GameplayAbility#onComboMoveStarted}. */
     default void onComboMoveStarted(AbilityActivation run, String move, String from) {
     }

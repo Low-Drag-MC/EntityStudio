@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -92,6 +94,8 @@ public final class ComboGraphCodec {
         tag.put("cancelTags", TagNbt.writeTags(move.cancelAbilitiesWithTag()));
         tag.put("ownedTags", TagNbt.writeTags(move.ownedTags()));
         tag.putBoolean("finisher", move.finisher());
+        tag.putString("mixMode", move.mixMode().name());
+        tag.putString("turn", move.turn().name());
         tag.putFloat("x", move.x());
         tag.putFloat("y", move.y());
         return tag;
@@ -107,6 +111,8 @@ public final class ComboGraphCodec {
                 .setCancelAbilitiesWithTag(TagNbt.readTags(tag, "cancelTags"))
                 .setOwnedTags(TagNbt.readTags(tag, "ownedTags"))
                 .setFinisher(tag.getBoolean("finisher"))
+                .setMixMode(enumOf(MoveMixMode.class, tag.getString("mixMode"), MoveMixMode.OVERRIDE_ALL))
+                .setTurn(enumOf(RootMotionTurn.class, tag.getString("turn"), RootMotionTurn.MOVER_SETTING))
                 .setPosition(tag.getFloat("x"), tag.getFloat("y"));
         ListTag effects = tag.getList("startEffects", Tag.TAG_STRING);
         List<String> read = new ArrayList<>(effects.size());
@@ -127,6 +133,7 @@ public final class ComboGraphCodec {
         tag.putString("input", link.input().name());
         tag.putString("window", link.window());
         tag.put("requirements", TagNbt.writeRequirements(link.requirements()));
+        tag.putBoolean("immediate", link.immediate());
         return tag;
     }
 
@@ -136,7 +143,20 @@ public final class ComboGraphCodec {
         GameplayTag input = GameplayTag.tryOf(tag.getString("input"));
         link.setInput(input == null ? GameplayTag.NONE : input)
                 .setWindow(tag.getString("window"))
-                .setRequirements(TagNbt.readRequirements(tag.getCompound("requirements")));
+                .setRequirements(TagNbt.readRequirements(tag.getCompound("requirements")))
+                .setImmediate(tag.getBoolean("immediate"));
         return link;
+    }
+
+    /** The constant named {@code name}, or {@code fallback} for none or a name this build does not know. */
+    private static <E extends Enum<E>> E enumOf(Class<E> type, String name, E fallback) {
+        if (name == null || name.isEmpty()) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException unknown) {
+            return fallback;
+        }
     }
 }

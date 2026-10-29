@@ -24,6 +24,7 @@ public final class ComboLink {
     private GameplayTag input = GameplayTag.NONE;
     private String window = "";
     private GameplayTagRequirements requirements = new GameplayTagRequirements();
+    private boolean immediate;
 
     public ComboLink(UUID id, @Nullable UUID from, UUID to) {
         this.id = id;
@@ -96,6 +97,19 @@ public final class ComboLink {
 
     public ComboLink setRequirements(@Nullable GameplayTagRequirements requirements) {
         this.requirements = requirements == null ? new GameplayTagRequirements() : requirements;
+        return this;
+    }
+
+    /**
+     * <b>Immediate</b>: taken, it goes on at once — cutting its move wherever it is, not waiting for its cancel point. A
+     * move that is itself a way out of another (the frost night slash out of the charge's wind-up).
+     */
+    public boolean immediate() {
+        return immediate;
+    }
+
+    public ComboLink setImmediate(boolean immediate) {
+        this.immediate = immediate;
         return this;
     }
 }

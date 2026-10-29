@@ -100,6 +100,19 @@ class ComboRulesTest {
     }
 
     @Test
+    void anImmediateLinkGoesOnAtOnceBeforeTheCancelPoint() {
+        nextLight.setImmediate(true);
+        try {
+            ComboRules.Decision decision = press(light1, 0.5f, LIGHT);
+            assertEquals(ComboRules.Kind.NOW, decision.kind(), "in the window, before the cancel point: at once");
+            assertSame(nextLight, decision.link());
+            assertEquals(ComboRules.Kind.NONE, press(light1, 0.2f, LIGHT).kind(), "still not outside its window");
+        } finally {
+            nextLight.setImmediate(false);
+        }
+    }
+
+    @Test
     void anEmptyWindowNameIsTheWholeMove() {
         assertEquals(true, windows.isOpen("", 0f, 0f));
         assertEquals(false, windows.isOpen("missing", 0.5f, 0f));

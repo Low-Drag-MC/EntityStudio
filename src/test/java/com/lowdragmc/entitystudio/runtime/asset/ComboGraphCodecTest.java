@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -27,9 +29,10 @@ class ComboGraphCodecTest {
                 .setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held"))).setFinisher(true)
+                .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY).setTurn(RootMotionTurn.LOCKED)
                 .setPosition(10f, 20f));
         ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("ns:b"));
-        graph.addLink(new ComboLink(null, a.id()).setInput(GameplayTag.of("es_test.codec.press")));
+        graph.addLink(new ComboLink(null, a.id()).setInput(GameplayTag.of("es_test.codec.press")).setImmediate(true));
         graph.addLink(new ComboLink(a.id(), b.id()).setInput(GameplayTag.of("es_test.codec.press")).setWindow("next")
                 .setRequirements(new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of("es_test.codec.hot")),
                         GameplayTagContainer.ofNames(List.of("es_test.codec.cold")), null)));
@@ -47,15 +50,21 @@ class ComboGraphCodecTest {
         assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));
         assertTrue(readA.ownedTags().hasTagExact(GameplayTag.of("es_test.codec.held")));
         assertTrue(readA.finisher());
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, readA.mixMode());
+        assertEquals(RootMotionTurn.LOCKED, readA.turn());
+        assertEquals(MoveMixMode.OVERRIDE_ALL, back.move(b.id()).mixMode(), "unset: Unreal's default");
+        assertEquals(RootMotionTurn.MOVER_SETTING, back.move(b.id()).turn());
         assertEquals(10f, readA.x());
         assertEquals(20f, readA.y());
         assertEquals(2, back.links().size());
         ComboLink entry = back.links().get(0);
         assertNull(entry.from());
         assertEquals(a.id(), entry.to());
+        assertTrue(entry.immediate());
         ComboLink next = back.links().get(1);
         assertEquals(a.id(), next.from());
         assertEquals("next", next.window());
+        assertEquals(false, next.immediate());
         assertEquals(graph.links().get(1).requirements(), next.requirements());
         assertEquals(-5f, back.entryX());
         assertEquals(3f, back.entryY());

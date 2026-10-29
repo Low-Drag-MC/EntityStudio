@@ -249,6 +249,18 @@ public interface GameplayAbility {
     }
 
     /**
+     * <b>A move of its combo graph is starting</b> (doc 57 §11.4) — ours: before its montage plays, so what the play is
+     * played with is still the ability's to say — an aim, whose finding something locks the play's turning
+     * ({@link AbilityActivation#setComboMoveTurn}), as an ability that plays its own montage aims before its Play Montage
+     * And Wait. The move it went on from has ended.
+     *
+     * @param move the move's name
+     * @param from the name of the move it went on from; empty for the first
+     */
+    default void onComboMoveStarting(AbilityActivation run, String move, String from) {
+    }
+
+    /**
      * <b>A move of its combo graph began</b> (doc 57 §11.4) — ours: what an ability does that differs by move (an aim, a
      * heal) beside what the move itself says.
      *

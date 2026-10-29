@@ -14,8 +14,9 @@ import java.util.function.Predicate;
  *   <li>Nothing playing: the entry's links for the input, in the graph's order — the first that may be taken starts its
  *       move.</li>
  *   <li>A move playing, with links of its own for the input: the first that may be taken and whose window is open goes on
- *       — at once past the move's cancel point, at the cancel point before it. Its own links say all there is: a press
- *       outside their windows does nothing (the next stage of a chain is not the first one again).</li>
+ *       — at once past the move's cancel point, at the cancel point before it; at once anywhere for an
+ *       {@linkplain ComboLink#immediate immediate} one. Its own links say all there is: a press outside their windows
+ *       does nothing (the next stage of a chain is not the first one again).</li>
  *   <li>A move playing, with no link of its own for the input: the entry's, starting at the cancel point — a press for
  *       another string during a swing waits for the swing and then follows. Not from a finisher: the next string waits
  *       for it to end.</li>
@@ -82,7 +83,7 @@ public final class ComboRules {
     }
 
     private static Decision at(ComboMove current, float position, ComboLink link) {
-        return new Decision(position >= current.cancelAt() ? Kind.NOW : Kind.AT_CANCEL, link);
+        return new Decision(link.immediate() || position >= current.cancelAt() ? Kind.NOW : Kind.AT_CANCEL, link);
     }
 
     @Nullable

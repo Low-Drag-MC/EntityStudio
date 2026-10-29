@@ -32,6 +32,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> commitEntries;
     private final List<NodeModel> respondEntries;
     private final List<NodeModel> canActivateEntries;
+    private final List<NodeModel> comboMoveStartingEntries;
     private final List<NodeModel> comboMoveStartedEntries;
     private final List<NodeModel> comboMoveEndedEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
@@ -58,6 +59,7 @@ public final class GraphAbilityBody implements AbilityBody {
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
         canActivateEntries = graph.entriesOf(EsAbilityGraphNodes.CanActivateAbility.class);
+        comboMoveStartingEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarting.class);
         comboMoveStartedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarted.class);
         comboMoveEndedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveEnded.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
@@ -184,6 +186,15 @@ public final class GraphAbilityBody implements AbilityBody {
     public void onCommitExecute(AbilityActivation run) {
         if (!commitEntries.isEmpty() && run.isRunnable()) {
             runner.executeNow(run.context(null), commitEntries);
+        }
+    }
+
+    /** Now, from inside the combo going on, before the move's montage plays. */
+    @Override
+    public void onComboMoveStarting(AbilityActivation run, String move, String from) {
+        if (!comboMoveStartingEntries.isEmpty() && run.isRunnable()) {
+            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)),
+                    comboMoveStartingEntries);
         }
     }
 

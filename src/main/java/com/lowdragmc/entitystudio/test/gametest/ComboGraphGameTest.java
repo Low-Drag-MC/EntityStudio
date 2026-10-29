@@ -11,6 +11,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -86,7 +89,8 @@ public final class ComboGraphGameTest {
      */
     private static ComboGraph graph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1").setCancelAt(0.6f));
+        ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1").setCancelAt(0.6f)
+                .setMixMode(com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
         ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setMontage("estest:combo_l2").setCancelAt(0.6f));
         ComboMove light3 = graph.addMove(new ComboMove().setName("Light3").setMontage("estest:combo_l3").setCancelAt(0.8f)
                 .setFinisher(true));
@@ -190,11 +194,25 @@ public final class ComboGraphGameTest {
      */
     private static final class Heard implements GameplayAbility {
         final List<String> said = new ArrayList<>();
+        /** "~Move<From" as a move was starting, and "(playing)" when its montage already played then. */
+        final List<String> starting = new ArrayList<>();
         @Nullable
         String endsAt;
+        /** A move whose play this code locks the turning of as it starts. */
+        @Nullable
+        String locks;
 
         @Override
         public void onActivate(AbilityActivation run) {
+        }
+
+        @Override
+        public void onComboMoveStarting(AbilityActivation run, String move, String from) {
+            ComboRun combo = run.combo();
+            starting.add("~" + move + "<" + from + (combo != null && combo.play() != null ? " (playing)" : ""));
+            if (move.equals(locks)) {
+                run.setComboMoveTurn(com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+            }
         }
 
         @Override
@@ -503,6 +521,38 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "⭐ told once each way: " + heard.said, heard.said.equals(List.of("+Skill<", "-Skill!")));
         advance(system, 0.05f);
         assertTrue(helper, "⭐ its montage stopped", !montagesOf(system).isPlaying(SKILL_M));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The ability's code hears a move starting before its montage plays, and may lock its play's turning</b>: each
+     * move's play takes its own mix and turn; the code locks the second's as it starts — what an aimed move does — and
+     * outside that moment it is not heard.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveStartingIsHeardBeforeItPlaysAndItsTurnMayBeLocked(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        Heard heard = new Heard();
+        heard.locks = "Light2";
+        int handle = system.grantAbility(moves(heard), 1);
+        press(system, LIGHT);
+        ComboRun combo = combo(system, handle);
+        assertTrue(helper, "the first move plays with its own mix and turn: "
+                        + (combo == null || combo.play() == null ? null : combo.play().rootMotionMix()),
+                combo != null && combo.play() != null && combo.play().rootMotionMix().equals(new RootMotionMix(
+                        MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, RootMotionTurn.MOVER_SETTING)));
+        assertTrue(helper, "⭐ outside a move starting, the turn is not the code's to set",
+                !system.activation(handle).setComboMoveTurn(RootMotionTurn.LOCKED));
+        advance(system, 0.7f);
+        press(system, LIGHT);
+        assertTrue(helper, "on to the second", "Light2".equals(playing(system)));
+        assertTrue(helper, "⭐ its play locked by the code as it started: " + combo.play().rootMotionMix(),
+                combo.play().rootMotionMix().equals(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.LOCKED)));
+        assertTrue(helper, "⭐ heard starting, each before its montage played, the one before ended by then: "
+                        + heard.starting + " / " + heard.said,
+                heard.starting.equals(List.of("~Light1<", "~Light2<Light1"))
+                        && heard.said.equals(List.of("+Light1<", "-Light1", "+Light2<Light1")));
         helper.succeed();
     }
 

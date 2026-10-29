@@ -263,6 +263,13 @@ final class ComboAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void onComboMoveStarting(AbilityActivation run, String move, String from) {
+        if (inner != null) {
+            inner.onComboMoveStarting(run, move, from);
+        }
+    }
+
+    @Override
     public void onComboMoveStarted(AbilityActivation run, String move, String from) {
         if (inner != null) {
             inner.onComboMoveStarted(run, move, from);
