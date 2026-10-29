@@ -2380,7 +2380,8 @@ public class AbilitySystemComponent extends ESComponent
      * <p>Started as a trigger starts its ability — Unreal's {@code TriggerAbilityFromGameplayEvent}, on the side with the
      * network authority to, its gates having their say — with the move on the activation's event ({@link
      * com.lowdragmc.entitystudio.core.combo.ComboStart}): a start that waits for a window keeps it, as one sent to the
-     * other side does.
+     * other side does. ⚠️ A player's combo going is not sent on, on either side — its client predicts it, and the other
+     * side would never hear of the jump ({@code ComboRun.goTo}).
      *
      * @param abilityTags the asset tags the combo's ability carries — all of them
      * @param move        the move's name in its combo graph
@@ -2458,6 +2459,113 @@ public class AbilitySystemComponent extends ESComponent
         }
         going.press(input);
         return true;
+    }
+
+    /**
+     * Tells the server the owner's combo went on (doc 57 §11.5): pressed {@code input} in the play begun under
+     * {@code from}, {@code position} seconds into it, along {@code link}, the next move predicted under {@code key} — at
+     * once, or at the move's cancel point ({@link #sendComboWentOn}).
+     */
+    public void sendComboPress(int handle, PredictionKey activationKey, PredictionKey key, PredictionKey from,
+                               GameplayTag input, java.util.UUID link, float position) {
+        rpc(SERVER_COMBO_PRESS, handle, activationKey.current(), activationKey.isServerInitiated(), key.current(),
+                from.current(), from.isServerInitiated(), position, input.name(), link.toString());
+    }
+
+    /**
+     * The owner's combo went on — on the server, to its run under {@code activationKey}, which goes on with it as its own
+     * play allows, or refuses it ({@code ComboRun.clientPress}). Refused at once when the run is gone or plays no combo.
+     */
+    public void serverComboPress(int handle, PredictionKey activationKey, PredictionKey key, PredictionKey from,
+                                 GameplayTag input, @Nullable java.util.UUID link, float position) {
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = comboHeard(handle, activationKey);
+        if (combo == null || link == null || input.isNone() || !key.isLocalClientKey()) {
+            rejectComboPress(handle, activationKey, key);
+            return;
+        }
+        combo.clientPress(key, input, from, link, position);
+    }
+
+    /** Tells the server the owner's combo began the move it waited at the cancel point to go on to under {@code key}. */
+    public void sendComboWentOn(int handle, PredictionKey activationKey, PredictionKey key) {
+        rpc(SERVER_COMBO_WENT_ON, handle, activationKey.current(), activationKey.isServerInitiated(), key.current());
+    }
+
+    /** The owner's combo began a move it waited for — on the server, begun there now too ({@code ComboRun.clientWentOn}). */
+    public void serverComboWentOn(int handle, PredictionKey activationKey, PredictionKey key) {
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = comboHeard(handle, activationKey);
+        if (combo != null) {
+            combo.clientWentOn(key);
+        }
+    }
+
+    /**
+     * The combo going in the run a client's combo message names, on the server — caught up with what that client sent
+     * before ({@link #catchUpCombos}); null for a grant its client does not predict, or a run gone.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun comboHeard(int handle, PredictionKey activationKey) {
+        // a message under a held start's key: the client has started it — so does the server (doc 57 §10.6)
+        startIfHeld(activationKey);
+        catchUpCombos();
+        AbilitySpec spec = ability(handle);
+        if (spec == null || !activationKey.isValidKey()
+                || spec.def().settings().net().executionPolicy() != NetExecutionPolicy.LOCAL_PREDICTED) {
+            return null;
+        }
+        AbilityActivation run = runningUnder(handle, activationKey);
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run == null ? null : run.combo();
+        return combo != null && combo.isGoing() ? combo : null;
+    }
+
+    /**
+     * Ours (doc 57 §11.5): on the server, as the owner's client is heard, every combo of its caught up with the presses
+     * it sent before — what it sends now it sent after them, its play past where each was made, so what the message is
+     * about (an ability whose start asks the windows of the combo's move, a montage request) finds the move the client
+     * is in ({@code ComboRun.catchUp}).
+     */
+    private void catchUpCombos() {
+        if (!isAuthority() || abilities.isEmpty()) {
+            return;
+        }
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (!spec.def().settings().hasComboGraph()) {
+                continue;
+            }
+            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+            if (going != null && going.clientPressesHeld() > 0) {
+                going.catchUp();
+            }
+        }
+    }
+
+    /**
+     * The server would not go on with the owner's press under {@code key}: told to the owner's client — to the run under
+     * {@code activationKey} — and the key acknowledged, as a refused request's is.
+     */
+    public void rejectComboPress(int handle, PredictionKey activationKey, PredictionKey key) {
+        if (key.isValidKey()) {
+            rpc(CLIENT_COMBO_REJECTED, handle, activationKey.current(), activationKey.isServerInitiated(), key.current());
+            acknowledgeClientKey(key);
+        }
+    }
+
+    /**
+     * The server would not go on with this client's press under {@code key}: told to the run's combo first, which lets a
+     * waiting press go or ends on a move it went on with ({@code ComboRun.refused}) — not left to what is filed under the
+     * key, whose acknowledgement may have arrived before the refusal did (a key the ability's code made in that move,
+     * acknowledged early, catches the move's up with it) — and then what is still filed under it taken back.
+     */
+    public void clientComboRejected(int handle, PredictionKey activationKey, int key) {
+        if (key <= 0) {
+            return;
+        }
+        AbilityActivation run = runningUnder(handle, activationKey);
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run == null ? null : run.combo();
+        if (combo != null) {
+            combo.refused(key);
+        }
+        PredictionKeyDelegates.broadcastRejectedDelegate(key);
     }
 
     /**
@@ -5387,6 +5495,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition, String sectionName,
                                                        String nextSectionName, PredictionKey predictionKey) {
+        catchUpCombos();
         startIfHeld(predictionKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
             Current current = current();
@@ -5415,6 +5524,7 @@ public class AbilitySystemComponent extends ESComponent
      * ({@code :3679-3712}): only when it names the montage that is current here.
      */
     public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
+        catchUpCombos();
         Current current = current();
         if (current != null && namesCurrent(current, clientAnimation)) {
             current.player().jumpToSection(sectionName, current.montage());
@@ -5427,6 +5537,7 @@ public class AbilitySystemComponent extends ESComponent
      * as it is done.
      */
     public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate, PredictionKey predictionKey) {
+        catchUpCombos();
         startIfHeld(predictionKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
             Current current = current();
@@ -7678,6 +7789,12 @@ public class AbilitySystemComponent extends ESComponent
     static final String SERVER_SET_INPUT_RELEASED = "server_set_input_released";
     static final String CLIENT_END_ABILITY = "client_end_ability";
     static final String CLIENT_CANCEL_ABILITY = "client_cancel_ability";
+    /** Ours (doc 57 §11.5): a press the owner's combo went on with, under the key it predicted the next move under. */
+    static final String SERVER_COMBO_PRESS = "server_combo_press";
+    /** Ours: the owner's combo began the move a press of it waited at the cancel point to go on to. */
+    static final String SERVER_COMBO_WENT_ON = "server_combo_went_on";
+    /** Ours: the server would not go on with it — the client's run told, and what it predicted under the key taken back. */
+    static final String CLIENT_COMBO_REJECTED = "client_combo_rejected";
 
     /** How many acknowledgements the owner's client is shown at once — Unreal's {@code KeyRingBufferSize}. */
     public static final int KEY_RING = 32;
@@ -7805,10 +7922,12 @@ public class AbilitySystemComponent extends ESComponent
      * is said and gone past ({@link #remoteStartThrew}).
      *
      * <p>Ours (doc 57): the client started it already, so the interruptible windows count its lead
-     * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}); one they still refuse is refused.
+     * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}); one they still refuse is refused. Its combos caught up
+     * first ({@link #catchUpCombos}): the windows it asks are those of the move the client is in.
      */
     public void serverTryActivateAbility(int handle, boolean inputPressed, PredictionKey key,
                                          @Nullable GameplayEventData event) {
+        catchUpCombos();
         serverActivationRequests++;
         if (acceptsClientRequest(handle, key)) {
             askForClient(handle, key, event, false);
@@ -7825,6 +7944,7 @@ public class AbilitySystemComponent extends ESComponent
      * client asks meanwhile is answered as it comes.
      */
     public void serverWaitToActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        catchUpCombos();
         serverActivationRequests++;
         if (acceptsClientRequest(handle, key)) {
             askForClient(handle, key, event, true);
@@ -8160,9 +8280,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Unreal's {@code ServerEndAbility}: under the client's key, unless only the server may end it. Ours (doc 57): a
-     * request held under either key is started first ({@link #startIfHeld}) — the client ran it, or acts under it.
+     * request held under either key is started first ({@link #startIfHeld}) — the client ran it, or acts under it — and
+     * its combos caught up ({@link #catchUpCombos}).
      */
     public void serverEndAbility(int handle, PredictionKey activationKey, PredictionKey predictionKey) {
+        catchUpCombos();
         startIfHeld(activationKey);
         startIfHeld(predictionKey);
         AbilitySpec spec = ability(handle);
@@ -8179,6 +8301,7 @@ public class AbilitySystemComponent extends ESComponent
      * what the client let go of instead ({@link #letGo}), and is let go here — answered, as it was not yet.
      */
     public void serverCancelAbility(int handle, PredictionKey activationKey) {
+        catchUpCombos();
         if (activationKey.isValidKey()) {
             for (Iterator<HeldRequest> it = heldRequests.iterator(); it.hasNext(); ) {
                 HeldRequest request = it.next();
@@ -8435,6 +8558,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void serverSetReplicatedTargetData(int handle, PredictionKey key, TargetDataHandle data,
                                               GameplayTag applicationTag, PredictionKey currentKey) {
+        catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
@@ -8458,6 +8582,7 @@ public class AbilitySystemComponent extends ESComponent
      * everything sent for the run is dropped, the cancel is marked, and whoever waits is told.
      */
     public void serverSetReplicatedTargetDataCancelled(int handle, PredictionKey key, PredictionKey currentKey) {
+        catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
@@ -8481,6 +8606,7 @@ public class AbilitySystemComponent extends ESComponent
     /** Unreal's {@code ServerSetReplicatedEventWithPayload_Implementation}. */
     public void serverSetReplicatedEventWithPayload(GenericReplicatedEvent type, int handle, PredictionKey key,
                                                     PredictionKey currentKey, @Nullable org.joml.Vector3f payload) {
+        catchUpCombos();
         startIfHeld(key);
         startIfHeld(currentKey);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, currentKey)) {
@@ -8782,6 +8908,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ServerSetInputPressed}: the client pressed while it runs, and the ability wants to hear of it here. */
     private void serverSetInputPressed(int handle) {
+        catchUpCombos();
         AbilitySpec spec = ability(handle);
         if (spec != null) {
             abilitySpecInputPressed(spec);
@@ -8790,6 +8917,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Unreal's {@code ServerSetInputReleased}. */
     private void serverSetInputReleased(int handle) {
+        catchUpCombos();
         AbilitySpec spec = ability(handle);
         if (spec != null) {
             abilitySpecInputReleased(spec);
@@ -9007,6 +9135,18 @@ public class AbilitySystemComponent extends ESComponent
                         (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), false))
                 .client(CLIENT_CANCEL_ABILITY, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.remoteEndOrCancelAbility((Integer) args[0], key(args[1], args[2]), true))
+                // ours (doc 57 §11.5): reliable, as the montage RPCs are — a press lost is a move the server never plays
+                .server(SERVER_COMBO_PRESS, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT,
+                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.FLOAT, RpcArgTypes.STRING, RpcArgTypes.STRING),
+                        (self, args, call) -> self.serverComboPress((Integer) args[0], key(args[1], args[2]),
+                                key(args[3], false), key(args[4], args[5]), tagArg(args[7]), uuidArg(args[8]),
+                                (Float) args[6]))
+                .server(SERVER_COMBO_WENT_ON, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverComboWentOn((Integer) args[0], key(args[1], args[2]),
+                                key(args[3], false)))
+                .client(CLIENT_COMBO_REJECTED, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
+                        (self, args, call) -> self.clientComboRejected((Integer) args[0], key(args[1], args[2]),
+                                (Integer) args[3]))
                 .server(SERVER_SET_REPLICATED_TARGET_DATA, RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL,
                                 RpcArgTypes.NBT, RpcArgTypes.STRING, RpcArgTypes.INT),
                         (self, args, call) -> self.serverSetReplicatedTargetData((Integer) args[0], key(args[1], args[2]),
@@ -9072,6 +9212,19 @@ public class AbilitySystemComponent extends ESComponent
     private static GameplayTag tagArg(Object name) {
         GameplayTag tag = name instanceof String written && !written.isEmpty() ? GameplayTag.tryOf(written) : null;
         return tag == null ? GameplayTag.NONE : tag;
+    }
+
+    /** ⚠️ A client wrote it too: what is not an id is none, not a thrown handler. */
+    @Nullable
+    private static java.util.UUID uuidArg(Object written) {
+        if (!(written instanceof String text) || text.isEmpty()) {
+            return null;
+        }
+        try {
+            return java.util.UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     // ---- replication ----

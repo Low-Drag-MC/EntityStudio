@@ -60,6 +60,7 @@ public final class ComboGraphGameTest {
     private static final GameplayTag SKILLING = GameplayTag.of("estest.combo.skilling");
     private static final GameplayTag ON_COOLDOWN = GameplayTag.of("estest.combo.cd.skill");
     private static final GameplayTag BUFFED = GameplayTag.of("estest.combo.buffed");
+    private static final GameplayTag ALLOWED = GameplayTag.of("estest.combo.allowed");
 
     private static Montage montage(String name, float length, NotifyEvent... windows) {
         return ESGameTestHelpers.montageOf(name, "swing", length, Montage.defaultSections(),
@@ -77,6 +78,7 @@ public final class ComboGraphGameTest {
     private static final Montage HEAVY_M = montage("combo_heavy", 1.0f);
     private static final Montage SKILL_M = montage("combo_skill", 1.0f);
     private static final Montage SKILL_HOT_M = montage("combo_skill_hot", 1.0f);
+    private static final Montage LONG_M = montage("combo_long", 3.0f);
 
     /**
      * Light1 → Light2 → Light3 (a finisher), each next inside the last one's "next" window and from its cancel point at
@@ -98,6 +100,9 @@ public final class ComboGraphGameTest {
         ComboMove lunge = graph.addMove(new ComboMove().setName("Lunge").setMontage("estest:combo_heavy")
                 .setCancelAt(1.5f));
         graph.addLink(new ComboLink(lunge.id(), light1.id()).setInput(LIGHT));
+        // a way on only a body holding a tag may take — what the server decides by its own body's tags
+        graph.addLink(new ComboLink(heavy.id(), light3.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
+                GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
         graph.addLink(new ComboLink(null, light1.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(light1.id(), light2.id()).setInput(LIGHT).setWindow("next"));
         graph.addLink(new ComboLink(light2.id(), light3.id()).setInput(LIGHT).setWindow("next"));
@@ -117,6 +122,7 @@ public final class ComboGraphGameTest {
                         case "estest:combo_heavy" -> HEAVY_M;
                         case "estest:combo_skill" -> SKILL_M;
                         case "estest:combo_skill_hot" -> SKILL_HOT_M;
+                        case "estest:combo_long" -> LONG_M;
                         default -> null;
                     }),
             ref -> switch (ref) {
@@ -128,7 +134,8 @@ public final class ComboGraphGameTest {
                         .build();
                 default -> null;
             }), ref -> GRAPH.equals(ref) ? ComboGraphGameTest.GRAPH_ASSET
-            : ComboGraphGameTest.TREE_GRAPH.equals(ref) ? ComboGraphGameTest.TREE_GRAPH_ASSET : null);
+            : ComboGraphGameTest.TREE_GRAPH.equals(ref) ? ComboGraphGameTest.TREE_GRAPH_ASSET
+            : ComboGraphGameTest.NET_GRAPH.equals(ref) ? ComboGraphGameTest.NET_GRAPH_ASSET : null);
 
     /** One graph for the library: an asset is shared by every body playing it, and nothing here changes it. */
     private static final ComboGraph GRAPH_ASSET = graph();
@@ -151,6 +158,31 @@ public final class ComboGraphGameTest {
     }
 
     private static final ComboGraph TREE_GRAPH_ASSET = treeGraph();
+
+    private static final String NET_GRAPH = "estest:combo_graph_net";
+    private static final GameplayTag IN_A = GameplayTag.of("estest.combo.in_a");
+
+    /**
+     * For the two sides: A — its cancel point late, holding a tag while it plays — goes on to B at once, but only for a body
+     * holding {@link #ALLOWED}; B to C at once; and Slow, a long move from the heavy press, to B.
+     */
+    private static ComboGraph netGraph() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("estest:combo_l1").setCancelAt(0.8f)
+                .setOwnedTags(GameplayTagContainer.ofNames(List.of(IN_A.name()))));
+        ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("estest:combo_l2").setCancelAt(0.3f));
+        ComboMove c = graph.addMove(new ComboMove().setName("C").setMontage("estest:combo_l3"));
+        ComboMove slow = graph.addMove(new ComboMove().setName("Slow").setMontage("estest:combo_long").setCancelAt(2.0f));
+        graph.addLink(new ComboLink(null, a.id()).setInput(LIGHT));
+        graph.addLink(new ComboLink(a.id(), b.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
+                GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
+        graph.addLink(new ComboLink(b.id(), c.id()).setInput(LIGHT));
+        graph.addLink(new ComboLink(null, slow.id()).setInput(HEAVY));
+        graph.addLink(new ComboLink(slow.id(), b.id()).setInput(LIGHT));
+        return graph;
+    }
+
+    private static final ComboGraph NET_GRAPH_ASSET = netGraph();
 
     /**
      * What the ability's own code heard: "+Move<From" as a move began, "-Move" as it ended, "!" when cut short — and, given
@@ -471,6 +503,400 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "⭐ told once each way: " + heard.said, heard.said.equals(List.of("+Skill<", "-Skill!")));
         advance(system, 0.05f);
         assertTrue(helper, "⭐ its montage stopped", !montagesOf(system).isPlaying(SKILL_M));
+        helper.succeed();
+    }
+
+    // ---- a player's combo, on both sides (doc 57 §11.5) ----
+
+    private static <T extends AbilitySystemComponent> T placed(T system) {
+        ESObject root = new ESObject();
+        root.addComponent(system);
+        root.addComponent(new AnimationBlueprintComponent());
+        PrefabInstance.in(LIBRARY).editor(true).adopt(root);
+        return system;
+    }
+
+    /**
+     * A player's client and the server's copy, each in a tree of its own, the wire taking {@code delayTicks} — each reading
+     * what crosses it in {@code helper}'s world: the press that starts an ability goes to the server as its event.
+     */
+    private static AbilityCopies.Link linked(GameTestHelper helper, int delayTicks) {
+        AbilityCopies.Link link = new AbilityCopies.Link(delayTicks);
+        placed(link.client).readingIn(helper.getLevel());
+        placed(link.server).readingIn(helper.getLevel());
+        return link;
+    }
+
+    /** Both sides on by {@code seconds}, a tick at a time: what is due arrives, then each plays and updates. */
+    private static void advance(AbilityCopies.Link link, float seconds) {
+        for (float done = 0f; done < seconds - 1e-4f; done += 0.05f) {
+            link.tick();
+            montagesOf(link.client).advance(0.05f);
+            link.client.updateTick(0.05f);
+            montagesOf(link.server).advance(0.05f);
+            link.server.updateTick(0.05f);
+        }
+    }
+
+    @Nullable
+    private static ComboRun comboOn(AbilitySystemComponent system) {
+        for (var spec : system.abilities()) {
+            ComboRun going = system.goingCombo(spec);
+            if (going != null) {
+                return going;
+            }
+        }
+        return null;
+    }
+
+    private static int keyOf(AbilitySystemComponent system) {
+        ComboRun combo = comboOn(system);
+        return combo == null || combo.play() == null ? 0 : combo.play().predictionKey();
+    }
+
+    /** The key of the last press the client told the server of, or 0. */
+    private static int lastKeyTold(AbilityCopies.Link link) {
+        for (int i = link.toServer.size() - 1; i >= 0; i--) {
+            String said = link.toServer.get(i);
+            if (said.startsWith("combo ")) {
+                return Integer.parseInt(said.substring("combo ".length()));
+            }
+        }
+        return 0;
+    }
+
+    private static int netCombo(AbilityCopies.Link link) {
+        return link.server.grantAbility(GameplayAbilities.define("estest:combo_net", settings(NET_GRAPH), Heard::new), 1);
+    }
+
+    private static boolean refusedAny(AbilityCopies.Link link) {
+        return link.toClient.stream().anyMatch(said -> said.startsWith("combo_rejected") || said.startsWith("failed"));
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Both sides, joined by a wire with a delay</b>: the player taps the next stage inside its window before the
+     * cancel point; the client tells the server at once, and each side starts the next stage as its own play reaches the
+     * cancel point — the server's behind — under one key, acknowledged by the server. Nobody is refused.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void bothSidesGoOnAtTheirOwnCancelPointUnderOneKey(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 3);
+        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, LIGHT);
+        assertTrue(helper, "the first stage, on the client at once", "Light1".equals(playing(link.client)));
+        advance(link, 0.5f);
+        int granted = link.server.abilities().getFirst().handle();
+        assertTrue(helper, "and on the server, behind — told " + link.toClient + ", running "
+                        + link.server.activations(granted) + ", why not " + link.server.whyNotActivate(granted)
+                        + ", client runs " + link.client.activations(granted),
+                "Light1".equals(playing(link.server)));
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        assertTrue(helper, "⭐ the server told of the press at once, under a key of the client's: " + link.toServer,
+                key > 0);
+        advance(link, 0.1f);
+        assertTrue(helper, "the client's second stage at its cancel point", "Light2".equals(playing(link.client)));
+        advance(link, 0.3f);
+        assertTrue(helper, "⭐ and the server's at its own: " + playing(link.server), "Light2".equals(playing(link.server)));
+        assertTrue(helper, "⭐ both filed under the client's key: " + keyOf(link.client) + " / " + keyOf(link.server),
+                keyOf(link.client) == key && keyOf(link.server) == key);
+        assertTrue(helper, "⭐ acknowledged by the server", link.server.isAcknowledged(key));
+        assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press the server will not go on with is taken back</b>: the client holds the tag a way on needs and goes on
+     * at once; the server's body does not — it refuses the key, and the client's predicted move stops, ending its combo.
+     * The server never plays it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressTheServerRefusesIsTakenBack(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 3);
+        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        link.client.addLooseTag(ALLOWED);
+        press(link.client, HEAVY);
+        advance(link, 0.6f);
+        assertTrue(helper, "the heavy on both", "Heavy1".equals(playing(link.client))
+                && "Heavy1".equals(playing(link.server)));
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        assertTrue(helper, "the client went on at once, holding the tag", "Light3".equals(playing(link.client)));
+        advance(link, 0.4f);
+        assertTrue(helper, "⭐ the server refused the key: " + link.toClient, link.toClient.contains("combo_rejected " + key));
+        assertTrue(helper, "⭐ the client took its move back — its combo over", !"Light3".equals(playing(link.client))
+                && !montagesOf(link.client).isPlaying(L3));
+        assertTrue(helper, "⭐ and the server never played it", !montagesOf(link.server).isPlaying(L3));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The server holds a press made ahead of its play</b>: the wire got faster after the attack began, so a press the
+     * client went on with at once, past the cancel point, reaches the server while its own play is well short of where
+     * the press was made — it is held, not refused, and goes on as the server's play gets within the slack of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theServerHoldsAPressMadeAheadOfItsPlay(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 10);
+        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, LIGHT);
+        // the start went slow; from here the wire is fast — the server's answer and the next press with it (one wire,
+        // in the order sent: a press sent behind a slow answer would arrive no sooner)
+        link.delay(1);
+        advance(link, 0.7f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        assertTrue(helper, "the client went on at once, past its cancel point", "Light2".equals(playing(link.client)));
+        // a tick: the press arrives, the server's play a little way into the move — short of the press and its slack
+        advance(link, 0.05f);
+        ComboRun server = comboOn(link.server);
+        assertTrue(helper, "⭐ arrived early: held, unanswered — at " + (server == null ? -1 : server.position())
+                        + ", held " + (server == null ? -1 : server.clientPressesHeld()) + ", told " + link.toClient
+                        + ", sent " + link.toServer,
+                server != null && server.clientPressesHeld() == 1 && "Light1".equals(playing(link.server))
+                        && !refusedAny(link));
+        advance(link, 0.5f);
+        assertTrue(helper, "⭐ gone on with as the server got there: " + playing(link.server),
+                "Light2".equals(playing(link.server)) && keyOf(link.server) == key);
+        assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A move the client began after waiting begins on the server as it hears</b>: the server is well behind; the press
+     * made before the cancel point waits on both sides, and the client tells the server as its own play reaches the point
+     * and the move begins — the server begins it then, not at its own cancel point, so what the client sends next finds
+     * it in that move.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveTheClientBeganAfterWaitingBeginsOnTheServerAsItHears(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 10);
+        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, LIGHT);
+        link.delay(1);
+        advance(link, 0.5f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        ComboRun client = comboOn(link.client);
+        assertTrue(helper, "the press waits for the client's cancel point", client != null
+                && client.pendingMove() != null && "Light2".equals(client.pendingMove().name()));
+        advance(link, 0.25f);
+        assertTrue(helper, "⭐ the client told the server the move began: " + link.toServer,
+                link.toServer.contains("went_on " + key));
+        ComboRun server = comboOn(link.server);
+        assertTrue(helper, "⭐ and the server began it, its own play of the first far short of the cancel point: "
+                        + playing(link.server) + " at " + (server == null ? -1 : server.position()),
+                "Light2".equals(playing(link.server)) && keyOf(link.server) == key);
+        assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A refused move takes back the moves predicted after it</b>: the client may go on from A and the server's body
+     * may not; the client goes on to B, and from B to C, before the refusal of B arrives — both are refused, and the
+     * refusal of B ends the client's combo there, C's play with it. The server never left A.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRefusedMoveTakesBackTheMovesPredictedAfterIt(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 10);
+        netCombo(link);
+        AbilityCopies.tell(link.server, link.client);
+        link.client.addLooseTag(ALLOWED);
+        press(link.client, LIGHT);
+        advance(link, 0.85f);
+        press(link.client, LIGHT);
+        int b = lastKeyTold(link);
+        advance(link, 0.4f);
+        press(link.client, LIGHT);
+        int c = lastKeyTold(link);
+        assertTrue(helper, "the client in C, the refusal of B not back yet: " + playing(link.client),
+                "C".equals(playing(link.client)));
+        advance(link, 1.0f);
+        assertTrue(helper, "⭐ both refused: " + link.toClient, link.toClient.contains("combo_rejected " + b)
+                && link.toClient.contains("combo_rejected " + c));
+        assertTrue(helper, "⭐ the client's combo over, C's play with it: " + playing(link.client),
+                playing(link.client).isEmpty() && !montagesOf(link.client).isPlaying(L2)
+                        && !montagesOf(link.client).isPlaying(L3));
+        assertTrue(helper, "⭐ the server never played B or C", !montagesOf(link.server).isPlaying(L2)
+                && !montagesOf(link.server).isPlaying(L3));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A waiting press the server refuses is let go</b>: pressed before A's cancel point, it waits on the client; the
+     * refusal arrives before the point — the press is let go, A plays on, and nothing begins at the point.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitingPressTheServerRefusesIsLetGo(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 2);
+        netCombo(link);
+        AbilityCopies.tell(link.server, link.client);
+        link.client.addLooseTag(ALLOWED);
+        press(link.client, LIGHT);
+        advance(link, 0.3f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        ComboRun client = comboOn(link.client);
+        assertTrue(helper, "the press waits", client != null && client.pendingMove() != null);
+        advance(link, 0.3f);
+        assertTrue(helper, "⭐ refused: " + link.toClient, link.toClient.contains("combo_rejected " + key));
+        assertTrue(helper, "⭐ let go — A plays on, its combo going", client.pendingMove() == null && client.isGoing()
+                && "A".equals(playing(link.client)));
+        // to 0.9: past the cancel point (0.8), short of A's end (1.0)
+        advance(link, 0.3f);
+        assertTrue(helper, "⭐ and nothing began at the cancel point: " + playing(link.client),
+                "A".equals(playing(link.client)) && !montagesOf(link.client).isPlaying(L2));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>An ability the client starts after a press finds the server in the move it went on to</b>: the client goes on
+     * from A at once — the server, behind, holds the press — and then starts one A's tag blocks. Its request arrives
+     * behind the press; the server catches up with the press first, so the request is asked in B, and the ability starts
+     * on both sides.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityStartedAfterAPressFindsTheServerInTheNextMove(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 10);
+        netCombo(link);
+        AbilitySettings dodging = new AbilitySettings(GameplayTagContainer.ofNames(List.of("estest.combo.dodge")),
+                new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of()),
+                        GameplayTagContainer.ofNames(List.of(IN_A.name())), null), null, null, null, "", "", null, null);
+        int dodge = link.server.grantAbility(GameplayAbilities.define("estest:combo_dodge", dodging, Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        link.client.addLooseTag(ALLOWED);
+        link.server.addLooseTag(ALLOWED);
+        press(link.client, LIGHT);
+        link.delay(1);
+        advance(link, 0.85f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        assertTrue(helper, "the client in B, A's tag given back", "B".equals(playing(link.client))
+                && !link.client.hasTag(IN_A));
+        assertTrue(helper, "the dodge starts on the client", link.client.tryActivateAbility(dodge));
+        advance(link, 0.05f);
+        assertTrue(helper, "⭐ the server caught up with the press: " + playing(link.server),
+                "B".equals(playing(link.server)) && keyOf(link.server) == key);
+        assertTrue(helper, "⭐ and started the dodge there — not refused by A's tag: " + link.toClient,
+                !link.server.activations(dodge).isEmpty() && !refusedAny(link));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press held past the patience is refused</b>: the server is far behind — a long move's press, made past its
+     * cancel point, would be held longer than {@link ComboRun#CLIENT_PRESS_PATIENCE_SECONDS} before the server's play got
+     * near it; it is refused then, and the client's combo ends.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressHeldPastThePatienceIsRefused(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 34);
+        netCombo(link);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, HEAVY);
+        link.delay(1);
+        advance(link, 2.05f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        assertTrue(helper, "the client went on at once", "B".equals(playing(link.client)));
+        advance(link, 0.1f);
+        ComboRun server = comboOn(link.server);
+        assertTrue(helper, "held", server != null && server.clientPressesHeld() == 1 && !refusedAny(link));
+        advance(link, 0.5f);
+        assertTrue(helper, "still held at half the patience", server.clientPressesHeld() == 1 && !refusedAny(link));
+        advance(link, 0.6f);
+        assertTrue(helper, "⭐ refused once the patience ran out, the server's play still short of the press: "
+                + link.toClient + ", server at " + server.position(), link.toClient.contains("combo_rejected " + key)
+                && server.position() + 0.25f < 2.05f);
+        advance(link, 0.1f);
+        assertTrue(helper, "⭐ the client's combo over: " + playing(link.client), playing(link.client).isEmpty());
+        helper.succeed();
+    }
+
+    /** ⭐⭐ <b>A combo the server ends refuses the presses it holds</b> — the client takes back what it predicted under them. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboTheServerEndsRefusesThePressesItHolds(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 34);
+        netCombo(link);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, HEAVY);
+        link.delay(1);
+        advance(link, 2.05f);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        advance(link, 0.1f);
+        ComboRun server = comboOn(link.server);
+        assertTrue(helper, "held", server != null && server.clientPressesHeld() == 1);
+        link.server.cancelAbilities(MOVES, null, null);
+        assertTrue(helper, "⭐ refused as the server's combo ended: " + link.toClient,
+                link.toClient.contains("combo_rejected " + key) && !server.isGoing());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press arriving just after the server's play ended is still taken</b>: the wire slowed as the client pressed
+     * near the end of A — the press reaches the server after its own play of A has played out, and the server, waiting a
+     * moment for such a press, goes on with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressJustAfterTheServersPlayEndedIsStillTaken(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 1);
+        netCombo(link);
+        AbilityCopies.tell(link.server, link.client);
+        link.client.addLooseTag(ALLOWED);
+        link.server.addLooseTag(ALLOWED);
+        press(link.client, LIGHT);
+        advance(link, 0.95f);
+        link.delay(4);
+        press(link.client, LIGHT);
+        int key = lastKeyTold(link);
+        advance(link, 0.1f);
+        ComboRun server = comboOn(link.server);
+        assertTrue(helper, "the server's A played out, the press not yet there: " + (server == null ? null
+                        : server.debugString()), server != null && !montagesOf(link.server).isPlaying(L1)
+                && server.clientPressesHeld() == 0);
+        advance(link, 0.15f);
+        assertTrue(helper, "⭐ gone on with all the same: " + playing(link.server) + ", told " + link.toClient,
+                "B".equals(playing(link.server)) && keyOf(link.server) == key && !refusedAny(link));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press made in a move the server is not in yet waits for it</b>: the player taps the second and the third stage
+     * fast; the third is made in the second, which the server, behind, has still to go on to — it holds the press until it
+     * has, and both end in the third stage under its key.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressMadeInAMoveTheServerIsNotInYetWaitsForIt(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 6);
+        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.client, LIGHT);
+        advance(link, 0.5f);
+        press(link.client, LIGHT);
+        advance(link, 0.6f);
+        assertTrue(helper, "the client in the second stage, inside its window", "Light2".equals(playing(link.client)));
+        press(link.client, LIGHT);
+        int third = lastKeyTold(link);
+        advance(link, 1.0f);
+        assertTrue(helper, "⭐ both in the third stage: " + playing(link.client) + " / " + playing(link.server),
+                "Light3".equals(playing(link.client)) && "Light3".equals(playing(link.server)));
+        assertTrue(helper, "⭐ under its key on both", keyOf(link.client) == third && keyOf(link.server) == third);
+        assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
         helper.succeed();
     }
 

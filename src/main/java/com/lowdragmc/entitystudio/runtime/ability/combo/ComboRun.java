@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.ability.combo;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
@@ -19,12 +22,15 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * <b>One run of a combo graph</b> (doc 57 §11.4) — the moves an ability plays one after another as presses come in: the
@@ -40,11 +46,40 @@ import java.util.List;
  * <p>A press taken before the playing move's cancel point waits for it ({@code pending}) — the first such press; one
  * after it while it waits does nothing, as the first press of a queued combo wins.
  *
- * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34).
+ * <h2>A player's combo, on both sides (doc 57 §11.5)</h2>
+ *
+ * <p>The owner's client decides a press from its own playhead and goes on — the next move predicted under a key of its
+ * own — telling the server as it is pressed ({@link AbilitySystemComponent#sendComboPress}): which input, made in which
+ * play (the key that play began under), at which point of it, along which link, under which key. A press that waits for
+ * the cancel point is told at once too, and the client tells the server again as the move begins
+ * ({@link AbilitySystemComponent#sendComboWentOn}).
+ *
+ * <p>The server takes the client's presses in the order made ({@link #clientPress}) and decides each again as the client
+ * says it was made — the same rules, at the point the client says, the requirements and cooldowns by what the server's
+ * body holds — and goes on only along the link the client took. It waits while the client's point is ahead of its own play
+ * ({@link AbilitySystemSettings#interruptWindowSlackSeconds} counting), up to {@link #CLIENT_PRESS_PATIENCE_SECONDS}, and
+ * refuses a press its own play has gone past the window of. It goes on under the client's key (acknowledged as it does):
+ * at once for a press the client went on with at once, else at its own cancel point or as the client tells it the move
+ * began, whichever is first. Anything else the client sends finds it caught up with every press before it
+ * ({@link #catchUp}): the client went past them.
+ *
+ * <p>A refusal ({@link AbilitySystemComponent#rejectComboPress}) is told to the client's run itself ({@link #refused}),
+ * not only to what is filed under the key: a press still waiting is let go; one the client went on with ends the combo —
+ * the server is still in a move before it, and refuses every press made after it.
+ *
+ * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34); the press is one more message beside its
+ * own ones, as the press that waits for a window is ({@code server_wait_to_activate}).
  */
 public final class ComboRun implements AbilityTask {
 
     public static final String INSTANCE_NAME = "Combo";
+    /**
+     * How long the server holds a client's press made at a point its own play has not reached yet, counted from when the
+     * press is the next to answer — past the lead any press can have.
+     */
+    public static final float CLIENT_PRESS_PATIENCE_SECONDS = 1f;
+    /** At most this many presses of the owner's are held at once; one more is refused. */
+    public static final int MAX_CLIENT_PRESSES_HELD = 8;
 
     private final AbilityActivation run;
     private final ComboGraph graph;
@@ -62,8 +97,30 @@ public final class ComboRun implements AbilityTask {
     private MontagePlayer player;
     @Nullable
     private MontageListener listener;
+    /** The key the playing move began under — the run's activation key for the first; none for one nobody predicts. */
+    private PredictionKey moveKey = PredictionKey.NONE;
     @Nullable
     private ComboLink pending;
+    /** The key the waiting move is to start under — the client's, on both sides; none for one nobody predicts. */
+    private PredictionKey pendingKey = PredictionKey.NONE;
+    /** On the client: the keys of the moves it went on to under its own — a refusal of any ends the combo. */
+    private final List<Integer> wentOnUnder = new ArrayList<>(0);
+    /** On the server: the owner's presses not yet gone on with or refused, in the order made. */
+    private final ArrayDeque<ClientPress> clientPresses = new ArrayDeque<>(0);
+    /** How long the first of {@link #clientPresses} has waited for its own play to reach the client's point. */
+    private float headWaited;
+    /**
+     * On the server, the playing move's montage played out with nothing to go on to while a press of the client's may
+     * still be on its way: the combo goes on at the end of the play for {@link #graceLeft} more.
+     */
+    private boolean playedOut;
+    private float playedOutAt;
+    private float graceLeft;
+
+    /** A press the owner's client went on with, as the server holds it until its own play can answer it. */
+    private record ClientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {
+    }
+
     /** The playing move's held tags, as taken — given back exactly, however the move ends. */
     private final List<GameplayTag> held = new ArrayList<>(0);
     @Nullable
@@ -99,7 +156,7 @@ public final class ComboRun implements AbilityTask {
     @Override
     public String debugString() {
         return "Combo: " + (move == null ? "-" : move.name() + " @ " + String.format(java.util.Locale.ROOT, "%.2f",
-                position())) + (pending == null ? "" : " → " + nameOf(pending.to()));
+                position())) + (playedOut ? " (played out)" : "") + (pending == null ? "" : " → " + nameOf(pending.to()));
     }
 
     @Override
@@ -124,7 +181,8 @@ public final class ComboRun implements AbilityTask {
             end(true, false);
             return;
         }
-        startMove(first);
+        // in the activation's own window already, on either side
+        startMove(first, run.activationKey(), false);
     }
 
     // ---- what it is doing ----
@@ -146,9 +204,25 @@ public final class ComboRun implements AbilityTask {
         return pending == null ? null : graph.move(pending.to());
     }
 
-    /** Where the playing move's montage is, seconds; 0 with none. */
+    /** Where the playing move's montage is, seconds — where it ended, once played out; 0 with none. */
     public float position() {
-        return play == null ? 0f : play.position();
+        return playedOut ? playedOutAt : play == null ? 0f : play.position();
+    }
+
+    /** The playing move's montage play — its prediction key the one both sides filed it under — or null. */
+    @Nullable
+    public MontageInstance play() {
+        return play;
+    }
+
+    /** The key the playing move began under — what the owner's presses made in it name it by. */
+    public PredictionKey moveKey() {
+        return moveKey;
+    }
+
+    /** How many presses of the owner's the server holds, not yet gone on with or refused. */
+    public int clientPressesHeld() {
+        return clientPresses.size();
     }
 
     public ComboGraph graph() {
@@ -159,43 +233,69 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * <b>A press</b> of {@code input} — the gameplay event it sent, taken by the run going rather than starting the ability
-     * again: goes on now, waits for the cancel point, or does nothing ({@link ComboRules}).
+     * again: goes on now, waits for the cancel point, or does nothing ({@link ComboRules}). Never on the server's run of a
+     * player's combo, which goes on by its client's word alone ({@link #clientPress}).
      *
      * @return whether it went on, or will at the cancel point
      */
     public boolean press(GameplayTag input) {
-        if (!going || move == null || pending != null) {
+        if (!going || move == null || pending != null || hearsClient()) {
             return false;
         }
         ComboRules.Decision decision = decide(input);
-        switch (decision.kind()) {
-            case NOW -> {
-                go(decision.link());
-                return true;
-            }
-            case AT_CANCEL -> {
-                pending = decision.link();
-                return true;
-            }
-            default -> {
-                return false;
-            }
+        if (!decision.goesOn()) {
+            return false;
         }
+        ComboLink link = decision.link();
+        // the owner's client: the next move under a key of its own, the server told at once (see the class note)
+        PredictionKey key = PredictionKey.NONE;
+        if (tellsServer()) {
+            AbilitySystemComponent system = run.system();
+            try (ScopedPredictionWindow ignored = ScopedPredictionWindow.client(system, true)) {
+                key = system.scopedPredictionKey();
+            }
+            system.sendComboPress(run.spec().handle(), run.activationKey(), key, moveKey, input, link.id(), position());
+        }
+        if (decision.kind() == ComboRules.Kind.NOW) {
+            goUnder(link, key);
+        } else {
+            pending = link;
+            pendingKey = key;
+        }
+        return true;
+    }
+
+    /**
+     * Whether this run is the owner's client's prediction of one the server runs too — whose presses the server is told
+     * of, and may refuse.
+     */
+    private boolean tellsServer() {
+        return !run.system().isAuthority()
+                && run.spec().def().settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED;
+    }
+
+    /** Whether this run is the server's of one a player's client predicts — which goes on as that client says. */
+    private boolean hearsClient() {
+        AbilitySystemComponent system = run.system();
+        return system.isAuthority() && !system.isLocallyControlled()
+                && run.spec().def().settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED;
     }
 
     /**
      * <b>Goes on to the move named {@code name} now</b> — an AI's choice made while the combo goes, as {@link #startedAt}
-     * is one made before. Not if the move is on cooldown.
+     * is one made before. Not if the move is on cooldown, nor in a player's predicted combo, on either side: the other
+     * side would never hear of it.
      *
      * @return whether it went on
      */
     public boolean goTo(String name) {
-        ComboMove next = going ? graph.moveNamed(name) : null;
+        ComboMove next = going && !tellsServer() && !hearsClient() ? graph.moveNamed(name) : null;
         if (next == null || onCooldown(next)) {
             return false;
         }
         pending = null;
-        startMove(next);
+        pendingKey = PredictionKey.NONE;
+        startMove(next, PredictionKey.NONE, false);
         return true;
     }
 
@@ -204,11 +304,194 @@ public final class ComboRun implements AbilityTask {
         return true;
     }
 
-    /** The waiting press goes on at the cancel point. */
+    /**
+     * The owner's presses the server can answer now are; the waiting press goes on at the cancel point; a play that
+     * played out on the server ends the combo once no press of the client's can still be on its way.
+     */
     @Override
     public void tickTask(float deltaSeconds) {
-        if (going && pending != null && move != null && play != null && play.position() >= move.cancelAt()) {
-            go(pending);
+        answerClientPresses(deltaSeconds, false);
+        if (going && pending != null && move != null && position() >= move.cancelAt()) {
+            goOnFromWaiting();
+        }
+        if (going && playedOut && pending == null) {
+            graceLeft -= deltaSeconds;
+            if (graceLeft <= 0f) {
+                end(false, false);
+            }
+        }
+    }
+
+    /** The waiting press goes on — on the owner's client, the server told the move began (see the class note). */
+    private void goOnFromWaiting() {
+        ComboLink link = pending;
+        PredictionKey key = pendingKey;
+        if (link == null) {
+            return;
+        }
+        if (tellsServer() && key.isValidKey()) {
+            run.system().sendComboWentOn(run.spec().handle(), run.activationKey(), key);
+        }
+        goUnder(link, key);
+    }
+
+    // ---- the owner's presses, on the server ----
+
+    /**
+     * <b>A press the owner's client went on with</b> — on the server, held until its own play can answer it, then gone on
+     * with under the client's key or refused (see the class note). In the order made: one the server cannot answer yet holds
+     * those after it.
+     *
+     * @param from     the key the play it was made in began under
+     * @param position where that play was as it was made, seconds
+     */
+    public void clientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {
+        if (clientPresses.size() >= MAX_CLIENT_PRESSES_HELD || !Float.isFinite(position)) {
+            run.system().rejectComboPress(run.spec().handle(), run.activationKey(), key);
+            return;
+        }
+        clientPresses.addLast(new ClientPress(key, input, from, link, position));
+        answerClientPresses(0f, false);
+    }
+
+    /**
+     * <b>The owner's client began the move it waited to go on to under {@code key}</b> — on the server, which begins it
+     * now, should its own play not have reached the cancel point yet: what the client sends next is about that move.
+     */
+    public void clientWentOn(PredictionKey key) {
+        catchUp();
+        if (going && pending != null && pendingKey.equals(key)) {
+            goUnder(pending, key);
+            answerClientPresses(0f, false);
+        }
+    }
+
+    /**
+     * <b>Caught up with the owner's presses</b> — on the server, as the client is heard sending anything else: it sent it
+     * after them, so its play is past the point each was made at, and none waits for this side's own to get there — up to
+     * {@link #CLIENT_PRESS_PATIENCE_SECONDS} ahead, as long as one would have been held. ⚠️ The client's word is trusted
+     * that far, as a held start is let in by any message under its key ({@code AbilitySystemComponent.startIfHeld}).
+     */
+    public void catchUp() {
+        answerClientPresses(0f, true);
+    }
+
+    /**
+     * @param waited  how long the first press has waited since this was last asked
+     * @param caughtUp whether the client is known to be past the point every press was made at ({@link #catchUp})
+     */
+    private void answerClientPresses(float waited, boolean caughtUp) {
+        float count = waited;
+        while (!clientPresses.isEmpty()) {
+            if (!going) {
+                refuseClientPresses();
+                return;
+            }
+            ClientPress press = clientPresses.peekFirst();
+            ClientAnswer answer = answer(press, caughtUp);
+            if (answer == ClientAnswer.BEHIND) {
+                return;
+            }
+            if (answer == ClientAnswer.LATER) {
+                headWaited += count;
+                if (headWaited < CLIENT_PRESS_PATIENCE_SECONDS) {
+                    return;
+                }
+                answer = ClientAnswer.NO;
+            }
+            clientPresses.pollFirst();
+            headWaited = 0f;
+            count = 0f;
+            if (answer == ClientAnswer.NO) {
+                run.system().rejectComboPress(run.spec().handle(), run.activationKey(), press.key());
+                continue;
+            }
+            ComboLink link = graph.link(press.link());
+            if (playedOut || press.position() >= move.cancelAt() || position() >= move.cancelAt()) {
+                // the client went on with it at once — or this side's own play is past the point it waits for
+                goUnder(link, press.key());
+            } else {
+                pending = link;
+                pendingKey = press.key();
+            }
+        }
+    }
+
+    private enum ClientAnswer {
+        GO,
+        /** Its own play still to go on to the move the press was made in, which it will. */
+        BEHIND,
+        /** Made at a point its own play has not reached yet. */
+        LATER,
+        NO
+    }
+
+    /** What the server makes of a press of the owner's: go on with it, not yet, or never. */
+    private ClientAnswer answer(ClientPress press, boolean caughtUp) {
+        if (pending != null && press.from().equals(pendingKey)) {
+            return ClientAnswer.BEHIND;
+        }
+        ComboMove at = move;
+        ComboLink link = graph.link(press.link());
+        if (at == null || link == null || !press.from().equals(moveKey)) {
+            // made in a play this side never went on to — one it refused — or naming nothing
+            return ClientAnswer.NO;
+        }
+        float slack = Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds);
+        float here = position();
+        float there = press.position();
+        if (there > here + slack) {
+            if (!caughtUp) {
+                return ClientAnswer.LATER;
+            }
+            if (there > here + slack + CLIENT_PRESS_PATIENCE_SECONDS) {
+                // further ahead than it would ever have been held for — caught up, it is not gone on with early either
+                return ClientAnswer.NO;
+            }
+        }
+        // the same rules at the client's point, by what this side holds: they must take the link the client took
+        ComboWindows windows = windowsOf(play);
+        ComboRules.Decision decision = ComboRules.decide(graph, at, there, windows, press.input(), this::takeable, 0f);
+        if (!decision.goesOn() || !decision.link().id().equals(link.id())) {
+            return ClientAnswer.NO;
+        }
+        if (link.isEntry() || link.window().isEmpty()) {
+            return ClientAnswer.GO;
+        }
+        // the window the press was made in — a montage may open one name twice: this side's own play not past it
+        for (ComboWindows.Window window : windows.windows()) {
+            if (window.name().equals(link.window()) && window.contains(there, 0f)) {
+                return here <= window.end() + slack ? ClientAnswer.GO : ClientAnswer.NO;
+            }
+        }
+        return ClientAnswer.NO;
+    }
+
+    /** Every press of the owner's still held, refused — the combo is over. */
+    private void refuseClientPresses() {
+        AbilitySystemComponent system = run.system();
+        while (!clientPresses.isEmpty()) {
+            system.rejectComboPress(run.spec().handle(), run.activationKey(), clientPresses.pollFirst().key());
+        }
+        headWaited = 0f;
+    }
+
+    /**
+     * <b>The server refused the press under {@code key}</b> — on the owner's client: one still waiting for the cancel point
+     * is let go; one it went on with ends the combo, cut short — the server is still in a move before it, and refuses
+     * every press made after it.
+     */
+    public void refused(int key) {
+        if (!going || key <= 0) {
+            return;
+        }
+        if (pending != null && pendingKey.current() == key) {
+            pending = null;
+            pendingKey = PredictionKey.NONE;
+            return;
+        }
+        if (wentOnUnder.contains(key)) {
+            end(true, true);
         }
     }
 
@@ -218,9 +501,12 @@ public final class ComboRun implements AbilityTask {
         if (input == null) {
             return ComboRules.Decision.NONE;
         }
+        return ComboRules.decide(graph, move, position(), windowsOf(play), input, this::takeable, 0f);
+    }
+
+    private static ComboWindows windowsOf(@Nullable MontageInstance play) {
         Montage montage = play == null ? null : play.montage();
-        ComboWindows windows = montage == null ? ComboWindows.NONE : ComboWindows.of(montage);
-        return ComboRules.decide(graph, move, position(), windows, input, this::takeable, 0f);
+        return montage == null ? ComboWindows.NONE : ComboWindows.of(montage);
     }
 
     private boolean takeable(ComboLink link) {
@@ -248,20 +534,32 @@ public final class ComboRun implements AbilityTask {
         return cooling != null && !cooling.isEmpty() && system.hasAny(cooling);
     }
 
-    private void go(ComboLink link) {
+    /** Goes on along {@code link}, the move begun under {@code key} — see {@link #startMove}. */
+    private void goUnder(ComboLink link, PredictionKey key) {
         ComboMove next = graph.move(link.to());
         pending = null;
-        if (next != null) {
-            startMove(next);
+        pendingKey = PredictionKey.NONE;
+        if (next == null) {
+            return;
         }
+        if (key.isValidKey() && !run.system().isAuthority()) {
+            wentOnUnder.add(key.current());
+        }
+        startMove(next, key, key.isValidKey());
     }
 
     /**
-     * Starts {@code next}. ⚠️ Every step may end this run or start another move from inside it — the ability's code
-     * hearing the last move end (an End Ability, a Try Activate Combo At), what the move cancels, what its effects set off —
-     * so the run is asked after each whether it is still this start's to go on with ({@link #starts}).
+     * Starts {@code next}, begun under {@code key}. With {@code window}, what is filed under a key — its montage, its
+     * effects — is done in that key's window: on the client in it again ({@link ScopedPredictionWindow#reinstall}), so it
+     * is taken back if the key is refused; on the server in the client's, acknowledged as it closes. ⚠️ The ability's own
+     * code hears of the moves outside it: a key that code makes is not one dependent on the move's, whose acknowledgement
+     * would catch the move's up before the server has answered it.
+     *
+     * <p>⚠️ Every step may end this run or start another move from inside it — the ability's code hearing the last move end
+     * (an End Ability, a Try Activate Combo At), what the move cancels, what its effects set off — so the run is asked after
+     * each whether it is still this start's to go on with ({@link #starts}).
      */
-    private void startMove(ComboMove next) {
+    private void startMove(ComboMove next, PredictionKey key, boolean window) {
         AbilitySystemComponent system = run.system();
         int start = ++starts;
         ComboMove previous = move;
@@ -269,6 +567,7 @@ public final class ComboRun implements AbilityTask {
             // let go before anything else is told: what hears it may end the run, which must not end this move again
             move = null;
             play = null;
+            playedOut = false;
             unlisten();
             letGoOf(previous, false);
             if (!stillStarting(start)) {
@@ -281,6 +580,23 @@ public final class ComboRun implements AbilityTask {
                 return;   // what it cancelled took this run with it
             }
         }
+        boolean begun;
+        try (ScopedPredictionWindow ignored = !window ? null : system.isAuthority()
+                ? ScopedPredictionWindow.server(system, key) : ScopedPredictionWindow.reinstall(system, key)) {
+            begun = begin(next, key, start);
+        }
+        if (begun && stillStarting(start)) {
+            run.comboMoveStarted(next.name(), previous == null ? "" : previous.name());
+        }
+    }
+
+    /**
+     * What is filed under the move's key: its montage plays, its tags are taken, its cooldown and start effects go on.
+     *
+     * @return whether it began and this start is still the run's to go on with
+     */
+    private boolean begin(ComboMove next, PredictionKey key, int start) {
+        AbilitySystemComponent system = run.system();
         unlisten();
         switching = true;
         MontagePlays.Played played;
@@ -297,11 +613,13 @@ public final class ComboRun implements AbilityTask {
                     "the combo of '{}' could not play the montage '{}' of its move '{}'; the combo ends",
                     run.spec().def().id(), next.montage(), next.name());
             end(true, false);
-            return;
+            return false;
         }
         move = next;
         play = instance;
         player = on;
+        moveKey = key;
+        playedOut = false;
         listen(instance.instanceId());
         // the tags first: what the effects set off may end the run, which then gives back exactly what is held
         for (GameplayTag tag : next.ownedTags()) {
@@ -312,7 +630,7 @@ public final class ComboRun implements AbilityTask {
         if (cooldown != null) {
             run.applyGameplayEffectToOwner(cooldown, run.level(), 1);
             if (!stillStarting(start)) {
-                return;
+                return false;
             }
         }
         for (String ref : next.startEffects()) {
@@ -320,11 +638,11 @@ public final class ComboRun implements AbilityTask {
             if (effect != null) {
                 run.applyGameplayEffectToOwner(effect, run.level(), 1);
                 if (!stillStarting(start)) {
-                    return;
+                    return false;
                 }
             }
         }
-        run.comboMoveStarted(next.name(), previous == null ? "" : previous.name());
+        return true;
     }
 
     /** Whether the run still goes and no other move has been started since start {@code start} began. */
@@ -347,7 +665,7 @@ public final class ComboRun implements AbilityTask {
     }
 
     @Nullable
-    private String nameOf(java.util.UUID id) {
+    private String nameOf(UUID id) {
         ComboMove found = graph.move(id);
         return found == null ? null : found.name();
     }
@@ -398,17 +716,43 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * The playing move's montage ended: played out, the press waiting goes on (its cancel point at or past the end) or the
-     * combo is over; cut short by something else, the combo is over — the move told it was cut short.
+     * combo is over — on the server of a player's combo, a moment later ({@link #playedOut}): the client's play is ahead,
+     * and a press it made just before its own ended may still be on its way. Cut short by something else, the combo is
+     * over — the move told it was cut short.
      */
     private void playEnded(boolean interrupted) {
         if (!going) {
             return;
         }
         if (!interrupted && pending != null) {
-            go(pending);
+            goOnFromWaiting();
+            return;
+        }
+        float slack = AbilitySystemSettings.interruptWindowSlackSeconds;
+        if (!interrupted && slack > 0f && hearsClient()) {
+            playedOutAt = play == null ? 0f : play.position();
+            playedOut = true;
+            graceLeft = slack;
+            unlisten();
+            answerClientPresses(0f, false);
             return;
         }
         end(false, interrupted);
+    }
+
+    /**
+     * The combo is over with a press still to answer: on the server, the owner's presses held and the one waiting refused,
+     * so the client takes back what it predicted under them.
+     */
+    private void refuseWhatWaits() {
+        AbilitySystemComponent system = run.system();
+        if (!system.isAuthority()) {
+            return;
+        }
+        if (pending != null && pendingKey.isValidKey()) {
+            system.rejectComboPress(run.spec().handle(), run.activationKey(), pendingKey);
+        }
+        refuseClientPresses();
     }
 
     /**
@@ -424,6 +768,15 @@ public final class ComboRun implements AbilityTask {
         }
     }
 
+    /** What waits, given up on as the combo ends — refused on the server — and what tracked it forgotten. */
+    private void forgetWhatWaits() {
+        refuseWhatWaits();
+        pending = null;
+        pendingKey = PredictionKey.NONE;
+        wentOnUnder.clear();
+        playedOut = false;
+    }
+
     /**
      * The combo is over: what the move held given back, and the ability ended — cancelled when it never began.
      *
@@ -434,7 +787,7 @@ public final class ComboRun implements AbilityTask {
             return;
         }
         going = false;
-        pending = null;
+        forgetWhatWaits();
         unlisten();
         ComboMove ending = move;
         if (ending != null) {
@@ -459,7 +812,7 @@ public final class ComboRun implements AbilityTask {
             return;
         }
         going = false;
-        pending = null;
+        forgetWhatWaits();
         stopOwnMontage();
         unlisten();
         ComboMove ending = move;

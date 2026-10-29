@@ -43,6 +43,20 @@ final class AbilityCopies {
             return host != null ? host : super.hostEntity();
         }
 
+        /** A world to read what crosses the wire against, with no body: an event a press sent arrives as nothing without. */
+        @org.jetbrains.annotations.Nullable
+        private net.minecraft.world.level.Level level;
+
+        Copy readingIn(net.minecraft.world.level.Level level) {
+            this.level = level;
+            return this;
+        }
+
+        @Override
+        public net.minecraft.world.level.Level level() {
+            return level != null ? level : super.level();
+        }
+
         @Override
         public boolean isAuthority() {
             return false;
@@ -175,6 +189,8 @@ final class AbilityCopies {
         final LinkedServer server = new LinkedServer(this);
         /** What the server told the client, in order: {@code succeed <key>}, {@code failed <key>}, {@code end|cancel <key>}. */
         final java.util.List<String> toClient = new java.util.ArrayList<>();
+        /** What the client told the server of its combo, in order: {@code combo <key>}, {@code went_on <key>}. */
+        final java.util.List<String> toServer = new java.util.ArrayList<>();
         private int delayTicks;
         private final java.util.ArrayDeque<Due> inFlight = new java.util.ArrayDeque<>();
         private int now;
@@ -264,6 +280,24 @@ final class AbilityCopies {
                                                     com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
             link.send(() -> link.server.serverCurrentMontageSetPlayRate(clientAnimation, playRate, key));
         }
+
+        @Override
+        public void serverComboPress(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                                     com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                     com.lowdragmc.entitystudio.core.ability.PredictionKey from,
+                                     com.lowdragmc.entitystudio.core.tags.GameplayTag input,
+                                     @org.jetbrains.annotations.Nullable java.util.UUID link, float position) {
+            this.link.toServer.add("combo " + key.current());
+            this.link.send(() -> this.link.server.serverComboPress(handle, activationKey, key, from, input, link,
+                    position));
+        }
+
+        @Override
+        public void serverComboWentOn(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                                      com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            link.toServer.add("went_on " + key.current());
+            link.send(() -> link.server.serverComboWentOn(handle, activationKey, key));
+        }
     }
 
     /**
@@ -275,9 +309,22 @@ final class AbilityCopies {
     static final class LinkedServer extends AbilitySystemComponent {
         private final Link link;
         private boolean fromClient;
+        /** As {@link Copy#readingIn}: what the client sends — an event — is read against it. */
+        @org.jetbrains.annotations.Nullable
+        private net.minecraft.world.level.Level level;
 
         LinkedServer(Link link) {
             this.link = link;
+        }
+
+        LinkedServer readingIn(net.minecraft.world.level.Level level) {
+            this.level = level;
+            return this;
+        }
+
+        @Override
+        public net.minecraft.world.level.Level level() {
+            return level != null ? level : super.level();
         }
 
         @Override
@@ -312,6 +359,13 @@ final class AbilityCopies {
         public void clientActivateAbilityFailed(int handle, int key) {
             link.toClient.add("failed " + key);
             link.send(() -> link.client.clientActivateAbilityFailed(handle, key));
+        }
+
+        @Override
+        public void clientComboRejected(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                                        int key) {
+            link.toClient.add("combo_rejected " + key);
+            link.send(() -> link.client.clientComboRejected(handle, activationKey, key));
         }
 
         @Override
