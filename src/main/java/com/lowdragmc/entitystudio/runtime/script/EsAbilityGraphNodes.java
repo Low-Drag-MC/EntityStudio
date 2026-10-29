@@ -209,6 +209,65 @@ public final class EsAbilityGraphNodes {
         }
     }
 
+    /** What a combo move's events are run with: the move, the one it went on from, whether it was cut short. */
+    public record ComboMoveCall(String move, String from, boolean interrupted) {
+    }
+
+    /**
+     * <b>Event On Combo Move Started</b> — ours (doc 57 §11.4): a move of the ability's combo graph began, after its
+     * montage, its cooldown, its start effects and its tags. What differs by move beside what the move says — an aim, a
+     * heal.
+     */
+    @NodeAttribute(name = "es_ability_combo_move_started", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnComboMoveStarted extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The move's name. */
+        @OutputPort
+        public String move;
+        /** The name of the move it went on from; empty for the first. */
+        @OutputPort
+        public String from;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ComboMoveCall call = callOf(ctx);
+            ctx.setOutput("move", call == null ? "" : call.move());
+            ctx.setOutput("from", call == null ? "" : call.from());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Event On Combo Move Ended</b> — ours: the move gave way to the next, the combo played out, or the ability ended
+     * under it.
+     */
+    @NodeAttribute(name = "es_ability_combo_move_ended", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnComboMoveEnded extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The move's name. */
+        @OutputPort
+        public String move;
+        /** True when the ability was ended or cancelled under it, rather than the combo going on or playing out. */
+        @OutputPort
+        public boolean interrupted;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ComboMoveCall call = callOf(ctx);
+            ctx.setOutput("move", call == null ? "" : call.move());
+            ctx.setOutput("interrupted", call != null && call.interrupted());
+            ctx.flow("next");
+        }
+    }
+
+    @Nullable
+    private static ComboMoveCall callOf(ExecContext ctx) {
+        var context = EsScriptEnv.contextOf(ctx);
+        return context == null ? null : context.extra(ComboMoveCall.class);
+    }
+
     /**
      * <b>Event Commit Execute</b> — Unreal's {@code K2_CommitExecute}: runs when a whole
      * {@code Commit Ability} went through, after the cooldown and the cost were applied.

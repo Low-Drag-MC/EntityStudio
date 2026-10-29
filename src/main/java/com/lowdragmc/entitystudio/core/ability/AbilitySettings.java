@@ -48,6 +48,9 @@ import org.jetbrains.annotations.Nullable;
  *                               player's press waits on both sides: their client sends it at once, the server holds it
  *                               and each starts it as its own play reaches the window (the client predicting it); a
  *                               newer press that waits too replaces it
+ * @param comboGraph             ours (doc 57 §11): the combo graph the ability runs — its moves, the ways from one to
+ *                               the next — or empty for none. It answers to every input the graph's links take, as if
+ *                               each were a trigger: a press starts it from the graph's entry, or tells the run going
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
@@ -61,7 +64,8 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               AbilityNetSettings net,
                               GameplayTagRequirements sourceRequirements,
                               GameplayTagRequirements targetRequirements,
-                              float bufferSeconds) {
+                              float bufferSeconds,
+                              String comboGraph) {
 
     /** Longer than this, a press is not waiting for a window; it is a queue nobody asked for. */
     public static final float MAX_BUFFER_SECONDS = 5f;
@@ -69,6 +73,18 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
             null, null, null, null, null, "", "", null, null);
+
+    /** Everything but the combo graph — none. */
+    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
+                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
+                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
+                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
+                           AbilityNetSettings net, GameplayTagRequirements sourceRequirements,
+                           GameplayTagRequirements targetRequirements, float bufferSeconds) {
+        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
+                costEffect, cooldownEffect, additionalCosts, triggers, net, sourceRequirements, targetRequirements,
+                bufferSeconds, "");
+    }
 
     /** Everything but the network half, which is then Unreal's default. */
     public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
@@ -121,35 +137,47 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, replacement, net, sourceRequirements, targetRequirements, bufferSeconds);
+                additionalCosts, replacement, net, sourceRequirements, targetRequirements, bufferSeconds, comboGraph);
     }
 
     /** This settings with {@code replacement} as its network half. */
     public AbilitySettings withNet(AbilityNetSettings replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements, bufferSeconds);
+                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements, bufferSeconds, comboGraph);
     }
 
     /** This settings with {@code replacement} as what a starting event's instigator must hold. */
     public AbilitySettings withSourceRequirements(@Nullable GameplayTagRequirements replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, replacement, targetRequirements, bufferSeconds);
+                additionalCosts, triggers, net, replacement, targetRequirements, bufferSeconds, comboGraph);
     }
 
     /** This settings with {@code replacement} as what a starting event's target must hold. */
     public AbilitySettings withTargetRequirements(@Nullable GameplayTagRequirements replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, replacement, bufferSeconds);
+                additionalCosts, triggers, net, sourceRequirements, replacement, bufferSeconds, comboGraph);
     }
 
     /** This settings waiting {@code seconds} for a window when refused for being outside one — see {@link #bufferSeconds}. */
     public AbilitySettings withBufferSeconds(float seconds) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, net, sourceRequirements, targetRequirements, seconds);
+                additionalCosts, triggers, net, sourceRequirements, targetRequirements, seconds, comboGraph);
+    }
+
+    /** This settings running the combo graph {@code ref} — see {@link #comboGraph}; empty for none. */
+    public AbilitySettings withComboGraph(@Nullable String ref) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, triggers, net, sourceRequirements, targetRequirements, bufferSeconds, ref);
+    }
+
+    /** Whether it runs a combo graph. */
+    public boolean hasComboGraph() {
+        return !comboGraph.isEmpty();
     }
 
     /** Whether a start refused for being outside every window that lets it waits for one. */
@@ -175,6 +203,7 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         targetRequirements = targetRequirements == null ? new GameplayTagRequirements() : targetRequirements;
         // a NaN or a negative waits for nothing
         bufferSeconds = bufferSeconds > 0f ? Math.min(bufferSeconds, MAX_BUFFER_SECONDS) : 0f;
+        comboGraph = comboGraph == null ? "" : comboGraph;
         // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against
         // downstream.
         if (triggers == null || triggers.isEmpty()) {
@@ -209,6 +238,6 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
                 && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty()
                 && net.isDefault() && sourceRequirements.isEmpty() && targetRequirements.isEmpty()
-                && bufferSeconds == 0f;
+                && bufferSeconds == 0f && comboGraph.isEmpty();
     }
 }

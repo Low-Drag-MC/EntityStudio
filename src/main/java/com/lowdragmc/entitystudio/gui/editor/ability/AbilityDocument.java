@@ -83,6 +83,8 @@ public class AbilityDocument implements IConfigurable {
     private InstancingPolicy instancingPolicy = InstancingPolicy.INSTANCED_PER_EXECUTION;
     /** How long a start refused outside every interruptible window that lets it waits for one — see {@link AbilitySettings#bufferSeconds}. */
     private float bufferSeconds;
+    /** The combo graph it runs — see {@link AbilitySettings#comboGraph}; empty for none. */
+    private String comboGraph = "";
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -194,6 +196,7 @@ public class AbilityDocument implements IConfigurable {
         replicateInputDirectly = settings.net().replicateInputDirectly();
         instancingPolicy = settings.net().instancingPolicy();
         bufferSeconds = settings.bufferSeconds();
+        comboGraph = settings.comboGraph();
     }
 
     public AbilitySettings toSettings() {
@@ -213,7 +216,7 @@ public class AbilityDocument implements IConfigurable {
                         GameplayTagContainer.of(sourceBlockedTags.explicit()), sourceQuery),
                 new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
                         GameplayTagContainer.of(targetBlockedTags.explicit()), targetQuery),
-                bufferSeconds);
+                bufferSeconds, comboGraph);
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */

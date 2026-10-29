@@ -128,6 +128,16 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void onComboMoveStarted(AbilityActivation run, String move, String from) {
+        ability.onComboMoveStarted(run, move, from);
+    }
+
+    @Override
+    public void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
+        ability.onComboMoveEnded(run, move, interrupted);
+    }
+
+    @Override
     public void onInputPressed(AbilityActivation run) {
         ability.onInputPressed(run);
     }

@@ -1,26 +1,32 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import com.lowdragmc.entitystudio.core.combo.ComboWindowSource;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Combo Window</b> — a span of a move's montage in which the next stage of its combo may start: the body holds the
- * window's tag, and the next stage's ability lists that tag among the tags it requires. The GAS way of chaining one
- * ability into the next — what the Wither Queen's and the snow sword's combo tables are made of.
+ * <b>Combo Window</b> — a span of a move's montage in which a press goes on to the next move: a combo graph's link that
+ * names the window ({@code ComboLink.window}) is taken only while it is open (doc 57 §11.3). Found by position, as the
+ * interruptible window is ({@code ComboWindows}).
  *
- * <p>A {@link LooseTagWindowNotify} of its own kind so the timeline says what the span is for: when the next stage may
- * start, beside when the move may be cut short ({@link InterruptWindowNotify}) and when the body may move
- * ({@link InputLockWindowNotify}).
+ * <p>It may still hold a tag on the body while it is open, as it did before combo graphs, for anything that asks — a
+ * {@link LooseTagWindowNotify}; none by default.
  *
  * <p>⚠️ Ours: Unreal has no such notify; a project writes one, or uses Combo Graph's.
  */
-public final class ComboWindowNotify extends LooseTagWindowNotify {
+public final class ComboWindowNotify extends LooseTagWindowNotify implements ComboWindowSource {
 
     public static final String ID = "es:combo_window";
     public static final NotifyType<ComboWindowNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.STATE, ComboWindowNotify::new).color(0xFFB07FE0).build());
+
+    /** What the links that need a press in it name it by. */
+    @Configurable(name = "es.notify.combo_window.name", tips = "es.notify.combo_window.name.tips")
+    private String windowName = "";
 
     public ComboWindowNotify() {
     }
@@ -29,8 +35,41 @@ public final class ComboWindowNotify extends LooseTagWindowNotify {
         super(opens);
     }
 
+    /** A window by this name, holding no tag. */
+    public static ComboWindowNotify named(String name) {
+        ComboWindowNotify window = new ComboWindowNotify();
+        window.setWindowName(name);
+        return window;
+    }
+
     @Override
     public NotifyType<?> type() {
         return TYPE;
+    }
+
+    @Override
+    public String windowName() {
+        return windowName;
+    }
+
+    public void setWindowName(@Nullable String name) {
+        this.windowName = name == null ? "" : name.trim();
+    }
+
+    /** The bar reads its name, so a timeline says which window it is — its tag, for one with no name. */
+    @Override
+    public String label() {
+        return windowName.isEmpty() ? super.label() : windowName;
+    }
+
+    /** Typing on the bar names the window. */
+    @Override
+    public boolean relabel(String label) {
+        String next = label == null ? "" : label.trim();
+        if (next.equals(windowName)) {
+            return false;
+        }
+        windowName = next;
+        return true;
     }
 }

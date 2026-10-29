@@ -96,6 +96,9 @@ public final class AbilityCodec {
         if (settings.buffers()) {
             tag.putFloat("bufferSeconds", settings.bufferSeconds());
         }
+        if (settings.hasComboGraph()) {
+            tag.putString("comboGraph", settings.comboGraph());
+        }
         return tag;
     }
 
@@ -113,7 +116,8 @@ public final class AbilityCodec {
                 readNet(tag),
                 TagNbt.readRequirements(tag.getCompound("source")),
                 TagNbt.readRequirements(tag.getCompound("target")),
-                tag.getFloat("bufferSeconds"));
+                tag.getFloat("bufferSeconds"),
+                tag.getString("comboGraph"));
     }
 
     private static com.lowdragmc.entitystudio.core.ability.AbilityNetSettings readNet(CompoundTag tag) {

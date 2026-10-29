@@ -1,0 +1,168 @@
+package com.lowdragmc.entitystudio.core.combo;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * <b>One move of a combo graph</b> — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides —
+ * when a press may start the next move, its cooldown, what it puts on the body as it starts, what it holds while it plays.
+ *
+ * <p>Everything about the swing itself — its blows, effects, warp, input lock, turn and interrupt windows — is on its
+ * montage, as before; the move only says what is not about one montage.
+ *
+ * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34).
+ */
+public final class ComboMove {
+
+    private UUID id;
+    private String name = "Move";
+    private String montage = "";
+    private float playRate = 1f;
+    private float cancelAt;
+    private String cooldownEffect = "";
+    private List<String> startEffects = new ArrayList<>();
+    private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
+    private GameplayTagContainer ownedTags = new GameplayTagContainer();
+    private boolean finisher;
+    private float x;
+    private float y;
+
+    public ComboMove() {
+        this(UUID.randomUUID());
+    }
+
+    public ComboMove(UUID id) {
+        this.id = id;
+    }
+
+    /** What links name it by — kept by the file, so renaming the move does not lose its links. */
+    public UUID id() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    /** What the author, the ability's graph ({@code On Combo Move Started}) and the AI ({@code startAt}) call it. */
+    public String name() {
+        return name;
+    }
+
+    public ComboMove setName(@Nullable String name) {
+        this.name = name == null ? "" : name;
+        return this;
+    }
+
+    /** The montage it plays, as the library names it. */
+    public String montage() {
+        return montage;
+    }
+
+    public ComboMove setMontage(@Nullable String montage) {
+        this.montage = montage == null ? "" : montage;
+        return this;
+    }
+
+    public float playRate() {
+        return playRate;
+    }
+
+    public ComboMove setPlayRate(float playRate) {
+        this.playRate = playRate > 0f ? playRate : 1f;
+        return this;
+    }
+
+    /**
+     * <b>The cancel point</b>, seconds into its montage: a press for the next move taken before it waits, and the next
+     * move starts here — what a queued combo feels like. Nothing that goes on from it starts earlier. 0: at once.
+     */
+    public float cancelAt() {
+        return cancelAt;
+    }
+
+    public ComboMove setCancelAt(float cancelAt) {
+        this.cancelAt = Math.max(0f, cancelAt);
+        return this;
+    }
+
+    /**
+     * The effect whose granted tags are its cooldown — an ability's {@code Cooldown Gameplay Effect}, for one move: put on
+     * the body as it starts, and while the body holds a tag it grants, no link goes to it. Empty for none.
+     */
+    public String cooldownEffect() {
+        return cooldownEffect;
+    }
+
+    public ComboMove setCooldownEffect(@Nullable String cooldownEffect) {
+        this.cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
+        return this;
+    }
+
+    /** Effects put on the body as it starts — a buff the move leaves behind. */
+    public List<String> startEffects() {
+        return startEffects;
+    }
+
+    public ComboMove setStartEffects(@Nullable List<String> startEffects) {
+        this.startEffects = startEffects == null ? new ArrayList<>() : new ArrayList<>(startEffects);
+        return this;
+    }
+
+    /** Running abilities it cancels as it starts — an ability's {@code Cancel Abilities With Tag}, for one move. */
+    public GameplayTagContainer cancelAbilitiesWithTag() {
+        return cancelAbilitiesWithTag;
+    }
+
+    public ComboMove setCancelAbilitiesWithTag(@Nullable GameplayTagContainer tags) {
+        this.cancelAbilitiesWithTag = tags == null ? new GameplayTagContainer() : tags;
+        return this;
+    }
+
+    /** What the body holds while it plays — an ability's {@code Activation Owned Tags}, for one move. */
+    public GameplayTagContainer ownedTags() {
+        return ownedTags;
+    }
+
+    public ComboMove setOwnedTags(@Nullable GameplayTagContainer tags) {
+        this.ownedTags = tags == null ? new GameplayTagContainer() : tags;
+        return this;
+    }
+
+    /**
+     * <b>A finisher</b>: a press its own links do not take starts nothing new until it has ended — the next string waits
+     * for the finisher to play out, or to be walked out of.
+     */
+    public boolean finisher() {
+        return finisher;
+    }
+
+    public ComboMove setFinisher(boolean finisher) {
+        this.finisher = finisher;
+        return this;
+    }
+
+    /** Where its box is on the editor's canvas. */
+    public float x() {
+        return x;
+    }
+
+    public float y() {
+        return y;
+    }
+
+    public ComboMove setPosition(float x, float y) {
+        this.x = x;
+        this.y = y;
+        return this;
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+}

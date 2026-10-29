@@ -249,6 +249,24 @@ public interface GameplayAbility {
     }
 
     /**
+     * <b>A move of its combo graph began</b> (doc 57 §11.4) — ours: what an ability does that differs by move (an aim, a
+     * heal) beside what the move itself says.
+     *
+     * @param move the move's name
+     * @param from the name of the move it went on from; empty for the first
+     */
+    default void onComboMoveStarted(AbilityActivation run, String move, String from) {
+    }
+
+    /**
+     * And ended — another move taking over, the combo over, or cut short with the ability.
+     *
+     * @param interrupted whether the ability was ended or cancelled under it, rather than the combo going on or playing out
+     */
+    default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
+    }
+
+    /**
      * The input this grant answers to was pressed while it runs — Unreal's {@code InputPressed}
      * ({@code GameplayAbility.h:372-376}). Always on the owner's client; on the server only when the ability
      * replicates its input directly ({@link com.lowdragmc.entitystudio.core.ability.AbilityNetSettings#replicateInputDirectly}).

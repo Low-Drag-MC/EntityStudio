@@ -786,6 +786,12 @@ public final class ESGameTestHelpers {
         return inFrontOf(inner, ESAssetKinds.TARGETING_PRESET, presets);
     }
 
+    /** {@code inner}, plus combo graphs — what an ability with a combo graph resolves its graph through. */
+    public static ESAssets withComboGraphs(ESAssets inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.combo.ComboGraph> graphs) {
+        return inFrontOf(inner, ESAssetKinds.COMBO_GRAPH, graphs);
+    }
+
     /** {@code inner} with {@code kind}'s references asked of {@code lookup} first. */
     private static <K> ESAssets inFrontOf(ESAssets inner, com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<K> kind,
                                           java.util.function.Function<String, ? extends K> lookup) {

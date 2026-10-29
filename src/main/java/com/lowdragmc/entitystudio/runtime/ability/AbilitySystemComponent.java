@@ -1826,7 +1826,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void onGiveAbility(AbilitySpec spec) {
         // first, before any of the ability's own code: its triggers and its grant's
-        // (AbilitySystemComponent_Abilities.cpp:577-578)
+        // (AbilitySystemComponent_Abilities.cpp:577-578) — and its combo graph's inputs (doc 57 §11.4)
+        giveComboTriggers(spec);
         for (AbilityTrigger trigger : spec.triggers()) {
             if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {
                 ensureHooks();
@@ -2073,10 +2074,27 @@ public class AbilitySystemComponent extends ESComponent
     private int triggerAbilities(GameplayEventData event) {
         int started = 0;
         AbilitySpec[] granted = abilities.toArray(new AbilitySpec[0]);
+        // the grants with a combo graph the event has been put to — once, at the nearest tag a link of theirs takes, whether
+        // it pressed the combo going or started it: a start at the child's tag is not then pressed again at the parent's,
+        // and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent) (doc 57 §11.4)
+        java.util.Set<AbilitySpec> combos = null;
         for (GameplayTag level = event.tag(); level != null && !level.isNone(); level = level.parent()) {
             for (AbilitySpec spec : granted) {
                 if (!triggeredOn(spec, level) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                     continue;   // "the server or client will handle activating the trigger"
+                }
+                if (spec.def().settings().hasComboGraph()) {
+                    if (combos != null && combos.contains(spec)) {
+                        continue;
+                    }
+                    if (combos == null) {
+                        combos = new java.util.HashSet<>(2);
+                    }
+                    combos.add(spec);
+                    // the event's own tag: a link takes a press of a tag under its own (ComboRules.takes)
+                    if (pressGoingCombo(spec, event.tag())) {
+                        continue;
+                    }
                 }
                 try {
                     if (internalTryActivateAbility(spec.handle(), scopedPredictionKey, event)) {
@@ -2349,6 +2367,120 @@ public class AbilitySystemComponent extends ESComponent
         }
         Thrown.handOn(thrown);
         return any;
+    }
+
+    // ---- combo graphs (doc 57 §11): ours, Unreal's Gameplay Ability System has none ----
+
+    /**
+     * <b>Try Activate Combo At</b> — the combo of the first granted ability whose asset tags carry all of
+     * {@code abilityTags} goes to the move named {@code move} now: started there when it is not going, or sent on to it
+     * when it is. What an AI's brain uses: it picks a move, not a key. A player's press is a gameplay event, as ever. A
+     * move its graph has not got, or one on cooldown, is refused before anything starts.
+     *
+     * <p>Started as a trigger starts its ability — Unreal's {@code TriggerAbilityFromGameplayEvent}, on the side with the
+     * network authority to, its gates having their say — with the move on the activation's event ({@link
+     * com.lowdragmc.entitystudio.core.combo.ComboStart}): a start that waits for a window keeps it, as one sent to the
+     * other side does.
+     *
+     * @param abilityTags the asset tags the combo's ability carries — all of them
+     * @param move        the move's name in its combo graph
+     * @return whether the combo started at the move, or went on to it
+     */
+    @ScriptCallable(keywords = {"combo", "move", "activate combo"})
+    public boolean tryActivateComboAt(@Nullable GameplayTagContainer abilityTags, String move) {
+        for (AbilitySpec spec : activatableAbilitiesWithAllTags(abilityTags, true)) {
+            if (!spec.def().settings().hasComboGraph()) {
+                continue;
+            }
+            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+            if (going != null) {
+                return going.goTo(move);
+            }
+            com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
+                    GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+            com.lowdragmc.entitystudio.core.combo.ComboMove at = graph == null ? null : graph.moveNamed(move);
+            if (at == null || com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun.onCooldown(this, at)
+                    || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+                return false;
+            }
+            GameplayEventData start = new GameplayEventData(GameplayTag.NONE, hostEntity(), null, 0f, null, null, null,
+                    null, new com.lowdragmc.entitystudio.core.combo.ComboStart(move), null);
+            return internalTryActivateAbility(spec.handle(), scopedPredictionKey, start);
+        }
+        return false;
+    }
+
+    /**
+     * <b>The move playing</b> in the combo of the first granted ability whose asset tags carry all of {@code abilityTags}
+     * — empty when no combo of theirs is going.
+     *
+     * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo
+     */
+    @ScriptCallable(pure = true, keywords = {"combo", "move"})
+    public String getComboMove(@Nullable GameplayTagContainer abilityTags) {
+        for (AbilitySpec spec : abilities) {
+            if (spec.def().settings().hasComboGraph() && (abilityTags == null
+                    || spec.def().settings().assetTags().hasAll(abilityTags))) {
+                com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+                if (going != null && going.move() != null) {
+                    return going.move().name();
+                }
+            }
+        }
+        return "";
+    }
+
+    /** The combo of one of the grant's runs that is going, or null. */
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun goingCombo(AbilitySpec spec) {
+        for (AbilityActivation run : activations(spec.handle())) {
+            com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo = run.combo();
+            if (combo != null && combo.isGoing()) {
+                return combo;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A gameplay event the grant's combo answers to, taken by the combo going rather than starting the ability again
+     * ({@code ComboRun.press}).
+     *
+     * @return whether a combo of the grant is going — the event is its, whether or not it went on
+     */
+    private boolean pressGoingCombo(AbilitySpec spec, GameplayTag input) {
+        if (!spec.def().settings().hasComboGraph()) {
+            return false;
+        }
+        com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
+        if (going == null) {
+            return false;
+        }
+        going.press(input);
+        return true;
+    }
+
+    /**
+     * The triggers a combo graph gives its ability: a gameplay event for every input its links take
+     * ({@code AbilitySettings.comboGraph}) — set on the grant as it arrives, on the server and on the owner's client.
+     */
+    private void giveComboTriggers(AbilitySpec spec) {
+        if (!spec.def().settings().hasComboGraph()) {
+            return;
+        }
+        com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
+                GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+        if (graph == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("combo-graph-missing-" + spec.def().id(),
+                    "the ability '{}' names the combo graph '{}', which this library does not have; nothing presses it",
+                    spec.def().id(), spec.def().settings().comboGraph());
+            return;
+        }
+        List<AbilityTrigger> triggers = new ArrayList<>();
+        for (GameplayTag input : graph.inputs()) {
+            triggers.add(new AbilityTrigger(input, AbilityTrigger.Source.GAMEPLAY_EVENT));
+        }
+        spec.setComboTriggers(triggers);
     }
 
     // ---- abilities, from a script (doc 47): Unreal's BlueprintCallable surface on the component ----

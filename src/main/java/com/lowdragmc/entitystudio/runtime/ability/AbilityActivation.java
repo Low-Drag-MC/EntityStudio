@@ -161,12 +161,18 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // Registry first, asset second, as Executions: a file dropped into a pack must not take over
         // behaviour a mod registered under that name.
         GameplayAbility written = GameplayAbilities.create(spec.def().id());
+        AbilityBody body;
         if (written != null) {
-            return new AbilityActivation(system, spec, new JavaAbilityBody(written));
+            body = new JavaAbilityBody(written);
+        } else {
+            EsScriptRunner runner = EsScriptRunner.of(spec.def().graph(), EsAbilityGraph::new);
+            body = runner == null ? null : new GraphAbilityBody(runner, spec.def(), system.side());
         }
-        EsScriptRunner runner = EsScriptRunner.of(spec.def().graph(), EsAbilityGraph::new);
-        return runner == null ? null
-                : new AbilityActivation(system, spec, new GraphAbilityBody(runner, spec.def(), system.side()));
+        // an ability with a combo graph runs it — whatever its own body is, or with none (doc 57 §11.4)
+        if (spec.def().settings().hasComboGraph()) {
+            body = new ComboAbilityBody(body, spec.def().settings().comboGraph());
+        }
+        return body == null ? null : new AbilityActivation(system, spec, body);
     }
 
     /** Whether there is anything to run at all — {@link AbilityBody#hasEntry}. */
@@ -1070,6 +1076,34 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 hookThrew("input", "heard its input", e);
             }
         }
+    }
+
+    /** A move of its combo graph began — the body's {@code On Combo Move Started} (doc 57 §11.4). */
+    public void comboMoveStarted(String move, String from) {
+        if (!ended) {
+            try {
+                body.onComboMoveStarted(this, move, from);
+            } catch (Exception | LinkageError e) {
+                hookThrew("combo", "heard a combo move begin", e);
+            }
+        }
+    }
+
+    /** And ended — the body's {@code On Combo Move Ended}; told while the run is still whole, its end included. */
+    public void comboMoveEnded(String move, boolean interrupted) {
+        if (isRunnable()) {
+            try {
+                body.onComboMoveEnded(this, move, interrupted);
+            } catch (Exception | LinkageError e) {
+                hookThrew("combo", "heard a combo move end", e);
+            }
+        }
+    }
+
+    /** The combo this run plays, while it plays one — or null: an ability with no combo graph, or one not begun. */
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun combo() {
+        return body instanceof ComboAbilityBody combo ? combo.run() : null;
     }
 
     /**

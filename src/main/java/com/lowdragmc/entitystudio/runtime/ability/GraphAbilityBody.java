@@ -32,6 +32,8 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> commitEntries;
     private final List<NodeModel> respondEntries;
     private final List<NodeModel> canActivateEntries;
+    private final List<NodeModel> comboMoveStartedEntries;
+    private final List<NodeModel> comboMoveEndedEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
 
     /**
@@ -56,6 +58,8 @@ public final class GraphAbilityBody implements AbilityBody {
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
         canActivateEntries = graph.entriesOf(EsAbilityGraphNodes.CanActivateAbility.class);
+        comboMoveStartedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarted.class);
+        comboMoveEndedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveEnded.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom
@@ -180,6 +184,23 @@ public final class GraphAbilityBody implements AbilityBody {
     public void onCommitExecute(AbilityActivation run) {
         if (!commitEntries.isEmpty() && run.isRunnable()) {
             runner.executeNow(run.context(null), commitEntries);
+        }
+    }
+
+    /** Now, from inside the combo going on — as a task's delegate runs inside its broadcast. */
+    @Override
+    public void onComboMoveStarted(AbilityActivation run, String move, String from) {
+        if (!comboMoveStartedEntries.isEmpty() && run.isRunnable()) {
+            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)),
+                    comboMoveStartedEntries);
+        }
+    }
+
+    @Override
+    public void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
+        if (!comboMoveEndedEntries.isEmpty() && run.isRunnable()) {
+            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, "", interrupted)),
+                    comboMoveEndedEntries);
         }
     }
 

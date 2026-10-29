@@ -1,0 +1,78 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** <b>A combo graph on disk</b> — every field back as it was written, and no link left pointing at nothing. */
+class ComboGraphCodecTest {
+
+    @Test
+    void aGraphComesBackAsItWasWritten() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f).setCancelAt(0.4f)
+                .setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
+                .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
+                .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held"))).setFinisher(true)
+                .setPosition(10f, 20f));
+        ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("ns:b"));
+        graph.addLink(new ComboLink(null, a.id()).setInput(GameplayTag.of("es_test.codec.press")));
+        graph.addLink(new ComboLink(a.id(), b.id()).setInput(GameplayTag.of("es_test.codec.press")).setWindow("next")
+                .setRequirements(new GameplayTagRequirements(GameplayTagContainer.ofNames(List.of("es_test.codec.hot")),
+                        GameplayTagContainer.ofNames(List.of("es_test.codec.cold")), null)));
+        graph.setEntryPosition(-5f, 3f);
+
+        ComboGraph back = ComboGraphCodec.read(ComboGraphCodec.write(graph));
+        assertEquals(2, back.moves().size());
+        ComboMove readA = back.move(a.id());
+        assertEquals("A", readA.name());
+        assertEquals("ns:a", readA.montage());
+        assertEquals(1.5f, readA.playRate());
+        assertEquals(0.4f, readA.cancelAt());
+        assertEquals("ns:cd", readA.cooldownEffect());
+        assertEquals(List.of("ns:buff"), readA.startEffects());
+        assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));
+        assertTrue(readA.ownedTags().hasTagExact(GameplayTag.of("es_test.codec.held")));
+        assertTrue(readA.finisher());
+        assertEquals(10f, readA.x());
+        assertEquals(20f, readA.y());
+        assertEquals(2, back.links().size());
+        ComboLink entry = back.links().get(0);
+        assertNull(entry.from());
+        assertEquals(a.id(), entry.to());
+        ComboLink next = back.links().get(1);
+        assertEquals(a.id(), next.from());
+        assertEquals("next", next.window());
+        assertEquals(graph.links().get(1).requirements(), next.requirements());
+        assertEquals(-5f, back.entryX());
+        assertEquals(3f, back.entryY());
+    }
+
+    @Test
+    void aLinkToAMoveTheFileDoesNotHaveIsDropped() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove a = graph.addMove(new ComboMove().setName("A"));
+        CompoundTag written = ComboGraphCodec.write(graph);
+        CompoundTag dangling = new CompoundTag();
+        dangling.putUUID("id", UUID.randomUUID());
+        dangling.putUUID("from", a.id());
+        dangling.putUUID("to", UUID.randomUUID());
+        ListTag links = new ListTag();
+        links.add(dangling);
+        written.put("links", links);
+        assertEquals(0, ComboGraphCodec.read(written).links().size());
+    }
+}

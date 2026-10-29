@@ -199,6 +199,29 @@ public final class NetObjects {
                         from.getUUID("component")).resolve(level);
             }
         });
+        // a value, not an identity: the move a combo is asked to start at (doc 57 §11.4) — by its name, the same on both
+        // sides, so an activation sent to the other side starts where it was asked to
+        register(new Kind() {
+            @Override
+            public String id() {
+                return "combo_start";
+            }
+
+            @Override
+            public boolean handles(Object object) {
+                return object instanceof com.lowdragmc.entitystudio.core.combo.ComboStart;
+            }
+
+            @Override
+            public void write(Object object, CompoundTag into) {
+                into.putString("move", ((com.lowdragmc.entitystudio.core.combo.ComboStart) object).move());
+            }
+
+            @Override
+            public Object read(CompoundTag from, @Nullable Level level) {
+                return new com.lowdragmc.entitystudio.core.combo.ComboStart(from.getString("move"));
+            }
+        });
     }
 
     /** The entity whose tree {@code object} is in, or null for a tree on no entity — which nothing else can find. */

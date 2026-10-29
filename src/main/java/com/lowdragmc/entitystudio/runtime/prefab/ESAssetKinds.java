@@ -85,6 +85,7 @@ public final class ESAssetKinds {
     public static final String STATE_TREE_ID = "state_tree";
     public static final String STATE_TREE_NODE_ID = "state_tree_node";
     public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
+    public static final String COMBO_GRAPH_ID = "combo_graph";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
 
@@ -199,6 +200,14 @@ public final class ESAssetKinds {
     public static final ESAssetKind<GameplayCueNotifyDef> GAMEPLAY_CUE = register(ESAssetKind
             .builder(GAMEPLAY_CUE_ID, GameplayCueNotifyDef.class).clientOnly()
             .file(GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec::read).build());
+    /**
+     * A combo graph (doc 57 §11) — a character's moves and the ways from one to the next, run by the ability that names it.
+     * Wherever its ability runs, so on both sides: a player's client predicts the next move, the server decides it.
+     */
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.combo.ComboGraph> COMBO_GRAPH = register(ESAssetKind
+            .builder(COMBO_GRAPH_ID, com.lowdragmc.entitystudio.core.combo.ComboGraph.class)
+            .file(com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec::read).build());
 
     // ---- loadable, but named by nothing an author picks ----
 

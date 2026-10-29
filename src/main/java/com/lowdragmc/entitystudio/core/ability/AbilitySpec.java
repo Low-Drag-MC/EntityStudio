@@ -114,18 +114,36 @@ public final class AbilitySpec {
         this.dynamicAbilityTriggers = triggers == null ? java.util.List.of() : java.util.List.copyOf(triggers);
     }
 
+    /** See {@link #comboTriggers}. */
+    private java.util.List<AbilityTrigger> comboTriggers = java.util.List.of();
+
+    /**
+     * Ours (doc 57 §11.4): the triggers its ability's combo graph gives it — a gameplay event for every input the graph's
+     * links take — read off the graph as the grant arrives, on each side.
+     */
+    public java.util.List<AbilityTrigger> comboTriggers() {
+        return comboTriggers;
+    }
+
+    public void setComboTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
+        this.comboTriggers = triggers == null ? java.util.List.of() : java.util.List.copyOf(triggers);
+    }
+
     /**
      * Every trigger of this grant — its ability's, then its own ({@link #dynamicAbilityTriggers}): what Unreal registers
-     * both of ({@code RegisterAbilityTriggers}, {@code AbilitySystemComponent_Abilities.cpp:577-578}).
+     * both of ({@code RegisterAbilityTriggers}, {@code AbilitySystemComponent_Abilities.cpp:577-578}) — then its combo
+     * graph's ({@link #comboTriggers}).
      */
     public java.util.List<AbilityTrigger> triggers() {
         java.util.List<AbilityTrigger> own = def.settings().triggers();
-        if (dynamicAbilityTriggers.isEmpty()) {
+        if (dynamicAbilityTriggers.isEmpty() && comboTriggers.isEmpty()) {
             return own;
         }
-        java.util.List<AbilityTrigger> all = new java.util.ArrayList<>(own.size() + dynamicAbilityTriggers.size());
+        java.util.List<AbilityTrigger> all = new java.util.ArrayList<>(
+                own.size() + dynamicAbilityTriggers.size() + comboTriggers.size());
         all.addAll(own);
         all.addAll(dynamicAbilityTriggers);
+        all.addAll(comboTriggers);
         return all;
     }
 
@@ -134,7 +152,7 @@ public final class AbilitySpec {
      * ability's triggers or its own, whether or not a trigger is what started a given run.
      */
     public boolean isTriggered() {
-        return def.settings().hasTriggers() || !dynamicAbilityTriggers.isEmpty();
+        return def.settings().hasTriggers() || !dynamicAbilityTriggers.isEmpty() || !comboTriggers.isEmpty();
     }
 
     // ---- what the grant puts into the effects its ability makes (doc 33 §36.1) ----
