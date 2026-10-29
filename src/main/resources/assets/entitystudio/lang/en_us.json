@@ -2977,6 +2977,8 @@
   "kg.node.es_ability_on_commit_execute.out.next": "The commit went through.",
   "es_ability_combo_move_starting": "Event On Combo Move Starting",
   "kg.node.es_ability_combo_move_starting.tooltip": "Runs as a move of the ability's combo graph is about to start - the move before it has ended and its montage is not playing yet, so how it is played is still the ability's to say: an aim, and Set Combo Move Turn for a move that found something to aim at. Ours: Unreal's ability system has no combo graph.",
+  "es_ability_combo_move_notify": "Event On Combo Move Notify",
+  "kg.node.es_ability_combo_move_notify.tooltip": "Runs as a Montage Notify of the combo move playing fires - Play Montage And Wait's On Notify Begin, for a montage the combo plays: a heal cast at the swipe. Ours: Unreal's ability system has no combo graph.",
   "es_ability_combo_move_started": "Event On Combo Move Started",
   "kg.node.es_ability_combo_move_started.tooltip": "Runs as a move of the ability's combo graph begins - after its montage, its cooldown, its start effects and its tags. What differs by move beside what the move itself says: an aim, a heal. Ours: Unreal's ability system has no combo graph.",
   "es_ability_combo_move_ended": "Event On Combo Move Ended",

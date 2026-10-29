@@ -2963,6 +2963,8 @@
   "es_ability_on_commit_execute": "事件提交执行",
   "kg.node.es_ability_on_commit_execute.tooltip": "完整的“提交技能”成功、冷却和消耗都已应用后运行，即 Unreal 的 Commit Execute。与 Unreal 一样，单独的“提交技能消耗”或“提交技能冷却”之后不会运行。",
   "kg.node.es_ability_on_commit_execute.out.next": "提交已成功。",
+  "es_ability_combo_move_notify": "事件连招招式通知时",
+  "kg.node.es_ability_combo_move_notify.tooltip": "正在播的连招招式蒙太奇上的蒙太奇通知触发时运行——等同「播放蒙太奇并等待」的“通知开始时”，用于连招播的蒙太奇：比如挥刀那一下回血。我们自己的：虚幻的技能系统没有连招图。",
   "es_ability_combo_move_starting": "事件连招招式即将开始时",
   "kg.node.es_ability_combo_move_starting.tooltip": "技能的连招图里一招即将开始时运行——上一招已经结束，这一招的蒙太奇还没播，所以怎么播还由技能决定：瞄准，以及给瞄到东西的招「设置连招招式转向」。我们自己的：虚幻的技能系统没有连招图。",
   "es_ability_combo_move_started": "事件连招招式开始时",

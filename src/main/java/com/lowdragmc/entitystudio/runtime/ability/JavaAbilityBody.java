@@ -138,6 +138,11 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
+        ability.onComboMoveNotify(run, move, notify);
+    }
+
+    @Override
     public void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
         ability.onComboMoveEnded(run, move, interrupted);
     }

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -737,6 +738,15 @@ public final class ComboRun implements AbilityTask {
             public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
                 if (instanceId == id && !switching) {
                     playEnded(interrupted);
+                }
+            }
+
+            /** A Montage Notify of the move's play: the ability's own code hears it — Play Montage And Wait's On Notify Begin. */
+            @Override
+            public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
+                ComboMove playing = move;
+                if (instanceId == id && going && playing != null) {
+                    run.comboMoveNotify(playing.name(), notifyName);
                 }
             }
         };

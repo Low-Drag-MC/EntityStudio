@@ -171,6 +171,10 @@ public interface AbilityBody {
     default void onComboMoveStarted(AbilityActivation run, String move, String from) {
     }
 
+    /** A Montage Notify of the combo move playing fired — see {@link GameplayAbility#onComboMoveNotify}. */
+    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {
+    }
+
     /** And ended — see {@link GameplayAbility#onComboMoveEnded}. */
     default void onComboMoveEnded(AbilityActivation run, String move, boolean interrupted) {
     }

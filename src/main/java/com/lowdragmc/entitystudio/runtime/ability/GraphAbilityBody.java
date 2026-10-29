@@ -34,6 +34,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> canActivateEntries;
     private final List<NodeModel> comboMoveStartingEntries;
     private final List<NodeModel> comboMoveStartedEntries;
+    private final List<NodeModel> comboMoveNotifyEntries;
     private final List<NodeModel> comboMoveEndedEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
 
@@ -61,6 +62,7 @@ public final class GraphAbilityBody implements AbilityBody {
         canActivateEntries = graph.entriesOf(EsAbilityGraphNodes.CanActivateAbility.class);
         comboMoveStartingEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarting.class);
         comboMoveStartedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarted.class);
+        comboMoveNotifyEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveNotify.class);
         comboMoveEndedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveEnded.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
@@ -204,6 +206,14 @@ public final class GraphAbilityBody implements AbilityBody {
         if (!comboMoveStartedEntries.isEmpty() && run.isRunnable()) {
             runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, from, false)),
                     comboMoveStartedEntries);
+        }
+    }
+
+    @Override
+    public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
+        if (!comboMoveNotifyEntries.isEmpty() && run.isRunnable()) {
+            runner.executeNow(run.context(new EsAbilityGraphNodes.ComboMoveCall(move, notify, false)),
+                    comboMoveNotifyEntries);
         }
     }
 

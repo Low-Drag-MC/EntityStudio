@@ -2373,9 +2373,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * <b>Try Activate Combo At</b> — the combo of the first granted ability whose asset tags carry all of
-     * {@code abilityTags} goes to the move named {@code move} now: started there when it is not going, or sent on to it
-     * when it is. What an AI's brain uses: it picks a move, not a key. A player's press is a gameplay event, as ever. A
-     * move its graph has not got, or one on cooldown, is refused before anything starts.
+     * {@code abilityTags} and whose graph has a move named {@code move} goes to it now: started there when it is not going,
+     * or sent on to it when it is. What an AI's brain uses: it picks a move, not a key. A player's press is a gameplay
+     * event, as ever. A move no such graph has, or one on cooldown, is refused before anything starts.
      *
      * <p>Started as a trigger starts its ability — Unreal's {@code TriggerAbilityFromGameplayEvent}, on the side with the
      * network authority to, its gates having their say — with the move on the activation's event ({@link
@@ -2393,14 +2393,17 @@ public class AbilitySystemComponent extends ESComponent
             if (!spec.def().settings().hasComboGraph()) {
                 continue;
             }
+            com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
+                    GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+            com.lowdragmc.entitystudio.core.combo.ComboMove at = graph == null ? null : graph.moveNamed(move);
+            if (at == null) {
+                continue;   // a body may carry several combos — the one whose graph has the move is the one asked
+            }
             com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun going = goingCombo(spec);
             if (going != null) {
                 return going.goTo(move);
             }
-            com.lowdragmc.entitystudio.core.combo.ComboGraph graph =
-                    GameplayAssets.get(ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
-            com.lowdragmc.entitystudio.core.combo.ComboMove at = graph == null ? null : graph.moveNamed(move);
-            if (at == null || com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun.onCooldown(this, at)
+            if (com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun.onCooldown(this, at)
                     || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                 return false;
             }

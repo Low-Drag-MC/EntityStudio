@@ -264,6 +264,31 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Event On Combo Move Notify</b> — ours: a Montage Notify of the combo move playing fired; Play Montage And Wait's
+     * {@code On Notify Begin}, for a montage the combo plays.
+     */
+    @NodeAttribute(name = "es_ability_combo_move_notify", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnComboMoveNotify extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The move's name. */
+        @OutputPort
+        public String move;
+        /** The notify's name. */
+        @OutputPort
+        public String notifyName;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ComboMoveCall call = callOf(ctx);
+            ctx.setOutput("move", call == null ? "" : call.move());
+            // the call carries the notify where a start carries the move it went on from
+            ctx.setOutput("notifyName", call == null ? "" : call.from());
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Event On Combo Move Ended</b> — ours: the move gave way to the next, the combo played out, or the ability ended
      * under it.
      */

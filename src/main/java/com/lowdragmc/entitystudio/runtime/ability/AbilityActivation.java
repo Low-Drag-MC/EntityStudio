@@ -1106,6 +1106,17 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return combo != null && combo.setTurnForThisMove(turn);
     }
 
+    /** A Montage Notify of the combo move playing fired — the body's {@code On Combo Move Notify}. */
+    public void comboMoveNotify(String move, String notify) {
+        if (isRunnable()) {
+            try {
+                body.onComboMoveNotify(this, move, notify);
+            } catch (Exception | LinkageError e) {
+                hookThrew("combo", "heard a combo move's notify", e);
+            }
+        }
+    }
+
     /** A move of its combo graph began — the body's {@code On Combo Move Started} (doc 57 §11.4). */
     public void comboMoveStarted(String move, String from) {
         if (!ended) {

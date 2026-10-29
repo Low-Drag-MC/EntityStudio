@@ -2965,6 +2965,8 @@
   "kg.node.es_ability_on_commit_execute.out.next": "5d463146cd10/dcc2e97f5263",
   "es_ability_combo_move_starting": "e2a71079f303/8db3fddab9f9",
   "kg.node.es_ability_combo_move_starting.tooltip": "cc04910a48fd/b9bb018148ba",
+  "es_ability_combo_move_notify": "045dfd6e5349/e6c360e3bb8f",
+  "kg.node.es_ability_combo_move_notify.tooltip": "7070e23ab7d2/dfbe99087c82",
   "es_ability_combo_move_started": "1267de1d0eb2/6858c07eab24",
   "kg.node.es_ability_combo_move_started.tooltip": "45652d966af6/0c4ca80953e7",
   "es_ability_combo_move_ended": "8f899d2fd045/6effc923431d",

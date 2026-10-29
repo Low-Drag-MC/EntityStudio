@@ -75,7 +75,10 @@ public final class ComboGraphGameTest {
         return NotifyEvent.state(1, from, to - from, 0, ComboWindowNotify.named(name));
     }
 
-    private static final Montage L1 = montage("combo_l1", 1.0f, window("next", 0.4f, 0.9f));
+    /** A Montage Notify the first light stage casts at 0.3 — what the ability's own code hears. */
+    private static final String CAST = "Cast";
+    private static final Montage L1 = montage("combo_l1", 1.0f, window("next", 0.4f, 0.9f),
+            NotifyEvent.instant(2, 0.3f, 2, new com.lowdragmc.entitystudio.runtime.notify.MontageNotify(CAST)));
     private static final Montage L2 = montage("combo_l2", 1.0f, window("next", 0.4f, 0.9f));
     private static final Montage L3 = montage("combo_l3", 1.2f);
     private static final Montage HEAVY_M = montage("combo_heavy", 1.0f);
@@ -196,6 +199,8 @@ public final class ComboGraphGameTest {
         final List<String> said = new ArrayList<>();
         /** "~Move<From" as a move was starting, and "(playing)" when its montage already played then. */
         final List<String> starting = new ArrayList<>();
+        /** "Move:Notify" as a Montage Notify of the move playing fired. */
+        final List<String> notified = new ArrayList<>();
         @Nullable
         String endsAt;
         /** A move whose play this code locks the turning of as it starts. */
@@ -204,6 +209,11 @@ public final class ComboGraphGameTest {
 
         @Override
         public void onActivate(AbilityActivation run) {
+        }
+
+        @Override
+        public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
+            notified.add(move + ":" + notify);
         }
 
         @Override
@@ -553,6 +563,49 @@ public final class ComboGraphGameTest {
                         + heard.starting + " / " + heard.said,
                 heard.starting.equals(List.of("~Light1<", "~Light2<Light1"))
                         && heard.said.equals(List.of("+Light1<", "-Light1", "+Light2<Light1")));
+        helper.succeed();
+    }
+
+    /** ⭐ <b>A Montage Notify of the move playing</b> reaches the ability's own code, with the move — once. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMovesMontageNotifyReachesTheAbilitysCode(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        Heard heard = new Heard();
+        system.grantAbility(moves(heard), 1);
+        press(system, LIGHT);
+        animate(system, 0.2f);
+        assertTrue(helper, "not before it fires: " + heard.notified, heard.notified.isEmpty());
+        animate(system, 0.2f);
+        assertTrue(helper, "⭐ heard as it fired, with the move: " + heard.notified,
+                heard.notified.equals(List.of("Light1:" + CAST)));
+        animate(system, 1.0f);
+        assertTrue(helper, "and only once: " + heard.notified, heard.notified.size() == 1);
+        helper.succeed();
+    }
+
+    /** On by {@code seconds} through the blueprint component's own advance — the one that fires the montages' notifies. */
+    private static void animate(AbilitySystemComponent system, float seconds) {
+        AnimationBlueprintComponent animation = system.owner().getComponent(AnimationBlueprintComponent.class);
+        for (float done = 0f; done < seconds - 1e-4f; done += 0.05f) {
+            animation.advance(0.05f);
+            system.updateTick(0.05f);
+        }
+    }
+
+    /**
+     * ⭐ <b>A body with two combos</b>: Try Activate Combo At goes to the one whose graph has the move — not the first one
+     * it finds that has the tags.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAiStartAtAMoveFindsTheComboWhoseGraphHasIt(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        system.grantAbility(GameplayAbilities.define("estest:combo_other", settings(TREE_GRAPH), Heard::new), 1);
+        system.grantAbility(moves(new Heard()), 1);
+        assertTrue(helper, "⭐ the heavy, from the second combo: " + playing(system),
+                system.tryActivateComboAt(MOVES, "Heavy1") && "Heavy1".equals(playing(system)));
+        assertTrue(helper, "a move neither has is refused", !system.tryActivateComboAt(MOVES, "Nope"));
         helper.succeed();
     }
 

@@ -271,6 +271,16 @@ public interface GameplayAbility {
     }
 
     /**
+     * <b>A Montage Notify of the combo move playing fired</b> — ours: Play Montage And Wait's {@code On Notify Begin}, for a
+     * montage the combo plays (a heal cast at the swipe).
+     *
+     * @param move   the move's name
+     * @param notify the notify's name
+     */
+    default void onComboMoveNotify(AbilityActivation run, String move, String notify) {
+    }
+
+    /**
      * And ended — another move taking over, the combo over, or cut short with the ability.
      *
      * @param interrupted whether the ability was ended or cancelled under it, rather than the combo going on or playing out
