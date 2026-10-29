@@ -7,8 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The snow-parting blade's combo table</b> — every move it has, as data: which clip it plays, which
- * press asks for it, what it needs to have just happened, and what it leaves behind for the next one.
+ * <b>The snow-parting blade's combo graph</b> (doc 57 §11) — every move it has and every way from one to the next, as
+ * data: which clip a move plays, which press asks for it, what the body has to hold for it, and where in the move before
+ * the press has to come.
  *
  * <pre>
  *   move                  input                              plays
@@ -25,49 +26,41 @@ import java.util.List;
  *     still held after anything cut it                  straight back into the loop — no parry without a press
  * </pre>
  *
- * <h2>How a row becomes a move</h2>
+ * <h2>One ability, one graph</h2>
  *
- * <p>The Wither Queen's way ({@link AresMoves}), and the shared pieces of it ({@link ComboGraphs}): each row is
- * one Gameplay Ability, started by the Gameplay Event its press sends; several listen for the same event, and
- * their <b>activation requirements</b> say which of them it is — the second light stage needs
- * {@code next(LIGHT_1)}, which only the first stage's montage holds. So the table has no branches in it: what follows
- * what is which tag a montage holds and which tag an ability asks for.
+ * <p>Every move is a box of one combo graph, run by one ability ({@code SnowSwordExample}, "Moves"); every way on is an
+ * arrow ({@link #WAYS}): pressed while its move's window is open, with what the body holds meeting its requirements, the
+ * combo goes on — at the move's cancel point ({@link Move#committedUntil}), or past it at once. The block and the three
+ * reactions to a blow are abilities of their own.
  *
- * <p>Three rows are told apart only by tags, not by keys:
  * <ul>
- *   <li><b>R</b> asks the four heavy stages and the frost night slash at once. The slash needs
- *       {@link #R1_READY} — held over the charge's wind-up ({@link #R1_FROM_CHARGE}) and for
- *       {@value #COUNTER_SECONDS} s after every parry ({@link #R1_FROM_PARRY}) — and every heavy stage refuses it,
- *       so R is the slash exactly there.</li>
- *   <li><b>The third war art</b> is s3, or s3s while {@link #HOT_BLOOD} is held: one refuses the tag, the other
- *       needs it.</li>
+ *   <li><b>A chain</b> goes on in its stage's {@link #NEXT} window — from the stage's last blow to a moment past its
+ *       cancel point (user's words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"). A press before it is dropped; one
+ *       after it ({@link #AGAIN}) starts the chain over.</li>
+ *   <li><b>Another string</b>, pressed during a move that has no way of its own for that press, goes on from the entry at
+ *       the move's cancel point: the swing is finished, then the other string starts.</li>
+ *   <li><b>A chain's last stage</b> holds its finishing tag while it plays, which the chain's first way from the entry
+ *       refuses: a press then starts nothing until it has played out or been walked out of (user's words, 2026-10-03:
+ *       "应该打完了4后才能再触发（至少也要取消了后摇后）") — the other strings follow it as ever.</li>
+ *   <li><b>R</b> is the frost night slash where {@link #R1_READY} is held — over the charge's wind-up, cutting it at once
+ *       (an immediate way on), and for {@value #COUNTER_SECONDS} s after a parry — and the heavy chain elsewhere.</li>
+ *   <li><b>The third war art</b> is s3, or s3s while {@link #HOT_BLOOD} is held.</li>
  * </ul>
  *
- * <h2>The windows every move carries</h2>
+ * <h2>What cuts a move</h2>
  *
- * <p>On notify tracks of their own — Committed, Chain and Attack — because they overlap and a track holds
- * windows that do not ({@code AresMoves}' rule). A press during a move's committed part <b>waits</b> for it and
- * starts there; the chain window says a press now continues the chain.
+ * <p>The block cuts a left-button or R move at once, and waits for a side-button move or the slash to reach its cancel
+ * point: those montages carry an Interruptible Window over the rest of the move, from the cancel point on, that lets the
+ * block in (doc 57 §4.3) — pressed before it, the block waits for it ({@link #BLOCK_BUFFER_SECONDS}). A move pressed during
+ * a parry's deflection or a knock back's slide waits for it the same way: the reaction's montage lets the moves in once it
+ * is over ({@link #MOVE_BUFFER_SECONDS}).
  *
- * <p>⭐ The committed part of a stage ends at the frame the <b>next stage begins from</b> — measured off the
- * file, as the queen's were: {@code a2}'s first frame is {@code a1}'s pose at 0.817 s (6° at the most over the
- * 26 joints), {@code a3}'s is {@code a2}'s at 0.667 (exact); {@code h2}, {@code h3} and {@code h4} begin from
- * {@code h1} at 0.783, {@code h2} at 0.833 and {@code h3} at 0.600; {@code s3} from {@code s2} at 1.000
- * (exact). Where nothing was drawn to follow — {@code a3} into {@code a4}, {@code s1} into {@code s2},
- * {@code s2} into {@code s3s}, which begin from the idle — the committed part ends where the motion has died
- * down, and the next one cross-fades in.
- *
- * <h2>Who waits for whom</h2>
- *
- * <pre>
- *   state.snow.committed                    every move waits until nothing under it is held
- *     .attack.&lt;move&gt;   .attack.starting     a left-button or R move's — the block cuts it
- *     .firm.skill.&lt;move&gt; .firm.skill.starting a side-button move's, or the slash's — the block waits for it
- *     .firm.parry.swing  .firm.parry.starting a parry's deflection — and for this
- *     .firm.knocked.back .firm.knocked.starting a knock back's slide — and for this
- *     .reaction          .reaction.starting  a block waiting — and let go, until it is up; a move goes after it
- *   state.snow.queued                       a move waiting: every other move is refused (first press wins)
- * </pre>
+ * <p>⭐ A stage's cancel point is the frame the <b>next stage begins from</b> — measured off the file, as the queen's
+ * were: {@code a2}'s first frame is {@code a1}'s pose at 0.817 s (6° at the most over the 26 joints), {@code a3}'s is
+ * {@code a2}'s at 0.667 (exact); {@code h2}, {@code h3} and {@code h4} begin from {@code h1} at 0.783, {@code h2} at
+ * 0.833 and {@code h3} at 0.600; {@code s3} from {@code s2} at 1.000 (exact). Where nothing was drawn to follow —
+ * {@code a3} into {@code a4}, {@code s1} into {@code s2}, {@code s2} into {@code s3s}, which begin from the idle — it is
+ * where the motion has died down, and the next one cross-fades in.
  */
 public final class SnowSwordMoves {
 
@@ -102,71 +95,38 @@ public final class SnowSwordMoves {
 
     // ---- the tags ----
 
-    /** Held by every move while it runs — waiting or playing — and by a parry and a knock back. */
+    /** Held while the moves run — a combo going — and by a parry and a knock back. */
     public static final String ACTING = "state.snow.acting";
-    /** <b>A move is waiting for the committed part of another to end</b> — every other move is refused meanwhile. */
-    public static final String QUEUED = "state.snow.queued";
-    /** Every committed window is under this, so "wait for whatever is committed" is one tag. */
+    /** Every committed window is under this. */
     public static final String COMMITTED = "state.snow.committed";
-    /** A left-button or R move's committed windows — what the block cuts. */
-    public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
-    /** What the block waits for instead of cutting: a skill's committed part, a parry's, a knock back's. */
+    /** What the block waits for instead of cutting: a parry's committed part, a knock back's. */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
-    public static final String SKILL_COMMITTED = FIRM_COMMITTED + ".skill";
     public static final String PARRY_COMMITTED = FIRM_COMMITTED + ".parry";
     /** A parry's committed window: the deflection and the slide back. */
     public static final String PARRY_SWING = PARRY_COMMITTED + ".swing";
     public static final String KNOCKED_COMMITTED = FIRM_COMMITTED + ".knocked";
     /** A knock back's committed window: the slide. */
     public static final String KNOCKED_BACK = KNOCKED_COMMITTED + ".back";
-    /** <b>A block waiting behind something firm</b>. Under {@link #COMMITTED}, so a move pressed meanwhile waits for it too. */
+    /** <b>A block waiting behind something firm</b> — its place in the queue ({@code ComboGraphs.waitBehind}). */
     public static final String REACTION_WAITING = COMMITTED + ".reaction";
 
-    /** Held from the play until the move's own committed window has opened — see {@code AresMoves.startingTag}. */
+    /** Held from the play until the reaction's own committed window has opened — see {@code AresMoves.startingTag}. */
     public static String startingTag(String kindCommitted) {
         return kindCommitted + ".starting";
     }
 
     /**
-     * <b>A light stage is playing, or just played</b> — held from its first frame until its chain window closes, and
-     * refused by the chain's first stage: a press then never starts the chain over. Which press is the next stage is
-     * the narrower window under it, {@link #next}.
-     */
-    public static final String LIGHT_1 = "state.snow.chain.light.1";
-    public static final String LIGHT_2 = "state.snow.chain.light.2";
-    public static final String LIGHT_3 = "state.snow.chain.light.3";
-    public static final List<String> ANY_LIGHT = List.of(LIGHT_1, LIGHT_2, LIGHT_3);
-    public static final String HEAVY_1 = "state.snow.chain.heavy.1";
-    public static final String HEAVY_2 = "state.snow.chain.heavy.2";
-    public static final String HEAVY_3 = "state.snow.chain.heavy.3";
-    public static final List<String> ANY_HEAVY = List.of(HEAVY_1, HEAVY_2, HEAVY_3);
-    public static final String SKILL_1 = "state.snow.chain.skill.1";
-    public static final String SKILL_2 = "state.snow.chain.skill.2";
-    public static final List<String> ANY_SKILL = List.of(SKILL_1, SKILL_2);
-
-    /**
-     * <b>A press now is the next stage</b>: the window under a stage's chain tag that opens at its last blow
-     * ({@link Move#chainOpens}) and closes with it — what the next stage needs. A press before it is dropped: the chain
-     * tag is already held, so the first stage refuses it, and this is not yet, so the next stage does too (user's
-     * words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"; and the first version, which held only this, let a press
-     * early in the second stage start the first again — "只能连击刀第二段就没了").
-     */
-    public static String next(String chainTag) {
-        return chainTag + ".next";
-    }
-    /**
-     * <b>A chain's last stage is running</b> — held by it for as long as it runs, the recovery included, and refused by
-     * the chain's first stage: a press during the finisher does not wait behind it to start the chain over, it is
-     * dropped; the chain starts again once the finisher has played out or been walked out of (user's words,
-     * 2026-10-03: "应该打完了4后才能再触发（至少也要取消了后摇后）").
+     * <b>A chain's last stage is playing</b> — held by its move for as long as it plays, the recovery included, and
+     * refused by the chain's way from the entry: a press during the finisher is dropped; the chain starts again once the
+     * finisher has played out or been walked out of.
      */
     public static final String LIGHT_FINISHING = "state.snow.chain.light.finishing";
     public static final String HEAVY_FINISHING = "state.snow.chain.heavy.finishing";
     public static final String SKILL_FINISHING = "state.snow.chain.skill.finishing";
 
     /**
-     * <b>R is the frost night slash now</b> — the parent of the two windows that make it so, which the slash
-     * needs and every heavy stage refuses (a tag requirement matches what is under it).
+     * <b>R is the frost night slash now</b> — the parent of the two windows that make it so, which the slash's ways need
+     * and the heavy chain's refuse (a tag requirement matches what is under it).
      */
     public static final String R1_READY = "state.snow.r1_ready";
     /** Over the light charge's wind-up ({@code charging}). */
@@ -190,8 +150,8 @@ public final class SnowSwordMoves {
     /** The block's opening: a blow landing now is parried rather than blocked. */
     public static final String PARRY_WINDOW = "state.snow.parry";
 
-    public static final String ATTACK_ABILITY = "ability.snow.attack";
-    public static final String SKILL_ABILITY = "ability.snow.skill";
+    /** The ability that runs the combo graph — every move. */
+    public static final String MOVES_ABILITY = "ability.snow.moves";
     public static final String BLOCK_ABILITY = "ability.snow.block";
     /** The block raised again by the key still held — under the block's tag, so what cuts the one cuts the other. */
     public static final String BLOCK_HELD_ABILITY = BLOCK_ABILITY + ".held";
@@ -199,17 +159,23 @@ public final class SnowSwordMoves {
     public static final String PARRY_ABILITY = "ability.snow.reaction.parry";
     public static final String KNOCKED_ABILITY = "ability.snow.reaction.knocked";
 
+    // ---- the combo windows ----
+
+    /** <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE} past its cancel point. */
+    public static final String NEXT = "next";
+    /** <b>A press now starts the chain over</b>: after {@link #NEXT}, to the end of the stage. */
+    public static final String AGAIN = "again";
+
     // ---- the numbers ----
 
     /**
-     * How long a chain window stays open past the frame the next stage starts from — past it, a press starts a
-     * new chain. The queen's ({@link AresMoves#CHAIN_GRACE}).
+     * How long a chain window stays open past the frame the next stage starts from — past it, a press starts the chain
+     * over. The queen's ({@link AresMoves#CHAIN_GRACE}).
      */
     public static final float CHAIN_GRACE = AresMoves.CHAIN_GRACE;
     /**
      * Where a window over a move's first clip opens when nothing else says — a tick into the clip, so its start is
-     * crossed rather than landed on: the ready window's, and the chain tag's. The {@link #next} window under the chain
-     * tag opens at the move's own last blow instead ({@link Move#chainOpens}).
+     * crossed rather than landed on: the ready window's.
      */
     public static final float CHAIN_OPEN = AresMoves.CHAIN_OPEN;
     /** How much of the block's opening is a parry rather than a block. */
@@ -227,6 +193,13 @@ public final class SnowSwordMoves {
      * second <i>after pressing</i>").
      */
     public static final int BLOCK_HELD_INPUT = 2;
+    /**
+     * How long a block pressed during a side-button move waits for the move's cancel point to let it in — past the
+     * longest of them, the special's 1.6 s.
+     */
+    public static final float BLOCK_BUFFER_SECONDS = 2f;
+    /** How long a move pressed during a parry's deflection or a knock back's slide waits for it — past the slide's 0.6 s. */
+    public static final float MOVE_BUFFER_SECONDS = 1f;
 
     /** What a blow is worth, by what kind of move struck it. */
     public static final float LIGHT_DAMAGE = 3f;
@@ -263,22 +236,9 @@ public final class SnowSwordMoves {
 
     public enum Kind {
         /** A left-button or R move: the block cuts it. */
-        ATTACK(ATTACK_ABILITY, ATTACK_COMMITTED),
-        /** A side-button move, or the slash: the block waits for it. */
-        SKILL(SKILL_ABILITY, SKILL_COMMITTED);
-
-        final String abilityTag;
-        final String committedTag;
-
-        Kind(String abilityTag, String committedTag) {
-            this.abilityTag = abilityTag;
-            this.committedTag = committedTag;
-        }
-
-        /** What a move of this kind holds between its play and its window. */
-        public String startingTag() {
-            return SnowSwordMoves.startingTag(committedTag);
-        }
+        ATTACK,
+        /** A side-button move, or the slash: the block waits for its cancel point. */
+        SKILL
     }
 
     /** <b>One stretch of the montage in which the blade swings</b> — an Attack Window over it. Seconds into the montage. */
@@ -302,36 +262,30 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * One row.
+     * One move — a box of the graph.
      *
-     * @param name           the asset suffix — {@code "Light1"} is {@code <prefix>Light1}
+     * @param name           the move's name in the graph, and the asset suffix — {@code "Light1"} is {@code <prefix>Light1}
      * @param clips          the animations, by their names in the file, one after another — two for the charge
      * @param ends           where each of them stops playing, clip seconds: where the pose is back in the stance
      *                       the clip ends on (within 0.15 of a block over the body) — the rest of every clip is
      *                       the idle held
      * @param kind           left button or R, or the side button
-     * @param event          the event that asks for it
-     * @param committedUntil montage seconds: the end of the part nothing may cut into, which is also where a move
-     *                       queued behind it starts
-     * @param chainTag       what it holds for its chain, or null: from its first frame to {@code committedUntil + }
-     *                       {@link #CHAIN_GRACE}, and {@link #next} of it from {@link #chainOpens} to the same
+     * @param event          the press that starts it from the entry
+     * @param committedUntil montage seconds: its cancel point — the end of the part nothing that follows may cut into,
+     *                       where a press made before it goes on
+     * @param chained        whether a press of its own continues a chain: it has the {@link #NEXT} and {@link #AGAIN}
+     *                       windows
      * @param readyWindow    a {@link #R1_READY} window it holds over its first clip, or null
-     * @param requires       tags it cannot start without
-     * @param refuses        tags it will not start under, beyond {@link #QUEUED} and its own committed window
-     * @param cuts           abilities it cancels as it starts — Unreal's {@code CancelAbilitiesWithTag}
-     * @param restarts       whether pressing it again after its committed part starts it over
      * @param blendIn        how fast it takes the body over
      * @param damage         what one of its blows is worth
      * @param blows          where the blade swings, montage seconds
-     * @param heats          whether it leaves {@link #HOT_BLOOD} on the body as it plays
+     * @param heats          whether it leaves {@link #HOT_BLOOD} on the body as it starts
      * @param contacts       where its blows meet what is in front of it, in order — empty when none was measured
-     * @param finishing      a tag it holds as it runs, which its chain's first stage refuses — a press then starts
-     *                       nothing — or null
+     * @param finishing      a tag it holds as it plays, which its chain's way from the entry refuses — or null
      */
     public record Move(String name, List<String> clips, List<Float> ends, Kind kind, String event, float committedUntil,
-                       @Nullable String chainTag, @Nullable String readyWindow, List<String> requires,
-                       List<String> refuses, List<String> cuts, boolean restarts, float blendIn, float damage,
-                       List<Blow> blows, boolean heats, List<Contact> contacts, @Nullable String finishing) {
+                       boolean chained, @Nullable String readyWindow, float blendIn, float damage, List<Blow> blows,
+                       boolean heats, List<Contact> contacts, @Nullable String finishing) {
 
         /** The same move, its blade swinging over each {@code from, to} pair. */
         public Move striking(float... fromTo) {
@@ -339,8 +293,8 @@ public final class SnowSwordMoves {
             for (int i = 0; i + 1 < fromTo.length; i += 2) {
                 windows.add(new Blow(fromTo[i], fromTo[i + 1]));
             }
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, List.copyOf(windows), heats, contacts, finishing);
+            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage,
+                    List.copyOf(windows), heats, contacts, finishing);
         }
 
         /** The same move, followed in its montage by {@code clip} played up to {@code end}. */
@@ -349,40 +303,31 @@ public final class SnowSwordMoves {
             all.add(clip);
             List<Float> stops = new ArrayList<>(ends);
             stops.add(end);
-            return new Move(name, List.copyOf(all), List.copyOf(stops), kind, event, committedUntil, chainTag,
-                    readyWindow, requires, refuses, cuts, restarts, blendIn, damage, blows, heats, contacts, finishing);
+            return new Move(name, List.copyOf(all), List.copyOf(stops), kind, event, committedUntil, chained,
+                    readyWindow, blendIn, damage, blows, heats, contacts, finishing);
         }
 
         /** The same move, holding {@code window} over its first clip. */
         public Move readying(String window) {
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, window, requires, refuses, cuts,
-                    restarts, blendIn, damage, blows, heats, contacts, finishing);
+            return new Move(name, clips, ends, kind, event, committedUntil, chained, window, blendIn, damage, blows,
+                    heats, contacts, finishing);
         }
 
-        /** The same move, cancelling what is under {@code abilityTags} as it starts. */
-        public Move cutting(String... abilityTags) {
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    List.of(abilityTags), restarts, blendIn, damage, blows, heats, contacts, finishing);
-        }
-
-        /** The same move, leaving {@link #HOT_BLOOD} as it plays. */
+        /** The same move, leaving {@link #HOT_BLOOD} as it starts. */
         public Move heating() {
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, blows, true, contacts, finishing);
+            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
+                    true, contacts, finishing);
         }
 
-        /**
-         * The same move, a chain's last stage: holding {@code tag} as long as it runs, which the chain's first stage
-         * refuses — see {@link #LIGHT_FINISHING}.
-         */
+        /** The same move, a chain's last stage: holding {@code tag} as long as it plays — see {@link #LIGHT_FINISHING}. */
         public Move finishing(String tag) {
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, blows, heats, contacts, tag);
+            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
+                    heats, contacts, tag);
         }
 
         /**
-         * <b>Where its chain window opens</b>, montage seconds: at its last blow — the next press counts only once the
-         * blade is landing, not from the stage's first frame (user's words, 2026-10-03: "连击的区间有点太快了，现在似乎是
+         * <b>Where its {@link #NEXT} window opens</b>, montage seconds: at its last blow — the next press counts only once
+         * the blade is landing, not from the stage's first frame (user's words, 2026-10-03: "连击的区间有点太快了，现在似乎是
          * 一开始就连击，我觉的是造成伤害的附近的区域"). A press before it is dropped. {@link #CHAIN_OPEN} for a move with no
          * blows.
          */
@@ -396,8 +341,8 @@ public final class SnowSwordMoves {
             for (int i = 0; i + 1 < atReach.length; i += 2) {
                 measured.add(new Contact(atReach[i], atReach[i + 1]));
             }
-            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, blows, heats, List.copyOf(measured), finishing);
+            return new Move(name, clips, ends, kind, event, committedUntil, chained, readyWindow, blendIn, damage, blows,
+                    heats, List.copyOf(measured), finishing);
         }
 
         /**
@@ -441,15 +386,6 @@ public final class SnowSwordMoves {
             return end;
         }
 
-        /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
-        public String committedTag() {
-            return kind.committedTag + "." + name.toLowerCase(java.util.Locale.ROOT);
-        }
-
-        public String abilityTag() {
-            return kind.abilityTag + "." + name.toLowerCase(java.util.Locale.ROOT);
-        }
-
         /** The montage's length: every clip up to where it stops. */
         public float length() {
             float total = 0f;
@@ -461,17 +397,16 @@ public final class SnowSwordMoves {
     }
 
     private static Move move(String name, String clip, float end, Kind kind, String event, float committedUntil,
-                             @Nullable String chainTag, List<String> requires, List<String> refuses, boolean restarts,
-                             float blendIn, float damage) {
-        return new Move(name, List.of(clip(clip)), List.of(end), kind, event, committedUntil, chainTag, null,
-                requires, refuses, List.of(), restarts, blendIn, damage, List.of(), false, List.of(), null);
+                             boolean chained, float blendIn, float damage) {
+        return new Move(name, List.of(clip(clip)), List.of(end), kind, event, committedUntil, chained, null, blendIn,
+                damage, List.of(), false, List.of(), null);
     }
 
     /** How long the charge's wind-up is: its whole clip, whose last frame is the charge's first. */
     public static final float CHARGING_LENGTH = 0.9667f;
 
     /**
-     * <b>The table.</b> Every time is seconds into the move's own montage, measured off the file
+     * <b>The moves.</b> Every time is seconds into the move's own montage, measured off the file
      * ({@code .claude-tmp/ss}): the blade windows are where the blade's tip or middle moves faster than 30 blocks a
      * second in the rig's own space, two hundredths either side, gaps under a tenth closed, slivers dropped — and, for
      * the two moves whose strike is not a swing, where it travels: h3 is a thrust carried 2.3 blocks by the body, and
@@ -480,22 +415,18 @@ public final class SnowSwordMoves {
      * flourished and brought back to the guard — and then hold the idle.
      */
     public static final List<Move> MOVES = List.of(
-            // ---- the light chain: every tap asks all four; a tap during the fourth starts nothing ----
-            move("Light1", "a1", 3.50f, Kind.ATTACK, LIGHT, 0.817f, LIGHT_1, List.of(),
-                    concat(ANY_LIGHT, List.of(LIGHT_FINISHING)), true, MOVE_BLEND_IN, LIGHT_DAMAGE)
+            // ---- the light chain ----
+            move("Light1", "a1", 3.50f, Kind.ATTACK, LIGHT, 0.817f, true, MOVE_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.26f, 0.44f)
                     .reaching(0.350f, 1.62f),
-            move("Light2", "a2", 3.83f, Kind.ATTACK, LIGHT, 0.667f, LIGHT_2, List.of(next(LIGHT_1)), List.of(), false,
-                    CHAIN_BLEND_IN, LIGHT_DAMAGE)
+            move("Light2", "a2", 3.83f, Kind.ATTACK, LIGHT, 0.667f, true, CHAIN_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.31f, 0.44f)
                     .reaching(0.417f, 1.20f),
-            // nothing of a4 follows a3: its committed part ends after its last blow, and a4 cross-fades in
-            move("Light3", "a3", 4.00f, Kind.ATTACK, LIGHT, 1.33f, LIGHT_3, List.of(next(LIGHT_2)), List.of(), false,
-                    CHAIN_BLEND_IN, LIGHT_DAMAGE)
+            // nothing of a4 follows a3: its cancel point is after its last blow, and a4 cross-fades in
+            move("Light3", "a3", 4.00f, Kind.ATTACK, LIGHT, 1.33f, true, CHAIN_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.38f, 0.50f, 0.66f, 0.80f, 1.18f, 1.27f)
                     .reaching(0.433f, 1.60f, 0.750f, 1.52f, 1.200f, 1.48f),
-            move("Light4", "a4", 3.83f, Kind.ATTACK, LIGHT, 2.03f, null, List.of(next(LIGHT_3)), List.of(), false,
-                    CROSS_BLEND_IN, LIGHT_DAMAGE)
+            move("Light4", "a4", 3.83f, Kind.ATTACK, LIGHT, 2.03f, false, CROSS_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.02f, 0.37f, 0.66f, 0.79f, 1.68f, 1.77f)
                     // the third swings behind the body: no contact
                     .reaching(0.233f, 1.46f, 0.733f, 0.95f)
@@ -503,8 +434,8 @@ public final class SnowSwordMoves {
 
             // ---- the light charge: the left button held. The wind-up and the charge in one montage, the one's last
             // frame being the other's first — and R during the wind-up is the slash, which cuts it ----
-            move("Charge", "charging", CHARGING_LENGTH, Kind.ATTACK, CHARGE, CHARGING_LENGTH + 1.17f, null, List.of(),
-                    List.of(), true, MOVE_BLEND_IN, LIGHT_DAMAGE)
+            move("Charge", "charging", CHARGING_LENGTH, Kind.ATTACK, CHARGE, CHARGING_LENGTH + 1.17f, false,
+                    MOVE_BLEND_IN, LIGHT_DAMAGE)
                     .then(clip("charge"), 4.75f)
                     .readying(R1_FROM_CHARGE)
                     .striking(0.06f, 0.14f, 0.34f, 0.47f,
@@ -516,58 +447,43 @@ public final class SnowSwordMoves {
                     .reaching(0.400f, 1.80f, CHARGING_LENGTH + 0.217f, 1.48f, CHARGING_LENGTH + 0.467f, 1.67f,
                             CHARGING_LENGTH + 1.067f, 1.57f),
 
-            // ---- R: the heavy chain — unless the slash is ready, which every stage refuses ----
-            move("Heavy1", "h1", 4.77f, Kind.ATTACK, HEAVY, 0.783f, HEAVY_1, List.of(),
-                    concat(ANY_HEAVY, List.of(R1_READY, HEAVY_FINISHING)), true, MOVE_BLEND_IN, HEAVY_DAMAGE)
+            // ---- R: the heavy chain — unless the slash is ready ----
+            move("Heavy1", "h1", 4.77f, Kind.ATTACK, HEAVY, 0.783f, true, MOVE_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.39f, 0.52f)
                     .reaching(0.483f, 1.33f),
-            move("Heavy2", "h2", 4.95f, Kind.ATTACK, HEAVY, 0.833f, HEAVY_2, List.of(next(HEAVY_1)), List.of(R1_READY),
-                    false,
-                    CHAIN_BLEND_IN, HEAVY_DAMAGE)
+            move("Heavy2", "h2", 4.95f, Kind.ATTACK, HEAVY, 0.833f, true, CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.05f, 0.30f, 0.53f, 0.65f)
                     .reaching(0.250f, 1.45f, 0.617f, 1.30f),
-            move("Heavy3", "h3", 4.80f, Kind.ATTACK, HEAVY, 0.600f, HEAVY_3, List.of(next(HEAVY_2)), List.of(R1_READY),
-                    false,
-                    CHAIN_BLEND_IN, HEAVY_DAMAGE)
+            move("Heavy3", "h3", 4.80f, Kind.ATTACK, HEAVY, 0.600f, true, CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.15f, 0.45f)
                     .reaching(0.433f, 1.49f),
-            move("Heavy4", "h4", 4.27f, Kind.ATTACK, HEAVY, 0.63f, null, List.of(next(HEAVY_3)), List.of(R1_READY), false,
-                    CHAIN_BLEND_IN, HEAVY_DAMAGE)
+            move("Heavy4", "h4", 4.27f, Kind.ATTACK, HEAVY, 0.63f, false, CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.46f, 0.55f)
                     .reaching(0.550f, 1.22f)
                     .finishing(HEAVY_FINISHING),
-            // the frost night slash: firm, as a skill is; it cuts the charge it was asked for out of, and waits for a
-            // parry's deflection like any move
-            move("FrostNight", "r1", 5.67f, Kind.SKILL, HEAVY, 0.97f, null, List.of(R1_READY), List.of(), true,
-                    MOVE_BLEND_IN, SLASH_DAMAGE)
-                    .cutting(ATTACK_ABILITY + ".charge")
+            // the frost night slash: firm, as a skill is
+            move("FrostNight", "r1", 5.67f, Kind.SKILL, HEAVY, 0.97f, false, MOVE_BLEND_IN, SLASH_DAMAGE)
                     .striking(0.69f, 0.89f)
                     .reaching(0.800f, 1.70f),
 
             // ---- the back side button: the war arts, and the special ----
-            move("Skill1", "s1", 4.38f, Kind.SKILL, SKILL, 0.92f, SKILL_1, List.of(),
-                    concat(ANY_SKILL, List.of(SKILL_FINISHING)), true, MOVE_BLEND_IN, SKILL_DAMAGE)
+            move("Skill1", "s1", 4.38f, Kind.SKILL, SKILL, 0.92f, true, MOVE_BLEND_IN, SKILL_DAMAGE)
                     .striking(0.45f, 0.80f)
                     .reaching(0.717f, 1.37f),
             // s2 begins from the idle, not from s1: a cross-fade
-            move("Skill2", "s2", 5.77f, Kind.SKILL, SKILL, 1.00f, SKILL_2, List.of(next(SKILL_1)), List.of(), false,
-                    CROSS_BLEND_IN, SKILL_DAMAGE)
+            move("Skill2", "s2", 5.77f, Kind.SKILL, SKILL, 1.00f, true, CROSS_BLEND_IN, SKILL_DAMAGE)
                     .striking(0.31f, 0.59f, 0.68f, 0.80f)
                     .reaching(0.333f, 1.27f, 0.750f, 1.34f),
-            move("Skill3", "s3", 5.25f, Kind.SKILL, SKILL, 0.80f, null, List.of(next(SKILL_2)), List.of(HOT_BLOOD), false,
-                    CHAIN_BLEND_IN, SKILL_DAMAGE)
+            move("Skill3", "s3", 5.25f, Kind.SKILL, SKILL, 0.80f, false, CHAIN_BLEND_IN, SKILL_DAMAGE)
                     .striking(0.23f, 0.39f, 0.49f, 0.77f)
                     .reaching(0.350f, 1.48f, 0.667f, 1.45f)
                     .finishing(SKILL_FINISHING),
             // and while hot-blooded, the forked third: from the idle as well, so a cross-fade out of s2 at 1.000
-            move("Skill3S", "s3s", 6.25f, Kind.SKILL, SKILL, 0.93f, null, List.of(next(SKILL_2), HOT_BLOOD), List.of(),
-                    false,
-                    CROSS_BLEND_IN, HOT_SKILL_DAMAGE)
+            move("Skill3S", "s3s", 6.25f, Kind.SKILL, SKILL, 0.93f, false, CROSS_BLEND_IN, HOT_SKILL_DAMAGE)
                     .striking(0.06f, 0.60f, 0.79f, 0.87f)
                     .reaching(0.333f, 1.53f, 0.883f, 1.37f)
                     .finishing(SKILL_FINISHING),
-            move("Special", "x1", 5.53f, Kind.SKILL, SPECIAL, 1.60f, null, List.of(), List.of(), true,
-                    MOVE_BLEND_IN, SPECIAL_DAMAGE)
+            move("Special", "x1", 5.53f, Kind.SKILL, SPECIAL, 1.60f, false, MOVE_BLEND_IN, SPECIAL_DAMAGE)
                     // ⚠️ the second window runs to 1.30, past where its travel slows (1.22): the blade comes round in
                     // front of the body 1.20 to 1.30, in the rig's own space, which a speed measured over a frame of
                     // keys that step does not show (2026-10-03, ss_contact.py)
@@ -577,16 +493,107 @@ public final class SnowSwordMoves {
                     .reaching(1.250f, 0.92f)
                     .heating());
 
-    private static List<String> concat(List<String> a, List<String> b) {
-        List<String> out = new ArrayList<>(a);
-        out.addAll(b);
-        return List.copyOf(out);
+    /** The move called {@code name}. */
+    public static Move move(String name) {
+        for (Move move : MOVES) {
+            if (move.name().equals(name)) {
+                return move;
+            }
+        }
+        throw new IllegalArgumentException("no snow sword move called " + name);
     }
+
+    // ---- the ways on ----
+
+    /**
+     * <b>One way on</b> — an arrow of the graph.
+     *
+     * @param from      the move it leaves, or null for the entry
+     * @param input     the press that takes it
+     * @param to        the move it goes on to
+     * @param window    the combo window of {@code from}'s montage the press has to come in, or empty for the whole move
+     * @param requires  tags the body has to hold
+     * @param ignores   tags the body may not hold
+     * @param immediate whether it cuts {@code from} at once rather than waiting for its cancel point
+     */
+    public record Way(@Nullable String from, String input, String to, String window, List<String> requires,
+                      List<String> ignores, boolean immediate) {
+
+        Way in(String window) {
+            return new Way(from, input, to, window, requires, ignores, immediate);
+        }
+
+        Way requiring(String tag) {
+            return new Way(from, input, to, window, plus(requires, tag), ignores, immediate);
+        }
+
+        Way ignoring(String tag) {
+            return new Way(from, input, to, window, requires, plus(ignores, tag), immediate);
+        }
+
+        Way immediately() {
+            return new Way(from, input, to, window, requires, ignores, true);
+        }
+
+        private static List<String> plus(List<String> tags, String tag) {
+            List<String> out = new ArrayList<>(tags);
+            out.add(tag);
+            return List.copyOf(out);
+        }
+    }
+
+    private static Way entry(String input, String to) {
+        return new Way(null, input, to, "", List.of(), List.of(), false);
+    }
+
+    private static Way way(String from, String input, String to) {
+        return new Way(from, input, to, "", List.of(), List.of(), false);
+    }
+
+    /**
+     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A move with no way of its
+     * own for a press goes on from the entry's at its cancel point; one with ways of its own for it goes on by them alone.
+     */
+    public static final List<Way> WAYS = List.of(
+            // ---- the entry: what a press starts with nothing playing — or, at its cancel point, out of a move with no
+            // way of its own for the press ----
+            entry(LIGHT, "Light1").ignoring(LIGHT_FINISHING),
+            entry(CHARGE, "Charge"),
+            entry(HEAVY, "FrostNight").requiring(R1_READY),
+            entry(HEAVY, "Heavy1").ignoring(HEAVY_FINISHING),
+            entry(SKILL, "Skill1").ignoring(SKILL_FINISHING),
+            entry(SPECIAL, "Special"),
+
+            // ---- the light chain: each stage in its next window, the chain over after it ----
+            way("Light1", LIGHT, "Light2").in(NEXT), way("Light1", LIGHT, "Light1").in(AGAIN),
+            way("Light2", LIGHT, "Light3").in(NEXT), way("Light2", LIGHT, "Light1").in(AGAIN),
+            way("Light3", LIGHT, "Light4").in(NEXT), way("Light3", LIGHT, "Light1").in(AGAIN),
+
+            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point
+            way("Charge", HEAVY, "FrostNight").requiring(R1_READY).immediately(),
+            way("Charge", HEAVY, "Heavy1").ignoring(R1_READY),
+
+            // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage ----
+            way("Heavy1", HEAVY, "FrostNight").requiring(R1_READY),
+            way("Heavy1", HEAVY, "Heavy2").in(NEXT).ignoring(R1_READY),
+            way("Heavy1", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
+            way("Heavy2", HEAVY, "FrostNight").requiring(R1_READY),
+            way("Heavy2", HEAVY, "Heavy3").in(NEXT).ignoring(R1_READY),
+            way("Heavy2", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
+            way("Heavy3", HEAVY, "FrostNight").requiring(R1_READY),
+            way("Heavy3", HEAVY, "Heavy4").in(NEXT).ignoring(R1_READY),
+            way("Heavy3", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
+
+            // ---- the war arts: the third forks on hot blood ----
+            way("Skill1", SKILL, "Skill2").in(NEXT), way("Skill1", SKILL, "Skill1").in(AGAIN),
+            way("Skill2", SKILL, "Skill3S").in(NEXT).requiring(HOT_BLOOD),
+            way("Skill2", SKILL, "Skill3").in(NEXT).ignoring(HOT_BLOOD),
+            way("Skill2", SKILL, "Skill1").in(AGAIN));
 
     // ---- aiming: what a move bends its travel toward (Motion Warping) ----
 
     /**
-     * The warp target a thing a move locks onto is set as, as the move plays ({@code ComboGraphs.aim}): followed, and
+     * The warp target a thing a move locks onto is set as, as the move starts ({@code ComboGraphs.aim}): followed, and
      * carried to, stopped short of it ({@link Move#stopShort}).
      */
     public static final String AIM_TARGET = "Target";
@@ -605,9 +612,9 @@ public final class SnowSwordMoves {
     public static final String AIM_WAY = "Way";
     /**
      * How far from <b>where a move would land</b> a target is looked for, blocks — its own travel to its first blow's
-     * contact ({@link Move#landsBy}), laid along the movement key or the body's facing. A light swing that barely steps looks in front of the body; the
-     * side button's war art, flying six blocks, looks six blocks out (user's words, 2026-10-03: "以本来要飞到的目的地为原点
-     * 附近范围内的做root wraping").
+     * contact ({@link Move#landsBy}), laid along the movement key or the body's facing. A light swing that barely steps
+     * looks in front of the body; the side button's war art, flying six blocks, looks six blocks out (user's words,
+     * 2026-10-03: "以本来要飞到的目的地为原点附近范围内的做root wraping").
      */
     public static final float AIM_RADIUS = 3.5f;
     /**
@@ -628,7 +635,7 @@ public final class SnowSwordMoves {
      * How fast an aimed move turns the body to its target, degrees a second — the warp window's
      * {@code ConstantRate} (Unreal's {@code EMotionWarpRotationMethod}): round in a quarter of a second at the most, then
      * held on it, a target that moves included, to its last blow's contact ({@link Move#lastContact}); after that the
-     * play's lock keeps the facing where it is ({@code ComboGraphs.aimedTurn}).
+     * play's lock keeps the facing where it is (Set Combo Move Turn).
      */
     public static final float AIM_TURN_RATE = 720f;
     /** How much of a movement key counts as a direction asked for. */
@@ -682,59 +689,33 @@ public final class SnowSwordMoves {
         row.accept(PARRIED_EVENT, "A blow in the block's opening: a parry; its magnitude is which, 0 or 1");
         row.accept(KNOCKED_EVENT, "A heavy blow on the raised block: thrown back");
 
-        row.accept(ACTING, "A move, a parry or a knock back is running, waiting or playing");
-        row.accept(QUEUED, "A move waits its turn; every other move is refused while it does");
-        row.accept(COMMITTED, "Something is in the part nothing may cut into; moves wait for all of it");
-        row.accept(ATTACK_COMMITTED, "A left-button or R move's committed part: the block cuts it");
-        row.accept(FIRM_COMMITTED, "What the block waits for instead of cutting: a skill, a parry, a knock back");
-        row.accept(SKILL_COMMITTED, "A side-button move's committed part, or the slash's");
+        row.accept(ACTING, "The moves, a parry or a knock back are running");
+        row.accept(COMMITTED, "Something is in the part nothing may cut into");
+        row.accept(FIRM_COMMITTED, "What the block waits for instead of cutting: a parry, a knock back");
         row.accept(PARRY_COMMITTED, "A parry's deflection, or its start");
         row.accept(PARRY_SWING, "A parry's committed window: the deflection and the slide back");
         row.accept(KNOCKED_COMMITTED, "A knock back's slide, or its start");
         row.accept(KNOCKED_BACK, "A knock back's committed window: the slide");
-        row.accept(REACTION_WAITING, "The block waits behind something firm; a move goes after it");
+        row.accept(REACTION_WAITING, "The block waits behind a parry or a knock back");
         row.accept(startingTag(REACTION_WAITING), "The block has been let go and its montage is not playing yet");
-        row.accept(Kind.ATTACK.startingTag(), "An attack is played and its committed window has not opened yet");
-        row.accept(Kind.SKILL.startingTag(), "A skill is played and its committed window has not opened yet");
         row.accept(startingTag(PARRY_COMMITTED), "A parry is played and its committed window has not opened yet");
         row.accept(startingTag(KNOCKED_COMMITTED), "A knock back is played and its committed window has not opened yet");
-        row.accept(LIGHT_1, "The first light stage is playing or just played: a tap starts no new chain");
-        row.accept(LIGHT_2, "The second light stage is playing or just played: a tap starts no new chain");
-        row.accept(LIGHT_3, "The third light stage is playing or just played: a tap starts no new chain");
-        row.accept(HEAVY_1, "The first heavy stage is playing or just played: R starts no new chain");
-        row.accept(HEAVY_2, "The second heavy stage is playing or just played: R starts no new chain");
-        row.accept(HEAVY_3, "The third heavy stage is playing or just played: R starts no new chain");
-        row.accept(SKILL_1, "The first war art is playing or just played: a tap starts no new chain");
-        row.accept(SKILL_2, "The second war art is playing or just played: a tap starts no new chain");
-        row.accept(next(LIGHT_1), "The first light stage's last blade has landed: a tap now is the second");
-        row.accept(next(LIGHT_2), "The second light stage's last blade has landed: a tap now is the third");
-        row.accept(next(LIGHT_3), "The third light stage's last blade has landed: a tap now is the fourth");
-        row.accept(next(HEAVY_1), "The first heavy stage's last blade has landed: R now is the second");
-        row.accept(next(HEAVY_2), "The second heavy stage's last blade has landed: R now is the third");
-        row.accept(next(HEAVY_3), "The third heavy stage's last blade has landed: R now is the fourth");
-        row.accept(next(SKILL_1), "The first war art's last blade has landed: a tap now is the second");
-        row.accept(next(SKILL_2), "The second war art's last blade has landed: a tap now is the third, s3 or s3s");
-        row.accept(LIGHT_FINISHING, "The fourth light stage is running: a tap starts no new chain until it is done");
-        row.accept(HEAVY_FINISHING, "The fourth heavy stage is running: R starts no new chain until it is done");
-        row.accept(SKILL_FINISHING, "The third war art is running: a tap starts no new chain until it is done");
+        row.accept(LIGHT_FINISHING, "The fourth light stage is playing: a tap starts no new chain until it is done");
+        row.accept(HEAVY_FINISHING, "The fourth heavy stage is playing: R starts no new chain until it is done");
+        row.accept(SKILL_FINISHING, "The third war art is playing: a tap starts no new chain until it is done");
         row.accept(R1_READY, "R is the frost night slash now, not a heavy stage");
-        row.accept(R1_FROM_CHARGE, "The light charge's wind-up: R now is the slash");
+        row.accept(R1_FROM_CHARGE, "The light charge's wind-up: R now is the slash, cutting it");
         row.accept(R1_FROM_PARRY, "Just after a parry: R now is the slash");
         row.accept(HOT_BLOOD, "Hot blood (热血难凉), left by the special: the third war art is s3s");
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY_WINDOW, "The block's opening: a blow landing now is parried");
 
-        row.accept(ATTACK_ABILITY, "Every left-button and R move");
-        row.accept(SKILL_ABILITY, "Every side-button move, and the slash");
+        row.accept(MOVES_ABILITY, "The moves: the combo graph's ability");
         row.accept(BLOCK_ABILITY, "The block");
         row.accept(BLOCK_HELD_ABILITY, "The block raised again by the key still held: straight into the loop, no parry");
         row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
         row.accept(PARRY_ABILITY, "A parry");
         row.accept(KNOCKED_ABILITY, "A knock back");
-        for (Move move : MOVES) {
-            row.accept(move.committedTag(), move.name() + " (" + String.join(" + ", move.clips()) + ") is committed");
-            row.accept(move.abilityTag(), move.name() + " (" + String.join(" + ", move.clips()) + ")");
-        }
         return rows;
     }
 

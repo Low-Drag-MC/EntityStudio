@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -12,6 +11,10 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
@@ -93,7 +96,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -137,12 +139,10 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FAC
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.GROUNDED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.VERTICAL_SPEED;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.QUEUED_VAR;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.STARTING_VAR;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.applyToSelf;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.endAbility;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.flags;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.hasTag;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.knockBack;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.letGo;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.looseTag;
@@ -155,7 +155,6 @@ import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sequence
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.setFlag;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sound;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.tagWindow;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.waitBehind;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.write;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.writeAbility;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
@@ -168,8 +167,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>The snow-parting blade (斩雪刀法), worn by a player</b> — {@code snow_sword.glb} built into a prefab whose every
- * attack, war art, special and block is a Gameplay Ability playing its montage through {@code Play Montage And Wait},
- * and whose combo table is the abilities' own tags ({@link SnowSwordMoves}). The Wither Queen's construction
+ * attack, war art and special is a move of one combo graph ({@link SnowSwordMoves}, doc 57 §11), run by one Gameplay
+ * Ability, and whose block and reactions to a blow are abilities of their own. The Wither Queen's construction
  * ({@link AresWitherQueenExample}), out of the same pieces ({@link ComboGraphs}).
  *
  * <pre>
@@ -177,8 +176,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *               Idle ⇄ Walk (four directions → Stride Warping → Leg IK) ⇄ Run;  any of them → Jump → Fall → Land
  * Montage     one per move — the charge two clips, its wind-up and its release; the block (start → loop, end;
  *             a hit back into the loop); the two parries; the knock back
- * Ability     one per move, started by the event its press sends; the block by its input id; three reactions
- *             the server starts on a blow: the block's hit, a parry, a knock back
+ * Combo       the moves and the ways on ({@link #comboGraph})
+ * Ability     the moves — the combo graph's, started by the events the presses send, aiming each move as it starts
+ *             ({@link #movesGraph}); the block by its input id; three reactions the server starts on a blow: the
+ *             block's hit, a parry, a knock back
  * Effect      what a blow does; hot blood
  * Input       see {@link SnowSwordInput}
  * Script      the keys ({@link SnowSwordInput}), and the guard ({@link #guardScript})
@@ -300,16 +301,17 @@ public final class SnowSwordExample {
     // ---- the montages ----
 
     /**
-     * The committed windows' track, the chain windows', the blows', the next-press windows' and the input lock's — a
-     * track each, because they overlap.
+     * A move's tracks — the Interruptible Window's, the next-stage window's, the blows', the chain-over window's and the
+     * input lock's — a track each, because they overlap. A reaction's committed window is on its montage's first.
      */
-    static final int COMMITTED_TRACK = 0;
-    static final int CHAIN_TRACK = 1;
+    static final int INTERRUPT_TRACK = 0;
+    static final int NEXT_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
-    static final int NEXT_TRACK = 3;
+    static final int AGAIN_TRACK = 3;
     static final int LOCK_TRACK = 4;
+    static final int COMMITTED_TRACK = 0;
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Next"),
+            new NotifyTrack("Interrupt"), new NotifyTrack("Next"), new NotifyTrack("Attack"), new NotifyTrack("Again"),
             new NotifyTrack("Lock")};
     /**
      * What a move's committed part holds back: jumping and crouching (the user, 2026-10-27: 攻击的时候不可以一边打一边跳).
@@ -372,14 +374,10 @@ public final class SnowSwordExample {
     public static final String BLOCK_SOUND = "minecraft:item.shield.block";
     public static final String PARRY_SOUND = "minecraft:block.anvil.land";
 
-    /** A move's turn: behind everything committed and the block waiting, one move waiting at a time. */
-    static Turn moveTurn(SnowSwordMoves.Move move) {
-        return new Turn(SnowSwordMoves.COMMITTED, SnowSwordMoves.QUEUED, move.kind().startingTag());
-    }
-
     /**
-     * The block's: behind anything firm, ahead of any move that is waiting — and holding its {@code starting} tag from
-     * being let go until its montage plays ({@link ComboGraphs#blockGraph}), so a move waiting too goes after it.
+     * The block's turn: behind a parry or a knock back — holding its {@code starting} tag from being let go until its
+     * montage plays ({@link ComboGraphs#blockGraph}). A move it cuts or waits for says so on the move's montage
+     * (an Interruptible Window — see {@link SnowSwordMoves}, "What cuts a move").
      */
     static final Turn BLOCK_TURN = new Turn(SnowSwordMoves.FIRM_COMMITTED, SnowSwordMoves.REACTION_WAITING,
             SnowSwordMoves.startingTag(SnowSwordMoves.REACTION_WAITING));
@@ -396,8 +394,13 @@ public final class SnowSwordExample {
     public record Installed(ResourceLocation prefabRef, String folder, String blueprintRef, String walkSpaceRef,
                             Map<String, String> montages, Map<String, String> abilities, Map<String, String> effects,
                             String abilitySetRef, String tagTableRef, String guardScriptRef,
-                            SnowSwordInput.Built input, List<String> lockedClips, String landRef) {
+                            SnowSwordInput.Built input, List<String> lockedClips, String landRef, String comboGraphRef) {
     }
+
+    /** The ability that runs the combo graph — every move — by its key in {@link Installed#abilities}. */
+    public static final String MOVES = "Moves";
+    /** The combo graph's asset suffix. */
+    public static final String COMBO = "Combo";
 
     public static Installed install() {
         return install(SOURCE, PREFIX, PREFAB, FOLDER);
@@ -448,15 +451,14 @@ public final class SnowSwordExample {
         Map<String, String> abilities = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef);
-            montages.put(move.name(), montage);
-            String ability = writeAbility(folder, prefix + move.name(),
-                    moveGraph(montage, moveTurn(move), move.committedTag(), MOVE_MIX,
-                            move.heats() ? hotBloodRef : null, null, aim(move, montage)),
-                    moveSettings(move));
-            abilities.put(move.name(), ability);
-            rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
+            montages.put(move.name(), writeMoveMontage(prefix, folder, move, clips, damageRef));
         }
+        // ---- the moves: one combo graph, run by one ability, which aims each move as it starts ----
+        String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + COMBO,
+                comboGraph(montages, hotBloodRef));
+        String moves = writeAbility(folder, prefix + MOVES, movesGraph(montages), movesSettings(comboRef));
+        abilities.put(MOVES, moves);
+        rows.add(new AbilitySetDef.Entry(moves, AbilitySpec.NO_INPUT));
 
         String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
@@ -487,8 +489,7 @@ public final class SnowSwordExample {
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
         String parry = writeAbility(folder, prefix + PARRY,
-                moveGraph(parryMontage, PARRY_TURN, SnowSwordMoves.PARRY_SWING, REACTION_MIX, null,
-                        SnowSwordMoves.PARRY_SECTIONS, null),
+                reactionGraph(parryMontage, PARRY_TURN, SnowSwordMoves.PARRY_SWING, SnowSwordMoves.PARRY_SECTIONS),
                 reactionSettings(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.PARRIED_EVENT, List.of(),
                         List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
         abilities.put(PARRY, parry);
@@ -499,7 +500,7 @@ public final class SnowSwordExample {
                 SnowSwordMoves.KNOCKED_SLIDE, SnowSwordMoves.KNOCKED_BACK);
         montages.put(KNOCKED, knockedMontage);
         String knocked = writeAbility(folder, prefix + KNOCKED,
-                moveGraph(knockedMontage, KNOCKED_TURN, SnowSwordMoves.KNOCKED_BACK, REACTION_MIX, null, null, null),
+                reactionGraph(knockedMontage, KNOCKED_TURN, SnowSwordMoves.KNOCKED_BACK, null),
                 reactionSettings(SnowSwordMoves.KNOCKED_ABILITY, SnowSwordMoves.KNOCKED_EVENT, List.of(),
                         List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
         abilities.put(KNOCKED, knocked);
@@ -527,7 +528,7 @@ public final class SnowSwordExample {
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, List.of(walkF, walkB, walkL, walkR, run, jump), locomotion.land());
+                guardRef, input, List.of(walkF, walkB, walkL, walkR, run, jump), locomotion.land(), comboRef);
     }
 
     // ---- the source ----
@@ -902,9 +903,11 @@ public final class SnowSwordExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, its clips, its windows</b> — committed, chain, attack, next and the input lock a track each, the
-     * slash's readiness and the aim windows on more when it has them; see {@link SnowSwordMoves} for what the windows
-     * mean and where their times come from. Each clip is played up to where it stops ({@link SnowSwordMoves.Move#ends}), one after another.
+     * <b>One move, its clips, its windows</b> — the block's Interruptible Window (a side-button move's), the
+     * {@link SnowSwordMoves#NEXT} and {@link SnowSwordMoves#AGAIN} combo windows (a chain's stage), the blows and the
+     * input lock a track each, the slash's readiness and the aim windows on more when it has them; see
+     * {@link SnowSwordMoves} for what the windows mean and where their times come from. Each clip is played up to where
+     * it stops ({@link SnowSwordMoves.Move#ends}), one after another.
      */
     private static String writeMoveMontage(String prefix, String folder, SnowSwordMoves.Move move,
                                            SourceClips clips, String damageRef) {
@@ -924,20 +927,25 @@ public final class SnowSwordExample {
         float length = at;
         List<NotifyEvent> notifies = new ArrayList<>();
         float committed = Math.min(move.committedUntil(), length);
-        notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
         // no jumping or crouching while it swings; moving walks out of what follows (the user, 2026-10-27:
         // 攻击的时候不可以一边打一边跳)
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
-        if (move.chainTag() != null) {
+        if (move.kind() == SnowSwordMoves.Kind.SKILL && committed < length) {
+            // the block waits for a side-button move's cancel point: let in from there on, and nowhere before
+            notifies.add(NotifyEvent.state(0, committed, length - committed, INTERRUPT_TRACK,
+                    new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
+                            List.of(SnowSwordMoves.BLOCK_ABILITY))));
+        }
+        if (move.chained()) {
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
-            // in the chain from its first frame: the chain's first stage refuses it, so a press before the blade
-            // lands starts nothing — not the chain over (user report, 2026-10-03: "只能连击刀第二段就没了")
-            notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, until - SnowSwordMoves.CHAIN_OPEN, move.chainTag(),
-                    CHAIN_TRACK));
-            // and the next stage from its last blow (SnowSwordMoves.Move.chainOpens): a Combo Window
+            // the next stage from its last blow (SnowSwordMoves.Move.chainOpens): a press before it is dropped — not
+            // the chain over (user report, 2026-10-03: "只能连击刀第二段就没了")
             float opens = move.chainOpens();
-            notifies.add(ComboGraphs.comboWindow(opens, until - opens, SnowSwordMoves.next(move.chainTag()),
-                    NEXT_TRACK));
+            notifies.add(namedComboWindow(opens, until, SnowSwordMoves.NEXT, NEXT_TRACK));
+            // and past it, the chain over
+            if (until < length) {
+                notifies.add(namedComboWindow(until, length, SnowSwordMoves.AGAIN, AGAIN_TRACK));
+            }
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
@@ -977,6 +985,12 @@ public final class SnowSwordExample {
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
+    }
+
+    /** <b>A combo window named {@code name}</b> over {@code start}…{@code end}, montage seconds — what a way on names. */
+    private static NotifyEvent namedComboWindow(float start, float end, String name, int track) {
+        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track,
+                com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify.named(name));
     }
 
     /**
@@ -1083,6 +1097,8 @@ public final class SnowSwordExample {
             notifies.add(tagWindow(at, slide, SnowSwordMoves.PARRY_SWING, COMMITTED_TRACK));
             // and walking out of the parry once its slide is over — one a section, as only one of them plays
             notifies.add(ComboGraphs.lockWindow(at, at + slide, 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
+            // a move pressed during the slide waits for it
+            notifies.add(movesLetIn(at + slide, at + length));
             at += length;
         }
         Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
@@ -1090,7 +1106,7 @@ public final class SnowSwordExample {
                 new MontageBlend(REACTION_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")});
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
@@ -1108,140 +1124,230 @@ public final class SnowSwordExample {
                 -1f, true, "", 0,
                 numbered(List.of(tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK),
                         ComboGraphs.lockWindow(0f, Math.min(committed, length), 1, LOCKED_WHILE_SWINGING,
-                                SteeredBy.ANYONE))),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
+                                SteeredBy.ANYONE),
+                        movesLetIn(Math.min(committed, length), length))),
+                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")});
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
+    }
+
+    /**
+     * <b>The moves let in over {@code start}…{@code end}</b> of a reaction — an Interruptible Window on its third track:
+     * the moves cancel a reaction as they start, so outside it — the deflection, the slide — a move pressed waits for it
+     * ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}).
+     */
+    private static NotifyEvent movesLetIn(float start, float end) {
+        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), 2,
+                new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(
+                        List.of(SnowSwordMoves.MOVES_ABILITY)));
     }
 
     // ---- the abilities ----
 
     /**
-     * <b>A row of the table as an ability's gates</b>: started by its event; refused while another move waits
-     * ({@link SnowSwordMoves#QUEUED}) and while its own committed part plays, so pressing it again restarts it only
-     * once the swing is spent; whatever the row requires or refuses on top; and cancelling what it cuts. A chain's last
-     * stage holds its finishing tag as long as it runs ({@link SnowSwordMoves#LIGHT_FINISHING}) — an owned tag, so it
-     * goes with the ability: when the montage is done, or walked out of.
+     * <b>The moves' gates</b>: what the combo graph's presses start ({@code AbilitySettings.comboGraph} — every press a
+     * way on takes is a trigger), holding {@link SnowSwordMoves#ACTING} while it runs; cancelling a parry or a knock back
+     * as it starts, which their montages let it do only once the deflection or the slide is over — pressed before, it
+     * waits for that ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}).
      */
-    private static AbilitySettings moveSettings(SnowSwordMoves.Move move) {
-        List<String> refuses = new ArrayList<>(List.of(SnowSwordMoves.QUEUED, move.committedTag()));
-        refuses.addAll(move.refuses());
-        List<String> owned = move.finishing() == null ? List.of(SnowSwordMoves.ACTING)
-                : List.of(SnowSwordMoves.ACTING, move.finishing());
+    private static AbilitySettings movesSettings(String comboRef) {
         return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(move.abilityTag())),
-                new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
-                        GameplayTagContainer.ofNames(refuses), null),
-                GameplayTagContainer.ofNames(owned),
-                move.cuts().isEmpty() ? null : GameplayTagContainer.ofNames(move.cuts()),
-                null, "", "", null,
-                List.of(AbilityTrigger.onEvent(move.event())),
-                net(move.restarts()));
+                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
+                null,
+                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
+                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.KNOCKED_ABILITY)),
+                null, "", "", null, null, net(false))
+                .withBufferSeconds(SnowSwordMoves.MOVE_BUFFER_SECONDS)
+                .withComboGraph(comboRef);
     }
 
     /**
-     * The block cuts a left-button or R move — its activation cancels every attack ability, waiting or playing — and
-     * waits for anything firm; {@link SnowSwordMoves#BLOCKING} is its graph's to hold, not an owned tag, so that it is
-     * held only while the block is really up. The pressed block's, and the held one's, by {@code abilityTag}.
+     * The block cuts the moves — its activation cancels the moves' ability — where the move playing lets it: a
+     * left-button or R move anywhere, a side-button move or the slash from its cancel point on (their montages'
+     * Interruptible Window); pressed before, it waits ({@link SnowSwordMoves#BLOCK_BUFFER_SECONDS}). It waits for a
+     * parry or a knock back by its turn ({@link #BLOCK_TURN}). {@link SnowSwordMoves#BLOCKING} is its graph's to hold, not
+     * an owned tag, so that it is held only while the block is really up. The pressed block's, and the held one's, by
+     * {@code abilityTag}.
      */
     private static AbilitySettings blockSettings(String abilityTag) {
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(abilityTag)),
                 null,
                 GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ATTACK_ABILITY)),
-                null, "", "", null, null, net(false));
+                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
+                null, "", "", null, null, net(false))
+                .withBufferSeconds(SnowSwordMoves.BLOCK_BUFFER_SECONDS);
     }
 
     /**
-     * <b>What every move does</b> — the same graph for all of them, and for a parry and a knock back; what makes each
-     * one itself is the montage it names and the gates beside it.
+     * <b>The combo graph</b> — a box per move ({@link SnowSwordMoves#MOVES}), playing its montage, its cancel point its
+     * {@link SnowSwordMoves.Move#committedUntil}, carried as every move is ({@link #MOVE_MIX}), the special leaving hot
+     * blood as it starts and a chain's last stage holding its finishing tag; an arrow per way on
+     * ({@link SnowSwordMoves#WAYS}), in their order.
+     *
+     * <p>⭐ <b>Hot blood as the special starts, not as it is pressed</b>: a special pressed during a swing waits for its
+     * cancel point, and should not heat the third war art before it has been cast.
+     */
+    static ComboGraph comboGraph(Map<String, String> montages, String hotBloodRef) {
+        ComboGraph graph = new ComboGraph();
+        graph.setEntryPosition(-200f, 160f);
+        Map<String, ComboMove> boxes = new LinkedHashMap<>();
+        for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
+            float[] at = boxAt(move.name());
+            ComboMove box = new ComboMove().setName(move.name()).setMontage(montages.get(move.name()))
+                    .setCancelAt(move.committedUntil())
+                    .setMixMode(MOVE_MIX.mixMode()).setTurn(MOVE_MIX.turn())
+                    .setPosition(at[0], at[1]);
+            if (move.heats()) {
+                box.setStartEffects(List.of(hotBloodRef));
+            }
+            if (move.finishing() != null) {
+                box.setOwnedTags(GameplayTagContainer.ofNames(List.of(move.finishing())));
+            }
+            boxes.put(move.name(), graph.addMove(box));
+        }
+        for (SnowSwordMoves.Way way : SnowSwordMoves.WAYS) {
+            ComboLink link = new ComboLink(way.from() == null ? null : boxes.get(way.from()).id(),
+                    boxes.get(way.to()).id())
+                    .setInput(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(way.input()))
+                    .setWindow(way.window())
+                    .setImmediate(way.immediate());
+            if (!way.requires().isEmpty() || !way.ignores().isEmpty()) {
+                link.setRequirements(new GameplayTagRequirements(GameplayTagContainer.ofNames(way.requires()),
+                        GameplayTagContainer.ofNames(way.ignores()), null));
+            }
+            graph.addLink(link);
+        }
+        return graph;
+    }
+
+    /** Where a move's box sits on the editor's canvas: a string a row, its stages left to right. */
+    private static float[] boxAt(String move) {
+        int column;
+        int row;
+        switch (move) {
+            case "Light1", "Light2", "Light3", "Light4" -> {
+                row = 0;
+                column = move.charAt(5) - '1';
+            }
+            case "Charge" -> {
+                row = 1;
+                column = 0;
+            }
+            case "FrostNight" -> {
+                row = 1;
+                column = 1;
+            }
+            case "Heavy1", "Heavy2", "Heavy3", "Heavy4" -> {
+                row = 2;
+                column = move.charAt(5) - '1';
+            }
+            case "Skill1", "Skill2", "Skill3" -> {
+                row = 3;
+                column = move.charAt(5) - '1';
+            }
+            case "Skill3S" -> {
+                row = 4;
+                column = 2;
+            }
+            default -> {
+                row = 4;
+                column = 0;
+            }
+        }
+        return new float[]{column * 200f, row * 90f};
+    }
+
+    /**
+     * <b>What the moves' ability does beside playing the graph</b>: aims each move as it starts, before its montage
+     * plays — what it looks for to bend its travel toward ({@link ComboGraphs#aim}), around where that move would land —
+     * and locks the turning of a play that found something to aim at, so its warp windows alone turn the body.
+     *
+     * <pre>
+     * On Combo Move Starting ─► Branch(move matches "Light1") ─yes─► (aim, as Light1 lands) ─► Branch(aimed)
+     *                                                                   ─► Set Combo Move Turn(Locked)
+     *                                  └ no ─► Branch(move matches "Light2") …
+     * </pre>
+     *
+     * <p>⚠️ Aimed as the move starts, not as it was pressed: a move waiting for the cancel point looks where the body is
+     * by then. And only on the copy the body is steered from (doc 54 §10) — see {@link ComboGraphs#aim}.
+     */
+    private static CompoundTag movesGraph(Map<String, String> montages) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        Map<String, VariableDeclarationModelBase> flags = flags(model, ComboGraphs.AIMED_VAR);
+        NodeModel starting = addNode(model, EsAbilityGraphNodes.OnComboMoveStarting.class, new Vector2f(0, 0));
+        NodeModel from = starting;
+        String pin = "next";
+        float y = 0f;
+        for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
+            NodeModel named = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode.class,
+                    new Vector2f(240, y + 160));
+            wire(model, starting, "move", named, "in");
+            setInputConstant(named, "pattern", move.name());
+            NodeModel which = addNode(model, BranchNode.class, new Vector2f(480, y));
+            wire(model, from, pin, which, "in");
+            wire(model, named, "out", which, "cond");
+            NodeModel aimed = ComboGraphs.aim(model, which, "trueExec", aim(move, montages.get(move.name())), 720, y);
+            // found something: its play is the warp windows' to turn
+            NodeModel found = addNode(model, BranchNode.class, new Vector2f(1080, y + 1560));
+            wire(model, aimed, PortIds.out(3), found, "in");
+            model.createWire(port(found, "cond", true), model.createVariableNode(flags.get(ComboGraphs.AIMED_VAR),
+                    new Vector2f(840, y + 1700), null, null).getOutputPort());
+            NodeModel lock = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
+                    "setComboMoveTurn", new Vector2f(1320, y + 1560));
+            setInputConstant(lock, "turn", RootMotionTurn.LOCKED);
+            wire(model, found, "trueExec", lock, "trigger");
+            from = which;
+            pin = "falseExec";
+            y += 2400f;
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>What a parry and a knock back do</b>: play their montage — a parry's section from the event — holding their
+     * {@code starting} tag until their committed window opens.
      *
      * <pre>
      * Activate ─► Sequence
-     *   ├─► (wait its turn — ComboGraphs.waitBehind; a reaction only takes its starting tag)
-     *   │     ─► Sequence ─► [hot blood: Switch Has Authority ─► Apply Gameplay Effect To Self(hot blood)]
-     *   │                └─► Play Montage And Wait(section from the event, for a parry)
-     *   │                      ─► On Completed / On Interrupted ─► End Ability
+     *   ├─► Add Loose Tag(starting) ─► Play Montage And Wait(section from the event, for a parry)
+     *   │                                 ─► On Completed / On Interrupted ─► End Ability
      *   └─► (its window opening lets its starting tag go — ComboGraphs.windowOpens)
-     * On End ─► Sequence ─► Branch(queued) ─► Remove Loose Tag(its marker)
-     *                    └► Branch(starting) ─► Remove Loose Tag(starting)
+     * On End ─► Branch(starting) ─► Remove Loose Tag(starting)
      * </pre>
      *
      * <p>⚠️ <b>End on Completed, not on Blend Out</b> — the queen's: ending on the blend-out stops the montage as the
      * ability ends, which counts as cutting it, and a cut montage closes its windows at once.
      *
-     * <p>⭐ <b>Hot blood as it plays, not as it is pressed</b>, and on the server, which alone may put an effect on
-     * the body: a special pressed during a swing waits for it, and should not heat the third war art before it has
-     * been cast. Its tag reaches the player's client with the effect.
-     *
-     * @param heatRef  the effect it puts on as it plays, or null
      * @param sections the sections, in the order the triggering event's magnitude counts them — a parry's — or null
-     * @param aim      what it looks for to bend its travel toward as it plays ({@link ComboGraphs#aim}), or null for a
-     *                 reaction, which goes where the blow sends it
      */
-    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, RootMotionMix mix,
-                                         @Nullable String heatRef, @Nullable List<String> sections,
-                                         @Nullable ComboGraphs.Aim aim) {
+    private static CompoundTag reactionGraph(String montageRef, Turn turn, String window,
+                                             @Nullable List<String> sections) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        Map<String, VariableDeclarationModelBase> flags = aim == null ? flags(model, QUEUED_VAR, STARTING_VAR)
-                : flags(model, QUEUED_VAR, STARTING_VAR, ComboGraphs.AIMED_VAR);
+        Map<String, VariableDeclarationModelBase> flags = flags(model, STARTING_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
 
-        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 3600, 0);
-        if (mix.mixMode() != RootMotionMix.DEFAULT.mixMode()) {
-            setInputConstant(play, "rootMotionMixMode", mix.mixMode());
-        }
-        if (aim != null) {
-            wire(model, ComboGraphs.aimedTurn(model, flags.get(ComboGraphs.AIMED_VAR), mix.turn(), 3360, 480), "out",
-                    play, "turnDuringRootMotion");
-        } else if (mix.turn() != RootMotionTurn.MOVER_SETTING) {
-            setInputConstant(play, "turnDuringRootMotion", mix.turn());
-        }
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 1200, 0);
+        setInputConstant(play, "rootMotionMixMode", REACTION_MIX.mixMode());
+        setInputConstant(play, "turnDuringRootMotion", REACTION_MIX.turn());
         if (sections != null) {
-            wire(model, ComboGraphs.sectionFromMagnitude(model, sections, 3600, 360), "out", play, "startSection");
+            wire(model, ComboGraphs.sectionFromMagnitude(model, sections, 1200, 360), "out", play, "startSection");
         }
-        // what goes ahead of the play: its turn, then the hot blood
-        NodeModel ahead;
-        String aheadPin;
-        if (turn.waits()) {
-            ahead = waitBehind(model, fork, PortIds.out(1), turn, flags, 480, 0);
-            aheadPin = "trueExec";
-        } else {
-            NodeModel bridge = looseTag(model, true, turn.starting(), 480, 0);
-            wire(model, fork, PortIds.out(1), bridge, "trigger");
-            ahead = setFlag(model, bridge, STARTING_VAR, true, 720, 0);
-            aheadPin = "next";
-        }
-        if (aim != null) {
-            // aimed as it plays, not as it was pressed: a move waiting its turn looks where the body is by then
-            ahead = ComboGraphs.aim(model, ahead, aheadPin, aim, 3000, -2400);
-            aheadPin = PortIds.out(3);
-        }
-        if (heatRef != null) {
-            NodeModel cast = sequence(model, ahead, aheadPin, 2, 3120, 0);
-            NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(3360, -240));
-            wire(model, cast, PortIds.out(1), server, "trigger");
-            wire(model, server, "authority", applyToSelf(model, heatRef, 3600, -240), "trigger");
-            wire(model, cast, PortIds.out(2), play, "trigger");
-        } else {
-            wire(model, ahead, aheadPin, play, "trigger");
-        }
-        wire(model, play, "onCompleted", endAbility(model, new Vector2f(4200, -120)), "trigger");
-        wire(model, play, "onInterrupted", endAbility(model, new Vector2f(4200, 120)), "trigger");
+        NodeModel bridge = looseTag(model, true, turn.starting(), 480, 0);
+        wire(model, fork, PortIds.out(1), bridge, "trigger");
+        wire(model, setFlag(model, bridge, STARTING_VAR, true, 720, 0), "next", play, "trigger");
+        wire(model, play, "onCompleted", endAbility(model, new Vector2f(1800, -120)), "trigger");
+        wire(model, play, "onInterrupted", endAbility(model, new Vector2f(1800, 120)), "trigger");
 
         // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
         ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
-        int marked = turn.waits() ? 1 : 0;
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
-                "next", marked + 1, 240, 1200);
-        if (turn.waits()) {
-            letGo(model, after, 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
-        }
-        letGo(model, after, marked + 1, flags.get(STARTING_VAR), turn.starting(), 480, 1440);
+                "next", 1, 240, 1200);
+        letGo(model, after, 1, flags.get(STARTING_VAR), turn.starting(), 480, 1200);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

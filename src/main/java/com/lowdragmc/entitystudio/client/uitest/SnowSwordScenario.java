@@ -103,8 +103,8 @@ public class SnowSwordScenario implements UIScenario {
     private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (SnowSwordInput.HOLD_SECONDS * 1000f) + 250;
-    /** What it is granted: every move, the block pressed and held, and the three reactions to a blow. */
-    private static final int ABILITIES = SnowSwordMoves.MOVES.size() + 5;
+    /** What it is granted: the moves (one combo graph), the block pressed and held, and the three reactions to a blow. */
+    private static final int ABILITIES = 1 + 5;
     /** What plays: every move, the block, the parries and the knock back. */
     private static final int MONTAGES = SnowSwordMoves.MOVES.size() + 3;
     /** A zombie's blow on normal — under the knock back's threshold. */
@@ -288,7 +288,8 @@ public class SnowSwordScenario implements UIScenario {
                     String marker = "/ldlib2/resources/" + built.folder() + "/";
                     List<String> refs = new ArrayList<>(List.of(built.blueprintRef(), built.walkSpaceRef(),
                             built.abilitySetRef(), built.tagTableRef(), built.input().contextRef(),
-                            built.input().scriptRef(), built.input().blockAction(), built.guardScriptRef()));
+                            built.input().scriptRef(), built.input().blockAction(), built.guardScriptRef(),
+                            built.comboGraphRef()));
                     refs.addAll(built.montages().values());
                     refs.addAll(built.abilities().values());
                     refs.addAll(built.effects().values());
@@ -300,6 +301,7 @@ public class SnowSwordScenario implements UIScenario {
                             MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
                             AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
                             InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
+                            com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource.INSTANCE,
                             TagTableResource.INSTANCE, EffectResource.INSTANCE)) {
                         boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
                                 .flatMap(List::stream)
@@ -775,14 +777,18 @@ public class SnowSwordScenario implements UIScenario {
                     started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
             g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 0.817f)
                     && handedOver(ctx, "Light3", 0.667f) && handedOver(ctx, "Light4", 1.33f));
-            // the queue's own invariant, on both sides: a stage comes in once the one before has no committed window
-            // open — shut by its own end, or by the stage being ended (the server's, by the client's end arriving)
-            g.check("each came in once the one before had let its committed part go, on both sides", ctx -> {
+            // the combo's own invariant, on both sides: a stage comes in no earlier than the one before's cancel point
+            g.check("each came in once the one before had reached its cancel point, on both sides", ctx -> {
                 boolean ok = true;
                 for (Recorder side : sides(ctx)) {
                     ctx.log(side.side + " played " + side.log);
-                    for (String line : side.log) {
-                        ok &= !line.contains("window open");
+                    for (int i = 1; i < side.starts.size(); i++) {
+                        String before = side.starts.get(i - 1);
+                        Float at = side.handovers.get(side.starts.get(i));
+                        if (at != null && at < row(before).committedUntil() - early(side)) {
+                            ctx.log(side.side + ": " + side.starts.get(i) + " came in at " + at + " of " + before);
+                            ok = false;
+                        }
                     }
                 }
                 return ok;
@@ -1708,7 +1714,7 @@ public class SnowSwordScenario implements UIScenario {
             tap(g, "tap", LIGHT);
             watch(g, "the swing's blade lands", ctx -> inChainWindow(ctx, "Light1"));
             tap(g, "tap again, in its committed part", LIGHT);
-            watch(g, "the second stage waits", ctx -> hasTag(ctx, SnowSwordMoves.QUEUED));
+            watch(g, "the second stage waits", SnowSwordScenario::aMoveWaits);
             g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
             watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
             g.step("let go", ctx -> release(ctx));
@@ -2158,13 +2164,6 @@ public class SnowSwordScenario implements UIScenario {
             GameplayTag acting = GameplayTag.of(SnowSwordMoves.ACTING);
             recorder.acting = system.hasTag(acting);
             system.addTagListener(acting, EventType.NEW_OR_REMOVED, (tag, now, was) -> recorder.acting = now > 0);
-            // when an attack's committed window opens and shuts, and where the montage that holds it is
-            system.addTagListener(GameplayTag.of(SnowSwordMoves.ATTACK_COMMITTED), EventType.ANY_COUNT_CHANGE,
-                    (tag, now, was) -> {
-                        MontageInstance at = recorder.latest;
-                        recorder.log.add("attack committed " + was + "→" + now + (at == null ? "" : " with "
-                                + move(at) + " at " + String.format("%.3f", at.position())));
-                    });
             return recorder;
         }
 
@@ -2195,18 +2194,8 @@ public class SnowSwordScenario implements UIScenario {
             }
             starts.add(move);
             startedIn.put(move, instance.currentSection());
-            // whether the attack before still had its committed window open as this one came in — a stage waiting
-            // its turn takes over only once it has shut. The window is the tag itself; this one's own starting bridge
-            // sits under it, and is taken back out
-            AbilitySystemComponent held = system;
-            String committed = "?";
-            if (held != null) {
-                int window = held.tagCount(GameplayTag.of(SnowSwordMoves.ATTACK_COMMITTED))
-                        - held.tagCount(GameplayTag.of(SnowSwordMoves.startingTag(SnowSwordMoves.ATTACK_COMMITTED)));
-                committed = window > 0 ? "window open" : "window shut";
-            }
             log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : "")
-                    + " in " + instance.currentSection() + " key " + instance.predictionKey() + ", " + committed);
+                    + " in " + instance.currentSection() + " key " + instance.predictionKey());
             latest = instance;
         }
 
@@ -2450,8 +2439,7 @@ public class SnowSwordScenario implements UIScenario {
         return List.of(ctx.get(CLIENT), ctx.get(SERVER));
     }
 
-    private static final List<String> TRACED = List.of(SnowSwordMoves.ACTING, SnowSwordMoves.QUEUED,
-            SnowSwordMoves.COMMITTED, SnowSwordMoves.REACTION_WAITING, SnowSwordMoves.R1_READY,
+    private static final List<String> TRACED = List.of(SnowSwordMoves.ACTING, SnowSwordMoves.COMMITTED, SnowSwordMoves.REACTION_WAITING, SnowSwordMoves.R1_READY,
             SnowSwordMoves.BLOCKING, SnowSwordMoves.PARRY_WINDOW, SnowSwordMoves.HOT_BLOOD);
 
     /** One line per change in what the client holds and plays, so a chain that stops says where. */
@@ -2688,6 +2676,21 @@ public class SnowSwordScenario implements UIScenario {
 
     private static SnowSwordMoves.Move row(String move) {
         return SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst().orElseThrow();
+    }
+
+    /** Whether the client's combo has a move waiting for the playing one's cancel point. */
+    private static boolean aMoveWaits(TestContext ctx) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        if (system == null) {
+            return false;
+        }
+        for (var spec : system.abilities()) {
+            var combo = system.goingCombo(spec);
+            if (combo != null && combo.pendingMove() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** How far into its montage {@code move} is, or −1 while it is not playing. */
