@@ -14,6 +14,9 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
@@ -61,6 +64,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
@@ -207,9 +211,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>The Wither Queen, worn by a player</b> — {@code ares_wither_queen.glb} built into a prefab whose
- * every attack, skill, dodge and block is a Gameplay Ability playing its montage through
- * {@code Play Montage And Wait}, and whose combo table is the abilities' own tags ({@link AresMoves}).
+ * <b>The Wither Queen, worn by a player</b> — {@code ares_wither_queen.glb} built into a prefab whose attacks and
+ * skills are two combo graphs, one per key, each played by a Gameplay Ability, and whose ultimate, dodge and block
+ * are Gameplay Abilities playing their montage through {@code Play Montage And Wait} ({@link AresMoves}).
  *
  * <pre>
  * Blueprint   Locomotion machine → Slot → Output Pose
@@ -218,10 +222,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *               Idle → RunStart → Run;  Walk → WalkToRun → Run
  *               Idle / IdleSpecial ⇄ TurnLeft / TurnRight (standing, turning past {@value #TURN_IN_PLACE_RATE}°/s:
  *               walk_l / walk_r, the model having no turn on the spot); WalkEnd → TurnLeft / TurnRight too
- * Montage     one per move, each with a committed and a chain window on two tracks;
- *             the dodge (four sections), the block (start → loop, end; a hit back into the loop),
- *             the stagger and the guard break
- * Ability     one per move, started by the event its row sends; the dodge by its own event;
+ * Montage     one per move, each with its committed window, combo windows, blows, input lock and who may cut it
+ *             short, a track each; the dodge (four sections), the block (start → loop, end; a hit back into the
+ *             loop), the stagger and the guard break
+ * Combo graph the attack key's and the skill key's: a box per move, an arrow per way on ({@link AresMoves#WAYS})
+ * Ability     one per key, running its combo graph; the ultimate, aimed first; the dodge by its own event;
  *             the block by its input id, because it has to hear the key go up;
  *             three reactions the server starts on a blow: the block's reel, the stagger, the guard break
  * Ability Set every one of them, the block bound to {@link AresMoves#BLOCK_INPUT}
@@ -356,16 +361,18 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * The committed windows' track, the chain windows', the blows' and the input lock's — a track each, because they
-     * overlap.
+     * The committed windows' track, the {@link AresMoves#NEXT} combo windows', the blows', the input lock's and the
+     * {@link AresMoves#AGAIN} combo windows' — a track each, because they overlap.
      */
     static final int COMMITTED_TRACK = 0;
-    static final int CHAIN_TRACK = 1;
+    static final int NEXT_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
     static final int LOCK_TRACK = 3;
-    /** Those four by name, so the timeline says which is which. */
+    static final int AGAIN_TRACK = 4;
+    /** Those five by name, so the timeline says which is which. */
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Lock")};
+            new NotifyTrack("Committed"), new NotifyTrack("Next"), new NotifyTrack("Attack"), new NotifyTrack("Lock"),
+            new NotifyTrack("Again")};
     /**
      * What her committed parts hold back — a move's, the dodge's travel, a parry's swing, a stagger: jumping. Not
      * crouching — a crouch held is how several of her moves are asked for ({@link AresMoves#CROUCH_ATTACK_HOLD}) — and
@@ -403,6 +410,10 @@ public final class AresWitherQueenExample {
     static final float BLOCK_BLEND = 0.15f;
     /** A blow's stagger comes in all but at once: it is the blow landing, and a stagger eased into reads as a flinch late. */
     static final float HIT_BLEND_IN = 0.08f;
+    /** The two combos, by asset suffix: the attack key's and the skill key's — the ability, and the graph with {@link #COMBO_SUFFIX}. */
+    public static final String ATTACKS = "Attacks";
+    public static final String SKILLS = "Skills";
+    public static final String COMBO_SUFFIX = "Combo";
     public static final String DODGE = "Dodge";
     public static final String BLOCK = "Block";
     public static final String PARRY = "Parry";
@@ -456,11 +467,11 @@ public final class AresWitherQueenExample {
     /** And the one its window for whoever wears her is on: the camera steering her as it plays. */
     public static final String STEER_TRACK = "Steer";
     /**
-     * An attack's two Interruptible Windows' tracks: what may cut it short all through it, and the dodge over its
-     * recovery — see {@code writeMoveMontage}.
+     * A move's — and the dodge's and a stagger's — two Interruptible Windows' tracks: what may cut it short all through
+     * it, and what over its recovery — see {@code writeMoveMontage}.
      */
     public static final String INTERRUPT_TRACK = "Interrupt";
-    public static final String DODGE_WINDOW_TRACK = "Dodge";
+    public static final String RECOVERY_TRACK = "Recovery";
     /** The vortex's own script, by asset suffix — see {@link #vortexScript}. */
     public static final String VORTEX = "Vortex";
 
@@ -525,17 +536,19 @@ public final class AresWitherQueenExample {
         return root.samplePosition(at, new Vector3f()).y - root.samplePosition(0f, new Vector3f()).y;
     }
 
-    /** A move's: behind everything committed and every waiting reaction, one move waiting at a time. */
-    static Turn moveTurn(AresMoves.Move move) {
-        return new Turn(AresMoves.COMMITTED, AresMoves.QUEUED, move.kind().startingTag());
-    }
+    /**
+     * The ultimate's: behind everything committed and every waiting reaction — aimed while a move plays, it goes as that
+     * move's committed part ends. No marker: nothing else asks whether it waits. The combos' moves wait for their own
+     * cancel points, and for one another and the reactions by Interruptible Windows (see {@link AresMoves}).
+     */
+    static final Turn ULTIMATE_TURN = new Turn(AresMoves.COMMITTED, null, AresMoves.Kind.SKILL.startingTag());
 
-    /** The dodge's: behind a skill or a dodge, and ahead of any move that is waiting. */
+    /** The dodge's: behind a skill or a dodge, and ahead of the ultimate if it is waiting. */
     static final Turn DODGE_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
             AresMoves.startingTag(AresMoves.DODGE_COMMITTED));
     /**
      * The block's: the dodge's, with no window of its own to open — its {@code starting} tag is given back as its
-     * montage plays ({@link ComboGraphs#blockGraph}), so a move waiting behind the same skill goes after it.
+     * montage plays ({@link ComboGraphs#blockGraph}), so the ultimate waiting behind the same skill goes after it.
      */
     static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
             AresMoves.startingTag(AresMoves.REACTION_WAITING));
@@ -549,6 +562,11 @@ public final class AresWitherQueenExample {
      * What {@link #install} wrote, and the folder of the library it wrote it into.
      *
      * @param prefabRef the prefab a player wears, or null when the build wrote none ({@link Build#worn})
+     * @param montages  every montage, by its move's name — or {@link #DODGE}, {@link #BLOCK}, …
+     * @param abilities every ability, by name: the two combos ({@link #ATTACKS}, {@link #SKILLS}), the ultimate
+     *                  ({@link AresMoves#ULTIMATE}), {@link #DODGE}, {@link #BLOCK}, {@link #PARRY}, {@link #BLOCKED},
+     *                  {@link #HIT_REACT}
+     * @param combos    the two combo graphs, by the same names as their abilities
      * @param size      the size it was built at ({@link Build#size})
      */
     public record Installed(@Nullable ResourceLocation prefabRef,
@@ -557,6 +575,7 @@ public final class AresWitherQueenExample {
                             String walkSpaceRef,
                             Map<String, String> montages,
                             Map<String, String> abilities,
+                            Map<String, String> combos,
                             Map<String, String> effects,
                             String abilitySetRef,
                             String tagTableRef,
@@ -659,32 +678,46 @@ public final class AresWitherQueenExample {
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
+        Map<String, String> combos = new LinkedHashMap<>();
+        Map<String, String> cooldowns = new LinkedHashMap<>();
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         ResourceLocation vortexRef = null;
         for (AresMoves.Move move : AresMoves.MOVES) {
             String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef, size);
             montages.put(move.name(), montage);
-            Aiming aiming = null;
-            if (move.aimed() != null) {
-                String vortexScriptRef = write(ScriptResource.INSTANCE, folder, prefix + VORTEX,
-                        vortexScript(move.aimed().vortex()));
-                vortexRef = CharacterExample.writePrefab(prefabName + VORTEX_SUFFIX,
-                        vortex(move.aimed().vortex(), vortexScriptRef));
-                aiming = new Aiming(move.aimed(), input.targetingRef(), reticleRef, vortexRef,
-                        riseOver(montage, move.aimed()));
-            }
-            String cooldown = "";
             if (move.cooldown() > 0f) {
-                cooldown = write(EffectResource.INSTANCE, folder, prefix + move.name() + COOLDOWN_SUFFIX,
+                String cooldown = write(EffectResource.INSTANCE, folder, prefix + move.name() + COOLDOWN_SUFFIX,
                         cooldownEffect(move));
                 effects.put(move.name() + COOLDOWN_SUFFIX, cooldown);
+                cooldowns.put(move.name(), cooldown);
             }
+            if (move.aimed() == null) {
+                continue;   // a box of its key's combo graph, below
+            }
+            // the ultimate: aimed on the ground first, so an ability of its own
+            String vortexScriptRef = write(ScriptResource.INSTANCE, folder, prefix + VORTEX,
+                    vortexScript(move.aimed().vortex()));
+            vortexRef = CharacterExample.writePrefab(prefabName + VORTEX_SUFFIX,
+                    vortex(move.aimed().vortex(), vortexScriptRef));
+            Aiming aiming = new Aiming(move.aimed(), input.targetingRef(), reticleRef, vortexRef,
+                    riseOver(montage, move.aimed()));
             String ability = writeAbility(folder, prefix + move.name(),
-                    moveGraph(montage, moveTurn(move), move.committedTag(), move.flies(), false,
-                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), move.heal(), healRef, aiming,
-                            move.trails() ? trailRef : null),
-                    moveSettings(move, cooldown));
+                    moveGraph(montage, ULTIMATE_TURN, move.committedTag(), move.flies(), false,
+                            new RootMotionMix(MoveMixMode.OVERRIDE_ALL, move.turning()), false, move.heal(), healRef,
+                            aiming, move.trails() ? trailRef : null),
+                    ultimateSettings(move, cooldowns.getOrDefault(move.name(), "")));
             abilities.put(move.name(), ability);
+            rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
+        }
+        // the two keys' combos: a graph each, and the ability that runs it
+        for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+            String name = comboName(kind);
+            String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + name + COMBO_SUFFIX,
+                    comboGraph(kind, montages, cooldowns, trailRef));
+            combos.put(name, comboRef);
+            String ability = writeAbility(folder, prefix + name, movesGraph(kind, healRef),
+                    comboSettings(kind, comboRef));
+            abilities.put(name, ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
         }
 
@@ -706,8 +739,11 @@ public final class AresWitherQueenExample {
 
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
+        // ⚠️ keeping the body through its blend-out (Play Montage And Wait's Allow Interrupt After Blend Out): its swing is
+        // committed to the end, and a move waiting for it came in as its last 0.15 s began to blend — Unreal's task lets
+        // go of the body there by default (AbilityTask_PlayMontageAndWait.cpp:32-37)
         String parry = writeAbility(folder, prefix + PARRY,
-                moveGraph(parryMontage, PARRY_TURN, AresMoves.PARRY_SWING, false, true, RootMotionMix.DEFAULT),
+                moveGraph(parryMontage, PARRY_TURN, AresMoves.PARRY_SWING, false, true, RootMotionMix.DEFAULT, true),
                 parrySettings());
         abilities.put(PARRY, parry);
         rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
@@ -767,8 +803,8 @@ public final class AresWitherQueenExample {
         // the folders' listings are read once and kept: a library that has just been written under them
         // is re-read by whoever asks next
         AssetLookup.invalidate();
-        return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, reticleRef, vortexRef, targetHealthRef, looks, source, size);
+        return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, combos, effects, setRef,
+                tagsRef, guardRef, input, reticleRef, vortexRef, targetHealthRef, looks, source, size);
     }
 
     // ---- the source ----
@@ -1199,9 +1235,9 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, one clip, its windows</b> — committed, chain, attack and the input lock, a track each; see
-     * {@link AresMoves} for what the windows mean and where their times come from. A beam and an effect are placed and
-     * sized for her at {@code size} ({@link Build#size}).
+     * <b>One move, one clip, its windows</b> — committed, its combo windows, attack and the input lock, a track each,
+     * and who may cut it short and when; see {@link AresMoves} for what the windows mean and where their times come
+     * from. A beam and an effect are placed and sized for her at {@code size} ({@link Build#size}).
      */
     private static String writeMoveMontage(String prefix, String folder, AresMoves.Move move,
                                            SourceClips clips, String damageRef, String beamDamageRef, float size) {
@@ -1209,13 +1245,23 @@ public final class AresWitherQueenExample {
         float duration = SourceClips.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
         float committed = Math.min(move.committedUntil(), duration);
-        notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
+        if (move.aimed() != null) {
+            // the ultimate's committed part, on its montage; a combo's move holds its own (the box's Committed Tags), from
+            // the very instant it starts — a window here opens only on the montage's first update
+            notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
+        }
         // no jumping while it swings; moving walks out of what follows — for whoever wears her
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
-        if (move.chainTag() != null) {
-            float until = move.chainUntil() < 0f ? duration : Math.min(duration, move.chainUntil());
-            notifies.add(ComboGraphs.comboWindow(move.chainFrom(), until - move.chainFrom(), move.chainTag(),
-                    CHAIN_TRACK));
+        if (move.aimed() == null) {
+            // a box of its key's combo graph: the chain's window, and the one to start over in — the ways name them
+            if (move.chained()) {
+                notifies.add(ComboGraphs.namedComboWindow(AresMoves.CHAIN_OPEN, move.nextUntil(duration),
+                        AresMoves.NEXT, NEXT_TRACK));
+            }
+            float again = move.againFrom(duration);
+            if (again < duration - 0.05f) {
+                notifies.add(ComboGraphs.namedComboWindow(again, duration, AresMoves.AGAIN, AGAIN_TRACK));
+            }
         }
         for (AresMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef,
@@ -1226,22 +1272,14 @@ public final class AresWitherQueenExample {
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
-        if (move.kind() == AresMoves.Kind.ATTACK) {
-            // ⭐ who may cut an attack short, and when (the user, 2026-10-27: 收招段能闪，出伤段闪不出): the block, a
-            // parry, a blow's reaction and the boss's turn, break and death all through it — as before — and the dodge
-            // only once the swing is spent; pressed earlier, it waits (AresMoves.DODGE_BUFFER_SECONDS)
-            int anyTimeTrack = tracks.size();
-            tracks.add(new NotifyTrack(INTERRUPT_TRACK));
-            notifies.add(NotifyEvent.state(0, 0f, duration, anyTimeTrack,
-                    new InterruptWindowNotify(AresMoves.CUT_AN_ATTACK_ANY_TIME)));
-            // a recovery shorter than a tick is none: nobody could press into it
-            if (committed < duration - 0.05f) {
-                int recoveryTrack = tracks.size();
-                tracks.add(new NotifyTrack(DODGE_WINDOW_TRACK));
-                notifies.add(NotifyEvent.state(0, committed, duration - committed, recoveryTrack,
-                        new InterruptWindowNotify(List.of(AresMoves.DODGE_ABILITY))));
-            }
-        }
+        // ⭐ who may cut it short, and when (doc 57): on an attack the block, a parry, a blow's reaction and the boss's
+        // turn, break and death all through it, and the dodge and the skill key's combo only once the swing is spent
+        // (the user, 2026-10-27: 收招段能闪，出伤段闪不出) — pressed earlier, they wait; on a skill the boss's all through
+        // it, and the attack key's combo and a reaction over its recovery
+        boolean attack = move.kind() == AresMoves.Kind.ATTACK;
+        interruptible(notifies, tracks, duration,
+                attack ? AresMoves.CUT_AN_ATTACK_ANY_TIME : AresMoves.CUT_A_SKILL_ANY_TIME,
+                attack ? AresMoves.CUT_AN_ATTACK_RECOVERING : AresMoves.CUT_A_SKILL_RECOVERING, committed, duration);
         if (!move.fx().isEmpty()) {
             int fxTrack = tracks.size();
             tracks.add(new NotifyTrack(FX_TRACK));
@@ -1289,6 +1327,32 @@ public final class AresWitherQueenExample {
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
+    }
+
+    /**
+     * <b>Who may cut a montage short, and when</b> — Interruptible Windows on two tracks of their own: {@code anyTime}
+     * over the whole of it, {@code length} long, and {@code recovering} over each {@code from, to} pair of
+     * {@code recoveries}. A recovery shorter than a tick is none: nobody could press into it. Everything that cancels
+     * the montage's ability has to be on one or the other: a montage with any window refuses what none lets in.
+     */
+    private static void interruptible(List<NotifyEvent> notifies, List<NotifyTrack> tracks, float length,
+                                      List<String> anyTime, List<String> recovering, float... recoveries) {
+        int anyTimeTrack = tracks.size();
+        tracks.add(new NotifyTrack(INTERRUPT_TRACK));
+        notifies.add(NotifyEvent.state(0, 0f, length, anyTimeTrack, new InterruptWindowNotify(anyTime)));
+        int recoveryTrack = -1;
+        for (int i = 0; i + 1 < recoveries.length; i += 2) {
+            float from = recoveries[i];
+            float to = recoveries[i + 1];
+            if (from >= to - 0.05f) {
+                continue;
+            }
+            if (recoveryTrack < 0) {
+                recoveryTrack = tracks.size();
+                tracks.add(new NotifyTrack(RECOVERY_TRACK));
+            }
+            notifies.add(NotifyEvent.state(0, from, to - from, recoveryTrack, new InterruptWindowNotify(recovering)));
+        }
     }
 
     /**
@@ -1430,12 +1494,14 @@ public final class AresWitherQueenExample {
     /**
      * Four sections, one per direction, in {@link AresMoves#DODGE_SECTIONS}'s order; each committed
      * until its travel is spent, so the rest — the body standing back up — can be walked out of (its Input Lock
-     * Window, Move Ends It After).
+     * Window, Move Ends It After), and cut by either combo or a blow ({@link AresMoves#CUT_A_REACTION_RECOVERING}): a
+     * move pressed during the travel waits for it.
      */
     private static String writeDodgeMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
+        float[] recoveries = new float[AresMoves.DODGE_SECTIONS.size() * 2];
         float at = 0f;
         for (int i = 0; i < AresMoves.DODGE_SECTIONS.size(); i++) {
             String section = AresMoves.DODGE_SECTIONS.get(i);
@@ -1449,21 +1515,26 @@ public final class AresWitherQueenExample {
             notifies.add(tagWindow(at, travel, AresMoves.DODGE_TRAVEL, COMMITTED_TRACK));
             // and moving walks out of the rest — one a section, as only one of them plays
             notifies.add(ComboGraphs.lockWindow(at, at + travel, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
+            recoveries[i * 2] = at + travel;
+            recoveries[i * 2 + 1] = at + duration;
             at += duration;
         }
+        List<NotifyTrack> tracks = new ArrayList<>(List.of(new NotifyTrack("Committed"), new NotifyTrack("Lock")));
+        interruptible(notifies, tracks, at, AresMoves.CUT_A_REACTION_ANY_TIME, AresMoves.CUT_A_REACTION_RECOVERING,
+                recoveries);
         Montage montage = new Montage(prefix + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(DODGE_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
+                -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + DODGE, montage);
     }
 
     /**
      * <b>The two parries</b>, a section each in {@link AresMoves#PARRY_SECTIONS}'s order: the whole swing
      * committed, and the whole swing a parry ({@link AresMoves#PARRY}) — on two tracks, since the two
-     * windows lie over one another.
+     * windows lie over one another. Cut short by the boss's alone: a move pressed during it waits it out, there being
+     * no recovery to let it in ({@link AresMoves#CUT_A_REACTION_ANY_TIME}).
      */
     private static String writeParryMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -1478,17 +1549,19 @@ public final class AresWitherQueenExample {
             segments.add(new MontageSegment(ref, at, duration));
             sections.add(new MontageSection(section, at));
             notifies.add(tagWindow(at, duration, AresMoves.PARRY_SWING, COMMITTED_TRACK));
-            notifies.add(tagWindow(at, duration, AresMoves.PARRY, CHAIN_TRACK));
+            notifies.add(tagWindow(at, duration, AresMoves.PARRY, 1));
             // no jumping out of it; the whole swing is committed, so there is no tail to walk out of
-            notifies.add(ComboGraphs.lockWindow(at, at + duration, LOCK_TRACK, LOCKED_WHILE_SWINGING,
-                    SteeredBy.PLAYER));
+            notifies.add(ComboGraphs.lockWindow(at, at + duration, 2, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
             at += duration;
         }
+        List<NotifyTrack> tracks = new ArrayList<>(List.of(new NotifyTrack("Committed"), new NotifyTrack("Parry"),
+                new NotifyTrack("Lock")));
+        interruptible(notifies, tracks, at, AresMoves.CUT_A_REACTION_ANY_TIME, AresMoves.CUT_A_REACTION_RECOVERING);
         Montage montage = new Montage(prefix + PARRY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(PARRY_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered(notifies), MOVE_TRACKS);
+                -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
@@ -1538,47 +1611,277 @@ public final class AresWitherQueenExample {
     /**
      * <b>A reaction</b>: one clip, holding the body, with its committed window from the first frame on the
      * Committed track — {@link AresMoves#HIT_STAGGER} over a stagger. The rest is the recovery a move or moving may
-     * cut.
+     * cut ({@link AresMoves#CUT_A_REACTION_RECOVERING}): a move pressed during the stagger waits for it.
      */
     private static String writeReactionMontage(String prefix, String folder, String name, String clipRef,
                                                float committed, String window, float blendIn) {
         String ref = rooted(folder, prefix + name + "Clip", clipRef);
         float duration = SourceClips.durationOf(ref);
+        float held = Math.min(committed, duration);
+        List<NotifyEvent> notifies = new ArrayList<>(List.of(tagWindow(0f, held, window, COMMITTED_TRACK),
+                // and moving walks out of the recovery, as out of a move's
+                ComboGraphs.lockWindow(0f, held, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER)));
+        List<NotifyTrack> tracks = new ArrayList<>(List.of(new NotifyTrack("Committed"), new NotifyTrack("Lock")));
+        interruptible(notifies, tracks, duration, AresMoves.CUT_A_REACTION_ANY_TIME,
+                AresMoves.CUT_A_REACTION_RECOVERING, held, duration);
         Montage montage = new Montage(prefix + name, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
                         List.of(new MontageSegment(ref, 0f, duration)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
-                -1f, true, "", 0,
-                numbered(List.of(tagWindow(0f, Math.min(committed, duration), window, COMMITTED_TRACK),
-                        // and moving walks out of the recovery, as out of a move's
-                        ComboGraphs.lockWindow(0f, Math.min(committed, duration), 1, LOCKED_WHILE_SWINGING,
-                                SteeredBy.PLAYER))),
-                new NotifyTrack[]{new NotifyTrack("Committed"), new NotifyTrack("Lock")});
+                -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
     }
 
     // ---- the abilities ----
 
+    /** The name of the {@code kind} key's combo — its ability's and, with {@link #COMBO_SUFFIX}, its graph's. */
+    public static String comboName(AresMoves.Kind kind) {
+        return kind == AresMoves.Kind.ATTACK ? ATTACKS : SKILLS;
+    }
+
     /**
-     * <b>A row of the table as an ability's gates</b>: started by its events — its key's, and an aimed move's point
-     * event too; refused while another move
-     * waits ({@link AresMoves#QUEUED}) and while its own committed part plays, so pressing it again
-     * restarts it only once the swing is spent; and whatever the row requires or refuses on top.
+     * <b>A key's combo's gates</b>: what its graph's presses start ({@code AbilitySettings.comboGraph} — every press an
+     * arrow takes is a trigger), holding {@link AresMoves#ACTING} while it runs; cancelling as it starts the other key's
+     * combo (and the ultimate), the dodge, a parry, a stagger and the block — raised or waiting behind a skill (the snow
+     * sword's lesson: the block rising a moment after the combo started would cut it). What it cancels lets it in over
+     * its recovery ({@link AresMoves#CUT_AN_ATTACK_RECOVERING}, {@link AresMoves#CUT_A_SKILL_RECOVERING},
+     * {@link AresMoves#CUT_A_REACTION_RECOVERING}); pressed before, it waits for that ({@link AresMoves#MOVE_BUFFER_SECONDS})
+     * — the old "a move waits for whatever is committed".
      */
-    private static AbilitySettings moveSettings(AresMoves.Move move, String cooldownRef) {
-        List<String> refuses = new ArrayList<>(List.of(AresMoves.QUEUED, move.committedTag()));
-        refuses.addAll(move.refuses());
-        // an aimed move is also started at a point an event gives — Unreal's several triggers of one ability
-        List<AbilityTrigger> triggers = move.aimed() == null ? List.of(AbilityTrigger.onEvent(move.event()))
-                : List.of(AbilityTrigger.onEvent(move.event()), AbilityTrigger.onEvent(move.aimed().at()));
+    public static AbilitySettings comboSettings(AresMoves.Kind kind, String comboRef) {
+        List<String> cuts = new ArrayList<>(kind == AresMoves.Kind.ATTACK ? List.of(AresMoves.SKILL_ABILITY)
+                : List.of(AresMoves.ATTACK_ABILITY, AresMoves.ULTIMATE_ABILITY));
+        cuts.addAll(List.of(AresMoves.DODGE_ABILITY, AresMoves.PARRY_ABILITY, AresMoves.HIT_ABILITY,
+                AresMoves.BLOCK_ABILITY));
         return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(move.abilityTag())),
-                new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
-                        GameplayTagContainer.ofNames(refuses), null),
+                GameplayTagContainer.ofNames(List.of(kind.abilityTag())),
+                null,
                 GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
-                null, null, "", cooldownRef, null, triggers, net(move.restarts()));
+                GameplayTagContainer.ofNames(cuts),
+                null, "", "", null, null, net(false))
+                .withBufferSeconds(AresMoves.MOVE_BUFFER_SECONDS)
+                .withComboGraph(comboRef);
+    }
+
+    /**
+     * <b>The ultimate's gates</b>: started by its key's event, and at a point an event gives — Unreal's several triggers
+     * of one ability; refused while its own committed part plays, so pressing it again restarts it only once the swing
+     * is spent; cooling down as it commits. It cancels nothing as it starts: it aims first, then waits for whatever is
+     * committed ({@link #ULTIMATE_TURN}) and plays over it.
+     */
+    private static AbilitySettings ultimateSettings(AresMoves.Move move, String cooldownRef) {
+        return new AbilitySettings(
+                GameplayTagContainer.ofNames(List.of(AresMoves.ULTIMATE_ABILITY)),
+                new GameplayTagRequirements(new GameplayTagContainer(),
+                        GameplayTagContainer.ofNames(List.of(move.committedTag())), null),
+                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING)),
+                null, null, "", cooldownRef, null,
+                List.of(AbilityTrigger.onEvent(move.event()), AbilityTrigger.onEvent(move.aimed().at())), net(true));
+    }
+
+    /**
+     * <b>A key's combo graph</b> — a box per move of its key ({@link AresMoves#comboMoves}), playing its montage, its
+     * cancel point its {@link AresMoves.Move#committedUntil}, carried over everything ({@link MoveMixMode#OVERRIDE_ALL})
+     * and turned as its row says, cooling down as it starts and skill B leaving the ghost trail as it starts; an arrow
+     * per way on ({@link AresMoves#comboWays}), in their order.
+     *
+     * <p>⭐ <b>The trail as skill B starts, not as it is pressed</b>: pressed during a swing, it waits for the cancel point,
+     * and should not stream behind her before it has been cast.
+     */
+    public static ComboGraph comboGraph(AresMoves.Kind kind, Map<String, String> montages, Map<String, String> cooldowns,
+                                 String trailRef) {
+        ComboGraph graph = new ComboGraph();
+        graph.setEntryPosition(-200f, 160f);
+        Map<String, ComboMove> boxes = new LinkedHashMap<>();
+        for (AresMoves.Move move : AresMoves.comboMoves(kind)) {
+            float[] at = boxAt(move.name());
+            ComboMove box = new ComboMove().setName(move.name()).setMontage(montages.get(move.name()))
+                    .setCancelAt(move.committedUntil())
+                    .setCommittedTags(GameplayTagContainer.ofNames(List.of(move.committedTag())))
+                    .setMixMode(MoveMixMode.OVERRIDE_ALL).setTurn(move.turning())
+                    .setCooldownEffect(cooldowns.getOrDefault(move.name(), ""))
+                    .setPosition(at[0], at[1]);
+            if (move.trails()) {
+                box.setStartEffects(List.of(trailRef));
+            }
+            boxes.put(move.name(), graph.addMove(box));
+        }
+        for (AresMoves.Way way : AresMoves.comboWays(kind)) {
+            graph.addLink(new ComboLink(way.from() == null ? null : boxes.get(way.from()).id(), boxes.get(way.to()).id())
+                    .setInput(GameplayTag.of(way.input()))
+                    .setWindow(way.window()));
+        }
+        return graph;
+    }
+
+    /**
+     * Where a move's box sits on the editor's canvas: the chain along the top, Normal B's ending under Normal A's, the
+     * three heavy moves that go on with the third stage under the second, the rest before them; the skills in a row.
+     */
+    private static float[] boxAt(String move) {
+        int column;
+        int row;
+        switch (move) {
+            case "Light1", "Light2", "Light3" -> {
+                row = 0;
+                column = move.charAt(5) - '1';
+            }
+            case "Light4B" -> {
+                row = 0;
+                column = 3;
+            }
+            case "Light4A" -> {
+                row = 1;
+                column = 3;
+            }
+            case "Heavy" -> {
+                row = 1;
+                column = 1;
+            }
+            case "Scythe" -> {
+                row = 2;
+                column = 1;
+            }
+            case "BigLaser" -> {
+                row = 3;
+                column = 1;
+            }
+            case "Dash" -> {
+                row = 2;
+                column = 0;
+            }
+            case "SmallLaser" -> {
+                row = 3;
+                column = 0;
+            }
+            case "SkillB" -> {
+                row = 0;
+                column = 1;
+            }
+            case "SkillC" -> {
+                row = 0;
+                column = 2;
+            }
+            default -> {
+                row = 0;
+                column = 0;
+            }
+        }
+        return new float[]{column * 200f, row * 90f};
+    }
+
+    /**
+     * <b>What a combo's ability does beside playing its graph</b>: lifts her into flying as a move that rises or falls
+     * starts, and lands her as one that does not starts — or as the combo ends — unless something else still has her up;
+     * and, the skill key's, answers skill B's heal as its notify fires.
+     *
+     * <pre>
+     * On Combo Move Starting ─► Branch(move matches the fliers)
+     *   yes ─► Branch(flying) ─no─► Add Loose Tag(flying) ─► flying = true ─► Queue Next Mode(flying)
+     *   no  ─► (land)
+     * On Combo Move Notify ─► Branch(move matches SkillB) ─► Branch(notify matches Heal)
+     *   ─► Make Outgoing Spec(heal) ─► Assign Set By Caller Magnitude(heal amount) ─► Apply Gameplay Effect Spec To Self
+     * On End ─► (land)
+     *
+     * (land) = Branch(flying) ─► Remove Loose Tag(flying) ─► flying = false
+     *            ─► Branch(Has Matching Gameplay Tag(flying)) ─no─► Queue Next Mode(falling)
+     * </pre>
+     *
+     * <p>⚠️ <b>A loose tag, this run's own</b> — as every move's ability counted it when each move was one ({@link #moveGraph}
+     * says why not an owned tag): the ultimate's run counts on the same tag, and whichever lets go last lands her. Within a
+     * combo there is no end between moves, so two fliers in a row stay up through the hand-over.
+     *
+     * <p>The heal on the server's run, which alone may change her health; the player's run makes the spec and applies
+     * nothing ({@code Apply Gameplay Effect Spec To Self} outside a prediction window).
+     */
+    private static CompoundTag movesGraph(AresMoves.Kind kind, String healRef) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        VariableDeclarationModelBase flying = flags(model, FLYING_VAR).get(FLYING_VAR);
+        List<AresMoves.Move> moves = AresMoves.comboMoves(kind);
+
+        List<String> fliers = moves.stream().filter(AresMoves.Move::flies).map(AresMoves.Move::name).toList();
+        if (!fliers.isEmpty()) {
+            NodeModel starting = addNode(model, EsAbilityGraphNodes.OnComboMoveStarting.class, new Vector2f(0, 0));
+            NodeModel isFlier = addNode(model, MatchesNode.class, new Vector2f(240, 160));
+            wire(model, starting, "move", isFlier, "in");
+            setInputConstant(isFlier, "pattern", String.join("|", fliers));
+            NodeModel flies = addNode(model, BranchNode.class, new Vector2f(480, 0));
+            wire(model, starting, "next", flies, "in");
+            wire(model, isFlier, "out", flies, "cond");
+            NodeModel already = addNode(model, BranchNode.class, new Vector2f(720, -240));
+            wire(model, flies, "trueExec", already, "in");
+            model.createWire(port(already, "cond", true),
+                    model.createVariableNode(flying, new Vector2f(480, -120), null, null).getOutputPort());
+            NodeModel lift = looseTag(model, true, AresMoves.FLYING, 960, -240);
+            wire(model, already, "falseExec", lift, "trigger");
+            NodeModel fly = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(1440, -240));
+            setInputConstant(fly, "desiredModeName", MovementModes.FLYING);
+            wire(model, setFlag(model, lift, FLYING_VAR, true, 1200, -240), "next", fly, "trigger");
+            land(model, flies, "falseExec", flying, 720, 240);
+        }
+
+        NodeModel notified = null;
+        NodeModel from = null;
+        String pin = "next";
+        float y = 1200f;
+        for (AresMoves.Move move : moves) {
+            if (move.heal() == null) {
+                continue;
+            }
+            if (notified == null) {
+                notified = addNode(model, EsAbilityGraphNodes.OnComboMoveNotify.class, new Vector2f(0, y));
+                from = notified;
+            }
+            NodeModel isMove = addNode(model, MatchesNode.class, new Vector2f(240, y + 160));
+            wire(model, notified, "move", isMove, "in");
+            setInputConstant(isMove, "pattern", move.name());
+            NodeModel which = addNode(model, BranchNode.class, new Vector2f(480, y));
+            wire(model, from, pin, which, "in");
+            wire(model, isMove, "out", which, "cond");
+            NodeModel isHeal = addNode(model, MatchesNode.class, new Vector2f(480, y + 320));
+            wire(model, notified, "notifyName", isHeal, "in");
+            setInputConstant(isHeal, "pattern", AresMoves.HEAL);
+            NodeModel healing = addNode(model, BranchNode.class, new Vector2f(720, y));
+            wire(model, which, "trueExec", healing, "in");
+            wire(model, isHeal, "out", healing, "cond");
+            NodeModel[] healed = specToSelf(model, healRef, AresMoves.HEAL_AMOUNT, 960, y);
+            setInputConstant(healed[0], "magnitude", move.heal().amount());
+            wire(model, healing, "trueExec", healed[0], "trigger");
+            from = which;
+            pin = "falseExec";
+            y += 600f;
+        }
+
+        if (!fliers.isEmpty()) {
+            NodeModel end = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 2400));
+            land(model, end, "next", flying, 240, 2400);
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>She lets go of the flight</b>, after {@code from}'s {@code pin}: if this run holds it, it gives it back, and if
+     * nothing else has her up, she falls — lands — on the next move of her mover.
+     */
+    private static void land(CustomGraphModelImpl model, NodeModel from, String pin, VariableDeclarationModelBase flying,
+                             float x, float y) {
+        NodeModel up = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, from, pin, up, "in");
+        model.createWire(port(up, "cond", true),
+                model.createVariableNode(flying, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
+        NodeModel down = looseTag(model, false, AresMoves.FLYING, x + 240, y);
+        wire(model, up, "trueExec", down, "trigger");
+        NodeModel cleared = setFlag(model, down, FLYING_VAR, false, x + 480, y);
+        NodeModel stillUp = hasTag(model, AresMoves.FLYING, x + 720, y + 160);
+        NodeModel last = addNode(model, BranchNode.class, new Vector2f(x + 960, y));
+        wire(model, cleared, "next", last, "in");
+        wire(model, stillUp, MemberNodes.RESULT, last, "cond");
+        NodeModel fall = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(x + 1200, y));
+        setInputConstant(fall, "desiredModeName", MovementModes.FALLING);
+        wire(model, last, "falseExec", fall, "trigger");
     }
 
     /**
@@ -1598,12 +1901,13 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The dodge cuts an attack — its activation cancels every attack ability, waiting or playing — once the attack's
-     * recovery lets it in (its montage's Interruptible Window); pressed while the blade is still out, it waits up to
+     * The dodge cuts an attack — its activation cancels the attack key's combo — once the attack's recovery lets it in
+     * (its montage's Interruptible Window); pressed while the blade is still out, it waits up to
      * {@link AresMoves#DODGE_BUFFER_SECONDS} for that. It waits for a skill or a dodge
-     * ({@link AresMoves#FIRM_COMMITTED}). It is not refused by a waiting move, and goes before it — a waiting press is
-     * tried again as the swing's committed part ends, before the queued move hears of it: it is how a player takes
-     * back a press they regret, and a skill that was waiting still comes out, after it.
+     * ({@link AresMoves#FIRM_COMMITTED}). It goes before the next stage waiting for the same cancel point — a waiting
+     * press is tried again as the swing's committed part ends, before the combo reaches its cancel point: it is how a
+     * player takes back a press they regret. And it takes the place of a skill waiting for the same recovery: one press
+     * waits for a window at a time, the last (doc 57 §4.4).
      *
      * <p>Refused under its own committed part ({@link AresMoves#DODGE_COMMITTED}, its window and its
      * {@code starting} tag both): pressed again then, it would restart on the spot.
@@ -1668,10 +1972,11 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The stagger</b> — cuts an attack, and whatever else is only recovering: a skill,
+     * <b>The stagger</b> — cuts an attack, and whatever else is only recovering: a skill or the ultimate,
      * the dodge or a parry past its committed part, and the block — which an empty guard holds up for nothing.
      * Refused while a skill, the dodge or a parry is committed — those are not interrupted, the blow simply lands. A
-     * blow during a stagger starts it again.
+     * blow during a stagger starts it again. Every montage it cuts lets it in over its recovery (or the whole of an
+     * attack's).
      */
     public static AbilitySettings hitSettings() {
         return reactionSettings(AresMoves.HIT_ABILITY, AresMoves.HIT_EVENT,
@@ -1682,8 +1987,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What every move does</b> — the same graph for all of them; what makes each one itself is the
-     * montage it names and the gates beside it.
+     * <b>What the ultimate, the dodge, a parry and a stagger do</b> — the same graph for all of them; what makes each
+     * one itself is the montage it names and the gates beside it. (The two keys' moves are boxes of a combo graph, which
+     * their ability plays — {@link #comboGraph}, {@link #movesGraph}.) It was every move's, once, and the notes below are
+     * from then.
      *
      * <pre>
      * Activate ─► Sequence
@@ -1731,7 +2038,17 @@ public final class AresWitherQueenExample {
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix) {
-        return moveGraph(montageRef, turn, window, flies, dodge, mix, null, null, null, null);
+        return moveGraph(montageRef, turn, window, flies, dodge, mix, false);
+    }
+
+    /**
+     * The same — and with {@code keepsThroughBlendOut}, its play keeping the body until it is over rather than letting go
+     * as it begins to blend out (Play Montage And Wait's Allow Interrupt After Blend Out): what may cut it short is still
+     * its montage's windows' to say through the blend.
+     */
+    private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
+                                         RootMotionMix mix, boolean keepsThroughBlendOut) {
+        return moveGraph(montageRef, turn, window, flies, dodge, mix, keepsThroughBlendOut, null, null, null, null);
     }
 
     /**
@@ -1772,8 +2089,8 @@ public final class AresWitherQueenExample {
      * effect's cue is what the trail shows by, on every client ({@link #ghostTrailCue}).
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
-                                         RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef,
-                                         @Nullable Aiming aiming, @Nullable String wakeRef) {
+                                         RootMotionMix mix, boolean keepsThroughBlendOut, @Nullable AresMoves.Heal heal,
+                                         @Nullable String healRef, @Nullable Aiming aiming, @Nullable String wakeRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = aiming == null
@@ -1799,6 +2116,9 @@ public final class AresWitherQueenExample {
         }
         if (mix.turn() != RootMotionTurn.MOVER_SETTING) {
             setInputConstant(play, "turnDuringRootMotion", mix.turn());
+        }
+        if (keepsThroughBlendOut) {
+            setInputConstant(play, "allowInterruptAfterBlendOut", true);
         }
         if (turn.waits()) {
             NodeModel ready;
@@ -1851,7 +2171,7 @@ public final class AresWitherQueenExample {
         // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
         ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
-        int marked = turn.waits() ? 1 : 0;
+        int marked = turn.marker() != null ? 1 : 0;
         int aimedEnds = aiming == null ? 0 : 1;
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
                 "next", marked + (flies ? 2 : 1) + aimedEnds, 240, 1200);
@@ -1860,7 +2180,7 @@ public final class AresWitherQueenExample {
             // they are still out
             putAway(model, after, 1, flags.get(AIMING_VAR), aiming, 480, 2000);
         }
-        if (turn.waits()) {
+        if (turn.marker() != null) {
             letGo(model, after, aimedEnds + 1, flags.get(QUEUED_VAR), turn.marker(), 480, 1200);
         }
         letGo(model, after, aimedEnds + marked + 1, flags.get(STARTING_VAR), turn.starting(), 480, 1440);

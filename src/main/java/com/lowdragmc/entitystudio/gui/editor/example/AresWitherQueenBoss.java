@@ -69,7 +69,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
-import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagAdded;
 import com.lowdragmc.entitystudio.runtime.ability.async.AbilityAsyncWaitGameplayTagRemoved;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
@@ -126,6 +125,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.id.McIdNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -373,6 +373,7 @@ public final class AresWitherQueenBoss {
     public static final String SENSES = "Senses";
     public static final String USE_MOVE = "UseMove";
     public static final String USE_MOVE_AT = "UseMoveAt";
+    public static final String USE_COMBO_MOVE = "UseComboMove";
     public static final String BAR_SHOWN = "BarShown";
     public static final String FACE_TARGET = "FaceTarget";
     public static final String GRANT_TAG = "GrantTag";
@@ -897,6 +898,7 @@ public final class AresWitherQueenBoss {
         Map<String, CompoundTag> graphs = new LinkedHashMap<>();
         graphs.put(SENSES, sensesGraph());
         graphs.put(USE_MOVE, useMoveGraph());
+        graphs.put(USE_COMBO_MOVE, useComboMoveGraph());
         graphs.put(USE_MOVE_AT, useMoveAtGraph());
         graphs.put(LIGHT_CHAIN, lightChainGraph());
         graphs.put(BAR_SHOWN, barShownGraph());
@@ -993,7 +995,7 @@ public final class AresWitherQueenBoss {
 
     /**
      * <b>Use Move</b> (task): Try Activate Abilities By Tag with its Move, and wait out {@code state.ares.acting} — which
-     * every move of hers holds while it waits its turn or plays — then finish; finish failed when nothing started.
+     * her entrance and her turn hold while they play — then finish; finish failed when nothing started.
      */
     private static CompoundTag useMoveGraph() {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
@@ -1004,6 +1006,29 @@ public final class AresWitherQueenBoss {
             NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
             NodeModel start = activate(model, abilities, enter, "next", 260, 0);
             readInto(model, move, start, "gameplayTagContainer", 0, 400);
+            NodeModel started = addNode(model, BranchNode.class, at(520, 0));
+            wire(model, start, "next", started, "in");
+            wire(model, start, MemberNodes.RESULT, started, "cond");
+            NodeModel over = waitRemoved(model, AresMoves.ACTING, started, "trueExec", 780, 0);
+            finish(model, over, "removed", true, 1040, 0);
+            finish(model, started, "falseExec", false, 780, 300);
+        });
+    }
+
+    /**
+     * <b>Use Combo Move</b> (task): Try Activate Combo At with its Move — the move of hers so named, in whichever of her
+     * two combos has it, started there — and wait out {@code state.ares.acting}, which the combo holds while it waits for
+     * what it would cut to let it in, or plays; then finish; finish failed when nothing started.
+     */
+    private static CompoundTag useComboMoveGraph() {
+        return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase abilities = variable(model, "Abilities", AbilitySystemComponent.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            VariableDeclarationModelBase move = variable(model, MOVE, String.class, "",
+                    StateTreeProperty.Usage.PARAMETER);
+            NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
+            NodeModel start = comboAt(model, abilities, enter, "next", 260, 0);
+            readInto(model, move, start, "move", 0, 400);
             NodeModel started = addNode(model, BranchNode.class, at(520, 0));
             wire(model, start, "next", started, "in");
             wire(model, start, MemberNodes.RESULT, started, "cond");
@@ -1076,38 +1101,46 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Light Chain</b> (task): her four-stage chain, as a player taps it — the first stage, and each next one as the
-     * stage before opens its window ({@code state.ares.chain.N}) — finishing as the chain lets go of her, however far it
-     * got.
+     * <b>Light Chain</b> (task): her four-stage chain, as a player taps it — the attack key's combo started at its first
+     * stage, and a tap sent her every tick one of the first three plays: the first in a stage's next window waits for its
+     * cancel point, and one while the next stage already waits does nothing — finishing as the combo lets go of her,
+     * however far it got. The last stage takes no tap: a tap there would start the chain over.
      */
     private static CompoundTag lightChainGraph() {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase abilities = variable(model, "Abilities", AbilitySystemComponent.class, null,
                     StateTreeProperty.Usage.CONTEXT);
+            VariableDeclarationModelBase self = variable(model, "Self", Entity.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
             NodeModel enter = addNode(model, EsStateTreeNodes.EnterState.class, at(0, 0));
-            NodeModel first = activate(model, abilities, enter, "next", 260, 0);
-            setInputConstant(first, "gameplayTagContainer", abilityTag(LIGHT_FIRST));
+            NodeModel first = comboAt(model, abilities, enter, "next", 260, 0);
+            setInputConstant(first, "move", LIGHT_FIRST);
             NodeModel started = addNode(model, BranchNode.class, at(520, 0));
             wire(model, first, "next", started, "in");
             wire(model, first, MemberNodes.RESULT, started, "cond");
             finish(model, started, "falseExec", false, 780, 300);
-            NodeModel fork = ComboGraphs.sequence(model, started, "trueExec", 4, 780, 0);
-            NodeModel over = waitRemoved(model, AresMoves.ACTING, fork, PortIds.out(1), 1040, 0);
-            finish(model, over, "removed", true, 1300, 0);
-            List<String> windows = List.of(AresMoves.CHAIN_1, AresMoves.CHAIN_2, AresMoves.CHAIN_3);
-            List<String> stages = List.of("Light2", "Light3", "Light4B");
-            for (int i = 0; i < windows.size(); i++) {
-                float y = 300f * (i + 1);
-                NodeModel open = addFunction(model, AbilityAsyncWaitGameplayTagAdded.class, "waitGameplayTagAddToActor",
-                        at(1040, y));
-                setInputConstant(open, "tag", windows.get(i));
-                setInputConstant(open, "onlyTriggerOnce", true);
-                wire(model, fork, PortIds.out(i + 2), open, "trigger");
-                NodeModel next = activate(model, abilities, open, "added", 1300, y);
-                setInputConstant(next, "gameplayTagContainer", abilityTag(stages.get(i)));
-            }
+            NodeModel over = waitRemoved(model, AresMoves.ACTING, started, "trueExec", 780, 0);
+            finish(model, over, "removed", true, 1040, 0);
+
+            // a tap every tick a stage before the last plays
+            NodeModel tick = addNode(model, EsStateTreeNodes.TaskTick.class, at(0, 700));
+            NodeModel playing = addFunction(model, AbilitySystemComponent.class, "getComboMove", at(0, 900));
+            readInto(model, abilities, playing, ScriptTargets.PORT, -260, 900);
+            NodeModel stage = addNode(model, MatchesNode.class, at(260, 900));
+            wire(model, playing, MemberNodes.RESULT, stage, "in");
+            setInputConstant(stage, "pattern", String.join("|", CHAIN_TAPPED));
+            NodeModel tapping = addNode(model, BranchNode.class, at(520, 700));
+            wire(model, tick, "next", tapping, "in");
+            wire(model, stage, "out", tapping, "cond");
+            NodeModel tap = addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", at(780, 700));
+            readInto(model, self, tap, "actor", 520, 1000);
+            setInputConstant(tap, "eventTag", AresMoves.ATTACK_TAP);
+            wire(model, tapping, "trueExec", tap, "trigger");
         });
     }
+
+    /** The light chain's stages a tap goes on from — every one but the last. */
+    public static final List<String> CHAIN_TAPPED = List.of("Light1", "Light2", "Light3");
 
     /**
      * <b>Bar Shown</b> (task): her boss bar shown — or hidden — while the state is on, and hidden as it goes, whichever: a
@@ -1444,6 +1477,18 @@ public final class AresWitherQueenBoss {
     }
 
     /**
+     * Try Activate Combo At on her own ability system, after {@code after}'s {@code port} — its ability tags left empty:
+     * whichever combo of hers has the move.
+     */
+    private static NodeModel comboAt(CustomGraphModelImpl model, VariableDeclarationModelBase abilities, NodeModel after,
+                                     String port, float x, float y) {
+        NodeModel start = addFunction(model, AbilitySystemComponent.class, "tryActivateComboAt", at(x, y));
+        readInto(model, abilities, start, ScriptTargets.PORT, x - 260, y + 200);
+        wire(model, after, port, start, "trigger");
+        return start;
+    }
+
+    /**
      * Wait Gameplay Tag Removed for {@code tag}, once, on her own body, after {@code after}'s {@code port} — or, with no
      * {@code tag}, for whatever is wired into its tag pin.
      */
@@ -1462,16 +1507,6 @@ public final class AresWitherQueenBoss {
     /** Her move called {@code name}, in the queen's table. */
     static AresMoves.Move moveCalled(String name) {
         return AresMoves.MOVES.stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
-    }
-
-    /** {@code move}'s ability tag, as a container — the one tag that starts it and nothing else. */
-    static GameplayTagContainer tagOf(String move) {
-        return GameplayTagContainer.ofNames(List.of(abilityTag(move)));
-    }
-
-    /** {@code move}'s ability tag — what a tag-container pin is written as. */
-    static String abilityTag(String move) {
-        return moveCalled(move).abilityTag();
     }
 
     /** {@code move}'s cooldown tag. */
@@ -1691,7 +1726,7 @@ public final class AresWitherQueenBoss {
                 data.addPropertyBinding(eyes.id, TARGET, keep.id, TARGET);
                 data.addPropertyBinding(eyes.id, HAS_TARGET, keep.id, HAS_TARGET);
             }
-            useMove(move, placing, tagOf(one.move()));
+            useComboMove(move, placing, one.move());
             if (moveCalled(one.move()).cooldown() > 0f) {
                 lacks(move, placing, cooldownOf(one.move()));
             }
@@ -1701,7 +1736,7 @@ public final class AresWitherQueenBoss {
 
         // skill B's heal, the more the less of her is left — and nothing at more than two thirds
         StateTreeEditorState heal = pick.addChildState(SKILL_B);
-        useMove(heal, placing, tagOf(SKILL_B));
+        useComboMove(heal, placing, SKILL_B);
         lacks(heal, placing, cooldownOf(SKILL_B));
         StateTreeEditorNode<StateTreeCommonConsiderations.FloatInput> hurt = heal.addConsideration(
                 new StateTreeCommonConsiderations.FloatInput());
@@ -1757,6 +1792,12 @@ public final class AresWitherQueenBoss {
     /** Use Move on {@code state} with {@code move}. */
     private static void useMove(StateTreeEditorState state, Nodes nodes, GameplayTagContainer move) {
         placed(state.addTask(StateTreeGraphs.task(nodes.ref(USE_MOVE))), nodes.graph(USE_MOVE),
+                bag -> bag.set(MOVE, move));
+    }
+
+    /** Use Combo Move on {@code state} with the move called {@code move}. */
+    private static void useComboMove(StateTreeEditorState state, Nodes nodes, String move) {
+        placed(state.addTask(StateTreeGraphs.task(nodes.ref(USE_COMBO_MOVE))), nodes.graph(USE_COMBO_MOVE),
                 bag -> bag.set(MOVE, move));
     }
 

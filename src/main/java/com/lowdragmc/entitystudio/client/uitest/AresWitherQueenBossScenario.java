@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.gui.editor.example.AresMoves;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -79,6 +82,9 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String BOSS = "es.boss.entity";
     /** Her moves' abilities, ref to move — and the abilities her server started, in order. */
     private static final String MOVE_OF = "es.boss.move_of";
+    /** Her combos' moves by the name of the montage each plays; and how one is written among what she started. */
+    private static final String COMBO_MOVE_OF = "es.boss.combo_move_of";
+    private static final String COMBO_MOVE = "move:";
     private static final String STARTED = "es.boss.started";
     private static final String STRUCK_DOWN_AT = "es.boss.struck_down_at";
     private static final String DIFFICULTY = "es.boss.difficulty";
@@ -195,6 +201,18 @@ public class AresWitherQueenBossScenario implements UIScenario {
             Map<String, String> moveOf = new HashMap<>();
             built.queen().abilities().forEach((move, ref) -> moveOf.put(ref.toLowerCase(Locale.ROOT), move));
             ctx.put(MOVE_OF, moveOf);
+            // her combos' moves are no abilities: each is known by the montage it plays
+            Map<String, String> comboMoveOf = new HashMap<>();
+            for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+                for (AresMoves.Move move : AresMoves.comboMoves(kind)) {
+                    Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                            built.queen().montages().get(move.name()));
+                    if (montage != null) {
+                        comboMoveOf.put(montage.name(), move.name());
+                    }
+                }
+            }
+            ctx.put(COMBO_MOVE_OF, comboMoveOf);
             ctx.log("prefab " + built.prefabRef() + ", tree " + built.treeRef() + ", nodes " + built.nodes().keySet());
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -266,6 +284,18 @@ public class AresWitherQueenBossScenario implements UIScenario {
             List<String> started = new CopyOnWriteArrayList<>();
             sc.put(STARTED, started);
             AbilitySystems.of(boss(sc)).onAbilityActivated(run -> started.add(run.spec().def().id()));
+            // and every move of her combos, as its montage starts
+            Map<String, String> comboMoveOf = sc.get(COMBO_MOVE_OF);
+            ESEntityRuntime.find(boss(sc), AnimationBlueprintComponent.class).montages().addListener(
+                    new com.lowdragmc.entitystudio.core.montage.MontageListener() {
+                        @Override
+                        public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+                            String move = comboMoveOf.get(instance.montage().name());
+                            if (move != null) {
+                                started.add(COMBO_MOVE + move);
+                            }
+                        }
+                    });
         });
         s.timeoutMs(10_000).waitUntil("and on this client, where she was set down", ctx -> bar(clientBoss(ctx)) != null);
         s.waitMs(1_000).screenshot("10_asleep");
@@ -378,7 +408,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
         });
 
         // ⭐ her big laser turns after the player as it fires, at no more than its rate (the user, 10-26: 实时更新朝向着
-        // 玩家…以一定速率移动过去) — her brain stopped, the laser started by its tag with her Track warp target on the
+        // 玩家…以一定速率移动过去) — her brain stopped, the laser started by its name with her Track warp target on the
         // player as her brain's Track Target puts it, and the player stepped 90° round to her right once the beam is on
         s.server("her brain stopped, for her big laser by hand", sc -> tree(boss(sc)).stopLogic("the test"));
         s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
@@ -391,8 +421,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
                     GameplayTagContainer.ofNames(List.of(LASER.cooldownTag())));
             warping(sc).addOrUpdateWarpTargetFromEntity(AresMoves.TRACK_TARGET, sc.player(), "", true,
                     OffsetDirection.WORLD, new Vector3f(), 0f);
-            AbilitySystems.of(boss).tryActivateAbilitiesByTag(
-                    GameplayTagContainer.ofNames(List.of(LASER.abilityTag())), true);
+            AbilitySystems.of(boss).tryActivateComboAt(null, LASER.name());
         });
         s.timeoutMs(10_000).waitUntilServer("its beam on", sc -> into(sc, LASER.name()) >= LASER.beam().from());
         s.server("the player stepped " + (int) LASER_ASIDE + "° round to her right", sc -> {
@@ -431,7 +460,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntilServer("whatever she was doing over", sc -> !acting(sc));
         // started by its tag — no event, no point — it aims as a key held does: a circle nobody puts down on her
         s.server("the ultimate started by its tag, with no event", sc -> AbilitySystems.of(boss(sc))
-                .tryActivateAbilitiesByTag(GameplayTagContainer.ofNames(List.of(ULTIMATE.abilityTag())), true));
+                .tryActivateAbilitiesByTag(GameplayTagContainer.ofNames(List.of(AresMoves.ULTIMATE_ABILITY)), true));
         s.timeoutMs(5_000).waitUntilServer("⭐ it aims: a targeting actor out for a circle nobody puts down, nothing "
                 + "played", sc -> AbilitySystems.of(boss(sc)).spawnedTargetActors().size() == 1 && acting(sc)
                 && ultimate(sc) < 0f);
@@ -712,7 +741,8 @@ public class AresWitherQueenBossScenario implements UIScenario {
         Map<String, String> moveOf = sc.get(MOVE_OF);
         List<String> picks = new ArrayList<>();
         for (String id : started) {
-            String move = moveOf.get(id.toLowerCase(Locale.ROOT));
+            String move = id.startsWith(COMBO_MOVE) ? id.substring(COMBO_MOVE.length())
+                    : moveOf.get(id.toLowerCase(Locale.ROOT));
             if (move != null && PICKED.contains(move)) {
                 picks.add(move);
             }

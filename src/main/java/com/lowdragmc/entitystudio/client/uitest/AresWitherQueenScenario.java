@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
@@ -141,8 +142,11 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String PRESSED_FRAMES = "es.ares.pressed_frames";
     /** Well past the hold's threshold. */
     private static final int HOLD_MS = (int) (AresWitherQueenInput.HOLD_SECONDS * 1000f) + 250;
-    /** What she is granted: every move, the dodge, the block and the parry, and the two reactions to a blow. */
-    private static final int ABILITIES = AresMoves.MOVES.size() + 5;
+    /**
+     * What she is granted: the two keys' combos, the ultimate, the dodge, the block and the parry, and the two reactions
+     * to a blow.
+     */
+    private static final int ABILITIES = 3 + 5;
     /** What plays: every move, the dodge, the block and the parry, and the stagger. */
     private static final int MONTAGES = AresMoves.MOVES.size() + 4;
     private static final String STRUCK = "es.ares.struck";
@@ -210,10 +214,37 @@ public class AresWitherQueenScenario implements UIScenario {
         });
 
         s.group("it built what the table says", g -> g
-                .check("a montage and an ability for every move, the dodge, the block, the parry and the reactions", ctx -> {
+                .check("a montage for every move, the dodge, the block, the parry and the stagger; an ability for each "
+                        + "key's combo, the ultimate, the dodge, the block, the parry and the reactions", ctx -> {
                     ctx.log(built(ctx).montages().size() + " montages, " + built(ctx).abilities().size()
                             + " abilities, wanted " + MONTAGES + " and " + ABILITIES);
                     return built(ctx).montages().size() == MONTAGES && built(ctx).abilities().size() == ABILITIES;
+                })
+                // ⭐ the two combo graphs: every row of its key a box playing its montage, every way on an arrow
+                .check("each key's combo graph: a box per move of its key, an arrow per way on", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+                        String name = AresWitherQueenExample.comboName(kind);
+                        var graph = AssetLookup.findByRef(ComboGraphResource.INSTANCE, built(ctx).combos().get(name));
+                        if (graph == null) {
+                            wrong.add(name + ": not in the library");
+                            continue;
+                        }
+                        for (AresMoves.Move move : AresMoves.comboMoves(kind)) {
+                            var box = graph.moveNamed(move.name());
+                            if (box == null || !box.montage().equals(built(ctx).montages().get(move.name()))
+                                    || Math.abs(box.cancelAt() - move.committedUntil()) > 1e-4f) {
+                                wrong.add(name + ": " + move.name());
+                            }
+                        }
+                        if (graph.moves().size() != AresMoves.comboMoves(kind).size()
+                                || graph.links().size() != AresMoves.comboWays(kind).size()) {
+                            wrong.add(name + ": " + graph.moves().size() + " boxes, " + graph.links().size()
+                                    + " arrows");
+                        }
+                    }
+                    ctx.log("wrong: " + wrong);
+                    return wrong.isEmpty();
                 })
                 // ⚠️ The rule the whole character is built under: two windows that overlap are on two tracks
                 .check("no track of any montage holds two notify states that overlap", ctx -> {
@@ -286,6 +317,7 @@ public class AresWitherQueenScenario implements UIScenario {
                             built.guardScriptRef()));
                     refs.addAll(built.montages().values());
                     refs.addAll(built.abilities().values());
+                    refs.addAll(built.combos().values());
                     refs.addAll(built.effects().values());
                     refs.addAll(built.input().actions().values());
                     List<String> outside = refs.stream().filter(ref -> !ref.replace('\\', '/').contains(marker)).toList();
@@ -294,7 +326,7 @@ public class AresWitherQueenScenario implements UIScenario {
                             MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
                             AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
                             InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
-                            TagTableResource.INSTANCE, EffectResource.INSTANCE)) {
+                            TagTableResource.INSTANCE, EffectResource.INSTANCE, ComboGraphResource.INSTANCE)) {
                         boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
                                 .flatMap(List::stream)
                                 .anyMatch(provider -> provider instanceof FileResourceProvider<?> files
@@ -756,8 +788,9 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /**
      * ⭐ <b>A skill cools down</b> (doc 52 §4.18.3 item 2): skill B cast, she holds its cooldown's tag for its twenty
-     * seconds — on the server and on her own client — and the keys again while she does bring nothing: her client
-     * refuses it, for its cooldown. Skill B for its twenty seconds, which outlast the move and the settling after it.
+     * seconds — on the server and on her own client — and the keys again while she does bring nothing: her client does
+     * not start the skill key's combo for them, its one arrow for them going to a move on cooldown. Skill B for its
+     * twenty seconds, which outlast the move and the settling after it.
      * Her other moves are not held by it: skill A and the first light attack play.
      *
      * <p>From here on the cooldowns are switched off ({@code /es ability ignorecooldowns}): the groups below cast the
@@ -775,10 +808,10 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("⭐ and is cooling down, for its twenty seconds", ctx -> coolingDown(ctx, clientSystem(ctx)));
             g.checkServer("⭐ on the server too", sc -> coolingDown(null, AbilitySystems.of(sc.player())));
             startRecording(g);
-            g.step("listen for her client refusing", ctx -> {
-                List<AbilitySystemComponent.AbilityFailed> refused = new ArrayList<>();
-                ctx.put(REFUSED, refused);
-                ctx.put(STOP_LISTENING, clientSystem(ctx).onAbilityFailed(refused::add));
+            g.step("listen for her client starting anything", ctx -> {
+                List<String> begun = new ArrayList<>();
+                ctx.put(REFUSED, begun);
+                ctx.put(STOP_LISTENING, clientSystem(ctx).onAbilityActivated(run -> begun.add(run.spec().def().id())));
             });
             g.step("hold sprint", ctx -> Modifier.SPRINT.hold(true));
             tap(g, "tap G again while it cools down", SKILL);
@@ -786,15 +819,13 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             g.step("let go of sprint", ctx -> Modifier.SPRINT.hold(false));
             g.check("⭐ nothing started", ctx -> started(ctx, List.of()) && !hasTag(ctx, AresMoves.ACTING));
-            g.check("⭐ her client refused skill B, for its cooldown", ctx -> {
+            // the skill key's combo answers no press its graph has no arrow for that it may take now — skill B's only one
+            // goes to a move on cooldown — so it does not start at all, rather than start and find nothing to play
+            g.check("⭐ her client did not even start the skill key's combo for it", ctx -> {
                 ctx.<Runnable>get(STOP_LISTENING).run();
-                List<AbilitySystemComponent.AbilityFailed> refused = ctx.get(REFUSED);
-                String skillB = built(ctx).abilities().get("SkillB");
-                ctx.log("refused: " + refused.stream().map(failed -> failed.spec().def().id() + " "
-                        + failed.failureReason()).toList());
-                // an ability's id is its ref lower-cased
-                return !refused.isEmpty() && refused.stream().allMatch(failed -> failed.spec().def().id()
-                        .equalsIgnoreCase(skillB) && failed.failureReason().hasTagExact(GameplayTag.of(SKILL_B_COOLING)));
+                List<String> begun = ctx.get(REFUSED);
+                ctx.log("started: " + begun);
+                return begun.isEmpty();
             });
             g.check("and it is still cooling down", ctx -> hasTag(ctx, SKILL_B_COOLING));
             // its cooldown is its own: her other moves play while it lasts
@@ -1080,6 +1111,21 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("from the third stage's hand-over frame", ctx -> handedOver(ctx, "Light4A", 0.75f));
             g.check("each in the air as it came in", ctx -> flew(ctx, List.of("Light1", "Light2", "Light3", "Light4A")));
         });
+        // ⭐ walking, the stage waiting for the cancel point still comes (the C5 review): it goes on as the playhead
+        // reaches the point, inside that very advance — before the first stage's input lock ends there, which would have
+        // a held key end the stage on the mover's next tick and take the waiting one with it
+        s.group("walking, a tap during the first stage is still the second", g -> {
+            startRecording(g);
+            g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+            tap(g, "tap", ATTACK);
+            tapWhen(g, "tap again, as the first stage swings", ATTACK, ctx -> position(ctx, "Light1") > 0.1f);
+            watch(g, "so the second waits for the cancel point", ctx -> waiting(ctx, "Light2"));
+            watch(g, "⭐ and follows, the key still held", ctx -> position(ctx, "Light2") > 0f);
+            g.step("let go of W", ctx -> release(ctx));
+            settle(g);
+            g.check("the first stage, then the second", ctx -> started(ctx, List.of("Light1", "Light2")));
+            g.check("from the first stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 1.05f));
+        });
     }
 
     private static void heavyIntoTheThird(ScenarioBuilder s) {
@@ -1345,31 +1391,43 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("the skill, then the dodge", ctx -> started(ctx, List.of("SkillA", AresWitherQueenExample.DODGE)));
             g.check("only once the skill was over", ctx -> waitedFor(ctx, AresWitherQueenExample.DODGE, 4.3f));
         });
-        // ⭐ the waiting dodge goes before the waiting attack: both are let go as the swing's committed part ends, and the
-        // dodge is tried again as the tags change, before the queued move hears it (AbilitySystemComponent.changeTags)
+        // ⭐ the waiting dodge goes before the waiting attack: the dodge is tried again as the swing's committed part
+        // ends, before the combo reaches its cancel point and goes on (AbilitySystemComponent.changeTags)
         s.group("a dodge pressed just before the recovery takes back an attack that was still waiting", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
             // from its first frame: what follows has to fit in before the recovery, frames long under load
             tapWhen(g, "tap again, as the first stage swings", ATTACK, ctx -> position(ctx, "Light1") > 0f);
-            watch(g, "so the second waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
+            watch(g, "so the second waits for the cancel point", ctx -> waiting(ctx, "Light2"));
             tapWhen(g, "tap alt, near the end of its blow", DODGE, ctx -> position(ctx, "Light1") > JUST_BEFORE_RECOVERY);
             watch(g, "the dodge takes over", ctx -> started(ctx, AresWitherQueenExample.DODGE));
             settle(g);
             g.check("the swing and the dodge — the second stage never came", ctx ->
                     started(ctx, List.of("Light1", AresWitherQueenExample.DODGE)));
         });
-        s.group("a skill waiting behind an attack comes out after a dodge pressed just before the recovery", g -> {
+        // ⭐ the skill key's combo waits for the attack's recovery as a press waiting for a window (doc 57), and one press
+        // waits at a time, the last: the dodge pressed after it takes its place (doc 57 §11.13)
+        s.group("a dodge pressed just before the recovery takes back a skill waiting behind the attack, too", g -> {
             startRecording(g);
             tap(g, "tap", ATTACK);
             // from its first frame: what follows has to fit in before the recovery, frames long under load
             tapWhen(g, "tap G, as the first stage swings", SKILL, ctx -> position(ctx, "Light1") > 0f);
-            watch(g, "so the skill waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
+            watch(g, "so the skill waits for the recovery", ctx -> waitsForAWindow(ctx, AresMoves.SKILL_ABILITY));
             tapWhen(g, "tap alt, near the end of its blow", DODGE, ctx -> position(ctx, "Light1") > JUST_BEFORE_RECOVERY);
+            watch(g, "the dodge takes over", ctx -> started(ctx, AresWitherQueenExample.DODGE));
+            settle(g, 15_000);
+            g.check("the swing and the dodge — no skill", ctx ->
+                    started(ctx, List.of("Light1", AresWitherQueenExample.DODGE)));
+        });
+        // ⭐ and pressed after the dodge, the skill waits for the dodge's travel: what a combo cuts lets it in over its
+        // recovery — the dodge's too (AresMoves.CUT_A_REACTION_RECOVERING)
+        s.group("a skill pressed during a dodge comes out once its travel is spent", g -> {
+            startRecording(g);
+            tap(g, "tap alt", DODGE);
+            tapWhen(g, "tap G, as it dodges", SKILL, ctx -> position(ctx, AresWitherQueenExample.DODGE) > 0f);
             watch(g, "the skill follows", ctx -> position(ctx, "SkillA") > 0f, 10_000);
             settle(g, 15_000);
-            g.check("the swing, the dodge, then the skill", ctx ->
-                    started(ctx, List.of("Light1", AresWitherQueenExample.DODGE, "SkillA")));
+            g.check("the dodge, then the skill", ctx -> started(ctx, List.of(AresWitherQueenExample.DODGE, "SkillA")));
             g.check("which let the dodge's committed part play out", ctx -> waitedFor(ctx, "SkillA",
                     AresMoves.DODGE_COMMITTED_UNTIL.get(AresMoves.DODGE_SECTIONS.indexOf("B")) - 0.02f));
         });
@@ -1382,7 +1440,7 @@ public class AresWitherQueenScenario implements UIScenario {
             tap(g, "tap", ATTACK);
             // from its first frame: what follows has to fit in before the recovery, frames long under load
             tapWhen(g, "tap G, as the first stage swings", SKILL, ctx -> position(ctx, "Light1") > 0f);
-            watch(g, "so the skill waits its turn", ctx -> hasTag(ctx, AresMoves.QUEUED));
+            watch(g, "so the skill waits for the recovery", ctx -> waitsForAWindow(ctx, AresMoves.SKILL_ABILITY));
             g.settleMs(200).step("hold left", ctx -> HeldKeys.hold(ctx.mc().player, 0f, 1f, false));
             tap(g, "click right: a parry", BLOCK);
             g.step("let go of left", ctx -> release(ctx));
@@ -3239,9 +3297,8 @@ public class AresWitherQueenScenario implements UIScenario {
         return List.of(ctx.get(CLIENT), ctx.get(SERVER));
     }
 
-    private static final List<String> TRACED = List.of(AresMoves.ACTING, AresMoves.QUEUED, AresMoves.COMMITTED,
-            AresMoves.REACTION_WAITING, AresMoves.CHAIN_1, AresMoves.CHAIN_2, AresMoves.CHAIN_3, AresMoves.FLYING,
-            AresMoves.BLOCKING, AresMoves.PARRY);
+    private static final List<String> TRACED = List.of(AresMoves.ACTING, AresMoves.COMMITTED,
+            AresMoves.REACTION_WAITING, AresMoves.FLYING, AresMoves.BLOCKING, AresMoves.PARRY);
 
     /**
      * One line per change in what the client holds and runs — the tags the table is made of, the moves
@@ -3266,6 +3323,11 @@ public class AresWitherQueenScenario implements UIScenario {
             if (spec.isActive()) {
                 String id = spec.def().id();
                 state.append(' ').append(id.substring(Math.max(id.lastIndexOf('/'), id.lastIndexOf(':')) + 1));
+                var combo = system.goingCombo(spec);
+                if (combo != null) {
+                    state.append('[').append(combo.move() == null ? "-" : combo.move().name())
+                            .append(combo.pendingMove() == null ? "" : "→" + combo.pendingMove().name()).append(']');
+                }
             }
         }
         state.append(" | playing");
@@ -3494,6 +3556,31 @@ public class AresWitherQueenScenario implements UIScenario {
     private static boolean hasTag(TestContext ctx, String tag) {
         AbilitySystemComponent system = clientSystem(ctx);
         return system != null && system.hasTag(GameplayTag.of(tag));
+    }
+
+    /** Whether a combo on her client has {@code move} waiting for its cancel point. */
+    private static boolean waiting(TestContext ctx, String move) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        if (system == null) {
+            return false;
+        }
+        for (var spec : system.abilities()) {
+            var combo = system.goingCombo(spec);
+            if (combo != null && combo.pendingMove() != null && move.equals(combo.pendingMove().name())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the press waiting for a window on her client starts the ability carrying {@code abilityTag}. */
+    private static boolean waitsForAWindow(TestContext ctx, String abilityTag) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        if (system == null || !system.hasBufferedStart()) {
+            return false;
+        }
+        var spec = system.ability(system.bufferedStartHandle());
+        return spec != null && spec.def().settings().assetTags().hasTagExact(GameplayTag.of(abilityTag));
     }
 
     @Nullable

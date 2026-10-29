@@ -146,6 +146,7 @@ import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.flags;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.knockBack;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.letGo;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.looseTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.namedComboWindow;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.net;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.numbered;
 import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.reactionSettings;
@@ -988,12 +989,6 @@ public final class SnowSwordExample {
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
-    }
-
-    /** <b>A combo window named {@code name}</b> over {@code start}…{@code end}, montage seconds — what a way on names. */
-    private static NotifyEvent namedComboWindow(float start, float end, String name, int track) {
-        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track,
-                com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify.named(name));
     }
 
     /**

@@ -429,9 +429,12 @@ public class ClientCommands {
                         + "hold for the ultimate. Left alt dodges whichever way you are holding, right "
                         + "click blocks while held — with A or D held it parries to that side, and still "
                         + "held the block comes up after. A press during a swing waits for its blow and then "
-                        + "follows it; moving walks out of a swing's recovery. Every move is a Gameplay "
-                        + "Ability in the " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
-                        + "Moves ability set — open one in the editor to see its montage and its tags; "
+                        + "follows it; moving walks out of a swing's recovery. Each key's moves are a combo "
+                        + "graph — " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
+                        + "AttacksCombo and " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
+                        + "SkillsCombo, a box per move and an arrow per way on — played by an ability in the "
+                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
+                        + "Moves ability set — open one in the editor to see its moves, their montages and their windows; "
                         + "everything of hers is in the " + built.folder() + " folder of each resource "
                         + "panel, her tags with what each means in " + com.lowdragmc.entitystudio.gui.editor
                         .example.AresWitherQueenExample.PREFIX + "Tags. "

@@ -37,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -115,7 +116,10 @@ public final class AresWitherQueenBossGameTest {
     private static final String UNFLINCHING_REF = "estest:ares_boss/unflinching";
     private static final String POISE_DAMAGE_REF = "estest:ares_boss/poise_damage";
     private static final String STAND_IN = "estest:ares_boss_";
-    /** How long a stand-in move holds her, seconds; when a light stage's window opens; how long her entrance is. */
+    /**
+     * How long a stand-in move's montage holds her, seconds; when a light stage's next window opens on it; how long her
+     * entrance is. Every move's cancel point is past its stand-in's end: a press in the window goes on as it ends.
+     */
     private static final float MOVE_SECONDS = 0.25f;
     private static final float WINDOW_OPENS = 0.1f;
     private static final float INTRO_SECONDS = 1.5f;
@@ -129,11 +133,11 @@ public final class AresWitherQueenBossGameTest {
     /** Her hit reaction, stood in for on its own settings — a blow's hit starts it, it cuts her moves — a second long. */
     private static final float HIT_SECONDS = 1f;
     private static final String HIT = "Hit";
-    /** The window each of the first three light stages opens on the next. */
-    private static final Map<String, String> WINDOWS = Map.of("Light1", AresMoves.CHAIN_1, "Light2", AresMoves.CHAIN_2,
-            "Light3", AresMoves.CHAIN_3);
-    private static final List<String> MOVES = List.of("Light1", "Light2", "Light3", "Light4B", "Heavy", "SkillA",
-            AresWitherQueenBoss.SKILL_B, "SkillC", "Dash", "Scythe", "BigLaser");
+    /** The light stages a next window opens on — the stand-ins of the ones a tap goes on from. */
+    private static final Set<String> CHAINED = Set.copyOf(AresWitherQueenBoss.CHAIN_TAPPED);
+    /** Where her stand-in montages and her two combo graphs are. */
+    private static final String MONTAGE_REF = "estest:ares_boss/montage_";
+    private static final String COMBO_REF = "estest:ares_boss/combo_";
     /** What a pick starts — the rest of a light chain is the chain's own doing. */
     private static final Set<String> PICKED = AresWitherQueenBoss.PICKED;
     /** Her moves for near, and for further off. */
@@ -1526,12 +1530,14 @@ public final class AresWitherQueenBossGameTest {
     // ---- her ----
 
     /**
-     * The boss under test; every move she started — in order, with the tick each started on; every one cut short, by name;
-     * and where each ultimate of hers was sent to, its event's end point.
+     * The boss under test; every move she started — in order, with the tick each started on: a move of her combos by its
+     * name, anything else by its ability's; every one cut short, the same way; and where each ultimate of hers was sent
+     * to, its event's end point.
      */
     private record Boss(StudioLivingEntity body, AbilitySystemComponent abilities, StateTreeComponent tree,
                         BossBarComponent bar, AIControllerComponent controller, AIPerceptionComponent perception,
-                        List<String> started, List<Long> ticks, List<String> cut, List<Vector3f> aimedAt) {
+                        List<String> started, List<Long> ticks, List<String> cut, List<Vector3f> aimedAt,
+                        java.util.function.LongSupplier clock) {
 
         List<String> states() {
             return tree.getActiveStateNames();
@@ -1580,6 +1586,8 @@ public final class AresWitherQueenBossGameTest {
                     AttributeSets.VANILLA));
             root.addComponent(system);
             root.addComponent(new CharacterMovementComponent());
+            // what plays her combos' stand-in montages
+            root.addComponent(new AnimationBlueprintComponent());
             // where her big laser's warp target goes, as on her body (AresWitherQueenExample.body)
             root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
             AresWitherQueenBoss.addBrain(root, TREE_REF);
@@ -1603,7 +1611,11 @@ public final class AresWitherQueenBossGameTest {
         List<Long> ticks = new ArrayList<>();
         List<String> cut = new ArrayList<>();
         List<Vector3f> aimedAt = new ArrayList<>();
+        // a combo's moves are told by its stand-in (ComboStandIn), not its ability's start and end
         abilities.onAbilityActivated(run -> {
+            if (isCombo(run.spec().def().id())) {
+                return;
+            }
             started.add(nameOf(run.spec().def().id()));
             ticks.add(helper.getTick());
             if (run.event() != null && AbilitySystemLibrary.targetDataHasEndPoint(run.event().targetData(), 0)) {
@@ -1611,11 +1623,48 @@ public final class AresWitherQueenBossGameTest {
             }
         });
         abilities.onAbilityEndedWithData(ended -> {
-            if (ended.wasCancelled()) {
+            if (ended.wasCancelled() && !isCombo(ended.abilityThatEnded().spec().def().id())) {
                 cut.add(nameOf(ended.abilityThatEnded().spec().def().id()));
             }
         });
-        return new Boss(body, abilities, tree, bar, controller, perception, started, ticks, cut, aimedAt);
+        Boss boss = new Boss(body, abilities, tree, bar, controller, perception, started, ticks, cut, aimedAt,
+                helper::getTick);
+        BOSSES.put(abilities, boss);
+        return boss;
+    }
+
+    /** Each boss by her ability system — what a combo's stand-in, which hears her moves, tells them to. */
+    private static final Map<AbilitySystemComponent, Boss> BOSSES =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * <b>Her combos' own code, stood in for</b>: every move she starts, and every one cut short — by something else, not
+     * by the next move of its own combo — told to the boss whose ability system it runs on.
+     */
+    private static final class ComboStandIn implements com.lowdragmc.entitystudio.runtime.ability.GameplayAbility {
+
+        @Override
+        public void onActivate(com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run) {
+        }
+
+        @Override
+        public void onComboMoveStarted(com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run, String move,
+                                       String from) {
+            Boss boss = BOSSES.get(run.system());
+            if (boss != null) {
+                boss.started().add(move);
+                boss.ticks().add(boss.clock().getAsLong());
+            }
+        }
+
+        @Override
+        public void onComboMoveEnded(com.lowdragmc.entitystudio.runtime.ability.AbilityActivation run, String move,
+                                     boolean interrupted) {
+            Boss boss = BOSSES.get(run.system());
+            if (boss != null && interrupted) {
+                boss.cut().add(move);
+            }
+        }
     }
 
     /**
@@ -1637,31 +1686,83 @@ public final class AresWitherQueenBossGameTest {
                 UNFLINCHING_REF, AresWitherQueenBoss.unflinching().toDef(UNFLINCHING_REF),
                 POISE_DAMAGE_REF, AresWitherQueenBoss.poiseDamage().toDef(POISE_DAMAGE_REF));
         AttributeSetDef vitals = AresWitherQueenBoss.vitals().toDef(VITALS_REF);
+        // her two combo graphs as the example writes them — every box and arrow hers — over stand-in montages
+        Map<String, String> montageRefs = new LinkedHashMap<>();
+        Map<String, com.lowdragmc.entitystudio.core.montage.Montage> montages = new HashMap<>();
+        for (AresMoves.Move move : AresMoves.MOVES) {
+            String ref = MONTAGE_REF + move.name().toLowerCase(Locale.ROOT);
+            montageRefs.put(move.name(), ref);
+            montages.put(ref, standInMontage(move.name()));
+        }
+        Map<String, com.lowdragmc.entitystudio.core.combo.ComboGraph> combos = new HashMap<>();
+        for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+            combos.put(comboRef(kind), AresWitherQueenExample.comboGraph(kind, montageRefs, Map.of(), ""));
+        }
         return ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE_REF.equals(ref) ? tree : null))
                 .source(AssetSource.of(ESAssetKinds.STATE_TREE_NODE, byRef::get))
                 .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> TOUGHNESS_REF.equals(ref) ? toughness : null))
                 .source(AssetSource.of(ESAssetKinds.EFFECT, effects::get))
                 .source(AssetSource.of(ESAssetKinds.ATTRIBUTE_SET, ref -> VITALS_REF.equals(ref) ? vitals : null))
+                .source(AssetSource.of(ESAssetKinds.MONTAGE, montages::get))
+                .source(AssetSource.of(ESAssetKinds.CLIP, ref -> STAND_IN_CLIP.equals(ref)
+                        ? ESGameTestHelpers.constX(STAND_IN_CLIP, "spine", 0f, MOVE_SECONDS, false) : null))
+                .source(AssetSource.of(ESAssetKinds.SKELETON, ref -> ESGameTestHelpers.skeleton3()))
+                .source(AssetSource.of(ESAssetKinds.COMBO_GRAPH, combos::get))
                 .build();
+    }
+
+    /** The clip every stand-in montage plays — nothing moves. */
+    private static final String STAND_IN_CLIP = "ares_boss_still";
+
+    /** {@code move}'s montage, stood in for: {@link #MOVE_SECONDS} long — a light stage's next window open from {@link #WINDOW_OPENS}. */
+    private static com.lowdragmc.entitystudio.core.montage.Montage standInMontage(String move) {
+        List<com.lowdragmc.entitystudio.core.notify.NotifyEvent> windows = new ArrayList<>();
+        if (CHAINED.contains(move)) {
+            windows.add(com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(1, WINDOW_OPENS,
+                    MOVE_SECONDS - WINDOW_OPENS, 0,
+                    com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify.named(AresMoves.NEXT)));
+        }
+        return ESGameTestHelpers.montageOf("ares_boss_" + move, STAND_IN_CLIP, MOVE_SECONDS,
+                com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(), ESGameTestHelpers.noBlend(), true,
+                windows.toArray(com.lowdragmc.entitystudio.core.notify.NotifyEvent[]::new));
+    }
+
+    private static String comboRef(AresMoves.Kind kind) {
+        return COMBO_REF + AresWitherQueenExample.comboName(kind).toLowerCase(Locale.ROOT);
     }
 
     /**
      * Her entrance, her turn to phase two and her break — on her own settings, what each cuts and refuses as hers do —
-     * every move she starts, her ultimate, started by its event, and her hit reaction, by a blow's hit, stood in for.
+     * her two combos on their own settings and graphs, over stand-in montages, her ultimate, started by its event, and
+     * her hit reaction, by a blow's hit, stood in for.
      */
     private static List<AbilityDef> standIns() {
         List<AbilityDef> defs = new ArrayList<>();
         defs.add(standIn(INTRO, AresWitherQueenBoss.introSettings(), INTRO_SECONDS));
         defs.add(standIn(TURN, AresWitherQueenBoss.turnSettings(), TURN_SECONDS));
         defs.add(standIn(BREAK, AresWitherQueenBoss.breakSettings(), BREAK_SECONDS));
-        for (String move : MOVES) {
-            defs.add(standIn(move, abilityTagOf(move), MOVE_SECONDS, WINDOWS.get(move), null));
+        for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+            defs.add(GameplayAbilities.define(comboId(kind), AresWitherQueenExample.comboSettings(kind, comboRef(kind)),
+                    ComboStandIn::new));
         }
-        defs.add(standIn(AresWitherQueenBoss.ULTIMATE, abilityTagOf(AresWitherQueenBoss.ULTIMATE), MOVE_SECONDS, null,
+        defs.add(standIn(AresWitherQueenBoss.ULTIMATE, AresMoves.ULTIMATE_ABILITY, MOVE_SECONDS, null,
                 List.of(AbilityTrigger.onEvent(AresMoves.ULTIMATE_AT))));
         defs.add(standIn(HIT, AresWitherQueenExample.hitSettings(), HIT_SECONDS));
         return defs;
+    }
+
+    private static String comboId(AresMoves.Kind kind) {
+        return STAND_IN + AresWitherQueenExample.comboName(kind).toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isCombo(String id) {
+        for (AresMoves.Kind kind : AresMoves.Kind.values()) {
+            if (comboId(kind).equals(id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** One of hers on {@code settings} — what it carries, holds, cuts, refuses and is started by — {@code seconds} long. */
@@ -1671,11 +1772,6 @@ public final class AresWitherQueenBossGameTest {
             over.onFinish.add(nothing -> run.endAbility());
             run.beginTask(over);
         });
-    }
-
-    private static String abilityTagOf(String move) {
-        return AresMoves.MOVES.stream().filter(candidate -> candidate.name().equals(move)).findFirst().orElseThrow()
-                .abilityTag();
     }
 
     /**
@@ -1703,14 +1799,9 @@ public final class AresWitherQueenBossGameTest {
         });
     }
 
-    /** The move — or her entrance, her turn — a stand-in's id stands in for. */
+    /** Her entrance, her turn, … — what a stand-in's id stands in for. */
     private static String nameOf(String id) {
         for (String move : List.of(INTRO, TURN, BREAK, HIT, AresWitherQueenBoss.DEATH, AresWitherQueenBoss.ULTIMATE)) {
-            if ((STAND_IN + move.toLowerCase(Locale.ROOT)).equals(id)) {
-                return move;
-            }
-        }
-        for (String move : MOVES) {
             if ((STAND_IN + move.toLowerCase(Locale.ROOT)).equals(id)) {
                 return move;
             }

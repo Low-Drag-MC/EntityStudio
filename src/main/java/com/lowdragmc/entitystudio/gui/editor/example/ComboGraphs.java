@@ -69,11 +69,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>What a combo character's moves are made of</b> — the pieces every move ability, its block and its
- * reactions are built from, shared by the characters whose combo table is their abilities' tags
- * ({@link AresWitherQueenExample}, {@link SnowSwordExample}).
+ * <b>What a combo character's abilities are made of</b> — the pieces its block, its reactions and whatever else of it
+ * is an ability playing a montage are built from, shared by the two characters ({@link AresWitherQueenExample},
+ * {@link SnowSwordExample}); their moves are boxes of combo graphs (doc 57 §11), and only the windows those montages
+ * carry come from here ({@link #namedComboWindow}, {@link #lockWindow}).
  *
- * <p>Each character writes its own move graph out of these, because what a move may do besides play
+ * <p>Each character writes its own ability graphs out of these, because what one may do besides play
  * differs (an aim, a heal, a buff); how it <b>waits its turn</b> ({@link #waitBehind}), how its
  * {@code starting} tag bridges the frame before its window opens ({@link #windowOpens}), and how it gives back what
  * it holds however it ends ({@link #letGo}) are the same mechanism for every one of them — see {@code AresMoves},
@@ -86,9 +87,9 @@ final class ComboGraphs {
     }
 
     /**
-     * The ability graphs' variables: whether this run still holds each loose tag it takes — its place
-     * in the queue, its {@code starting} tag, a flight, a raised block — so that On End gives back
-     * exactly what is still held, however the run ended.
+     * The ability graphs' variables: whether this run still waits its turn — and holds its marker, if it has one — and
+     * whether it holds each loose tag it takes — its {@code starting} tag, a flight, a raised block — so that On End
+     * gives back exactly what is still held, however the run ended.
      */
     static final String QUEUED_VAR = "queued";
     static final String STARTING_VAR = "starting";
@@ -169,9 +170,9 @@ final class ComboGraphs {
         return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new TagWindowNotify(GameplayTag.of(tag)));
     }
 
-    /** A Combo Window: the next stage, which requires {@code tag}, may start over it. */
-    static NotifyEvent comboWindow(float start, float length, String tag, int track) {
-        return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new ComboWindowNotify(GameplayTag.of(tag)));
+    /** <b>A combo window named {@code name}</b> over {@code start}…{@code end}, montage seconds — what a way on names. */
+    static NotifyEvent namedComboWindow(float start, float end, String name, int track) {
+        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track, ComboWindowNotify.named(name));
     }
 
     /**
@@ -240,7 +241,7 @@ final class ComboGraphs {
      * <b>Waiting its turn</b>, and taking it:
      *
      * <pre>
-     * Add Loose Gameplay Tag(marker) ─► queued = true ─► Wait Tag Removed(behind — keeps listening)
+     * queued = true ─► Add Loose Gameplay Tag(marker) ─► Wait Tag Removed(behind — keeps listening)
      *   ─► Branch(queued) ─► Branch(Has Matching Gameplay Tag(behind))
      *        ─no─► [Add Loose Gameplay Tag(starting) ─► starting = true]
      *   ─► Remove Loose Gameplay Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
@@ -259,12 +260,19 @@ final class ComboGraphs {
      *
      * <p>⚠️ <b>Its {@code starting} tag goes on before its marker comes off</b>: the marker is what a
      * waiting move is behind too, and between the two nothing would be held.
+     *
+     * <p>A turn with no marker waits without one: nothing else asks whether it is waiting.
      */
     static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel from, String fromPin, Turn turn,
                                 Map<String, VariableDeclarationModelBase> flags, float x, float y) {
-        NodeModel hold = looseTag(model, true, turn.marker(), x, y);
-        wire(model, from, fromPin, hold, "trigger");
-        NodeModel mark = setFlag(model, hold, QUEUED_VAR, true, x + 240, y);
+        // ⚠️ the flag before the marker: what the marker going on sets off may cancel this run, and its On End gives the
+        // marker back only if the flag says it is held — the other way round it stayed held for good
+        NodeModel mark = setFlag(model, from, fromPin, QUEUED_VAR, true, x, y);
+        if (turn.marker() != null) {
+            NodeModel hold = looseTag(model, true, turn.marker(), x + 240, y);
+            wire(model, mark, "next", hold, "trigger");
+            mark = hold;
+        }
         NodeModel wait = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
                 new Vector2f(x + 480, y));
         setInputConstant(wait, "tag", turn.behind());
@@ -279,15 +287,22 @@ final class ComboGraphs {
         wire(model, waiting, "trueExec", clear, "in");
         wire(model, stillHeld, MemberNodes.RESULT, clear, "cond");
 
-        NodeModel release = looseTag(model, false, turn.marker(), x + 1680, y);
+        // what goes on: the starting tag taken, then the marker given back — each only where there is one
+        NodeModel last = clear;
+        String lastPin = "falseExec";
         if (turn.starting() != null) {
             NodeModel bridge = looseTag(model, true, turn.starting(), x + 1200, y);
-            wire(model, clear, "falseExec", bridge, "trigger");
-            wire(model, setFlag(model, bridge, STARTING_VAR, true, x + 1440, y), "next", release, "trigger");
-        } else {
-            wire(model, clear, "falseExec", release, "trigger");
+            wire(model, last, lastPin, bridge, "trigger");
+            last = setFlag(model, bridge, STARTING_VAR, true, x + 1440, y);
+            lastPin = "next";
         }
-        NodeModel unmark = setFlag(model, release, QUEUED_VAR, false, x + 1920, y);
+        if (turn.marker() != null) {
+            NodeModel release = looseTag(model, false, turn.marker(), x + 1680, y);
+            wire(model, last, lastPin, release, "trigger");
+            last = release;
+            lastPin = "next";
+        }
+        NodeModel unmark = setFlag(model, last, lastPin, QUEUED_VAR, false, x + 1920, y);
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(x + 2160, y));
         wire(model, unmark, "next", commit, "trigger");
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 2400, y));
@@ -1010,12 +1025,18 @@ final class ComboGraphs {
      */
     static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value,
                              float x, float y) {
+        return setFlag(model, from, "next", name, value, x, y);
+    }
+
+    /** The same, after {@code from}'s {@code pin}. */
+    static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String pin, String name, boolean value,
+                             float x, float y) {
         NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 140));
         setInputConstant(literal, "in", !value);
         NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
         setOption(set, "varName", name);
         wire(model, literal, "out", set, "value");
-        wire(model, from, "next", set, "trigger");
+        wire(model, from, pin, set, "trigger");
         return set;
     }
 
