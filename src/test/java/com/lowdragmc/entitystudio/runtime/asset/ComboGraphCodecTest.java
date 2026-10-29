@@ -28,7 +28,8 @@ class ComboGraphCodecTest {
         ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f).setCancelAt(0.4f)
                 .setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
-                .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held"))).setFinisher(true)
+                .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held")))
+                .setCommittedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.committed"))).setFinisher(true)
                 .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY).setTurn(RootMotionTurn.LOCKED)
                 .setPosition(10f, 20f));
         ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("ns:b"));
@@ -49,6 +50,8 @@ class ComboGraphCodecTest {
         assertEquals(List.of("ns:buff"), readA.startEffects());
         assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));
         assertTrue(readA.ownedTags().hasTagExact(GameplayTag.of("es_test.codec.held")));
+        assertTrue(readA.committedTags().hasTagExact(GameplayTag.of("es_test.codec.committed")));
+        assertTrue(back.move(b.id()).committedTags().isEmpty(), "unset: none");
         assertTrue(readA.finisher());
         assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, readA.mixMode());
         assertEquals(RootMotionTurn.LOCKED, readA.turn());

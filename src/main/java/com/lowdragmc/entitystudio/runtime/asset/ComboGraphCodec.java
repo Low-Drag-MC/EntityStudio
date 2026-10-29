@@ -93,6 +93,7 @@ public final class ComboGraphCodec {
         tag.put("startEffects", effects);
         tag.put("cancelTags", TagNbt.writeTags(move.cancelAbilitiesWithTag()));
         tag.put("ownedTags", TagNbt.writeTags(move.ownedTags()));
+        tag.put("committedTags", TagNbt.writeTags(move.committedTags()));
         tag.putBoolean("finisher", move.finisher());
         tag.putString("mixMode", move.mixMode().name());
         tag.putString("turn", move.turn().name());
@@ -110,6 +111,7 @@ public final class ComboGraphCodec {
                 .setCooldownEffect(tag.getString("cooldown"))
                 .setCancelAbilitiesWithTag(TagNbt.readTags(tag, "cancelTags"))
                 .setOwnedTags(TagNbt.readTags(tag, "ownedTags"))
+                .setCommittedTags(TagNbt.readTags(tag, "committedTags"))
                 .setFinisher(tag.getBoolean("finisher"))
                 .setMixMode(enumOf(MoveMixMode.class, tag.getString("mixMode"), MoveMixMode.OVERRIDE_ALL))
                 .setTurn(enumOf(RootMotionTurn.class, tag.getString("turn"), RootMotionTurn.MOVER_SETTING))

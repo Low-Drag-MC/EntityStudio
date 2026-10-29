@@ -481,11 +481,28 @@ public final class MoveWindowsGameTest {
             new InterruptWindowNotify(List.of("estest.mw.dodge"))));
     private static final Montage PLAIN_MONTAGE = montage("swing_plain", 2f);
 
+    private static final String FIRM = "estest:mw_swing_firm";
+    /**
+     * A 1 s swing committed to its end — a window over the whole of it that lets in nothing here — blending out over
+     * its last 0.3 s, as a parry's swing does over its last 0.15.
+     */
+    private static final Montage FIRM_MONTAGE = ESGameTestHelpers.montageOf("swing_firm", "swing", 1f,
+            Montage.defaultSections(), new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.3f,
+                    com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""), true,
+            NotifyEvent.state(1, 0f, 1f, 0, new InterruptWindowNotify(List.of("estest.mw.nothing"))));
+
+    private static final String PARRIED = "estest:mw_swing_parried";
+    /** A 2 s swing a parry may cut anywhere — and nothing else. */
+    private static final Montage PARRIED_MONTAGE = montage("swing_parried", 2f, NotifyEvent.state(1, 0f, 2f, 0,
+            new InterruptWindowNotify(List.of("estest.mw.parry"))));
+
     private static final ESAssets ABILITY_LIBRARY = ESGameTestHelpers.clipLibrary(
             ref -> constX("swing", "spine", 1f, 3f, false), ref -> null,
             ref -> switch (ref) {
                 case SWING -> SWING_MONTAGE;
                 case PLAIN -> PLAIN_MONTAGE;
+                case FIRM -> FIRM_MONTAGE;
+                case PARRIED -> PARRIED_MONTAGE;
                 default -> null;
             });
 
@@ -641,6 +658,64 @@ public final class MoveWindowsGameTest {
         advance(brief, 0.5f);
         assertTrue(helper, "and it never came out", brief.activation(short_) == null || !brief.activation(short_).isActive());
         assertTrue(helper, "the attack ran on", second.isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A play blending out at its end, its run still the one animating, still says who may cut it, until it is
+     * over</b>: a swing committed to its end refuses the waiting dodge while it blends out as all through it, and the dodge
+     * comes out once the play is over. The run keeps the body through the blend here by playing the montage itself, as Play
+     * Montage And Wait's Allow Interrupt After Blend Out keeps it — the queen's parry, committed to the end of its swing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayBlendingOutAtItsEndStillSaysWhoMayCutIt(GameTestHelper helper) {
+        AbilitySystemComponent system = bare(new AbilitySystemComponent());
+        AbilityActivation attack = swing(system, FIRM);
+        int dodge = system.grantAbility(ability("patient_dodge", "estest.mw.dodge", List.of("estest.mw.attack"), 3f),
+                1);
+        assertTrue(helper, "pressed in the swing: waits", !system.tryActivateAbility(dodge) && system.hasBufferedStart());
+        advance(system, 0.85f);
+        MontageInstance play = attack.currentMontagePlay();
+        assertTrue(helper, "set up: the swing blending out at its end", play != null && play.isStopped()
+                && !play.isInterrupted());
+        assertTrue(helper, "⭐ still waiting as it blends out", system.hasBufferedStart() && attack.isActive());
+        advance(system, 0.3f);
+        assertTrue(helper, "⭐ the play over: the dodge came out", system.activation(dodge) != null
+                && system.activation(dodge).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>What waits for a window is not tried while another run is starting</b> — its own first steps included. A
+     * parry cuts the attack a move waits behind; between that and the parry's own play, the parry taking its place in the
+     * queue changes a tag, and a press tried then found nothing playing, started, and cut the half-started parry. Tried
+     * once the parry is playing, it waits for the parry.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressWaitingForAWindowIsNotTriedWhileAnotherRunStarts(GameTestHelper helper) {
+        AbilitySystemComponent system = bare(new AbilitySystemComponent());
+        swing(system, PARRIED);
+        int move = system.grantAbility(ability("waiting_move", "estest.mw.move",
+                List.of("estest.mw.attack", "estest.mw.parry"), 3f), 1);
+        int parry = system.grantAbility(GameplayAbilities.define("estest:mw_parry", new AbilitySettings(
+                GameplayTagContainer.ofNames(List.of("estest.mw.parry")), null, null,
+                GameplayTagContainer.ofNames(List.of("estest.mw.attack")), null, "", "", null, null), () -> run -> {
+                    // its place in the queue, then its play — what a parry's graph does
+                    run.system().addLooseTag(GameplayTag.of("estest.mw.parry_waiting"));
+                    run.system().playMontage(run, FIRM, 1f, "", 0f);
+                }), 1);
+        advance(system, 0.3f);
+        assertTrue(helper, "the move pressed in the blow waits", !system.tryActivateAbility(move)
+                && system.hasBufferedStart());
+        assertTrue(helper, "the parry cuts the attack", system.tryActivateAbility(parry));
+        assertTrue(helper, "⭐ and is not cut by the waiting move as it starts", system.activation(parry) != null
+                && system.activation(parry).isActive());
+        advance(system, 0.1f);
+        assertTrue(helper, "⭐ the move waits for the parry's swing", system.hasBufferedStart()
+                && system.activation(parry).isActive()
+                && (system.activation(move) == null || !system.activation(move).isActive()));
         helper.succeed();
     }
 

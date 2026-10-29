@@ -2383,13 +2383,17 @@ public class AbilitySystemComponent extends ESComponent
      * other side does. ⚠️ A player's combo going is not sent on, on either side — its client predicts it, and the other
      * side would never hear of the jump ({@code ComboRun.goTo}).
      *
-     * @param abilityTags the asset tags the combo's ability carries — all of them
+     * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo of the body's, the
+     *                    one whose graph has the move (as {@link #getComboMove} reads any)
      * @param move        the move's name in its combo graph
      * @return whether the combo started at the move, or went on to it
      */
     @ScriptCallable(keywords = {"combo", "move", "activate combo"})
     public boolean tryActivateComboAt(@Nullable GameplayTagContainer abilityTags, String move) {
-        for (AbilitySpec spec : activatableAbilitiesWithAllTags(abilityTags, true)) {
+        List<AbilitySpec> candidates = abilityTags == null || abilityTags.isEmpty()
+                ? List.copyOf(abilities).stream().filter(this::satisfiesTagRequirements).toList()
+                : activatableAbilitiesWithAllTags(abilityTags, true);
+        for (AbilitySpec spec : candidates) {
             if (!spec.def().settings().hasComboGraph()) {
                 continue;
             }
@@ -3435,6 +3439,13 @@ public class AbilitySystemComponent extends ESComponent
         }
         MontageInstance play = activeCurrentMontage();
         if (play == null) {
+            // ⚠️ its own play blending out at its end, the run still the one animating — it keeps the body through the
+            // blend (Play Montage And Wait's Allow Interrupt After Blend Out; a play of its own): its windows still say
+            // what may cut it, as a parry committed to the end of its swing says nothing may
+            MontageInstance own = running.currentMontagePlay();
+            play = own != null && own.isValid() && !own.isInterrupted() ? own : null;
+        }
+        if (play == null) {
             return false;
         }
         InterruptWindows windows = InterruptWindows.of(play.montage());
@@ -3506,6 +3517,19 @@ public class AbilitySystemComponent extends ESComponent
             letGo(before);
         }
         letGoOfLapsed();
+    }
+
+    /**
+     * <b>What waits for a window has its turn now</b> — asked by what is about to go on at a point a window opens at: a
+     * combo's next move at its cancel point, which is where the move's recovery lets a waiting dodge in. The press waiting
+     * for the window goes first, as it does ahead of what waits on a tag at that point ({@link #changeTags}): it is how a
+     * player takes back the press they regret. Not while a run is being set up or let go of, nor from inside a retry.
+     */
+    public void letWaitingStartsIn() {
+        if ((buffered != null || !heldRequests.isEmpty()) && runsChanging == 0 && !retryingBuffered
+                && !answeringHeldRequests) {
+            tickBufferedStart(0f);
+        }
     }
 
     /** A start of that grant went ahead after all — a press of it waiting for a window is spent, not sent again. */
@@ -3849,7 +3873,9 @@ public class AbilitySystemComponent extends ESComponent
         // asked for the start (Thrown.first for by-tag and by-input); a start nobody asked for by a call is said where it
         // was made (triggeredThrew, remoteStartThrew, handlePendingActivations).
         boolean begun = false;
-        // set up until counted (doc 57: what waits for a window is not tried meanwhile — changeTags)
+        // set up until its own start is over (doc 57: what waits for a window is not tried meanwhile — changeTags): a
+        // run's own first steps — a parry taking its place in the queue, then playing — are its setting up too; tried
+        // in between, a press waiting for the attack the parry cut found nothing playing and cut the parry
         boolean settingUp = true;
         runsChanging++;
         try {
@@ -3875,9 +3901,12 @@ public class AbilitySystemComponent extends ESComponent
             if (ability(handle) == spec && isActive()) {
                 spec.addActive();
                 activations.computeIfAbsent(handle, h -> new ArrayList<>(1)).add(activation);
-                runsChanging--;
-                settingUp = false;
-                activation.start();
+                try {
+                    activation.start();
+                } finally {
+                    runsChanging--;
+                    settingUp = false;
+                }
                 begun = true;
             }
         } finally {

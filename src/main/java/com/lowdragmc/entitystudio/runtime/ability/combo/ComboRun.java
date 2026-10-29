@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.combo;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
@@ -132,6 +133,8 @@ public final class ComboRun implements AbilityTask {
 
     /** The playing move's held tags, as taken — given back exactly, however the move ends. */
     private final List<GameplayTag> held = new ArrayList<>(0);
+    /** The playing move's committed tags, as taken — given back at its cancel point, or as it ends before. */
+    private final List<GameplayTag> committed = new ArrayList<>(0);
     @Nullable
     private Subscription cancelled;
     private boolean going;
@@ -288,10 +291,72 @@ public final class ComboRun implements AbilityTask {
         if (decision.kind() == ComboRules.Kind.NOW) {
             goUnder(link, key);
         } else {
-            pending = link;
-            pendingKey = key;
+            waitAtCancelPoint(link, key);
         }
         return true;
+    }
+
+    /**
+     * {@code link} waits for the playing move's cancel point, to go on under {@code key} — set as the play's own branching
+     * point ({@link MontageInstance#stopAt}), so it goes on as the playhead reaches it ({@link #atCancelPoint}).
+     */
+    private void waitAtCancelPoint(ComboLink link, PredictionKey key) {
+        pending = link;
+        pendingKey = key;
+        pendingWentOn = false;
+        armCancelPoint();
+    }
+
+    /** The playing move's cancel point set as its play's own branching point ({@link MontageInstance#stopAt}). */
+    private void armCancelPoint() {
+        MontageInstance armed = play;
+        if (armed != null && move != null && move.cancelAt() > 0f) {
+            armed.stopAt(move.cancelAt(), () -> {
+                if (play == armed) {
+                    atCancelPoint();
+                }
+            });
+        }
+    }
+
+    /**
+     * <b>The playing move's cancel point, reached</b> — from inside the advance of its montage that reaches it (the play's
+     * branching point), or on the tick after for one passed without it. First its committed tags go, and what waited for
+     * them goes first — a dodge waiting out a skill, an aimed move waiting out anything — as it did when each move was an
+     * ability; then what waits for a window this same point opens (doc 57 §4.4) — a dodge pressed to take the waiting move
+     * back, let in by the recovery from here on. Either may end this run. Then the waiting move goes on.
+     *
+     * <p>⚠️ <b>In the advance, not on the tick.</b> Before the rest of the step, the windows ending here end cut by the
+     * next move's play rather than reached — the swing's Input Lock Window among them, whose end reached has the mover end
+     * the move on a held key (Move Ends It After) on its own tick, which comes before this component's: on the tick, a
+     * press queued with a movement key held was thrown away with the move it waited behind. And on the tick a dodge let
+     * in at the same point lost to the move, which went on first.
+     */
+    private void atCancelPoint() {
+        if (!going || move == null) {
+            return;
+        }
+        letGoOfCommitted();
+        if (!going || pending == null) {
+            return;
+        }
+        run.system().letWaitingStartsIn();
+        if (going && pending != null) {
+            goOnFromWaiting();
+        }
+    }
+
+    /** Gives back the playing move's committed tags, if it still holds them. */
+    private void letGoOfCommitted() {
+        if (committed.isEmpty()) {
+            return;
+        }
+        List<GameplayTag> giving = List.copyOf(committed);
+        committed.clear();
+        AbilitySystemComponent system = run.system();
+        for (GameplayTag tag : giving) {
+            system.removeLooseTag(tag);
+        }
     }
 
     /**
@@ -340,8 +405,8 @@ public final class ComboRun implements AbilityTask {
     @Override
     public void tickTask(float deltaSeconds) {
         answerClientPresses(deltaSeconds, false);
-        if (going && pending != null && move != null && position() >= move.cancelAt()) {
-            goOnFromWaiting();
+        if (going && move != null && (pending != null || !committed.isEmpty()) && position() >= move.cancelAt()) {
+            atCancelPoint();   // passed without its branching point: set after the playhead was there (see atCancelPoint)
         }
         if (going && playedOut && pending == null) {
             graceLeft -= deltaSeconds;
@@ -385,23 +450,39 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * <b>The owner's client began the move it waited to go on to under {@code key}</b> — on the server, which begins it
-     * now, should its own play not have reached the cancel point yet: what the client sends next is about that move.
+     * now if its own play is further from the cancel point than a client's lead can be
+     * ({@link AbilitySystemSettings#interruptWindowSlackSeconds}). Nearer, at its own cancel point — a moment away: the
+     * client goes on exactly there, and its word arrives before this side's update reaches it, so going on at once cut
+     * every move short by a tick here — or as soon as anything else of the client's is heard, which is about that move
+     * ({@link #catchUp}), whichever comes first.
      */
     public void clientWentOn(PredictionKey key) {
         catchUp();
         if (going && pending != null && pendingKey.equals(key)) {
-            goUnder(pending, key);
+            float slack = Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds);
+            if (move == null || position() < move.cancelAt() - slack) {
+                goUnder(pending, key);
+            } else {
+                pendingWentOn = true;
+            }
             answerClientPresses(0f, false);
         }
     }
+
+    /** On the server: the client went on with the move waiting for this side's cancel point — see {@link #clientWentOn}. */
+    private boolean pendingWentOn;
 
     /**
      * <b>Caught up with the owner's presses</b> — on the server, as the client is heard sending anything else: it sent it
      * after them, so its play is past the point each was made at, and none waits for this side's own to get there — up to
      * {@link #CLIENT_PRESS_PATIENCE_SECONDS} ahead, as long as one would have been held. ⚠️ The client's word is trusted
-     * that far, as a held start is let in by any message under its key ({@code AbilitySystemComponent.startIfHeld}).
+     * that far, as a held start is let in by any message under its key ({@code AbilitySystemComponent.startIfHeld}). And a
+     * move the client said it went on with goes on now, if this side still waits for its cancel point.
      */
     public void catchUp() {
+        if (pendingWentOn && going && pending != null) {
+            goUnder(pending, pendingKey);
+        }
         answerClientPresses(0f, true);
     }
 
@@ -436,13 +517,22 @@ public final class ComboRun implements AbilityTask {
                 continue;
             }
             ComboLink link = graph.link(press.link());
-            if (playedOut || link.immediate() || press.position() >= move.cancelAt()
-                    || position() >= move.cancelAt()) {
+            boolean atOnce = playedOut || link.immediate() || press.position() >= move.cancelAt();
+            if (!atOnce && position() >= move.cancelAt()) {
+                // this side's own play past the point the press waits for: what waits for a window there goes first,
+                // as on the tick — the client's own dodge, held here, which may cancel this run
+                run.system().letWaitingStartsIn();
+                if (!going) {
+                    run.system().rejectComboPress(run.spec().handle(), run.activationKey(), press.key());
+                    refuseClientPresses();
+                    return;
+                }
+            }
+            if (atOnce || position() >= move.cancelAt()) {
                 // the client went on with it at once — or this side's own play is past the point it waits for
                 goUnder(link, press.key());
             } else {
-                pending = link;
-                pendingKey = press.key();
+                waitAtCancelPoint(link, press.key());
             }
         }
     }
@@ -518,6 +608,7 @@ public final class ComboRun implements AbilityTask {
         if (pending != null && pendingKey.current() == key) {
             pending = null;
             pendingKey = PredictionKey.NONE;
+            pendingWentOn = false;
             return;
         }
         if (wentOnUnder.contains(key)) {
@@ -553,10 +644,13 @@ public final class ComboRun implements AbilityTask {
         return to != null && link.requirements().met(system.ownedTags()) && !onCooldown(system, to);
     }
 
-    /** Whether {@code system}'s body holds a tag the move's cooldown effect grants. */
+    /**
+     * Whether {@code system}'s body holds a tag the move's cooldown effect grants — never while the cheats ignore cooldowns,
+     * as an ability's Check Cooldown answers then ({@code GameplayAbility.cpp:1440-1444}).
+     */
     public static boolean onCooldown(AbilitySystemComponent system, ComboMove move) {
         String ref = move.cooldownEffect();
-        if (ref == null || ref.isEmpty()) {
+        if (ref == null || ref.isEmpty() || AbilitySystemCheats.ignoreCooldowns) {
             return false;
         }
         GameplayTagContainer cooling = AbilitySystemComponent.cooldownTagsOf(
@@ -569,6 +663,7 @@ public final class ComboRun implements AbilityTask {
         ComboMove next = graph.move(link.to());
         pending = null;
         pendingKey = PredictionKey.NONE;
+        pendingWentOn = false;
         if (next == null) {
             return;
         }
@@ -596,6 +691,10 @@ public final class ComboRun implements AbilityTask {
         if (play != null) {
             leavingPlay = play;
         }
+        // a move cut before its cancel point hands its committed tags over: given back only once the next one holds its
+        // own (begin), so nothing waiting for them sees a gap between the two and cuts the next on its first frame
+        List<GameplayTag> handedOver = List.copyOf(committed);
+        committed.clear();
         try {
             if (previous != null) {
                 // let go before anything else is told: what hears it may end the run, which must not end this move again
@@ -636,6 +735,9 @@ public final class ComboRun implements AbilityTask {
             }
         } finally {
             leavingPlay = null;
+            for (GameplayTag tag : handedOver) {
+                system.removeLooseTag(tag);
+            }
         }
     }
 
@@ -677,7 +779,17 @@ public final class ComboRun implements AbilityTask {
             system.addLooseTag(tag);
             held.add(tag);
         }
-        EffectDef cooldown = effect(next.cooldownEffect());
+        // its committed part held from this very instant, and let go of at its cancel point — see atCancelPoint
+        if (next.cancelAt() > 0f) {
+            for (GameplayTag tag : next.committedTags()) {
+                system.addLooseTag(tag);
+                committed.add(tag);
+            }
+        }
+        armCancelPoint();
+        // none while the cheats ignore cooldowns, as an ability's commit puts none on then
+        // (AbilitySystemComponent.commitAbilityCooldown)
+        EffectDef cooldown = AbilitySystemCheats.ignoreCooldowns ? null : effect(next.cooldownEffect());
         if (cooldown != null) {
             run.applyGameplayEffectToOwner(cooldown, run.level(), 1);
             if (!stillStarting(start)) {
@@ -701,12 +813,13 @@ public final class ComboRun implements AbilityTask {
         return going && starts == start;
     }
 
-    /** Gives back what the move holds and tells the ability's graph it ended. */
+    /** Gives back what the move holds — its committed tags, if it still does — and tells the ability's graph it ended. */
     private void letGoOf(ComboMove ending, boolean interrupted) {
         for (GameplayTag tag : held) {
             run.system().removeLooseTag(tag);
         }
         held.clear();
+        letGoOfCommitted();
         run.comboMoveEnded(ending.name(), interrupted);
     }
 
@@ -834,6 +947,7 @@ public final class ComboRun implements AbilityTask {
         refuseWhatWaits();
         pending = null;
         pendingKey = PredictionKey.NONE;
+        pendingWentOn = false;
         wentOnUnder.clear();
         playedOut = false;
     }

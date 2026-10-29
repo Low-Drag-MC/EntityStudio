@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
@@ -85,6 +86,10 @@ public final class ComboGraphGameTest {
     private static final Montage SKILL_M = montage("combo_skill", 1.0f);
     private static final Montage SKILL_HOT_M = montage("combo_skill_hot", 1.0f);
     private static final Montage LONG_M = montage("combo_long", 3.0f);
+    /** A dodge's ability tag, and a swing whose recovery — from its cancel point at 0.6 — lets the dodge cut it. */
+    private static final GameplayTag DODGE = GameplayTag.of("estest.combo.dodge");
+    private static final Montage RECOVERING_M = montage("combo_recovering", 1.0f, NotifyEvent.state(1, 0.6f, 0.4f, 0,
+            new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))));
 
     /**
      * Light1 → Light2 → Light3 (a finisher), each next inside the last one's "next" window and from its cancel point at
@@ -130,6 +135,7 @@ public final class ComboGraphGameTest {
                         case "estest:combo_skill" -> SKILL_M;
                         case "estest:combo_skill_hot" -> SKILL_HOT_M;
                         case "estest:combo_long" -> LONG_M;
+                        case "estest:combo_recovering" -> RECOVERING_M;
                         default -> null;
                     }),
             ref -> switch (ref) {
@@ -142,7 +148,26 @@ public final class ComboGraphGameTest {
                 default -> null;
             }), ref -> GRAPH.equals(ref) ? ComboGraphGameTest.GRAPH_ASSET
             : ComboGraphGameTest.TREE_GRAPH.equals(ref) ? ComboGraphGameTest.TREE_GRAPH_ASSET
-            : ComboGraphGameTest.NET_GRAPH.equals(ref) ? ComboGraphGameTest.NET_GRAPH_ASSET : null);
+            : ComboGraphGameTest.NET_GRAPH.equals(ref) ? ComboGraphGameTest.NET_GRAPH_ASSET
+            : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref) ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET : null);
+
+    /** What each move of the recovery graph holds through its committed part — to its cancel point. */
+    private static final GameplayTag SWINGING = GameplayTag.of("estest.combo.swinging");
+    /** Swing → Swing again on a light press, each a swing whose recovery the dodge may cut. */
+    private static final String RECOVERY_GRAPH = "estest:combo_graph_recovery";
+    private static final ComboGraph RECOVERY_GRAPH_ASSET = recoveryGraph();
+
+    private static ComboGraph recoveryGraph() {
+        ComboGraph graph = new ComboGraph();
+        GameplayTagContainer committed = GameplayTagContainer.ofNames(List.of(SWINGING.name()));
+        ComboMove swing = graph.addMove(new ComboMove().setName("Swing").setMontage("estest:combo_recovering")
+                .setCancelAt(0.6f).setCommittedTags(committed));
+        ComboMove again = graph.addMove(new ComboMove().setName("Again").setMontage("estest:combo_recovering")
+                .setCancelAt(0.6f).setCommittedTags(committed));
+        graph.addLink(new ComboLink(null, swing.id()).setInput(LIGHT));
+        graph.addLink(new ComboLink(swing.id(), again.id()).setInput(LIGHT));
+        return graph;
+    }
 
     /** One graph for the library: an asset is shared by every body playing it, and nothing here changes it. */
     private static final ComboGraph GRAPH_ASSET = graph();
@@ -403,6 +428,113 @@ public final class ComboGraphGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A dodge waiting for the recovery goes before the move waiting for the cancel point</b> — the same point: the
+     * press waiting for a window has its turn first (doc 57 §4.4), and takes the waiting move back by cancelling the combo.
+     * The next move never begins. This side's update ticks its tasks before it retries what waits for a window, so the
+     * combo used to go on first and the dodge then waited on the next move's committed part.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDodgeWaitingForTheRecoveryGoesBeforeTheMoveWaitingForTheCancelPoint(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        Heard heard = new Heard();
+        system.grantAbility(GameplayAbilities.define("estest:combo_recovery", settings(RECOVERY_GRAPH), () -> heard), 1);
+        int dodge = system.grantAbility(GameplayAbilities.define("estest:combo_dodger",
+                new AbilitySettings(GameplayTagContainer.ofNames(List.of(DODGE.name())), null, null, MOVES, null, "", "",
+                        null, null).withBufferSeconds(1f), () -> run -> {
+                }), 1);
+        press(system, LIGHT);
+        advance(system, 0.2f);
+        press(system, LIGHT);
+        assertTrue(helper, "the next swing waits for the cancel point", pendingAny(system).equals("Again"));
+        assertTrue(helper, "the dodge pressed in the blow is refused", !system.tryActivateAbility(dodge));
+        assertTrue(helper, "and waits for the recovery", system.hasBufferedStart());
+        advance(system, 0.5f);
+        assertTrue(helper, "⭐ the dodge went, through the recovery's opening", system.activation(dodge) != null
+                && system.activation(dodge).isActive());
+        assertTrue(helper, "⭐ and took the waiting swing back: it never began — " + heard.said,
+                heard.said.equals(List.of("+Swing<", "-Swing!")) && playing(system).isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A move holds its committed tags from the instant it starts to its cancel point</b> — before its montage has
+     * updated once, with no frame between one move's and the next's — <b>and lets go of them there before the move waiting
+     * there goes on</b>: what waits on them hears they went while the move before is still the one playing, and goes
+     * first. A window on the montage opens only on its first update, and a waiter took that gap and cut the next move on
+     * its first frame.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveHoldsItsCommittedTagsToItsCancelPointAndLetsGoBeforeTheNextGoesOn(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        system.grantAbility(GameplayAbilities.define("estest:combo_committed", settings(RECOVERY_GRAPH), Heard::new), 1);
+        List<String> told = new ArrayList<>();
+        system.addTagListener(SWINGING, com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                (tag, now, was) -> told.add((now > 0 ? "+" : "-") + playing(system)));
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ held at once, before any update", system.hasTag(SWINGING));
+        advance(system, 0.2f);
+        press(system, LIGHT);
+        assertTrue(helper, "the next waits for the cancel point", pendingAny(system).equals("Again"));
+        advance(system, 0.5f);
+        assertTrue(helper, "on to it", "Again".equals(playing(system)));
+        assertTrue(helper, "⭐ let go of while the first still played, held again by the next at once: " + told,
+                told.equals(List.of("+Swing", "-Swing", "+Again")));
+        advance(system, 0.55f);
+        assertTrue(helper, "⭐ and the next lets go of them at its own cancel point, nothing waiting there",
+                !system.hasTag(SWINGING) && "Again".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /** The move waiting in whichever combo of {@code system}'s is going, or empty. */
+    private static String pendingAny(AbilitySystemComponent system) {
+        for (var spec : system.abilities()) {
+            ComboRun combo = system.goingCombo(spec);
+            if (combo != null && combo.pendingMove() != null) {
+                return combo.pendingMove().name();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * ⭐ <b>The Ignore Cooldowns cheat covers a move's cooldown</b>, as it covers an ability's: a move started under it puts
+     * no cooldown on, and one cooling down already is not passed over — Unreal's {@code CheckCooldown} and
+     * {@code CommitAbilityCooldown} asking {@code ShouldIgnoreCooldowns}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theIgnoreCooldownsCheatCoversAMovesCooldown(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        system.grantAbility(moves(new Heard()), 1);
+        boolean was = AbilitySystemCheats.ignoreCooldowns;
+        try {
+            AbilitySystemCheats.ignoreCooldowns = true;
+            press(system, SKILL);
+            assertTrue(helper, "the skill plays", "Skill".equals(playing(system)));
+            assertTrue(helper, "⭐ and puts no cooldown on, the cheat on", !system.hasTag(ON_COOLDOWN));
+            advance(system, 1.15f);
+
+            AbilitySystemCheats.ignoreCooldowns = false;
+            press(system, SKILL);
+            assertTrue(helper, "the cheat off, it cools down", "Skill".equals(playing(system))
+                    && system.hasTag(ON_COOLDOWN));
+            advance(system, 1.15f);
+            press(system, SKILL);
+            assertTrue(helper, "and is passed over while it does", playing(system).isEmpty());
+
+            AbilitySystemCheats.ignoreCooldowns = true;
+            press(system, SKILL);
+            assertTrue(helper, "⭐ the cheat on again: cooling down, and played all the same — " + playing(system),
+                    "Skill".equals(playing(system)) && system.hasTag(ON_COOLDOWN));
+        } finally {
+            AbilitySystemCheats.ignoreCooldowns = was;
+        }
+        helper.succeed();
+    }
+
+    /**
      * ⭐ <b>An AI starts at a move by name, and goes on to another</b> ({@code tryActivateComboAt}): started there when the
      * combo is not going, on to it at once when it is; a move the graph has not got, or one on cooldown, refused.
      */
@@ -624,7 +756,8 @@ public final class ComboGraphGameTest {
 
     /**
      * ⭐ <b>A body with two combos</b>: Try Activate Combo At goes to the one whose graph has the move — not the first one
-     * it finds that has the tags.
+     * it finds that has the tags; and with no tags, to any combo of the body's whose graph has it, as Get Combo Move reads
+     * any.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -635,6 +768,12 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "⭐ the heavy, from the second combo: " + playing(system),
                 system.tryActivateComboAt(MOVES, "Heavy1") && "Heavy1".equals(playing(system)));
         assertTrue(helper, "a move neither has is refused", !system.tryActivateComboAt(MOVES, "Nope"));
+        system.cancelAbilities(MOVES, null, null);
+        assertTrue(helper, "the combo over", playing(system).isEmpty());
+        assertTrue(helper, "⭐ with no tags, the combo whose graph has it: " + system.getComboMove(null),
+                system.tryActivateComboAt(null, "Heavy1") && "Heavy1".equals(system.getComboMove(null)));
+        assertTrue(helper, "and none for a move no graph has", !system.tryActivateComboAt(new GameplayTagContainer(),
+                "Nope"));
         helper.succeed();
     }
 

@@ -107,7 +107,10 @@ final class ComboGraphDetails {
                             .setTips("es.combo.move.cancel_tags.tips"),
                     GameplayTagContainerConfigurator.of("es.combo.move.owned_tags", move::ownedTags,
                             edit(host, "es.combo.undo.edit", move::setOwnedTags), true)
-                            .setTips("es.combo.move.owned_tags.tips"));
+                            .setTips("es.combo.move.owned_tags.tips"),
+                    GameplayTagContainerConfigurator.of("es.combo.move.committed_tags", move::committedTags,
+                            edit(host, "es.combo.undo.edit", move::setCommittedTags), true)
+                            .setTips("es.combo.move.committed_tags.tips"));
             father.addConfigurators(group, costs, tags);
         });
     }

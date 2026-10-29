@@ -29,6 +29,7 @@ public final class ComboMove {
     private List<String> startEffects = new ArrayList<>();
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
     private GameplayTagContainer ownedTags = new GameplayTagContainer();
+    private GameplayTagContainer committedTags = new GameplayTagContainer();
     private boolean finisher;
     private MoveMixMode mixMode = MoveMixMode.OVERRIDE_ALL;
     private RootMotionTurn turn = RootMotionTurn.MOVER_SETTING;
@@ -134,6 +135,23 @@ public final class ComboMove {
 
     public ComboMove setOwnedTags(@Nullable GameplayTagContainer tags) {
         this.ownedTags = tags == null ? new GameplayTagContainer() : tags;
+        return this;
+    }
+
+    /**
+     * <b>What the body holds through the move's committed part</b> — from the instant it starts to its cancel point: what
+     * waits for the swing to be spent (a dodge that waits out a skill, an aimed move that waits out anything) waits on
+     * these. Held from the start itself, with no frame between one move's and the next's — a window on the montage only
+     * opens on its first update, and in between a waiter took the gap and cut the new move on its first frame. Let go of
+     * at the cancel point before the move waiting there goes on, so what waited goes first; a move cut short before it
+     * lets go of them too. Ours (doc 57 §11.13).
+     */
+    public GameplayTagContainer committedTags() {
+        return committedTags;
+    }
+
+    public ComboMove setCommittedTags(@Nullable GameplayTagContainer tags) {
+        this.committedTags = tags == null ? new GameplayTagContainer() : tags;
         return this;
     }
 

@@ -109,6 +109,12 @@ public final class MontageInstance {
     private boolean reachedEndOfSection;
     /** The branching point the last sub-step stopped on, as an index into the montage's table. */
     private int lastMarker = -1;
+    /** This play's own branching point, montage seconds, and what it runs — see {@link #stopAt}; none while null. */
+    private float stopPoint = -1f;
+    @Nullable
+    private Runnable atStopPoint;
+    /** Whether the last sub-step stopped on {@link #stopPoint}. */
+    private boolean stoppedOnPoint;
 
     /** {@code Initialize}: resolve the clips, sit at 0, blend range 0..1, links from the asset. */
     MontageInstance(MontagePlayer player, Montage montage, int instanceId, ClipResolver resolver) {
@@ -603,6 +609,28 @@ public final class MontageInstance {
         playRate = rate;
     }
 
+    /**
+     * <b>A branching point of this play's own</b> — {@code at} montage seconds, where the playhead stops and
+     * {@code handler} runs, synchronously from inside the advance that reaches it, as a branching point the montage
+     * carries does (Unreal's {@code FMontageSubStepper} stopping on the nearer of a marker and the section end, its
+     * handler run right there): what drives the play acts on the very position, before what the rest of the step does —
+     * not a tick later, after the mover has acted on windows that end there. Ours, for a point only the driver knows: a
+     * combo's cancel point.
+     *
+     * <p>One at a time, a new one replacing it. Fired once, playing forward, as the playhead goes from before it to it —
+     * one set at or behind the playhead never fires; gone with the play.
+     */
+    public void stopAt(float at, Runnable handler) {
+        stopPoint = at;
+        atStopPoint = handler;
+    }
+
+    /** Takes back what {@link #stopAt} set. */
+    public void clearStopPoint() {
+        stopPoint = -1f;
+        atStopPoint = null;
+    }
+
     // ---- per frame ----
 
     /** {@code UpdateWeight}: advance the blend; the blended-in event on the rising edge of complete. */
@@ -681,6 +709,18 @@ public final class MontageInstance {
                         return;
                     }
                 }
+                // this play's own branching point, reached: its handler, right here (see stopAt)
+                if (moved && stoppedOnPoint && !interrupted) {
+                    Runnable handler = atStopPoint;
+                    clearStopPoint();
+                    stoppedOnPoint = false;
+                    if (handler != null) {
+                        handler.run();
+                        if (terminated) {
+                            return;
+                        }
+                    }
+                }
 
                 // section boundary: only when nothing above moved the playhead, and re-reading
                 // the link now, after the events, so a handler's setNextSection counts
@@ -738,6 +778,7 @@ public final class MontageInstance {
     /** {@code FMontageSubStepper::Advance}: one step, to the nearer of a branching point and the section end. */
     private SubStepResult subStep() {
         lastMarker = -1;
+        stoppedOnPoint = false;
         reachedEndOfSection = false;
         sectionIndex = montage.sectionIndexFromPosition(position);
         if (sectionIndex < 0) {
@@ -761,6 +802,18 @@ public final class MontageInstance {
         if (marker >= 0) {
             deltaMove = montage.branchingPoint(marker).triggerTime() - position;
         }
+        // … or on this play's own, if it comes first — both, on the same spot (see stopAt)
+        boolean onPoint = false;
+        if (atStopPoint != null && playingForward && position < stopPoint) {
+            float toPoint = stopPoint - position;
+            if (toPoint < deltaMove) {
+                deltaMove = toPoint;
+                marker = -1;
+                onPoint = true;
+            } else if (toPoint == deltaMove) {
+                onPoint = true;
+            }
+        }
         // … unless the section end is nearer, in which case the marker waits for the next sub-step
         float before = deltaMove;
         if (playingForward) {
@@ -780,6 +833,7 @@ public final class MontageInstance {
             marker = -1;
         }
         lastMarker = marker;
+        stoppedOnPoint = onPoint && before == deltaMove;
 
         if (Math.abs(deltaMove) > 0f) {
             position += deltaMove;

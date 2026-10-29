@@ -4140,6 +4140,8 @@
   "es.combo.move.cancel_tags.tips": "Abilities with any of these asset tags are cancelled as the move starts.",
   "es.combo.move.owned_tags": "Owned Tags",
   "es.combo.move.owned_tags.tips": "Held by the body while the move plays - what other abilities and the ways on can ask for.",
+  "es.combo.move.committed_tags": "Committed Tags",
+  "es.combo.move.committed_tags.tips": "Held by the body from the instant the move starts until its cancel point - its committed part. Whatever waits for the swing to be spent (a dodge that waits out a skill) waits on these. Let go of at the cancel point before the move waiting there goes on, so what waited goes first.",
   "es.combo.link.input": "Input",
   "es.combo.link.input.tips": "The gameplay event that takes this way - the press. A press of a tag under it takes it too. With none it is never taken, and is drawn greyed out.",
   "es.combo.link.window": "Window",

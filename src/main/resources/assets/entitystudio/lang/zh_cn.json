@@ -4124,6 +4124,8 @@
   "es.combo.move.cancel_tags.tips": "这一招开始时，资产标签里有其中任意一个的技能会被取消。",
   "es.combo.move.owned_tags": "持有标签",
   "es.combo.move.owned_tags.tips": "这一招播放期间身上挂着的标签——别的技能和接法可以拿它来判断。",
+  "es.combo.move.committed_tags": "出手段标签",
+  "es.combo.move.committed_tags.tips": "从这一招开始的那一刻到它的接招点（出手段）身上挂着的标签。等这一招出手段结束的东西（比如等技能放完的闪避）就等这些标签。到接招点时先放掉、再接排着的下一招，所以等着的先出。",
   "es.combo.link.input": "输入",
   "es.combo.link.input.tips": "走这根接法的 gameplay 事件——也就是按键。它下面的子标签也算。没填就永远不会走，画成灰的。",
   "es.combo.link.window": "窗口",
