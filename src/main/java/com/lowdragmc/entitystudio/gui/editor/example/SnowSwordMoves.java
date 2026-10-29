@@ -163,7 +163,11 @@ public final class SnowSwordMoves {
 
     /** <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE} past its cancel point. */
     public static final String NEXT = "next";
-    /** <b>A press now starts the chain over</b>: after {@link #NEXT}, to the end of the stage. */
+    /**
+     * <b>A press now starts the chain over</b>: after {@link #NEXT}, to the end of the stage — or, on a move of no chain,
+     * from its cancel point to its end: its own press again starts it over there, and before it is dropped, as it was
+     * when each move was an ability refused under its own committed part.
+     */
     public static final String AGAIN = "again";
 
     // ---- the numbers ----
@@ -569,9 +573,18 @@ public final class SnowSwordMoves {
             way("Light2", LIGHT, "Light3").in(NEXT), way("Light2", LIGHT, "Light1").in(AGAIN),
             way("Light3", LIGHT, "Light4").in(NEXT), way("Light3", LIGHT, "Light1").in(AGAIN),
 
-            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point
+            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point;
+            // held again, itself over once its swing is spent — dropped before
             way("Charge", HEAVY, "FrostNight").requiring(R1_READY).immediately(),
             way("Charge", HEAVY, "Heavy1").ignoring(R1_READY),
+            way("Charge", CHARGE, "Charge").in(AGAIN),
+
+            // ---- the slash and the special, pressed again: over once the swing is spent, dropped before (mashing R after a
+            // parry is how the slash is asked for, and must not give a second one); R with the slash not ready, the heavy
+            // chain at the cancel point, as from anything else ----
+            way("FrostNight", HEAVY, "FrostNight").in(AGAIN).requiring(R1_READY),
+            way("FrostNight", HEAVY, "Heavy1").ignoring(R1_READY),
+            way("Special", SPECIAL, "Special").in(AGAIN),
 
             // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage ----
             way("Heavy1", HEAVY, "FrostNight").requiring(R1_READY),

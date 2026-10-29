@@ -217,6 +217,10 @@ public final class EsAbilityGraphNodes {
      * <b>Event On Combo Move Starting</b> — ours (doc 57 §11.4): a move of the ability's combo graph is about to start, the
      * one before it ended and its montage not yet played — what the play is played with is the ability's to say here (an
      * aim, and Set Combo Move Turn for one it found something for).
+     *
+     * <p>⚠️ Heard outside the move's own prediction key — the first move's inside the activation's window, a later one's
+     * in whatever window is about: an effect or a cue predicted here is not filed under the move, and is not taken back
+     * with it.
      */
     @NodeAttribute(name = "es_ability_combo_move_starting", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class OnComboMoveStarting extends AnnotatedNode {

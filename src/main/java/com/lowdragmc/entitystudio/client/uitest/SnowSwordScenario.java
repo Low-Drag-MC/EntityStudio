@@ -1804,6 +1804,25 @@ public class SnowSwordScenario implements UIScenario {
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
+        // ⭐ The key still down through the parry raises the block again behind the slide, where R pressed in the
+        // deflection waits too: the slash, let in first, cancels the block waiting — which rising a moment later would have
+        // cut it. And R mashed on as it swings is dropped: one slash (doc 57 §11.12, the C4 review)
+        s.group("held through a parry, R mashed in the deflection is one slash", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click, and keep it down", ctx -> ClientKeys.hold(BLOCK, 1f));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            watch(g, "R is the slash now, here", ctx -> hasTag(ctx, SnowSwordMoves.R1_READY));
+            tap(g, "R", HEAVY);
+            watch(g, "the slash follows", ctx -> position(ctx, "FrostNight") > 0f);
+            tap(g, "R again, as it swings", HEAVY);
+            g.step("let go of the block", ctx -> ClientKeys.hold(BLOCK, 0f));
+            settle(g, 15_000);
+            g.check("the block, the parry, one slash", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
+                    SnowSwordExample.PARRY, "FrostNight")));
+        });
+
         // ⭐ Held through a parry, the block comes back as the deflection ends — straight into its loop: no parry
         // without a press. A blow then is blocked, not parried
         s.group("held through a parry, the block comes back into its loop, and a blow then is only blocked", g -> {

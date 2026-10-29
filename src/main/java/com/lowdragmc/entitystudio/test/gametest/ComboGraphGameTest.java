@@ -206,6 +206,9 @@ public final class ComboGraphGameTest {
         /** A move whose play this code locks the turning of as it starts. */
         @Nullable
         String locks;
+        /** A move this code ends the ability at as it hears it starting, before its montage plays. */
+        @Nullable
+        String endsStarting;
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -222,6 +225,9 @@ public final class ComboGraphGameTest {
             starting.add("~" + move + "<" + from + (combo != null && combo.play() != null ? " (playing)" : ""));
             if (move.equals(locks)) {
                 run.setComboMoveTurn(com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+            }
+            if (move.equals(endsStarting)) {
+                run.endAbility();
             }
         }
 
@@ -563,6 +569,29 @@ public final class ComboGraphGameTest {
                         + heard.starting + " / " + heard.said,
                 heard.starting.equals(List.of("~Light1<", "~Light2<Light1"))
                         && heard.said.equals(List.of("+Light1<", "-Light1", "+Light2<Light1")));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Ended as the next move is starting, before it plays</b> — the ability's code giving up on it (a "nothing to aim
+     * at, don't"): the last move's montage, still the body's, stops with the ability rather than playing on with no
+     * ability — its blows landing for nobody.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEndAsTheNextMoveStartsStopsTheLastMovesMontage(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        Heard heard = new Heard();
+        heard.endsStarting = "Light2";
+        system.grantAbility(moves(heard), 1);
+        press(system, LIGHT);
+        advance(system, 0.7f);
+        press(system, LIGHT);
+        assertTrue(helper, "the combo is over: " + heard.said, playing(system).isEmpty()
+                && heard.said.equals(List.of("+Light1<", "-Light1")));
+        assertTrue(helper, "and the second never played", !montagesOf(system).isPlaying(L2));
+        advance(system, 0.05f);
+        assertTrue(helper, "⭐ the first's montage stopped with it", !montagesOf(system).isPlaying(L1));
         helper.succeed();
     }
 

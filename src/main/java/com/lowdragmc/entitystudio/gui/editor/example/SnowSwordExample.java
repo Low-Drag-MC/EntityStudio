@@ -946,6 +946,9 @@ public final class SnowSwordExample {
             if (until < length) {
                 notifies.add(namedComboWindow(until, length, SnowSwordMoves.AGAIN, AGAIN_TRACK));
             }
+        } else if (committed < length) {
+            // a move of no chain: its own press again starts it over from its cancel point on, and is dropped before
+            notifies.add(namedComboWindow(committed, length, SnowSwordMoves.AGAIN, AGAIN_TRACK));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
@@ -1147,14 +1150,20 @@ public final class SnowSwordExample {
      * <b>The moves' gates</b>: what the combo graph's presses start ({@code AbilitySettings.comboGraph} — every press a
      * way on takes is a trigger), holding {@link SnowSwordMoves#ACTING} while it runs; cancelling a parry or a knock back
      * as it starts, which their montages let it do only once the deflection or the slide is over — pressed before, it
-     * waits for that ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}).
+     * waits for that ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}) — and the block, raised or waiting.
+     *
+     * <p>⚠️ <b>The block waiting too</b>: the key held through a parry raises the block again, which waits behind the
+     * slide as the move pressed meanwhile does — and the move, let in first at the slide's end, would have its montage cut
+     * by the block rising a moment after. Cancelled as the move starts, it is raised again only once the combo is over
+     * ({@link SnowSwordMoves#ACTING}).
      */
     private static AbilitySettings movesSettings(String comboRef) {
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(SnowSwordMoves.MOVES_ABILITY)),
                 null,
                 GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.KNOCKED_ABILITY)),
+                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.KNOCKED_ABILITY,
+                        SnowSwordMoves.BLOCK_ABILITY)),
                 null, "", "", null, null, net(false))
                 .withBufferSeconds(SnowSwordMoves.MOVE_BUFFER_SECONDS)
                 .withComboGraph(comboRef);

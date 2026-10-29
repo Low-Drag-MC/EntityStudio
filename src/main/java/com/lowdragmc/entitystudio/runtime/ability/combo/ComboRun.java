@@ -96,6 +96,12 @@ public final class ComboRun implements AbilityTask {
     private ComboMove move;
     @Nullable
     private MontageInstance play;
+    /**
+     * The last move's play while the next one is being started — still the body's until the next one plays, so a run
+     * ended in between (the ability's code ending it as it hears the move start) stops it ({@link #stopOwnMontage}).
+     */
+    @Nullable
+    private MontageInstance leavingPlay;
     @Nullable
     private MontagePlayer player;
     @Nullable
@@ -587,42 +593,49 @@ public final class ComboRun implements AbilityTask {
         AbilitySystemComponent system = run.system();
         int start = ++starts;
         ComboMove previous = move;
-        if (previous != null) {
-            // let go before anything else is told: what hears it may end the run, which must not end this move again
-            move = null;
-            play = null;
-            playedOut = false;
-            unlisten();
-            letGoOf(previous, false);
+        if (play != null) {
+            leavingPlay = play;
+        }
+        try {
+            if (previous != null) {
+                // let go before anything else is told: what hears it may end the run, which must not end this move again
+                move = null;
+                play = null;
+                playedOut = false;
+                unlisten();
+                letGoOf(previous, false);
+                if (!stillStarting(start)) {
+                    return;
+                }
+            }
+            if (!next.cancelAbilitiesWithTag().isEmpty()) {
+                system.cancelAbilities(next.cancelAbilitiesWithTag(), null, run);
+                if (!stillStarting(start)) {
+                    return;   // what it cancelled took this run with it
+                }
+            }
+            // the ability's code, before the montage plays: what it decides the play is played with — an aim, which locks
+            // the turning of the play it finds something for (setTurnForThisMove)
+            turnForThisMove = null;
+            startingMove = true;
+            try {
+                run.comboMoveStarting(next.name(), previous == null ? "" : previous.name());
+            } finally {
+                startingMove = false;
+            }
             if (!stillStarting(start)) {
                 return;
             }
-        }
-        if (!next.cancelAbilitiesWithTag().isEmpty()) {
-            system.cancelAbilities(next.cancelAbilitiesWithTag(), null, run);
-            if (!stillStarting(start)) {
-                return;   // what it cancelled took this run with it
+            boolean begun;
+            try (ScopedPredictionWindow ignored = !window ? null : system.isAuthority()
+                    ? ScopedPredictionWindow.server(system, key) : ScopedPredictionWindow.reinstall(system, key)) {
+                begun = begin(next, key, start);
             }
-        }
-        // the ability's code, before the montage plays: what it decides the play is played with — an aim, which locks
-        // the turning of the play it finds something for (setTurnForThisMove)
-        turnForThisMove = null;
-        startingMove = true;
-        try {
-            run.comboMoveStarting(next.name(), previous == null ? "" : previous.name());
+            if (begun && stillStarting(start)) {
+                run.comboMoveStarted(next.name(), previous == null ? "" : previous.name());
+            }
         } finally {
-            startingMove = false;
-        }
-        if (!stillStarting(start)) {
-            return;
-        }
-        boolean begun;
-        try (ScopedPredictionWindow ignored = !window ? null : system.isAuthority()
-                ? ScopedPredictionWindow.server(system, key) : ScopedPredictionWindow.reinstall(system, key)) {
-            begun = begin(next, key, start);
-        }
-        if (begun && stillStarting(start)) {
-            run.comboMoveStarted(next.name(), previous == null ? "" : previous.name());
+            leavingPlay = null;
         }
     }
 
@@ -652,6 +665,7 @@ public final class ComboRun implements AbilityTask {
             end(true, false);
             return false;
         }
+        leavingPlay = null;   // the new play has taken the body's slot from it
         move = next;
         play = instance;
         player = on;
@@ -804,11 +818,12 @@ public final class ComboRun implements AbilityTask {
     /**
      * Stops its own montage while it is still the body's — as the ability is cancelled, or ended by something else: Play
      * Montage And Wait's stop as its ability ends ({@code bStopWhenAbilityEnds}), so its blows do not play on with no
-     * ability.
+     * ability — the last move's, while the next one is being started.
      */
     private void stopOwnMontage() {
         AbilitySystemComponent system = run.system();
-        if (play != null && system.getAnimatingAbility() == run && play.assetRef().equals(system.getCurrentMontage())) {
+        MontageInstance mine = play != null ? play : leavingPlay;
+        if (mine != null && system.getAnimatingAbility() == run && mine.assetRef().equals(system.getCurrentMontage())) {
             unlisten();
             system.currentMontageStop();
         }
