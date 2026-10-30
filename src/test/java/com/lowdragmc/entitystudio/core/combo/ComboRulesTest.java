@@ -118,6 +118,27 @@ class ComboRulesTest {
     }
 
     @Test
+    void aMovePicksItsCancelPointByNameOnAMontageThatMarksSeveral() {
+        ComboWindows two = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.2f, 0.9f)),
+                List.of(new ComboWindows.CancelPoint("late", 0.7f), new ComboWindows.CancelPoint("early", 0.3f)), 1.0f);
+        assertEquals(0.3f, two.cancelPoint(""), "none picked: the earliest, whatever its name");
+        assertEquals(0.7f, two.cancelPoint("late"));
+        assertEquals(1.0f, two.cancelPoint("missing"), "a name the montage has not got: it plays out");
+        assertEquals(false, two.marksCancelPoint("missing"));
+        assertEquals(List.of("late", "early"), two.cancelPointNames());
+
+        light1.setCancelPointName("late");
+        try {
+            assertEquals(ComboRules.Kind.AT_CANCEL, ComboRules.decide(graph, light1, 0.5f, two, LIGHT, link -> true, 0f)
+                    .kind(), "before its own point");
+        } finally {
+            light1.setCancelPointName("");
+        }
+        assertEquals(ComboRules.Kind.NOW, ComboRules.decide(graph, light1, 0.5f, two, LIGHT, link -> true, 0f).kind(),
+                "past the earliest, which a move picking none goes on at");
+    }
+
+    @Test
     void aMontageThatMarksNoCancelPointPlaysOut() {
         assertEquals(false, ComboWindows.NONE.marksCancelPoint());
         assertEquals(true, windows.marksCancelPoint());

@@ -25,6 +25,7 @@ public final class ComboMove {
     private String name = "Move";
     private String montage = "";
     private float playRate = 1f;
+    private String cancelPointName = "";
     private String cooldownEffect = "";
     private List<String> startEffects = new ArrayList<>();
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
@@ -79,6 +80,19 @@ public final class ComboMove {
 
     public ComboMove setPlayRate(float playRate) {
         this.playRate = playRate > 0f ? playRate : 1f;
+        return this;
+    }
+
+    /**
+     * Which of its montage's Combo Cancel Points it goes on at, by name — two moves playing one montage each at their own;
+     * empty for the earliest ({@code ComboWindows.cancelPoint}).
+     */
+    public String cancelPointName() {
+        return cancelPointName;
+    }
+
+    public ComboMove setCancelPointName(@Nullable String name) {
+        this.cancelPointName = name == null ? "" : name;
         return this;
     }
 

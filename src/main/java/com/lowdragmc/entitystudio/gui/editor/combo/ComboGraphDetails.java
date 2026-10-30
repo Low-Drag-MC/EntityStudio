@@ -18,13 +18,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,11 +60,14 @@ final class ComboGraphDetails {
             NumberConfigurator rate = new NumberConfigurator("es.combo.move.play_rate", move::playRate,
                     edit(host, "es.combo.undo.edit", value -> move.setPlayRate(value.floatValue())), 1f, true);
             rate.setRange(0.05f, 10f).setWheel(0.05f);
-            // where it goes on to the next: its montage's Combo Cancel Point — shown here, set on the montage's timeline
-            Configurator cancelAt = new Configurator("es.combo.move.cancel_at");
+            // where it goes on to the next: which of its montage's Combo Cancel Points — the markers are set on the
+            // montage's timeline, the move picks one by name, as a way on picks a combo window
+            SelectorConfigurator<String> cancelAt = new SelectorConfigurator<>("es.combo.move.cancel_at",
+                    move::cancelPointName, edit(host, "es.combo.undo.edit", move::setCancelPointName), "", true,
+                    cancelPointNames(move), point -> point.isEmpty() ? "es.combo.move.cancel_at.earliest" : point);
+            cancelAt.selector.setId("es_combo_move_cancel_point");
             Label cancelPoint = new Label();
             cancelPoint.setId("es_combo_move_cancel_at");
-            cancelPoint.layout(l -> l.flex(1));
             cancelPoint.setValue(cancelPointText(move));
             cancelPoint.addEventListener(UIEvents.TICK, e -> cancelPoint.setValue(cancelPointText(move)));
             cancelAt.addInlineChild(cancelPoint);
@@ -114,15 +117,41 @@ final class ComboGraphDetails {
         });
     }
 
-    /** What the move's cancel point row says: the seconds its montage marks it at, or that the move plays out. */
+    /**
+     * What the move's cancel point row says: the seconds the marker it picks is at, or that the move plays out — the
+     * montage marking none, or none by the name it picks.
+     */
     private static Component cancelPointText(ComboMove move) {
-        Montage asset = move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
-        ComboWindows windows = asset == null ? null : ComboWindows.of(asset);
-        if (windows == null || !windows.marksCancelPoint()) {
-            return Component.translatable("es.combo.move.cancel_at.none");
+        ComboWindows windows = windowsOf(move);
+        String name = move.cancelPointName();
+        if (windows != null && windows.marksCancelPoint(name)) {
+            return Component.translatable("es.combo.move.cancel_at.at",
+                    String.format(java.util.Locale.ROOT, "%.2f", windows.cancelPoint(name)));
         }
-        return Component.translatable("es.combo.move.cancel_at.at",
-                String.format(java.util.Locale.ROOT, "%.2f", windows.cancelPoint()));
+        return name.isEmpty() ? Component.translatable("es.combo.move.cancel_at.none")
+                : Component.translatable("es.combo.move.cancel_at.missing").withStyle(ChatFormatting.RED);
+    }
+
+    /**
+     * The markers a move may pick: the earliest, whatever it is called, and every name on its montage's — and the name
+     * already picked, should the montage not have it (yet), so choosing does not lose it.
+     */
+    private static List<String> cancelPointNames(ComboMove move) {
+        List<String> names = new ArrayList<>();
+        names.add("");
+        ComboWindows windows = windowsOf(move);
+        if (windows != null) {
+            names.addAll(windows.cancelPointNames());
+        }
+        if (!names.contains(move.cancelPointName())) {
+            names.add(move.cancelPointName());
+        }
+        return names;
+    }
+
+    private static ComboWindows windowsOf(ComboMove move) {
+        Montage asset = move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
+        return asset == null ? null : ComboWindows.of(asset);
     }
 
     /**

@@ -92,6 +92,10 @@ public final class ComboGraphGameTest {
     private static final Montage HEAVY_M = montage("combo_heavy", 1.0f, cancelPoint(0.5f));
     /** No cancel point: a press during it goes on as it ends. */
     private static final Montage LUNGE_M = montage("combo_lunge", 1.0f);
+    /** Two cancel points, by name — one montage two moves play, each going on at its own. */
+    private static final Montage TWO_POINTS_M = montage("combo_two_points", 1.0f,
+            NotifyEvent.instant(3, 0.3f, 3, ComboCancelPointNotify.named("early")),
+            NotifyEvent.instant(4, 0.7f, 3, ComboCancelPointNotify.named("late")));
     /** No cancel point and no blend out at its end: a play of it runs off its end and stays there. */
     private static final Montage HELD_M = ESGameTestHelpers.montageOf("combo_held", "swing", 1.0f,
             Montage.defaultSections(), ESGameTestHelpers.noBlend(), false);
@@ -128,6 +132,13 @@ public final class ComboGraphGameTest {
         graph.addLink(new ComboLink(lunge.id(), light1.id()).setInput(LIGHT));
         ComboMove held = graph.addMove(new ComboMove().setName("Held").setMontage("estest:combo_held"));
         graph.addLink(new ComboLink(held.id(), light1.id()).setInput(LIGHT));
+        // one montage, two moves: each goes on at the cancel point it picks by name
+        ComboMove early = graph.addMove(new ComboMove().setName("Early").setMontage("estest:combo_two_points")
+                .setCancelPointName("early"));
+        ComboMove late = graph.addMove(new ComboMove().setName("Late").setMontage("estest:combo_two_points")
+                .setCancelPointName("late"));
+        graph.addLink(new ComboLink(early.id(), light1.id()).setInput(LIGHT));
+        graph.addLink(new ComboLink(late.id(), light1.id()).setInput(LIGHT));
         // a way on only a body holding a tag may take — what the server decides by its own body's tags
         graph.addLink(new ComboLink(heavy.id(), light3.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
                 GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
@@ -150,6 +161,7 @@ public final class ComboGraphGameTest {
                         case "estest:combo_heavy" -> HEAVY_M;
                         case "estest:combo_lunge" -> LUNGE_M;
                         case "estest:combo_held" -> HELD_M;
+                        case "estest:combo_two_points" -> TWO_POINTS_M;
                         case "estest:combo_a" -> A_M;
                         case "estest:combo_b" -> B_M;
                         case "estest:combo_skill" -> SKILL_M;
@@ -682,6 +694,32 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "still the lunge before its end", "Lunge".equals(playing(system)));
         advance(system, 0.25f);
         assertTrue(helper, "⭐ the lunge ended and the light went on: " + playing(system), "Light1".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Two moves playing one montage go on at their own cancel points</b> — the marker each picks by name: pressed at
+     * the same point of the same montage, the one whose point is behind it goes on at once, the other waits for its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoMovesOnOneMontageGoOnAtTheirOwnCancelPoints(GameTestHelper helper) {
+        AbilitySystemComponent early = bare();
+        early.grantAbility(moves(new Heard()), 1);
+        assertTrue(helper, "the early one", early.tryActivateComboAt(MOVES, "Early"));
+        advance(early, 0.5f);
+        press(early, LIGHT);
+        assertTrue(helper, "⭐ past its point at 0.3: on at once — " + playing(early), "Light1".equals(playing(early)));
+
+        AbilitySystemComponent late = bare();
+        int handle = late.grantAbility(moves(new Heard()), 1);
+        assertTrue(helper, "the late one", late.tryActivateComboAt(MOVES, "Late"));
+        advance(late, 0.5f);
+        press(late, LIGHT);
+        assertTrue(helper, "⭐ short of its point at 0.7: it waits — " + playing(late) + ", waiting "
+                + pending(late, handle), "Late".equals(playing(late)) && "Light1".equals(pending(late, handle)));
+        advance(late, 0.25f);
+        assertTrue(helper, "and goes on there: " + playing(late), "Light1".equals(playing(late)));
         helper.succeed();
     }
 

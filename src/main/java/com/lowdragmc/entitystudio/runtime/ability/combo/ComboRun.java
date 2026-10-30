@@ -632,9 +632,12 @@ public final class ComboRun implements AbilityTask {
         return montage == null ? ComboWindows.NONE : ComboWindows.of(montage);
     }
 
-    /** The playing move's cancel point, montage seconds — its montage's marker, or its end ({@link ComboWindows#cancelPoint}). */
+    /**
+     * The playing move's cancel point, montage seconds — the marker on its montage it picks, or its end
+     * ({@link ComboWindows#cancelPoint(String)}).
+     */
     private float cancelPoint() {
-        return windowsOf(play).cancelPoint();
+        return windowsOf(play).cancelPoint(move == null ? "" : move.cancelPointName());
     }
 
     private boolean takeable(ComboLink link) {

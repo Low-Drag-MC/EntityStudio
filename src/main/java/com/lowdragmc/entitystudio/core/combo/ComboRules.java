@@ -68,6 +68,7 @@ public final class ComboRules {
             ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
             return entry == null ? Decision.NONE : new Decision(Kind.NOW, entry);
         }
+        float cancel = windows.cancelPoint(current.cancelPointName());
         // its own links for the press that may be taken: one open goes on; before the last of their windows has closed,
         // nothing; after, the entry's
         boolean own = false;
@@ -77,7 +78,7 @@ public final class ComboRules {
                 continue;
             }
             if (windows.isOpen(link.window(), position, slack)) {
-                return at(windows, position, link);
+                return at(cancel, position, link);
             }
             own = true;
             List<ComboWindows.Window> named = windows.named(link.window());
@@ -97,12 +98,12 @@ public final class ComboRules {
             return Decision.NONE;
         }
         ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
-        return entry == null ? Decision.NONE : at(windows, position, entry);
+        return entry == null ? Decision.NONE : at(cancel, position, entry);
     }
 
-    /** Now past the montage's cancel point, or for an immediate link; at the cancel point before it. */
-    private static Decision at(ComboWindows windows, float position, ComboLink link) {
-        return new Decision(link.immediate() || position >= windows.cancelPoint() ? Kind.NOW : Kind.AT_CANCEL, link);
+    /** Now past the move's cancel point, or for an immediate link; at the cancel point before it. */
+    private static Decision at(float cancel, float position, ComboLink link) {
+        return new Decision(link.immediate() || position >= cancel ? Kind.NOW : Kind.AT_CANCEL, link);
     }
 
     @Nullable

@@ -21,7 +21,7 @@ import java.util.WeakHashMap;
 public final class ComboWindows {
 
     /** No montage: no window, and a cancel point never reached. */
-    public static final ComboWindows NONE = new ComboWindows(List.of(), Float.MAX_VALUE, false);
+    public static final ComboWindows NONE = new ComboWindows(List.of(), List.of(), Float.MAX_VALUE);
 
     /** One window: its name and its span of the montage, seconds. */
     public record Window(String name, float start, float end) {
@@ -32,16 +32,22 @@ public final class ComboWindows {
         }
     }
 
+    /** One cancel point marker: what a move picks it by — empty for none — and where it is, seconds. */
+    public record CancelPoint(String name, float at) {
+    }
+
     private static final Map<Montage, ComboWindows> BY_MONTAGE = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final List<Window> windows;
-    private final float cancelPoint;
-    private final boolean marked;
+    /** In the montage's order. */
+    private final List<CancelPoint> cancelPoints;
+    /** Where a move goes on that has no marker to go on at — the end, as a play reaches it. */
+    private final float end;
 
-    private ComboWindows(List<Window> windows, float cancelPoint, boolean marked) {
+    private ComboWindows(List<Window> windows, List<CancelPoint> cancelPoints, float end) {
         this.windows = windows;
-        this.cancelPoint = cancelPoint;
-        this.marked = marked;
+        this.cancelPoints = cancelPoints;
+        this.end = end;
     }
 
     /** What {@code montage} says, read the first time it is asked about. */
@@ -55,8 +61,8 @@ public final class ComboWindows {
     }
 
     /**
-     * Reads it off the montage's notify track — {@link #of} without the keeping. The cancel point is the earliest
-     * {@link ComboCancelPointSource} on it; with none, the montage's end: the move plays out before what follows.
+     * Reads it off the montage's notify track — {@link #of} without the keeping: its combo windows, and every
+     * {@link ComboCancelPointSource} on it.
      *
      * <p>⚠️ The end as a play reaches it — {@link MontageInstance#KINDA_SMALL} inside it, a marker on the end too: a play
      * that runs off its last section parks half that inside it and never reaches the end itself. With Auto Blend Out
@@ -64,26 +70,30 @@ public final class ComboWindows {
      */
     public static ComboWindows scan(Montage montage) {
         List<Window> found = new ArrayList<>(0);
+        List<CancelPoint> points = new ArrayList<>(0);
         float length = montage.length();
         float end = Math.max(0f, length - MontageInstance.KINDA_SMALL);
-        float cancel = Float.MAX_VALUE;
         for (int i = 0; i < montage.notifyCount(); i++) {
             NotifyEvent event = montage.notify(i);
             if (event.isState() && event.instance() instanceof ComboWindowSource source) {
                 float start = Math.max(0f, Math.min(event.time(), length));
                 float windowEnd = Math.max(start, Math.min(event.endTime(), length));
                 found.add(new Window(source.windowName(), start, windowEnd));
-            } else if (!event.isState() && event.instance() instanceof ComboCancelPointSource) {
-                cancel = Math.min(cancel, Math.max(0f, Math.min(event.time(), end)));
+            } else if (!event.isState() && event.instance() instanceof ComboCancelPointSource source) {
+                points.add(new CancelPoint(source.cancelPointName(), Math.max(0f, Math.min(event.time(), end))));
             }
         }
-        boolean marked = cancel != Float.MAX_VALUE;
-        return new ComboWindows(List.copyOf(found), marked ? cancel : end, marked);
+        return new ComboWindows(List.copyOf(found), List.copyOf(points), end);
     }
 
-    /** Built from windows given and a cancel point — for a caller that has no montage asset to read, a test. */
+    /** Built from windows given and one unnamed cancel point — for a caller that has no montage asset to read, a test. */
     public static ComboWindows of(List<Window> windows, float cancelPoint) {
-        return new ComboWindows(List.copyOf(windows), cancelPoint, true);
+        return of(windows, List.of(new CancelPoint("", cancelPoint)), Float.MAX_VALUE);
+    }
+
+    /** Built from windows and cancel points given, and where the move goes on with none — a test. */
+    public static ComboWindows of(List<Window> windows, List<CancelPoint> cancelPoints, float end) {
+        return new ComboWindows(List.copyOf(windows), List.copyOf(cancelPoints), end);
     }
 
     public List<Window> windows() {
@@ -91,16 +101,54 @@ public final class ComboWindows {
     }
 
     /**
-     * <b>The cancel point</b>, montage seconds: a press for the next move made before it waits for it, and the next move
-     * goes on here; one made after goes on at once. The montage's end where it marks none — the move plays out first.
+     * <b>The cancel point</b> of a move that picks the marker named {@code name}, montage seconds: a press for the next
+     * move made before it waits for it, and the next move goes on here; one made after goes on at once.
+     * <ul>
+     *   <li>No name: the earliest marker, whatever its name.</li>
+     *   <li>A name: the earliest marker by that name.</li>
+     *   <li>No such marker — none on the montage, or none by that name: the end, the move plays out first.</li>
+     * </ul>
      */
-    public float cancelPoint() {
-        return cancelPoint;
+    public float cancelPoint(String name) {
+        CancelPoint point = find(name);
+        return point == null ? end : point.at();
     }
 
-    /** Whether the montage marks its cancel point — without, {@link #cancelPoint} is its end. */
+    /** {@link #cancelPoint(String)} of a move that picks none: the earliest marker, else the end. */
+    public float cancelPoint() {
+        return cancelPoint("");
+    }
+
+    /** Whether the montage has a marker a move picking {@code name} goes on at — without, it plays out. */
+    public boolean marksCancelPoint(String name) {
+        return find(name) != null;
+    }
+
+    /** Whether the montage marks any cancel point. */
     public boolean marksCancelPoint() {
-        return marked;
+        return !cancelPoints.isEmpty();
+    }
+
+    /** Every name its markers go by, in the montage's order, once each — the unnamed left out. */
+    public List<String> cancelPointNames() {
+        List<String> names = new ArrayList<>(cancelPoints.size());
+        for (CancelPoint point : cancelPoints) {
+            if (!point.name().isEmpty() && !names.contains(point.name())) {
+                names.add(point.name());
+            }
+        }
+        return names;
+    }
+
+    private CancelPoint find(String name) {
+        boolean any = name == null || name.isEmpty();
+        CancelPoint earliest = null;
+        for (CancelPoint point : cancelPoints) {
+            if ((any || point.name().equals(name)) && (earliest == null || point.at() < earliest.at())) {
+                earliest = point;
+            }
+        }
+        return earliest;
     }
 
     /**

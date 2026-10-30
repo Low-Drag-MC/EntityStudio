@@ -70,11 +70,13 @@ public class ComboGraphEditorScenario implements UIScenario {
             var montages = EsUiTest.fileProvider(MontageResource.INSTANCE);
             ctx.require("a montage folder to write in", montages != null);
             IResourcePath a = montages.createSubPath(MONTAGE_A);
-            // the first has a combo window the way on will name, and its cancel point; the second marks none
+            // the first has a combo window the way on will name, and two cancel points, the later named; the second
+            // marks none
             montages.addResource(a, ESGameTestHelpers.montageOf(MONTAGE_A, "swing", 1.0f, Montage.defaultSections(),
                     ESGameTestHelpers.noBlend(), true,
                     NotifyEvent.state(1, 0.4f, 0.5f, 0, ComboWindowNotify.named("next")),
-                    NotifyEvent.instant(2, 0.6f, 1, new ComboCancelPointNotify())));
+                    NotifyEvent.instant(2, 0.6f, 1, new ComboCancelPointNotify()),
+                    NotifyEvent.instant(3, 0.8f, 1, ComboCancelPointNotify.named("late"))));
             IResourcePath b = montages.createSubPath(MONTAGE_B);
             montages.addResource(b, ESGameTestHelpers.montageOf(MONTAGE_B, "swing", 1.2f, Montage.defaultSections(),
                     ESGameTestHelpers.noBlend(), true));
@@ -98,9 +100,19 @@ public class ComboGraphEditorScenario implements UIScenario {
                     })
                     .check("selected, in the Details pane", ctx -> view(ctx).canvas.hasSelection()
                             && ctx.exists("#es_combo_move_name"))
-                    .waitUntil("⭐ its cancel point, the montage's marker", ctx ->
+                    .waitUntil("⭐ its cancel point, the montage's earliest marker", ctx ->
                             EsUiTest.textOf(ctx.el("#es_combo_move_cancel_at").element()).contains("0.60"))
-                    .check("one undo step, and unsaved", ctx -> view(ctx).isDirty());
+                    .check("one undo step, and unsaved", ctx -> view(ctx).isDirty())
+                    .check("the Cancel Point row offers the earliest and the montage's named marker", ctx -> {
+                        List<String> offered = cancelPointSelector(ctx).getCandidates();
+                        ctx.log("cancel points offered = " + offered);
+                        return offered.equals(List.of("", "late"));
+                    })
+                    .step("pick the late one", ctx -> cancelPointSelector(ctx).setSelected("late"))
+                    .waitUntil("⭐ the move goes on at the marker it picked", ctx -> "late".equals(
+                            graph(ctx).moves().getFirst().cancelPointName())
+                            && EsUiTest.textOf(ctx.el("#es_combo_move_cancel_at").element()).contains("0.80"))
+                    .screenshot("combo_01b_cancel_point");
             g.step("arm a drag of the second montage", ctx -> armMontage(ctx, PATH_B, MONTAGE_B));
             EsUiTest.drag(g, "drop it to the right", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> canvasPoint(ctx, 0.75f, 0.4f));
             g.waitUntil("two moves", ctx -> graph(ctx).moves().size() == 2)
@@ -267,6 +279,11 @@ public class ComboGraphEditorScenario implements UIScenario {
     @SuppressWarnings("unchecked")
     private static Selector<String> windowSelector(TestContext ctx) {
         return ctx.el("#es_combo_link_window").as(Selector.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<String> cancelPointSelector(TestContext ctx) {
+        return ctx.el("#es_combo_move_cancel_point").as(Selector.class);
     }
 
     // ---- gestures ----
