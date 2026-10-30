@@ -1806,7 +1806,8 @@ public class SnowSwordScenario implements UIScenario {
 
         // ⭐ The key still down through the parry raises the block again behind the slide, where R pressed in the
         // deflection waits too: the slash, let in first, cancels the block waiting — which rising a moment later would have
-        // cut it. And R mashed on as it swings is dropped: one slash (doc 57 §11.12, the C4 review)
+        // cut it. And R mashed on as it swings is dropped while R is still the slash: one slash (SnowSwordMoves.SLASHING,
+        // doc 57 §11.14)
         s.group("held through a parry, R mashed in the deflection is one slash", g -> {
             startRecording(g);
             heal(g);

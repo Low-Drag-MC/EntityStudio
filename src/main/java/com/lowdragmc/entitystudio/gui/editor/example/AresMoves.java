@@ -54,14 +54,13 @@ import java.util.List;
  *   <li><b>Cast</b> — a Montage Notify its ability answers: a heal ({@link Move#heal}).</li>
  *   <li><b>Committed</b> — from the start to {@link Move#committedUntil}, the move's own
  *       {@code state.ares.committed.*} tag: what the dodge, the block and a parry wait out of a skill, and the
- *       ultimate out of anything. Its end is the move's cancel point. ⚠️ Not a window on the montage of a combo's move:
+ *       ultimate out of anything. Its end is the move's cancel point, a Combo Cancel Point on the same track. ⚠️ Not a
+ *       window on the montage of a combo's move:
  *       its box holds it ({@code ComboMove.committedTags}) from the very instant it starts, and lets go of it at the
  *       cancel point before the move waiting there goes on — so what waited goes first, and there is no frame between
  *       one move's and the next's. The ultimate's is on its montage.</li>
- *   <li><b>Next</b> — a combo window over {@link #CHAIN_OPEN}…{@link Move#chainUntil}: a tap now continues the chain.</li>
- *   <li><b>Again</b> — after Next, or from the cancel point of a move with none, to the end: a tap now starts the
- *       chain over, and the move's own press starts it over — before it, that press is dropped, as it was when each
- *       move was an ability refused under its own committed part.</li>
+ *   <li><b>Next</b> — a combo window over {@link #CHAIN_OPEN}…{@link Move#chainUntil}: a tap now continues the chain;
+ *       a tap after it starts the chain over, from the entry.</li>
  * </ul>
  *
  * <h2>Who waits for whom</h2>

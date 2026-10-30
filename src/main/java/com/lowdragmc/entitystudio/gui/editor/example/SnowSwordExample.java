@@ -221,7 +221,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <p>⚠️ <b>Except a move that is aimed</b> (user's ask, 2026-10-03 — {@code ComboGraphs.aimFunction}): one that has locked onto
  * a thing near where it would land, or been asked a way by a key held to the side or back, is turned by its warp
- * windows alone and holds that facing until it is done ({@code ComboGraphs.aimedTurn}); one with nothing to aim at is
+ * windows alone and holds that facing until it is done ({@link #movesGraph}); one with nothing to aim at is
  * steered as above.
  */
 public final class SnowSwordExample {
@@ -1005,7 +1005,7 @@ public final class SnowSwordExample {
      *
      * <p>⚠️ The window does not keep the camera from turning the body: with {@code allowTurnDuringRootMotion} on, the
      * mover's turn composes with the warp's, as Unreal's {@code PhysicsRotation} does with warped root motion. An aimed
-     * play locks that itself ({@code ComboGraphs.aimedTurn}).
+     * play locks that itself ({@link #movesGraph}).
      */
     private static NotifyEvent aimWindow(String target, boolean carries,
                                          @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
@@ -1278,6 +1278,14 @@ public final class SnowSwordExample {
      *
      * <p>⚠️ Aimed as the move starts, not as it was pressed: a move waiting for the cancel point looks where the body is
      * by then. And only on the copy the body is steered from (doc 54 §10) — see {@link ComboGraphs#aimFunction}.
+     *
+     * <p>⚠️⚠️ <b>Why the lock</b>: a warp window does not take the turning by itself. With
+     * {@code allowTurnDuringRootMotion} on, the mover's turn composes with root motion, the warped turn included —
+     * Unreal's {@code PhysicsRotation} under warped root motion ({@code CharacterMovementComponent.cpp:3043-3055}) — and
+     * on a body that faces the camera that turn is back toward the camera: the blade landed 11–25° off the pig it had
+     * lunged at, and swung back to the camera the tick the window closed. For the whole play, on purpose: the recovery
+     * after the last blow holds its facing too. Only the copy that aims knows; the lock reaches the server with the
+     * travel the client asked for, and {@code MontageClaims.held} takes the stricter of the two turns.
      */
     private static CompoundTag movesGraph(Map<String, String> montages) {
         EsAbilityGraph graph = new EsAbilityGraph();

@@ -98,8 +98,8 @@ final class ComboGraphs {
     static final String FLYING_VAR = "flying";
     static final String BLOCKING_VAR = "blocking";
     /**
-     * Whether {@link #aim} set this play a warp target — and so whether the play hands the facing to its warp windows
-     * ({@link #aimedTurn}). Not a tag: nothing outside the run asks.
+     * What the aim function gives back ({@link #aimFunction}): whether it set this play a warp target — and so whether
+     * the play hands the facing to its warp windows. Not a tag: nothing outside the run asks.
      */
     static final String AIMED_VAR = "aimed";
 
@@ -185,7 +185,7 @@ final class ComboGraphs {
      *
      * <p>⚠️ <b>Not the walk</b>, in these characters: a move's root motion already overrides it, and the push under a
      * swing is what steers it with the camera ({@code orientRotationToMovement} off) and what a move waiting its turn
-     * aims along as it starts ({@link #aim}) — taken out of the request, the move that was waiting aimed straight
+     * aims along as it starts ({@link #aimFunction}) — taken out of the request, the move that was waiting aimed straight
      * ahead.
      */
     static NotifyEvent lockWindow(float start, float end, int track, List<MoveInputField> fields,
@@ -982,41 +982,6 @@ final class ComboGraphs {
         wire(model, grounded, MemberNodes.RESULT, select, "cond");
         setInputConstant(select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY);
         setInputConstant(select, "ifFalse", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL);
-        return select;
-    }
-
-    /**
-     * <b>How an aimed play takes the turning</b>, for Play Montage And Wait's {@code turnDuringRootMotion}: locked when
-     * {@link #aim} set a target, else {@code otherwise} — the move's own.
-     *
-     * <p>⚠️⚠️ Because a warp window does not take the turning by itself. With {@code allowTurnDuringRootMotion} on, the
-     * mover's turn composes with root motion, the warped turn included — Unreal's {@code PhysicsRotation} under warped
-     * root motion ({@code CharacterMovementComponent.cpp:3043-3055}) — and on a body that faces the camera that turn is
-     * back toward the camera: the snow sword's blade landed 11–25° off the pig it had lunged at, and swung back to the
-     * camera the tick the window closed. Locked for the play, the warp alone turns the body, and it stays on the target
-     * until the montage is done.
-     *
-     * <p>⚠️ For the whole play, on purpose: the recovery after the last blow holds its facing too, where a lock for the
-     * window alone would swing the body back to the camera the moment the blade was through. So an aimed move is not
-     * steered — not by W and the mouse either, near a thing it has locked onto; a target that gets away (give up)
-     * leaves the facing where it was. Unreal's own lever is the character's
-     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, flipped by gameplay; a play's own setting keeps it with the
-     * play, predicted with it, rather than on a component both copies would have to flip in step.
-     *
-     * <p>⚠️ Only the copy that aims knows: the server's copy of a player's move looks for nothing (doc 54 §10), so its
-     * play turns as the move's own setting says, and the lock reaches the server with the travel the client asked for —
-     * {@code MontageClaims} takes the stricter of the two turns.
-     */
-    static NodeModel aimedTurn(CustomGraphModelImpl model, VariableDeclarationModelBase aimed,
-                               com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn otherwise,
-                               float x, float y) {
-        NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
-        // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
-        setOption(select, "type", com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.class.getName());
-        model.createWire(port(select, "cond", true),
-                model.createVariableNode(aimed, new Vector2f(x - 240, y + 40), null, null).getOutputPort());
-        setInputConstant(select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
-        setInputConstant(select, "ifFalse", otherwise);
         return select;
     }
 

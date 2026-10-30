@@ -4148,7 +4148,7 @@
   "es.combo.link.input": "Input",
   "es.combo.link.input.tips": "The gameplay event that takes this way - the press. A press of a tag under it takes it too. With none it is never taken, and is drawn greyed out.",
   "es.combo.link.window": "Window",
-  "es.combo.link.window.tips": "The Combo Window of the move it leaves that the press must come in inside. Whole Move takes it at any point.",
+  "es.combo.link.window.tips": "The Combo Window of the move it leaves that the press must come in inside. Whole Move takes it at any point. Pressed before the window, the press does nothing; after it has closed, it goes on from the Entry's ways instead - the chain starts over.",
   "es.combo.link.window.whole": "Whole Move",
   "es.combo.link.require_tags": "Required Tags",
   "es.combo.link.require_tags.tips": "The body must hold all of these for this way to be taken - hot blood, a parry just made.",

@@ -118,7 +118,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String STAND_IN = "estest:ares_boss_";
     /**
      * How long a stand-in move's montage holds her, seconds; when a light stage's next window opens on it; how long her
-     * entrance is. Every move's cancel point is past its stand-in's end: a press in the window goes on as it ends.
+     * entrance is. A stand-in marks no cancel point, so each move's is its end: a press in the window goes on there.
      */
     private static final float MOVE_SECONDS = 0.25f;
     private static final float WINDOW_OPENS = 0.1f;

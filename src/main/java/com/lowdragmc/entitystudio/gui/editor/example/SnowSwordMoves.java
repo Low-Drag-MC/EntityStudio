@@ -141,8 +141,8 @@ public final class SnowSwordMoves {
     public static final float COUNTER_SECONDS = 0.8f;
     /**
      * <b>The slash is swinging</b> — its committed tags, from its start to its cancel point, which the entry's slash
-     * refuses: R pressed then would be later than any window of its own and go back to the entry, where a parry's
-     * readiness, still on for its {@link #COUNTER_SECONDS}, would queue a second slash. So mashed R is dropped while R
+     * refuses: the slash has no way on of its own, so R pressed then goes to the entry, where a parry's readiness,
+     * still on for its {@link #COUNTER_SECONDS}, would queue a second slash. So mashed R is dropped while R
      * is the slash, and — that run out — is the heavy chain at the cancel point.
      */
     public static final String SLASHING = "state.snow.frost_night.slashing";

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.combo;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 
 import java.util.ArrayList;
@@ -56,23 +57,28 @@ public final class ComboWindows {
     /**
      * Reads it off the montage's notify track — {@link #of} without the keeping. The cancel point is the earliest
      * {@link ComboCancelPointSource} on it; with none, the montage's end: the move plays out before what follows.
+     *
+     * <p>⚠️ The end as a play reaches it — {@link MontageInstance#KINDA_SMALL} inside it, a marker on the end too: a play
+     * that runs off its last section parks half that inside it and never reaches the end itself. With Auto Blend Out
+     * off it stays there, and a press waiting for the end would wait for ever.
      */
     public static ComboWindows scan(Montage montage) {
         List<Window> found = new ArrayList<>(0);
         float length = montage.length();
+        float end = Math.max(0f, length - MontageInstance.KINDA_SMALL);
         float cancel = Float.MAX_VALUE;
         for (int i = 0; i < montage.notifyCount(); i++) {
             NotifyEvent event = montage.notify(i);
             if (event.isState() && event.instance() instanceof ComboWindowSource source) {
                 float start = Math.max(0f, Math.min(event.time(), length));
-                float end = Math.max(start, Math.min(event.endTime(), length));
-                found.add(new Window(source.windowName(), start, end));
+                float windowEnd = Math.max(start, Math.min(event.endTime(), length));
+                found.add(new Window(source.windowName(), start, windowEnd));
             } else if (!event.isState() && event.instance() instanceof ComboCancelPointSource) {
-                cancel = Math.min(cancel, Math.max(0f, Math.min(event.time(), length)));
+                cancel = Math.min(cancel, Math.max(0f, Math.min(event.time(), end)));
             }
         }
         boolean marked = cancel != Float.MAX_VALUE;
-        return new ComboWindows(List.copyOf(found), marked ? cancel : length, marked);
+        return new ComboWindows(List.copyOf(found), marked ? cancel : end, marked);
     }
 
     /** Built from windows given and a cancel point — for a caller that has no montage asset to read, a test. */

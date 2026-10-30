@@ -895,8 +895,8 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * The playing move's montage ended: played out, the press waiting goes on (its cancel point at or past the end) or the
-     * combo is over — on the server of a player's combo, a moment later ({@link #playedOut}): the client's play is ahead,
+     * The playing move's montage ended: played out, its cancel point is reached if it was not — what the move holds let
+     * go of, the press waiting goes on — or the combo is over — on the server of a player's combo, a moment later ({@link #playedOut}): the client's play is ahead,
      * and a press it made just before its own ended may still be on its way. Cut short by something else, the combo is
      * over — the move told it was cut short.
      */
@@ -904,9 +904,14 @@ public final class ComboRun implements AbilityTask {
         if (!going) {
             return;
         }
+        // ⚠️ played out without crossing its cancel point — blended out before the end, or its sections ran out sooner: it
+        // is reached here, in its order — what it holds let go of, what waits for a window first, then the press waiting
         if (!interrupted && pending != null) {
-            goOnFromWaiting();
+            atCancelPoint();
             return;
+        }
+        if (!interrupted) {
+            letGoOfCommitted();
         }
         float slack = AbilitySystemSettings.interruptWindowSlackSeconds;
         if (!interrupted && slack > 0f && hearsClient()) {

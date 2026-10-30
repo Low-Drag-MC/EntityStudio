@@ -1679,10 +1679,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A key's combo graph</b> — a box per move of its key ({@link AresMoves#comboMoves}), playing its montage, its
-     * cancel point its {@link AresMoves.Move#committedUntil}, carried over everything ({@link MoveMixMode#OVERRIDE_ALL})
-     * and turned as its row says, cooling down as it starts and skill B leaving the ghost trail as it starts; an arrow
-     * per way on ({@link AresMoves#comboWays}), in their order.
+     * <b>A key's combo graph</b> — a box per move of its key ({@link AresMoves#comboMoves}), playing its montage — whose
+     * Combo Cancel Point sits at its {@link AresMoves.Move#committedUntil} — carried over everything
+     * ({@link MoveMixMode#OVERRIDE_ALL}) and turned as its row says, cooling down as it starts and skill B leaving the
+     * ghost trail as it starts; an arrow per way on ({@link AresMoves#comboWays}), in their order.
      *
      * <p>⭐ <b>The trail as skill B starts, not as it is pressed</b>: pressed during a swing, it waits for the cancel point,
      * and should not stream behind her before it has been cast.

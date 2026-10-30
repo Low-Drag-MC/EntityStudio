@@ -92,6 +92,9 @@ public final class ComboGraphGameTest {
     private static final Montage HEAVY_M = montage("combo_heavy", 1.0f, cancelPoint(0.5f));
     /** No cancel point: a press during it goes on as it ends. */
     private static final Montage LUNGE_M = montage("combo_lunge", 1.0f);
+    /** No cancel point and no blend out at its end: a play of it runs off its end and stays there. */
+    private static final Montage HELD_M = ESGameTestHelpers.montageOf("combo_held", "swing", 1.0f,
+            Montage.defaultSections(), ESGameTestHelpers.noBlend(), false);
     private static final Montage SKILL_M = montage("combo_skill", 1.0f);
     private static final Montage SKILL_HOT_M = montage("combo_skill_hot", 1.0f);
     private static final Montage LONG_M = montage("combo_long", 3.0f, cancelPoint(2.0f));
@@ -123,6 +126,8 @@ public final class ComboGraphGameTest {
         // its montage marks no cancel point: a press during it goes on as the montage ends
         ComboMove lunge = graph.addMove(new ComboMove().setName("Lunge").setMontage("estest:combo_lunge"));
         graph.addLink(new ComboLink(lunge.id(), light1.id()).setInput(LIGHT));
+        ComboMove held = graph.addMove(new ComboMove().setName("Held").setMontage("estest:combo_held"));
+        graph.addLink(new ComboLink(held.id(), light1.id()).setInput(LIGHT));
         // a way on only a body holding a tag may take — what the server decides by its own body's tags
         graph.addLink(new ComboLink(heavy.id(), light3.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
                 GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
@@ -144,6 +149,7 @@ public final class ComboGraphGameTest {
                         case "estest:combo_l3" -> L3;
                         case "estest:combo_heavy" -> HEAVY_M;
                         case "estest:combo_lunge" -> LUNGE_M;
+                        case "estest:combo_held" -> HELD_M;
                         case "estest:combo_a" -> A_M;
                         case "estest:combo_b" -> B_M;
                         case "estest:combo_skill" -> SKILL_M;
@@ -676,6 +682,28 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "still the lunge before its end", "Lunge".equals(playing(system)));
         advance(system, 0.25f);
         assertTrue(helper, "⭐ the lunge ended and the light went on: " + playing(system), "Light1".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A play held at its end takes a press at once</b> — its montage marks no cancel point and does not blend out:
+     * the play runs off its end and parks just inside it, for good. The end it waits for has to be one it reaches; a
+     * press there used to wait for ever, and every press after it was refused.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayHeldAtItsEndTakesAPressAtOnce(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = system.grantAbility(moves(new Heard()), 1);
+        assertTrue(helper, "the held move", system.tryActivateComboAt(MOVES, "Held"));
+        advance(system, 1.3f);
+        ComboRun combo = combo(system, handle);
+        assertTrue(helper, "it ran off its end and stays there, still the move: " + playing(system) + " at "
+                        + (combo == null ? -1 : combo.position()),
+                "Held".equals(playing(system)) && combo != null && combo.play() != null && !combo.play().isPlaying());
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ the press goes on at once: " + playing(system) + ", waiting " + pending(system, handle),
+                "Light1".equals(playing(system)) && pending(system, handle).isEmpty());
         helper.succeed();
     }
 

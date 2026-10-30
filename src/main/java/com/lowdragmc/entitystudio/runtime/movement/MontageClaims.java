@@ -145,7 +145,7 @@ final class MontageClaims {
      *
      * <p>⚠️ The turn is not simply the play's, because on a client-steered body the play's turn can be made of a
      * decision only the client makes: an aimed move locks its turning on the copy that found something to aim at
-     * ({@code ComboGraphs.aimedTurn}), and only the steering client aims (doc 54 §10). Taken as the play has it, the
+     * ({@code SnowSwordExample.movesGraph}'s Set Combo Move Turn), and only the steering client aims (doc 54 §10). Taken as the play has it, the
      * server ran the lunge with the body free to turn while the client ran it locked — measured, the travel restarted a
      * tick behind and the two ends parted (doc 54 §10, 2026-10-25). Locking is the client's to ask; unlocking is not.
      */
