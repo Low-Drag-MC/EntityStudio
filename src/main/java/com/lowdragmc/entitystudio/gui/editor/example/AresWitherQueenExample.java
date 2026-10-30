@@ -94,6 +94,7 @@ import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
@@ -361,18 +362,16 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * The committed windows' track, the {@link AresMoves#NEXT} combo windows', the blows', the input lock's and the
-     * {@link AresMoves#AGAIN} combo windows' — a track each, because they overlap.
+     * The committed part's track — a combo move's cancel point, the ultimate's committed window — the
+     * {@link AresMoves#NEXT} combo windows', the blows' and the input lock's — a track each, because they overlap.
      */
     static final int COMMITTED_TRACK = 0;
     static final int NEXT_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
     static final int LOCK_TRACK = 3;
-    static final int AGAIN_TRACK = 4;
-    /** Those five by name, so the timeline says which is which. */
+    /** Those four by name, so the timeline says which is which. */
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Next"), new NotifyTrack("Attack"), new NotifyTrack("Lock"),
-            new NotifyTrack("Again")};
+            new NotifyTrack("Committed"), new NotifyTrack("Next"), new NotifyTrack("Attack"), new NotifyTrack("Lock")};
     /**
      * What her committed parts hold back — a move's, the dodge's travel, a parry's swing, a stagger: jumping. Not
      * crouching — a crouch held is how several of her moves are asked for ({@link AresMoves#CROUCH_ATTACK_HOLD}) — and
@@ -1249,19 +1248,17 @@ public final class AresWitherQueenExample {
             // the ultimate's committed part, on its montage; a combo's move holds its own (the box's Committed Tags), from
             // the very instant it starts — a window here opens only on the montage's first update
             notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
+        } else if (committed < duration) {
+            // a combo's move: its cancel point where its committed part ends — what follows goes on here
+            notifies.add(NotifyEvent.instant(0, committed, COMMITTED_TRACK, new ComboCancelPointNotify()));
         }
         // no jumping while it swings; moving walks out of what follows — for whoever wears her
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
-        if (move.aimed() == null) {
-            // a box of its key's combo graph: the chain's window, and the one to start over in — the ways name them
-            if (move.chained()) {
-                notifies.add(ComboGraphs.namedComboWindow(AresMoves.CHAIN_OPEN, move.nextUntil(duration),
-                        AresMoves.NEXT, NEXT_TRACK));
-            }
-            float again = move.againFrom(duration);
-            if (again < duration - 0.05f) {
-                notifies.add(ComboGraphs.namedComboWindow(again, duration, AresMoves.AGAIN, AGAIN_TRACK));
-            }
+        if (move.aimed() == null && move.chained()) {
+            // a box of its key's combo graph: the chain's window, which the ways name — a tap after it goes back to the
+            // entry and starts the chain over
+            notifies.add(ComboGraphs.namedComboWindow(AresMoves.CHAIN_OPEN, move.nextUntil(duration),
+                    AresMoves.NEXT, NEXT_TRACK));
         }
         for (AresMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef,
@@ -1698,7 +1695,6 @@ public final class AresWitherQueenExample {
         for (AresMoves.Move move : AresMoves.comboMoves(kind)) {
             float[] at = boxAt(move.name());
             ComboMove box = new ComboMove().setName(move.name()).setMontage(montages.get(move.name()))
-                    .setCancelAt(move.committedUntil())
                     .setCommittedTags(GameplayTagContainer.ofNames(List.of(move.committedTag())))
                     .setMixMode(MoveMixMode.OVERRIDE_ALL).setTurn(move.turning())
                     .setCooldownEffect(cooldowns.getOrDefault(move.name(), ""))

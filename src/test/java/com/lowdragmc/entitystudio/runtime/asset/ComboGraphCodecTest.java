@@ -25,7 +25,7 @@ class ComboGraphCodecTest {
     @Test
     void aGraphComesBackAsItWasWritten() {
         ComboGraph graph = new ComboGraph();
-        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f).setCancelAt(0.4f)
+        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f)
                 .setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held")))
@@ -45,7 +45,6 @@ class ComboGraphCodecTest {
         assertEquals("A", readA.name());
         assertEquals("ns:a", readA.montage());
         assertEquals(1.5f, readA.playRate());
-        assertEquals(0.4f, readA.cancelAt());
         assertEquals("ns:cd", readA.cooldownEffect());
         assertEquals(List.of("ns:buff"), readA.startEffects());
         assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));

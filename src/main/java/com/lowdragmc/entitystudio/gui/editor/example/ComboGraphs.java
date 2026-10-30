@@ -49,8 +49,10 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -608,34 +610,53 @@ final class ComboGraphs {
     // ---- nodes ----
 
     /**
-     * How a move looks for what to warp toward — see {@link #aim}.
+     * How every move looks for what to warp toward — see {@link #aimFunction}. What differs from move to move — its
+     * montage, whose travel says where it would land; the track time that travel is read to, the end of its first warp
+     * window; how far short of a target it stops, on the line back to the body, or where it stands if that is nearer —
+     * is what each call gives the function ({@link #callAim}).
      *
      * @param target         the warp target a thing found is set as, stopped short of — its windows carry the body there
      * @param face           and the one the thing itself is set as — its windows face the body to it
      * @param way            the one the point a key asks for is set as, when nothing is found, facing the key's way —
      *                       its windows turn the body to that facing and carry it there
-     * @param montageRef     its montage, whose travel says where it would land
-     * @param landsBy        the track time its travel is read to — the end of its last warp window
      * @param radius         how far from where it would land a target is looked for, blocks
-     * @param stopShort      how far short of a target it stops, on the line back to the body, blocks — or where it
-     *                       stands, if that is nearer
      * @param giveUp         how far away a target may get before it is let go of, blocks
      * @param inputThreshold how much of a movement key counts as a direction asked for
      * @param aheadCone      how far from the body's facing a key may point and still count as no direction at all,
      *                       degrees — the key that walks it forward, which steers rather than aims
      */
-    record Aim(String target, String face, String way, String montageRef, float landsBy, float radius,
-               float stopShort, float giveUp, float inputThreshold, float aheadCone) {
+    record Aim(String target, String face, String way, float radius, float giveUp, float inputThreshold,
+               float aheadCone) {
     }
 
     /**
-     * <b>Aims a move as it plays</b>: what its warp windows bend its travel toward, looked for around <b>where it would
-     * land</b> — its own travel to {@link Aim#landsBy} ({@code Extract Root Motion From Animation}, Unreal's
-     * {@code UMotionWarpingUtilities}), laid along the way it is going: the movement key's, or the body's facing with
-     * none held. A dash that flies six blocks looks six blocks out; a step in place looks in front of the body.
+     * <b>The aim, written once</b> — a local subgraph of the ability's graph ({@link #aimFunction}), Unreal's function —
+     * and the pins of a call of it ({@link #callAim}): its exec in and out, what is each move's own — the montage it reads
+     * its travel off, where it should have landed by, how far short of a thing it stops — and what it gives back,
+     * whether it found something to aim at ({@link #AIMED_VAR}).
+     */
+    record AimFunction(CustomGraphModelImpl inner, String in, String out, String montage, String landsBy,
+                       String stopShort, String aimed) {
+    }
+
+    /** The aim function's own inputs, as its body reads them. */
+    private record AimInputs(VariableDeclarationModelBase montage, VariableDeclarationModelBase landsBy,
+                             VariableDeclarationModelBase stopShort) {
+    }
+
+    /**
+     * <b>The aim, as a function of the ability's graph</b> — a local subgraph (Unreal's function), written once and
+     * called by every move that aims ({@link #callAim}) with what is its own. It finds what the move's warp windows bend
+     * its travel toward, looked for around <b>where it would land</b> — its own travel to its {@code landsBy}
+     * ({@code Extract Root Motion From Animation}, Unreal's {@code UMotionWarpingUtilities}), laid along the way it is
+     * going: the movement key's, or the body's facing with none held. A dash that flies six blocks looks six blocks out; a
+     * step in place looks in front of the body. It gives back whether it set a target ({@link #AIMED_VAR}).
+     *
+     * <p>⭐ Once, not once per move: copied into every move's branch, the snow sword's moves graph was fifteen of these —
+     * a thousand nodes, a megabyte, and an editor that stalled opening it.
      *
      * <pre>
-     * Sequence ─1─► Remove Warp Target(target, face, way) ─► Extract Root Motion From Animation(montage, 0, lands by)
+     * in ─► Sequence ─1─► Remove Warp Target(target, face, way) ─► Extract Root Motion From Animation(montage, 0, lands by)
      *               ─► aimed = false ─► Add Switch Off Condition(target, face, way: give up past) — on every copy
      *          ─2─► Is Locally Controlled
      *                 yes: Branch(|Last Input Vector| > threshold AND Dot(key, facing) < cos(ahead cone))
@@ -646,7 +667,7 @@ final class ComboGraphs {
      *                                          no:  Add Or Update Warp Target From Location And Yaw(way,
      *                                                   where it lands, To Rotation(key).yaw) ─► aimed = true
      *                 no:  along the facing — the same, but with nothing found it plays as drawn
-     *          ─3─► (what follows: the play, its turn from {@link #aimedTurn})
+     *          ─3─► out
      * where it lands = Position + Set Length(direction, |the extracted travel|)
      * </pre>
      *
@@ -679,10 +700,56 @@ final class ComboGraphs {
      * eight of a forty-five second fight's aim corrections. What a pick is let go of at — the give-up — is put on the
      * three names first, on every copy, and the server holds the client's pick to it.
      *
-     * @return the sequence; what follows goes on its third pin ({@code PortIds.out(3)})
+     * @return the function, added to {@code model}'s local subgraphs
      */
-    static NodeModel aim(CustomGraphModelImpl model, NodeModel from, String fromPin, Aim aim, float x, float y) {
-        NodeModel sequence = sequence(model, from, fromPin, 3, x, y);
+    static AimFunction aimFunction(CustomGraphModelImpl model, Aim aim) {
+        CustomGraphModelImpl inner = (CustomGraphModelImpl) model.createLocalSubgraphInstance();
+        model.addLocalSubgraph(inner);
+        VariableDeclarationModelBase in = (VariableDeclarationModelBase) inner.createVariable("in",
+                TypeHandles.EXECUTION_FLOW, null, VariableKind.INPUT);
+        VariableDeclarationModelBase out = (VariableDeclarationModelBase) inner.createVariable("out",
+                TypeHandles.EXECUTION_FLOW, null, VariableKind.OUTPUT);
+        VariableDeclarationModelBase montage = (VariableDeclarationModelBase) inner.createVariable("montage",
+                String.class, "", VariableKind.INPUT);
+        VariableDeclarationModelBase landsBy = (VariableDeclarationModelBase) inner.createVariable("landsBy",
+                float.class, 0f, VariableKind.INPUT);
+        VariableDeclarationModelBase stopShort = (VariableDeclarationModelBase) inner.createVariable("stopShort",
+                float.class, 0f, VariableKind.INPUT);
+        VariableDeclarationModelBase aimed = (VariableDeclarationModelBase) inner.createVariable(AIMED_VAR,
+                Boolean.class, false, VariableKind.OUTPUT);
+
+        // in ─► Sequence(3) ─3─► out
+        var entry = inner.createVariableNode(in, new Vector2f(-240, 0), null, null);
+        NodeModel sequence = addNode(inner, SequenceNode.class, new Vector2f(0, 0));
+        setOption(sequence, "outputs", 3);
+        inner.createWire(port(sequence, "in", true), entry.getOutputPort());
+        var exit = inner.createVariableNode(out, new Vector2f(2400, 600), null, null);
+        inner.createWire(exit.getInputPort(), port(sequence, PortIds.out(3), false));
+        aimBody(inner, sequence, aim, new AimInputs(montage, landsBy, stopShort), 0, 0);
+        return new AimFunction(inner, in.getUid().toString(), out.getUid().toString(), montage.getUid().toString(),
+                landsBy.getUid().toString(), stopShort.getUid().toString(), aimed.getUid().toString());
+    }
+
+    /**
+     * A call of the aim function after {@code from}'s {@code fromPin}, with what is this move's own: its montage, the track
+     * time its travel is read to (its first warp window's end), how far short of a thing it stops. What follows goes on
+     * from the call's {@link AimFunction#out} pin; whether it aimed is its {@link AimFunction#aimed} pin.
+     */
+    static NodeModel callAim(CustomGraphModelImpl model, AimFunction aim, NodeModel from, String fromPin,
+                             String montageRef, float landsBy, float stopShort, float x, float y) {
+        NodeModel call = model.createNodeWithType(SubgraphNodeModel.class, "Aim", new Vector2f(x, y), null,
+                node -> node.setLocalSubgraph(aim.inner()), SpawnFlags.DEFAULT);
+        call.defineNode();
+        setInputConstant(call, aim.montage(), montageRef);
+        setInputConstant(call, aim.landsBy(), landsBy);
+        setInputConstant(call, aim.stopShort(), stopShort);
+        wire(model, from, fromPin, call, aim.in());
+        return call;
+    }
+
+    /** The aim function's body, off {@code sequence}'s first two pins — see {@link #aimFunction}. */
+    private static void aimBody(CustomGraphModelImpl model, NodeModel sequence, Aim aim, AimInputs inputs,
+                                float x, float y) {
         NodeModel last = sequence;
         String lastPin = PortIds.out(1);
         String[] names = {aim.target(), aim.face(), aim.way()};
@@ -699,9 +766,11 @@ final class ComboGraphs {
         // pins, as Unreal's, so it runs in the line and what it answered is read after
         NodeModel travel = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
                 "extractRootMotionFromAnimation", new Vector2f(x + 960, y - 120));
-        setInputConstant(travel, "animation", aim.montageRef());
+        model.createWire(port(travel, "animation", true),
+                model.createVariableNode(inputs.montage(), new Vector2f(x + 720, y - 40), null, null).getOutputPort());
         setInputConstant(travel, "startTime", 0f);
-        setInputConstant(travel, "endTime", aim.landsBy());
+        model.createWire(port(travel, "endTime", true),
+                model.createVariableNode(inputs.landsBy(), new Vector2f(x + 720, y + 40), null, null).getOutputPort());
         wire(model, last, lastPin, travel, "trigger");
         NodeModel unaimed = setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
         NodeModel reach = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
@@ -766,9 +835,8 @@ final class ComboGraphs {
         wire(model, steered, "trueExec", which, "in");
         wire(model, asked, "out", which, "cond");
 
-        lookAlong(model, which, "trueExec", along, reach, aim, true, x + 800, y);
-        lookAlong(model, which, "falseExec", facing, reach, aim, false, x + 800, y + 720);
-        return sequence;
+        lookAlong(model, which, "trueExec", along, reach, aim, inputs, true, x + 800, y);
+        lookAlong(model, which, "falseExec", facing, reach, aim, inputs, false, x + 800, y + 720);
     }
 
     /**
@@ -777,7 +845,7 @@ final class ComboGraphs {
      * {@code orThere}, the point itself, facing that way.
      */
     private static void lookAlong(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel direction,
-                                  NodeModel reach, Aim aim, boolean orThere, float x, float y) {
+                                  NodeModel reach, Aim aim, AimInputs inputs, boolean orThere, float x, float y) {
         NodeModel me = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
                 "getHostEntity", new Vector2f(x, y + 240));
         NodeModel world = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getLevel",
@@ -819,7 +887,9 @@ final class ComboGraphs {
         wire(model, there, "value", apart, "b");
         NodeModel stop = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode.class,
                 new Vector2f(x + 1200, y + 240));
-        setInputConstant(stop, PortIds.in(1), aim.stopShort());
+        model.createWire(port(stop, PortIds.in(1), true),
+                model.createVariableNode(inputs.stopShort(), new Vector2f(x + 1000, y + 360), null, null)
+                        .getOutputPort());
         wire(model, apart, "out", stop, PortIds.in(2));
         NodeModel offset = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
                 new Vector2f(x + 1400, y + 240));

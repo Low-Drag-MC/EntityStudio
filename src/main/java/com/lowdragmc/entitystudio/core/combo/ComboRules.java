@@ -13,13 +13,16 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>Nothing playing: the entry's links for the input, in the graph's order — the first that may be taken starts its
  *       move.</li>
- *   <li>A move playing, with links of its own for the input: the first that may be taken and whose window is open goes on
- *       — at once past the move's cancel point, at the cancel point before it; at once anywhere for an
- *       {@linkplain ComboLink#immediate immediate} one. Its own links say all there is: a press outside their windows
- *       does nothing (the next stage of a chain is not the first one again).</li>
- *   <li>A move playing, with no link of its own for the input: the entry's, starting at the cancel point — a press for
- *       another string during a swing waits for the swing and then follows. Not from a finisher: the next string waits
- *       for it to end.</li>
+ *   <li>A move playing, with links of its own for the input that may be taken: the first whose window is open goes on —
+ *       at once past the move's cancel point, at the cancel point before it; at once anywhere for an
+ *       {@linkplain ComboLink#immediate immediate} one. A press <b>before the last of their windows has closed</b> —
+ *       before them, or between two — does nothing: too soon for the next stage, and not the chain over either (a chain
+ *       mashed before its windows opened broke after the second stage). A press <b>later</b> than all of them goes on
+ *       from the entry's, as below — the chain is over, and a tap starts it again, with no way drawn back to its first
+ *       stage.</li>
+ *   <li>A move playing, with no link of its own for the input that may be taken now: the entry's, starting at the cancel
+ *       point — a press for another string during a swing waits for the swing and then follows. Not from a finisher: the
+ *       next string waits for it to end.</li>
  * </ul>
  *
  * <p>A link takes a press of its own tag or of one under it ({@link #takes}), as a trigger does — the playing move's own
@@ -50,7 +53,7 @@ public final class ComboRules {
     /**
      * @param current  the move playing, or null
      * @param position where its montage is, seconds
-     * @param windows  its montage's combo windows
+     * @param windows  its montage's combo windows and cancel point
      * @param takeable whether a link may be taken — what the body holds meets its requirements and its move is off
      *                 cooldown
      * @param slack    how far outside a window a press still counts — a server's allowance for a client whose playhead
@@ -65,25 +68,41 @@ public final class ComboRules {
             ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
             return entry == null ? Decision.NONE : new Decision(Kind.NOW, entry);
         }
-        boolean hasOwn = false;
+        // its own links for the press that may be taken: one open goes on; before the last of their windows has closed,
+        // nothing; after, the entry's
+        boolean own = false;
+        float latest = -Float.MAX_VALUE;
         for (ComboLink link : graph.linksFrom(current.id())) {
-            if (!takes(link, input)) {
+            if (!takes(link, input) || !takeable.test(link)) {
                 continue;
             }
-            hasOwn = true;
-            if (takeable.test(link) && windows.isOpen(link.window(), position, slack)) {
-                return at(current, position, link);
+            if (windows.isOpen(link.window(), position, slack)) {
+                return at(windows, position, link);
+            }
+            own = true;
+            List<ComboWindows.Window> named = windows.named(link.window());
+            if (named.isEmpty()) {
+                // ⚠️ a window the montage has not got (yet, or any more): one that never closes, not the chain over — a
+                // way drawn before its window was would restart the move on every press
+                latest = Float.MAX_VALUE;
+            }
+            for (ComboWindows.Window window : named) {
+                latest = Math.max(latest, window.end());
             }
         }
-        if (hasOwn || current.finisher()) {
+        if (own && position + slack < latest) {
+            return Decision.NONE;   // before them, or between two of them: not the chain over yet
+        }
+        if (current.finisher()) {
             return Decision.NONE;
         }
         ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
-        return entry == null ? Decision.NONE : at(current, position, entry);
+        return entry == null ? Decision.NONE : at(windows, position, entry);
     }
 
-    private static Decision at(ComboMove current, float position, ComboLink link) {
-        return new Decision(link.immediate() || position >= current.cancelAt() ? Kind.NOW : Kind.AT_CANCEL, link);
+    /** Now past the montage's cancel point, or for an immediate link; at the cancel point before it. */
+    private static Decision at(ComboWindows windows, float position, ComboLink link) {
+        return new Decision(link.immediate() || position >= windows.cancelPoint() ? Kind.NOW : Kind.AT_CANCEL, link);
     }
 
     @Nullable

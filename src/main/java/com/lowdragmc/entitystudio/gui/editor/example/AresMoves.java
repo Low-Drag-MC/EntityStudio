@@ -32,18 +32,18 @@ import java.util.List;
  * key's, each run by one Gameplay Ability ({@link #ATTACK_ABILITY}, {@link #SKILL_ABILITY}). The input context turns
  * "tap the attack key with sprint held" into {@link #SPRINT_ATTACK_TAP}, and the graph's arrows ({@link #WAYS}) say
  * what that press does: from nothing, the entry's arrow for it starts the combo; while a move plays, the move's own
- * arrows for it, each in a combo window of the move's montage — the chain's {@link #NEXT}, and {@link #AGAIN} to start
- * over or start the move itself over — or, when the move has none for that press, the entry's again, at the move's
- * cancel point. A press before the cancel point waits for it: the press is taken early and the next move starts at
- * the right frame, which is what a queued combo feels like.
+ * arrow for it in its combo window — the chain's {@link #NEXT} — and pressed later than that window, or for a press the
+ * move has no arrow of its own for, the entry's, at the move's cancel point: the chain starts over, the move itself
+ * starts over. Pressed earlier than the window, it is nothing. A press before the cancel point waits for it: the press
+ * is taken early and the next move starts at the right frame, which is what a queued combo feels like.
  *
  * <p>The ultimate is no box: it is aimed on the ground before it plays, a circle the camera moves, and is its own
  * ability ({@link #ULTIMATE_ABILITY}) under the skill key's.
  *
  * <h2>The windows every move carries</h2>
  *
- * <p>⚠️ On notify tracks of their own — Committed, Next, Again and Attack, and VFX and Cast on a move that has
- * them — because they overlap and a track holds windows that do not.
+ * <p>⚠️ On notify tracks of their own — Committed, Next and Attack, and VFX and Cast on a move that has them — because
+ * they overlap and a track holds windows that do not.
  *
  * <ul>
  *   <li><b>Attack</b> — an Attack Window over every stretch the blade swings ({@link Move#blows}): the
@@ -223,11 +223,6 @@ public final class AresMoves {
 
     /** <b>A tap now continues the chain</b>: {@link #CHAIN_OPEN} to the move's {@link Move#chainUntil}. */
     public static final String NEXT = "next";
-    /**
-     * <b>A tap now starts the chain over, and the move's own press starts it over</b>: after {@link #NEXT} — or from
-     * the cancel point of a move whose {@code NEXT} runs to its end, or that has none — to the end.
-     */
-    public static final String AGAIN = "again";
 
     /**
      * How long a combo's press waits for what it would cut to let it in — the other key's combo, the dodge, a parry,
@@ -382,15 +377,6 @@ public final class AresMoves {
         /** Where its {@link #NEXT} window closes, on a clip {@code duration} long. */
         public float nextUntil(float duration) {
             return chainUntil < 0f ? duration : Math.min(duration, chainUntil);
-        }
-
-        /**
-         * Where its {@link #AGAIN} window opens, on a clip {@code duration} long: as {@code NEXT} closes, or — that
-         * running to the end, or there being none — at its cancel point.
-         */
-        public float againFrom(float duration) {
-            float committed = Math.min(committedUntil, duration);
-            return chained() && nextUntil(duration) < duration ? Math.max(committed, nextUntil(duration)) : committed;
         }
     }
 
@@ -770,9 +756,9 @@ public final class AresMoves {
 
     /**
      * <b>One arrow</b> of a combo graph: {@code input} pressed in {@code from} — null for the entry, nothing playing —
-     * goes on to {@code to}, in {@code from}'s combo window {@code window} ({@link #NEXT}, {@link #AGAIN}; empty for the
-     * whole move). A move's own arrows for a press are tried in order; with none for it, the entry's are, at its cancel
-     * point.
+     * goes on to {@code to}, in {@code from}'s combo window {@code window} ({@link #NEXT}; empty for the whole move). A
+     * move's own arrows for a press are tried in order; pressed later than their windows, or with none for it, the
+     * entry's are, at its cancel point.
      */
     public record Way(@Nullable String from, String input, String to, String window) {
 
@@ -791,16 +777,15 @@ public final class AresMoves {
 
     /**
      * <b>The ways on</b>, both graphs' — a way belongs to the graph its moves are in. What the per-move tags used to say:
-     * the chain's stages each a tap in the stage before's {@link #NEXT}, the chain over in its {@link #AGAIN}; Normal B's
-     * ending the third stage's hold in its {@code NEXT}, the double slash the same hold after; the three heavy moves'
-     * tap the third stage, anywhere in them; and every move's own press in its {@code AGAIN}, so that pressed again it
-     * starts over once its swing is spent and is dropped before — as each was when it was an ability refused under its
-     * own committed part. Normal A's and B's endings have no way of their own: a press there goes on from the entry at
-     * their cancel point.
+     * the chain's stages each a tap in the stage before's {@link #NEXT}; Normal B's ending the third stage's hold in its
+     * {@code NEXT}; the three heavy moves' tap the third stage, anywhere in them. Everything else is the entry's, at
+     * the move's cancel point: a tap after a stage's window starts the chain over, the third stage's hold after it is
+     * the double slash, a move's own press starts it over — taken early, so pressed during the swing it starts over
+     * as the swing is spent.
      */
     public static final List<Way> WAYS = List.of(
-            // ---- the attack key: what a press starts with nothing playing — or, at its cancel point, out of a move with
-            // no way of its own for it ----
+            // ---- the attack key: what a press starts with nothing playing — or, at its cancel point, out of a move it
+            // has no way of its own for, or pressed later than that way's window ----
             entry(ATTACK_TAP, "Light1"),
             entry(ATTACK_HOLD, "Heavy"),
             entry(SPRINT_ATTACK_TAP, "Dash"),
@@ -808,30 +793,22 @@ public final class AresMoves {
             entry(CROUCH_ATTACK_TAP, "SmallLaser"),
             entry(CROUCH_ATTACK_HOLD, "BigLaser"),
 
-            // ---- the chain: each stage in its NEXT window, the chain over after it ----
-            way("Light1", ATTACK_TAP, "Light2").in(NEXT), way("Light1", ATTACK_TAP, "Light1").in(AGAIN),
-            way("Light2", ATTACK_TAP, "Light3").in(NEXT), way("Light2", ATTACK_TAP, "Light1").in(AGAIN),
-            // the third: a tap is Normal A's ending, a hold Normal B's — after its window, the chain over and the double
-            // slash
-            way("Light3", ATTACK_TAP, "Light4B").in(NEXT), way("Light3", ATTACK_TAP, "Light1").in(AGAIN),
-            way("Light3", ATTACK_HOLD, "Light4A").in(NEXT), way("Light3", ATTACK_HOLD, "Heavy").in(AGAIN),
+            // ---- the chain: each stage in its NEXT window ----
+            way("Light1", ATTACK_TAP, "Light2").in(NEXT),
+            way("Light2", ATTACK_TAP, "Light3").in(NEXT),
+            // the third: a tap is Normal A's ending, a hold Normal B's
+            way("Light3", ATTACK_TAP, "Light4B").in(NEXT),
+            way("Light3", ATTACK_HOLD, "Light4A").in(NEXT),
 
             // ---- the heavy moves that continue with the third stage, a tap anywhere in them ----
-            way("Heavy", ATTACK_TAP, "Light3").in(NEXT), way("Heavy", ATTACK_HOLD, "Heavy").in(AGAIN),
-            way("Scythe", ATTACK_TAP, "Light3").in(NEXT), way("Scythe", SPRINT_ATTACK_HOLD, "Scythe").in(AGAIN),
-            way("BigLaser", ATTACK_TAP, "Light3").in(NEXT), way("BigLaser", CROUCH_ATTACK_HOLD, "BigLaser").in(AGAIN),
-
-            // ---- pressed again: over once its swing is spent ----
-            way("Dash", SPRINT_ATTACK_TAP, "Dash").in(AGAIN),
-            way("SmallLaser", CROUCH_ATTACK_TAP, "SmallLaser").in(AGAIN),
+            way("Heavy", ATTACK_TAP, "Light3").in(NEXT),
+            way("Scythe", ATTACK_TAP, "Light3").in(NEXT),
+            way("BigLaser", ATTACK_TAP, "Light3").in(NEXT),
 
             // ---- the skill key ----
             entry(SKILL_TAP, "SkillA"),
             entry(SPRINT_SKILL_TAP, "SkillB"),
-            entry(CROUCH_SKILL_TAP, "SkillC"),
-            way("SkillA", SKILL_TAP, "SkillA").in(AGAIN),
-            way("SkillB", SPRINT_SKILL_TAP, "SkillB").in(AGAIN),
-            way("SkillC", CROUCH_SKILL_TAP, "SkillC").in(AGAIN));
+            entry(CROUCH_SKILL_TAP, "SkillC"));
 
     /** The ways of the {@code kind} key's combo graph, in {@link #WAYS}' order. */
     public static List<Way> comboWays(Kind kind) {

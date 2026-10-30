@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -220,7 +221,8 @@ public class AresWitherQueenScenario implements UIScenario {
                             + " abilities, wanted " + MONTAGES + " and " + ABILITIES);
                     return built(ctx).montages().size() == MONTAGES && built(ctx).abilities().size() == ABILITIES;
                 })
-                // ⭐ the two combo graphs: every row of its key a box playing its montage, every way on an arrow
+                // ⭐ the two combo graphs: every row of its key a box playing its montage — its cancel point marked on
+                // it where its committed part ends — every way on an arrow
                 .check("each key's combo graph: a box per move of its key, an arrow per way on", ctx -> {
                     List<String> wrong = new ArrayList<>();
                     for (AresMoves.Kind kind : AresMoves.Kind.values()) {
@@ -232,8 +234,12 @@ public class AresWitherQueenScenario implements UIScenario {
                         }
                         for (AresMoves.Move move : AresMoves.comboMoves(kind)) {
                             var box = graph.moveNamed(move.name());
-                            if (box == null || !box.montage().equals(built(ctx).montages().get(move.name()))
-                                    || Math.abs(box.cancelAt() - move.committedUntil()) > 1e-4f) {
+                            Montage played = box == null ? null
+                                    : AssetLookup.findByRef(MontageResource.INSTANCE, box.montage());
+                            if (box == null || played == null
+                                    || !box.montage().equals(built(ctx).montages().get(move.name()))
+                                    || Math.abs(ComboWindows.of(played).cancelPoint()
+                                    - Math.min(move.committedUntil(), played.length())) > 1e-4f) {
                                 wrong.add(name + ": " + move.name());
                             }
                         }
@@ -1364,9 +1370,12 @@ public class AresWitherQueenScenario implements UIScenario {
                 return !ctx.<List<AbilitySystemComponent.AbilityFailed>>get(REFUSED).isEmpty();
             });
             // ⭐ on the server too: it held the client's request until its own play reached the recovery, rather than let
-            // it in early by the allowance it gives a client (AbilitySystemComponent.refusedByInterruptWindows)
+            // it in early by the allowance it gives a client (AbilitySystemComponent.interruptWindowSlack) — which would
+            // be a quarter of a second early, where it was pressed. ⚠️ Within a tick and a frame of it, either side: the
+            // side behind starts it as it hears the other did (startIfHeld, and a client on the server's word), and which
+            // one is behind, and by how much, is the two loops' phase — measured 0.014 to 0.05 s
             g.check("⭐ not before the recovery, on both sides", ctx -> handovers(ctx, AresWitherQueenExample.DODGE,
-                    (side, at) -> at >= LIGHT1_RECOVERY - 0.02f, "no earlier than the recovery"));
+                    (side, at) -> at >= LIGHT1_RECOVERY - 0.1f, "no earlier than the recovery"));
             g.check("and as soon as it opened", ctx -> cutBefore(ctx, AresWitherQueenExample.DODGE,
                     LIGHT1_RECOVERY + AresMoves.DODGE_BUFFER_SECONDS));
         });

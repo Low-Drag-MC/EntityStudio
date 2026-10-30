@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
+import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -76,20 +77,32 @@ public final class ComboGraphGameTest {
         return NotifyEvent.state(1, from, to - from, 0, ComboWindowNotify.named(name));
     }
 
+    /** A Combo Cancel Point at {@code at} — where what follows a move goes on. */
+    private static NotifyEvent cancelPoint(float at) {
+        return NotifyEvent.instant(3, at, 3, new ComboCancelPointNotify());
+    }
+
     /** A Montage Notify the first light stage casts at 0.3 — what the ability's own code hears. */
     private static final String CAST = "Cast";
     private static final Montage L1 = montage("combo_l1", 1.0f, window("next", 0.4f, 0.9f),
-            NotifyEvent.instant(2, 0.3f, 2, new com.lowdragmc.entitystudio.runtime.notify.MontageNotify(CAST)));
-    private static final Montage L2 = montage("combo_l2", 1.0f, window("next", 0.4f, 0.9f));
-    private static final Montage L3 = montage("combo_l3", 1.2f);
-    private static final Montage HEAVY_M = montage("combo_heavy", 1.0f);
+            NotifyEvent.instant(2, 0.3f, 2, new com.lowdragmc.entitystudio.runtime.notify.MontageNotify(CAST)),
+            cancelPoint(0.6f));
+    private static final Montage L2 = montage("combo_l2", 1.0f, window("next", 0.4f, 0.9f), cancelPoint(0.6f));
+    private static final Montage L3 = montage("combo_l3", 1.2f, cancelPoint(0.8f));
+    private static final Montage HEAVY_M = montage("combo_heavy", 1.0f, cancelPoint(0.5f));
+    /** No cancel point: a press during it goes on as it ends. */
+    private static final Montage LUNGE_M = montage("combo_lunge", 1.0f);
     private static final Montage SKILL_M = montage("combo_skill", 1.0f);
     private static final Montage SKILL_HOT_M = montage("combo_skill_hot", 1.0f);
-    private static final Montage LONG_M = montage("combo_long", 3.0f);
+    private static final Montage LONG_M = montage("combo_long", 3.0f, cancelPoint(2.0f));
+    /** The two sides' A and B ({@link #netGraph}): A's cancel point late, B's early. */
+    private static final Montage A_M = montage("combo_a", 1.0f, cancelPoint(0.8f));
+    private static final Montage B_M = montage("combo_b", 1.0f, cancelPoint(0.3f));
     /** A dodge's ability tag, and a swing whose recovery — from its cancel point at 0.6 — lets the dodge cut it. */
     private static final GameplayTag DODGE = GameplayTag.of("estest.combo.dodge");
     private static final Montage RECOVERING_M = montage("combo_recovering", 1.0f, NotifyEvent.state(1, 0.6f, 0.4f, 0,
-            new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))));
+            new com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify(List.of(DODGE.name()))),
+            cancelPoint(0.6f));
 
     /**
      * Light1 → Light2 → Light3 (a finisher), each next inside the last one's "next" window and from its cancel point at
@@ -97,20 +110,18 @@ public final class ComboGraphGameTest {
      */
     private static ComboGraph graph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1").setCancelAt(0.6f)
+        ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1")
                 .setMixMode(com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY));
-        ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setMontage("estest:combo_l2").setCancelAt(0.6f));
-        ComboMove light3 = graph.addMove(new ComboMove().setName("Light3").setMontage("estest:combo_l3").setCancelAt(0.8f)
+        ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setMontage("estest:combo_l2"));
+        ComboMove light3 = graph.addMove(new ComboMove().setName("Light3").setMontage("estest:combo_l3")
                 .setFinisher(true));
-        ComboMove heavy = graph.addMove(new ComboMove().setName("Heavy1").setMontage("estest:combo_heavy")
-                .setCancelAt(0.5f));
+        ComboMove heavy = graph.addMove(new ComboMove().setName("Heavy1").setMontage("estest:combo_heavy"));
         ComboMove skill = graph.addMove(new ComboMove().setName("Skill").setMontage("estest:combo_skill")
                 .setCooldownEffect(COOLDOWN).setStartEffects(List.of(BUFF))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of(SKILLING.name()))));
         ComboMove skillHot = graph.addMove(new ComboMove().setName("SkillHot").setMontage("estest:combo_skill_hot"));
-        // a cancel point past its montage's end: a press during it goes on as the montage ends
-        ComboMove lunge = graph.addMove(new ComboMove().setName("Lunge").setMontage("estest:combo_heavy")
-                .setCancelAt(1.5f));
+        // its montage marks no cancel point: a press during it goes on as the montage ends
+        ComboMove lunge = graph.addMove(new ComboMove().setName("Lunge").setMontage("estest:combo_lunge"));
         graph.addLink(new ComboLink(lunge.id(), light1.id()).setInput(LIGHT));
         // a way on only a body holding a tag may take — what the server decides by its own body's tags
         graph.addLink(new ComboLink(heavy.id(), light3.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
@@ -132,6 +143,9 @@ public final class ComboGraphGameTest {
                         case "estest:combo_l2" -> L2;
                         case "estest:combo_l3" -> L3;
                         case "estest:combo_heavy" -> HEAVY_M;
+                        case "estest:combo_lunge" -> LUNGE_M;
+                        case "estest:combo_a" -> A_M;
+                        case "estest:combo_b" -> B_M;
                         case "estest:combo_skill" -> SKILL_M;
                         case "estest:combo_skill_hot" -> SKILL_HOT_M;
                         case "estest:combo_long" -> LONG_M;
@@ -161,9 +175,9 @@ public final class ComboGraphGameTest {
         ComboGraph graph = new ComboGraph();
         GameplayTagContainer committed = GameplayTagContainer.ofNames(List.of(SWINGING.name()));
         ComboMove swing = graph.addMove(new ComboMove().setName("Swing").setMontage("estest:combo_recovering")
-                .setCancelAt(0.6f).setCommittedTags(committed));
+                .setCommittedTags(committed));
         ComboMove again = graph.addMove(new ComboMove().setName("Again").setMontage("estest:combo_recovering")
-                .setCancelAt(0.6f).setCommittedTags(committed));
+                .setCommittedTags(committed));
         graph.addLink(new ComboLink(null, swing.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(swing.id(), again.id()).setInput(LIGHT));
         return graph;
@@ -200,11 +214,11 @@ public final class ComboGraphGameTest {
      */
     private static ComboGraph netGraph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("estest:combo_l1").setCancelAt(0.8f)
+        ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("estest:combo_a")
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of(IN_A.name()))));
-        ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("estest:combo_l2").setCancelAt(0.3f));
+        ComboMove b = graph.addMove(new ComboMove().setName("B").setMontage("estest:combo_b"));
         ComboMove c = graph.addMove(new ComboMove().setName("C").setMontage("estest:combo_l3"));
-        ComboMove slow = graph.addMove(new ComboMove().setName("Slow").setMontage("estest:combo_long").setCancelAt(2.0f));
+        ComboMove slow = graph.addMove(new ComboMove().setName("Slow").setMontage("estest:combo_long"));
         graph.addLink(new ComboLink(null, a.id()).setInput(LIGHT));
         graph.addLink(new ComboLink(a.id(), b.id()).setInput(LIGHT).setRequirements(new GameplayTagRequirements(
                 GameplayTagContainer.ofNames(List.of(ALLOWED.name())), null, null)));
@@ -394,6 +408,36 @@ public final class ComboGraphGameTest {
                 "Heavy1".equals(pending(system, handle)));
         advance(system, 0.2f);
         assertTrue(helper, "⭐ at the cancel point the heavy follows: " + playing(system), "Heavy1".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A press later than its move's own window goes back to the entry</b> — the chain starts over, past the cancel
+     * point at once; and a move's own key, which it has no way of its own for, is the entry's too: pressed during the
+     * swing, it starts the move over at the cancel point.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressLaterThanItsWindowGoesBackToTheEntry(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        Heard heard = new Heard();
+        int handle = system.grantAbility(moves(heard), 1);
+        press(system, LIGHT);
+        advance(system, 0.95f);
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ after the window closed: the chain over, at once — " + heard.said,
+                "Light1".equals(playing(system)) && heard.said.equals(List.of("+Light1<", "-Light1", "+Light1<Light1")));
+
+        system.cancelAbilities(MOVES, null, null);
+        heard.said.clear();
+        press(system, HEAVY);
+        advance(system, 0.2f);
+        press(system, HEAVY);
+        assertTrue(helper, "⭐ its own key in the swing: the entry's, waiting for the cancel point — "
+                + pending(system, handle), "Heavy1".equals(playing(system)) && "Heavy1".equals(pending(system, handle)));
+        advance(system, 0.35f);
+        assertTrue(helper, "⭐ and started over there: " + heard.said,
+                heard.said.equals(List.of("+Heavy1<", "-Heavy1", "+Heavy1<Heavy1")));
         helper.succeed();
     }
 
@@ -615,10 +659,13 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>A cancel point past the montage's end</b>: a press during the move goes on as the montage ends. */
+    /**
+     * ⭐ <b>A montage that marks no cancel point plays out</b>: a press during the move waits for the montage's end and goes
+     * on there.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aCancelPointPastTheEndGoesOnAsTheMontageEnds(GameTestHelper helper) {
+    public static void aMoveWhoseMontageMarksNoCancelPointGoesOnAsItEnds(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
         int handle = system.grantAbility(moves(new Heard()), 1);
         assertTrue(helper, "the lunge", system.tryActivateComboAt(MOVES, "Lunge"));
@@ -647,8 +694,8 @@ public final class ComboGraphGameTest {
                         + pending(system, handle),
                 "Light1".equals(playing(system)) && pending(system, handle).isEmpty());
         press(system, TAP_LIGHT);
-        assertTrue(helper, "a second tap goes on along the link on the tag above it: " + playing(system),
-                "Light2".equals(playing(system)));
+        assertTrue(helper, "a second tap goes on along the link on the tag above it, at the cancel point: "
+                + pending(system, handle), "Light2".equals(pending(system, handle)));
         helper.succeed();
     }
 
@@ -995,9 +1042,9 @@ public final class ComboGraphGameTest {
         assertTrue(helper, "⭐ both refused: " + link.toClient, link.toClient.contains("combo_rejected " + b)
                 && link.toClient.contains("combo_rejected " + c));
         assertTrue(helper, "⭐ the client's combo over, C's play with it: " + playing(link.client),
-                playing(link.client).isEmpty() && !montagesOf(link.client).isPlaying(L2)
+                playing(link.client).isEmpty() && !montagesOf(link.client).isPlaying(B_M)
                         && !montagesOf(link.client).isPlaying(L3));
-        assertTrue(helper, "⭐ the server never played B or C", !montagesOf(link.server).isPlaying(L2)
+        assertTrue(helper, "⭐ the server never played B or C", !montagesOf(link.server).isPlaying(B_M)
                 && !montagesOf(link.server).isPlaying(L3));
         helper.succeed();
     }
@@ -1026,7 +1073,7 @@ public final class ComboGraphGameTest {
         // to 0.9: past the cancel point (0.8), short of A's end (1.0)
         advance(link, 0.3f);
         assertTrue(helper, "⭐ and nothing began at the cancel point: " + playing(link.client),
-                "A".equals(playing(link.client)) && !montagesOf(link.client).isPlaying(L2));
+                "A".equals(playing(link.client)) && !montagesOf(link.client).isPlaying(B_M));
         helper.succeed();
     }
 
@@ -1137,7 +1184,7 @@ public final class ComboGraphGameTest {
         advance(link, 0.1f);
         ComboRun server = comboOn(link.server);
         assertTrue(helper, "the server's A played out, the press not yet there: " + (server == null ? null
-                        : server.debugString()), server != null && !montagesOf(link.server).isPlaying(L1)
+                        : server.debugString()), server != null && !montagesOf(link.server).isPlaying(A_M)
                 && server.clientPressesHeld() == 0);
         advance(link, 0.15f);
         assertTrue(helper, "⭐ gone on with all the same: " + playing(link.server) + ", told " + link.toClient,

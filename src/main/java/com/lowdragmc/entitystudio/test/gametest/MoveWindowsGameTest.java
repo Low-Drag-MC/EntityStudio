@@ -1270,6 +1270,14 @@ public final class MoveWindowsGameTest {
         assertTrue(helper, "a clip the lock, the turn, the combo and the input context", onClip.containsAll(List.of(
                 InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
         assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
+        var cancelPoint = com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify.TYPE;
+        assertTrue(helper, "⭐ a combo move's cancel point: a marker on a montage, and on no clip",
+                com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
+                        com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE,
+                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT).contains(cancelPoint)
+                        && !com.lowdragmc.entitystudio.core.notify.NotifyTypes.placeable(
+                        com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP,
+                        com.lowdragmc.entitystudio.core.notify.NotifyKind.INSTANT).contains(cancelPoint));
         helper.succeed();
     }
 

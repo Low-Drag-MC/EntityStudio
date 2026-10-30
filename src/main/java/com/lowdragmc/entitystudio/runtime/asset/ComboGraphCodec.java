@@ -82,7 +82,6 @@ public final class ComboGraphCodec {
         tag.putString("name", move.name());
         tag.putString("montage", move.montage());
         tag.putFloat("rate", move.playRate());
-        tag.putFloat("cancelAt", move.cancelAt());
         tag.putString("cooldown", move.cooldownEffect());
         ListTag effects = new ListTag();
         for (String effect : move.startEffects()) {
@@ -107,7 +106,6 @@ public final class ComboGraphCodec {
         move.setName(tag.getString("name"))
                 .setMontage(tag.getString("montage"))
                 .setPlayRate(tag.contains("rate") ? tag.getFloat("rate") : 1f)
-                .setCancelAt(tag.getFloat("cancelAt"))
                 .setCooldownEffect(tag.getString("cooldown"))
                 .setCancelAbilitiesWithTag(TagNbt.readTags(tag, "cancelTags"))
                 .setOwnedTags(TagNbt.readTags(tag, "ownedTags"))

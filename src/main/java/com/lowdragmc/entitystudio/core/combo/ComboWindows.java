@@ -10,7 +10,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * <b>A montage's combo windows</b> — the spans in which a press goes on along a link that names one (doc 57 §11.3).
+ * <b>What a montage says about the combo moves that play it</b> — its combo windows, the spans in which a press goes on
+ * along a link that names one, and its <b>cancel point</b>, where a press made before it goes on (doc 57 §11.3, §11.14).
  *
  * <p>Found by position, as the interruptible windows are ({@code InterruptWindows}) and Motion Warping finds its own: a
  * question each side answers from its own playhead, with nothing left open when a play is cut short. Read once per montage
@@ -18,7 +19,8 @@ import java.util.WeakHashMap;
  */
 public final class ComboWindows {
 
-    public static final ComboWindows NONE = new ComboWindows(List.of());
+    /** No montage: no window, and a cancel point never reached. */
+    public static final ComboWindows NONE = new ComboWindows(List.of(), Float.MAX_VALUE, false);
 
     /** One window: its name and its span of the montage, seconds. */
     public record Window(String name, float start, float end) {
@@ -32,12 +34,16 @@ public final class ComboWindows {
     private static final Map<Montage, ComboWindows> BY_MONTAGE = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final List<Window> windows;
+    private final float cancelPoint;
+    private final boolean marked;
 
-    private ComboWindows(List<Window> windows) {
+    private ComboWindows(List<Window> windows, float cancelPoint, boolean marked) {
         this.windows = windows;
+        this.cancelPoint = cancelPoint;
+        this.marked = marked;
     }
 
-    /** The windows on {@code montage}, read the first time it is asked about. */
+    /** What {@code montage} says, read the first time it is asked about. */
     public static ComboWindows of(Montage montage) {
         ComboWindows found = BY_MONTAGE.get(montage);
         if (found == null) {
@@ -47,28 +53,48 @@ public final class ComboWindows {
         return found;
     }
 
-    /** Reads them off the montage's notify track — {@link #of} without the keeping. */
+    /**
+     * Reads it off the montage's notify track — {@link #of} without the keeping. The cancel point is the earliest
+     * {@link ComboCancelPointSource} on it; with none, the montage's end: the move plays out before what follows.
+     */
     public static ComboWindows scan(Montage montage) {
         List<Window> found = new ArrayList<>(0);
         float length = montage.length();
+        float cancel = Float.MAX_VALUE;
         for (int i = 0; i < montage.notifyCount(); i++) {
             NotifyEvent event = montage.notify(i);
             if (event.isState() && event.instance() instanceof ComboWindowSource source) {
                 float start = Math.max(0f, Math.min(event.time(), length));
                 float end = Math.max(start, Math.min(event.endTime(), length));
                 found.add(new Window(source.windowName(), start, end));
+            } else if (!event.isState() && event.instance() instanceof ComboCancelPointSource) {
+                cancel = Math.min(cancel, Math.max(0f, Math.min(event.time(), length)));
             }
         }
-        return found.isEmpty() ? NONE : new ComboWindows(List.copyOf(found));
+        boolean marked = cancel != Float.MAX_VALUE;
+        return new ComboWindows(List.copyOf(found), marked ? cancel : length, marked);
     }
 
-    /** Built from windows given — for a caller that has no montage asset to read, a test. */
-    public static ComboWindows of(List<Window> windows) {
-        return windows.isEmpty() ? NONE : new ComboWindows(List.copyOf(windows));
+    /** Built from windows given and a cancel point — for a caller that has no montage asset to read, a test. */
+    public static ComboWindows of(List<Window> windows, float cancelPoint) {
+        return new ComboWindows(List.copyOf(windows), cancelPoint, true);
     }
 
     public List<Window> windows() {
         return windows;
+    }
+
+    /**
+     * <b>The cancel point</b>, montage seconds: a press for the next move made before it waits for it, and the next move
+     * goes on here; one made after goes on at once. The montage's end where it marks none — the move plays out first.
+     */
+    public float cancelPoint() {
+        return cancelPoint;
+    }
+
+    /** Whether the montage marks its cancel point — without, {@link #cancelPoint} is its end. */
+    public boolean marksCancelPoint() {
+        return marked;
     }
 
     /**
@@ -85,6 +111,20 @@ public final class ComboWindows {
             }
         }
         return false;
+    }
+
+    /** Every window named {@code name}, in the montage's order — none for the whole move's empty name. */
+    public List<Window> named(String name) {
+        if (name == null || name.isEmpty()) {
+            return List.of();
+        }
+        List<Window> out = new ArrayList<>(1);
+        for (Window window : windows) {
+            if (window.name().equals(name)) {
+                out.add(window);
+            }
+        }
+        return out;
     }
 
     /** Whether the montage has a window by this name at all. */

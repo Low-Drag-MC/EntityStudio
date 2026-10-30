@@ -813,7 +813,7 @@ public final class SwordInputExample {
         // ⚠️ Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
         // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes the
         // server's, and one the server did not find is taken only on a body the server has where the client says.
-        // The snow sword's moves look on the steering client alone instead (ComboGraphs.aim, doc 54 §10).
+        // The snow sword's moves look on the steering client alone instead (ComboGraphs.aimFunction, doc 54 §10).
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
         NodeModel serveLight = InputExample.playMontage(model, montages.light(), 1980, y + 200);
         wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");

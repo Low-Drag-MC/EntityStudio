@@ -18,10 +18,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -51,25 +55,20 @@ final class ComboGraphDetails {
             name.setTips("es.combo.move.name.tips");
             name.textField.setId("es_combo_move_name");
             var montage = AssetPickers.row("es.combo.move.montage", ESAssetKinds.MONTAGE, move::montage,
-                    edit(host, "es.combo.undo.edit", ref -> {
-                        // a move given its first montage plays it out, as one made by dropping the montage does
-                        if (move.montage().isEmpty() && ref != null && !ref.isEmpty()) {
-                            Montage asset = AssetLookup.findByRef(MontageResource.INSTANCE, ref);
-                            if (asset != null) {
-                                move.setCancelAt(asset.length());
-                            }
-                        }
-                        move.setMontage(ref);
-                    }));
+                    edit(host, "es.combo.undo.edit", move::setMontage));
             montage.setTips("es.combo.move.montage.tips");
             NumberConfigurator rate = new NumberConfigurator("es.combo.move.play_rate", move::playRate,
                     edit(host, "es.combo.undo.edit", value -> move.setPlayRate(value.floatValue())), 1f, true);
             rate.setRange(0.05f, 10f).setWheel(0.05f);
-            NumberConfigurator cancelAt = new NumberConfigurator("es.combo.move.cancel_at", move::cancelAt,
-                    edit(host, "es.combo.undo.edit", value -> move.setCancelAt(value.floatValue())), 0f, true);
-            cancelAt.setRange(0f, 600f).setWheel(0.05f);
+            // where it goes on to the next: its montage's Combo Cancel Point — shown here, set on the montage's timeline
+            Configurator cancelAt = new Configurator("es.combo.move.cancel_at");
+            Label cancelPoint = new Label();
+            cancelPoint.setId("es_combo_move_cancel_at");
+            cancelPoint.layout(l -> l.flex(1));
+            cancelPoint.setValue(cancelPointText(move));
+            cancelPoint.addEventListener(UIEvents.TICK, e -> cancelPoint.setValue(cancelPointText(move)));
+            cancelAt.addInlineChild(cancelPoint);
             cancelAt.setTips("es.combo.move.cancel_at.tips");
-            cancelAt.textField.setId("es_combo_move_cancel_at");
             BooleanConfigurator finisher = new BooleanConfigurator("es.combo.move.finisher", move::finisher,
                     edit(host, "es.combo.undo.edit", move::setFinisher), false, true);
             finisher.setTips("es.combo.move.finisher.tips");
@@ -113,6 +112,17 @@ final class ComboGraphDetails {
                             .setTips("es.combo.move.committed_tags.tips"));
             father.addConfigurators(group, costs, tags);
         });
+    }
+
+    /** What the move's cancel point row says: the seconds its montage marks it at, or that the move plays out. */
+    private static Component cancelPointText(ComboMove move) {
+        Montage asset = move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
+        ComboWindows windows = asset == null ? null : ComboWindows.of(asset);
+        if (windows == null || !windows.marksCancelPoint()) {
+            return Component.translatable("es.combo.move.cancel_at.none");
+        }
+        return Component.translatable("es.combo.move.cancel_at.at",
+                String.format(java.util.Locale.ROOT, "%.2f", windows.cancelPoint()));
     }
 
     /**

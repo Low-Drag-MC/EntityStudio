@@ -246,7 +246,7 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
 
     /**
      * Dropping a montage makes a move that plays it, named after it — Combo Graph's own gesture: a node is a montage.
-     * Its cancel point is the montage's end, so it plays out until the author says where it may be cut.
+     * Its cancel point is the montage's Combo Cancel Point; a montage that marks none plays out.
      */
     @Override
     protected boolean drop(Object payload, Vector2f world) {
@@ -275,10 +275,6 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         String base = montage.isEmpty() ? "Move" : AssetLookup.displayName(montage);
         ComboMove move = new ComboMove().setName(uniqueName(base)).setMontage(montage)
                 .setPosition(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2);
-        Montage asset = montage.isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, montage);
-        if (asset != null) {
-            move.setCancelAt(asset.length());
-        }
         graph().addMove(move);
         host.commit("es.combo.undo.add_move");
         selectNode(move.id());

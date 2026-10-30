@@ -11,10 +11,11 @@ import java.util.UUID;
 
 /**
  * <b>One move of a combo graph</b> — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides —
- * when a press may start the next move, its cooldown, what it puts on the body as it starts, what it holds while it plays.
+ * its cooldown, what it puts on the body as it starts, what it holds while it plays.
  *
- * <p>Everything about the swing itself — its blows, effects, warp, input lock, turn and interrupt windows — is on its
- * montage, as before; the move only says what is not about one montage.
+ * <p>Everything about the swing itself — its blows, effects, warp, input lock, turn and interrupt windows, its combo
+ * windows and its cancel point (a Combo Cancel Point notify, {@code ComboWindows.cancelPoint}) — is on its montage; the
+ * move only says what is not about one montage.
  *
  * <p>⚠️ Ours: Unreal's Gameplay Ability System has no combo system (doc 33 §34).
  */
@@ -24,7 +25,6 @@ public final class ComboMove {
     private String name = "Move";
     private String montage = "";
     private float playRate = 1f;
-    private float cancelAt;
     private String cooldownEffect = "";
     private List<String> startEffects = new ArrayList<>();
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
@@ -79,19 +79,6 @@ public final class ComboMove {
 
     public ComboMove setPlayRate(float playRate) {
         this.playRate = playRate > 0f ? playRate : 1f;
-        return this;
-    }
-
-    /**
-     * <b>The cancel point</b>, seconds into its montage: a press for the next move taken before it waits, and the next
-     * move starts here — what a queued combo feels like. Nothing that goes on from it starts earlier. 0: at once.
-     */
-    public float cancelAt() {
-        return cancelAt;
-    }
-
-    public ComboMove setCancelAt(float cancelAt) {
-        this.cancelAt = Math.max(0f, cancelAt);
         return this;
     }
 

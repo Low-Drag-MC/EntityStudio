@@ -310,8 +310,9 @@ public final class ComboRun implements AbilityTask {
     /** The playing move's cancel point set as its play's own branching point ({@link MontageInstance#stopAt}). */
     private void armCancelPoint() {
         MontageInstance armed = play;
-        if (armed != null && move != null && move.cancelAt() > 0f) {
-            armed.stopAt(move.cancelAt(), () -> {
+        float at = cancelPoint();
+        if (armed != null && move != null && at > 0f) {
+            armed.stopAt(at, () -> {
                 if (play == armed) {
                     atCancelPoint();
                 }
@@ -405,7 +406,7 @@ public final class ComboRun implements AbilityTask {
     @Override
     public void tickTask(float deltaSeconds) {
         answerClientPresses(deltaSeconds, false);
-        if (going && move != null && (pending != null || !committed.isEmpty()) && position() >= move.cancelAt()) {
+        if (going && move != null && (pending != null || !committed.isEmpty()) && position() >= cancelPoint()) {
             atCancelPoint();   // passed without its branching point: set after the playhead was there (see atCancelPoint)
         }
         if (going && playedOut && pending == null) {
@@ -460,7 +461,7 @@ public final class ComboRun implements AbilityTask {
         catchUp();
         if (going && pending != null && pendingKey.equals(key)) {
             float slack = Math.max(0f, AbilitySystemSettings.interruptWindowSlackSeconds);
-            if (move == null || position() < move.cancelAt() - slack) {
+            if (move == null || position() < cancelPoint() - slack) {
                 goUnder(pending, key);
             } else {
                 pendingWentOn = true;
@@ -517,8 +518,9 @@ public final class ComboRun implements AbilityTask {
                 continue;
             }
             ComboLink link = graph.link(press.link());
-            boolean atOnce = playedOut || link.immediate() || press.position() >= move.cancelAt();
-            if (!atOnce && position() >= move.cancelAt()) {
+            float cancel = cancelPoint();
+            boolean atOnce = playedOut || link.immediate() || press.position() >= cancel;
+            if (!atOnce && position() >= cancel) {
                 // this side's own play past the point the press waits for: what waits for a window there goes first,
                 // as on the tick — the client's own dodge, held here, which may cancel this run
                 run.system().letWaitingStartsIn();
@@ -528,7 +530,7 @@ public final class ComboRun implements AbilityTask {
                     return;
                 }
             }
-            if (atOnce || position() >= move.cancelAt()) {
+            if (atOnce || position() >= cancel) {
                 // the client went on with it at once — or this side's own play is past the point it waits for
                 goUnder(link, press.key());
             } else {
@@ -628,6 +630,11 @@ public final class ComboRun implements AbilityTask {
     private static ComboWindows windowsOf(@Nullable MontageInstance play) {
         Montage montage = play == null ? null : play.montage();
         return montage == null ? ComboWindows.NONE : ComboWindows.of(montage);
+    }
+
+    /** The playing move's cancel point, montage seconds — its montage's marker, or its end ({@link ComboWindows#cancelPoint}). */
+    private float cancelPoint() {
+        return windowsOf(play).cancelPoint();
     }
 
     private boolean takeable(ComboLink link) {
@@ -780,7 +787,7 @@ public final class ComboRun implements AbilityTask {
             held.add(tag);
         }
         // its committed part held from this very instant, and let go of at its cancel point — see atCancelPoint
-        if (next.cancelAt() > 0f) {
+        if (cancelPoint() > 0f) {
             for (GameplayTag tag : next.committedTags()) {
                 system.addLooseTag(tag);
                 committed.add(tag);

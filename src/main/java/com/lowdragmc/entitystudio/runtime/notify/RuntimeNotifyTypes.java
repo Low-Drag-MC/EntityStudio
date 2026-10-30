@@ -38,6 +38,7 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(TurnWindowNotify.TYPE);
         NotifyTypes.register(InterruptWindowNotify.TYPE);
         NotifyTypes.register(ComboWindowNotify.TYPE);
+        NotifyTypes.register(ComboCancelPointNotify.TYPE);
         NotifyTypes.register(InputContextWindowNotify.TYPE);
         com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies.bootstrap();
     }

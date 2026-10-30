@@ -18,17 +18,17 @@ class ComboRulesTest {
     private static final GameplayTag HEAVY = GameplayTag.of("es_test.combo.heavy");
 
     private final ComboGraph graph = new ComboGraph();
-    private final ComboMove light1 = graph.addMove(new ComboMove().setName("Light1").setCancelAt(0.6f));
-    private final ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setCancelAt(0.6f).setFinisher(true));
-    private final ComboMove heavy = graph.addMove(new ComboMove().setName("Heavy").setCancelAt(0.5f));
+    private final ComboMove light1 = graph.addMove(new ComboMove().setName("Light1"));
+    private final ComboMove light2 = graph.addMove(new ComboMove().setName("Light2").setFinisher(true));
+    private final ComboMove heavy = graph.addMove(new ComboMove().setName("Heavy"));
     private final ComboMove heavyAlt = graph.addMove(new ComboMove().setName("HeavyAlt"));
     private final ComboLink enterLight = graph.addLink(new ComboLink(null, light1.id()).setInput(LIGHT));
     private final ComboLink nextLight = graph.addLink(new ComboLink(light1.id(), light2.id()).setInput(LIGHT)
             .setWindow("next"));
     private final ComboLink enterHeavyAlt = graph.addLink(new ComboLink(null, heavyAlt.id()).setInput(HEAVY));
     private final ComboLink enterHeavy = graph.addLink(new ComboLink(null, heavy.id()).setInput(HEAVY));
-    /** Light1's montage: its "next" window over 0.4…0.9. */
-    private final ComboWindows windows = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.4f, 0.9f)));
+    /** Light1's montage: its "next" window over 0.4…0.9, its cancel point at 0.6. */
+    private final ComboWindows windows = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.4f, 0.9f)), 0.6f);
 
     private ComboRules.Decision press(ComboMove current, float position, GameplayTag input) {
         return ComboRules.decide(graph, current, position, windows, input, link -> true, 0f);
@@ -48,7 +48,38 @@ class ComboRulesTest {
         assertEquals(ComboRules.Kind.AT_CANCEL, early.kind(), "in the window, before the cancel point: waits");
         assertSame(nextLight, early.link());
         assertEquals(ComboRules.Kind.NOW, press(light1, 0.7f, LIGHT).kind(), "past the cancel point: at once");
-        assertEquals(ComboRules.Kind.NONE, press(light1, 0.95f, LIGHT).kind(), "after the window: nothing");
+        ComboRules.Decision late = press(light1, 0.95f, LIGHT);
+        assertEquals(ComboRules.Kind.NOW, late.kind(), "after the window: the chain over, at once");
+        assertSame(enterLight, late.link(), "the entry's");
+    }
+
+    @Test
+    void aPressBetweenTwoWindowsDoesNothingAndAfterBothGoesBackToTheEntry() {
+        ComboWindows twice = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.2f, 0.3f),
+                new ComboWindows.Window("next", 0.6f, 0.7f)), 0.5f);
+        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.45f, twice, LIGHT, link -> true, 0f)
+                .kind(), "between them: not the chain over yet");
+        assertSame(nextLight, ComboRules.decide(graph, light1, 0.65f, twice, LIGHT, link -> true, 0f).link());
+        ComboRules.Decision late = ComboRules.decide(graph, light1, 0.75f, twice, LIGHT, link -> true, 0f);
+        assertSame(enterLight, late.link(), "after both: the entry's");
+        assertEquals(ComboRules.Kind.NOW, late.kind());
+    }
+
+    @Test
+    void aLinkWhoseWindowTheMontageHasNotGotTakesNothingAndDoesNotRestart() {
+        ComboWindows renamed = ComboWindows.of(List.of(new ComboWindows.Window("chain", 0.4f, 0.9f)), 0.6f);
+        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.95f, renamed, LIGHT, link -> true, 0f)
+                .kind(), "its window never opens nor closes: not the chain over");
+        assertEquals(ComboRules.Kind.AT_CANCEL, ComboRules.decide(graph, light1, 0.2f, renamed, HEAVY, link -> true, 0f)
+                .kind(), "another press still goes on from the entry");
+    }
+
+    @Test
+    void aLatePressBeforeTheCancelPointWaitsForIt() {
+        ComboWindows early = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.1f, 0.2f)), 0.6f);
+        ComboRules.Decision late = ComboRules.decide(graph, light1, 0.4f, early, LIGHT, link -> true, 0f);
+        assertEquals(ComboRules.Kind.AT_CANCEL, late.kind(), "the window gone, the cancel point still to come");
+        assertSame(enterLight, late.link());
     }
 
     @Test
@@ -77,9 +108,20 @@ class ComboRulesTest {
     }
 
     @Test
-    void aMoveWithOwnLinksForTheInputThatMayNotBeTakenDoesNothing() {
-        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.7f, windows, LIGHT,
-                link -> link != nextLight, 0f).kind(), "its own link says all there is — not the entry's first stage");
+    void aMoveWhoseOwnLinkMayNotBeTakenGoesBackToTheEntry() {
+        ComboRules.Decision decision = ComboRules.decide(graph, light1, 0.7f, windows, LIGHT,
+                link -> link != nextLight, 0f);
+        assertSame(enterLight, decision.link(), "its own link barred: as if it had none for the press");
+        assertEquals(ComboRules.Kind.NOW, decision.kind());
+        assertEquals(ComboRules.Kind.AT_CANCEL, ComboRules.decide(graph, light1, 0.2f, windows, LIGHT,
+                link -> link != nextLight, 0f).kind(), "and before the cancel point, at it — not dropped as too soon");
+    }
+
+    @Test
+    void aMontageThatMarksNoCancelPointPlaysOut() {
+        assertEquals(false, ComboWindows.NONE.marksCancelPoint());
+        assertEquals(true, windows.marksCancelPoint());
+        assertEquals(0.6f, windows.cancelPoint());
     }
 
     @Test

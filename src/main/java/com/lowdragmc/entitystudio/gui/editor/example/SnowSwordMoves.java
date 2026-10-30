@@ -30,13 +30,13 @@ import java.util.List;
  *
  * <p>Every move is a box of one combo graph, run by one ability ({@code SnowSwordExample}, "Moves"); every way on is an
  * arrow ({@link #WAYS}): pressed while its move's window is open, with what the body holds meeting its requirements, the
- * combo goes on — at the move's cancel point ({@link Move#committedUntil}), or past it at once. The block and the three
- * reactions to a blow are abilities of their own.
+ * combo goes on — at the move's cancel point (a Combo Cancel Point on its montage, at {@link Move#committedUntil}), or
+ * past it at once. The block and the three reactions to a blow are abilities of their own.
  *
  * <ul>
  *   <li><b>A chain</b> goes on in its stage's {@link #NEXT} window — from the stage's last blow to a moment past its
  *       cancel point (user's words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"). A press before it is dropped; one
- *       after it ({@link #AGAIN}) starts the chain over.</li>
+ *       after it starts the chain over, from the entry.</li>
  *   <li><b>Another string</b>, pressed during a move that has no way of its own for that press, goes on from the entry at
  *       the move's cancel point: the swing is finished, then the other string starts.</li>
  *   <li><b>A chain's last stage</b> holds its finishing tag while it plays, which the chain's first way from the entry
@@ -139,6 +139,13 @@ public final class SnowSwordMoves {
     public static final String R1_FROM_PARRY = R1_READY + ".counter";
     /** How long after a parry R is the slash. */
     public static final float COUNTER_SECONDS = 0.8f;
+    /**
+     * <b>The slash is swinging</b> — its committed tags, from its start to its cancel point, which the entry's slash
+     * refuses: R pressed then would be later than any window of its own and go back to the entry, where a parry's
+     * readiness, still on for its {@link #COUNTER_SECONDS}, would queue a second slash. So mashed R is dropped while R
+     * is the slash, and — that run out — is the heavy chain at the cancel point.
+     */
+    public static final String SLASHING = "state.snow.frost_night.slashing";
 
     /** <b>Hot blood</b> (热血难凉) — held while the special's effect lasts: the third war art is s3s. */
     public static final String HOT_BLOOD = "state.snow.hot_blood";
@@ -161,14 +168,11 @@ public final class SnowSwordMoves {
 
     // ---- the combo windows ----
 
-    /** <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE} past its cancel point. */
-    public static final String NEXT = "next";
     /**
-     * <b>A press now starts the chain over</b>: after {@link #NEXT}, to the end of the stage — or, on a move of no chain,
-     * from its cancel point to its end: its own press again starts it over there, and before it is dropped, as it was
-     * when each move was an ability refused under its own committed part.
+     * <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE}
+     * past its cancel point. Before it a press is dropped; after it, the chain is over and the press starts it again.
      */
-    public static final String AGAIN = "again";
+    public static final String NEXT = "next";
 
     // ---- the numbers ----
 
@@ -277,8 +281,7 @@ public final class SnowSwordMoves {
      * @param event          the press that starts it from the entry
      * @param committedUntil montage seconds: its cancel point — the end of the part nothing that follows may cut into,
      *                       where a press made before it goes on
-     * @param chained        whether a press of its own continues a chain: it has the {@link #NEXT} and {@link #AGAIN}
-     *                       windows
+     * @param chained        whether a press of its own continues a chain: it has the {@link #NEXT} window
      * @param readyWindow    a {@link #R1_READY} window it holds over its first clip, or null
      * @param blendIn        how fast it takes the body over
      * @param damage         what one of its blows is worth
@@ -555,58 +558,47 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A move with no way of its
-     * own for a press goes on from the entry's at its cancel point; one with ways of its own for it goes on by them alone.
+     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A press for which its move
+     * has no way it may take goes on from the entry's at the move's cancel point; one earlier than all its own ways'
+     * windows does nothing, and one later goes on from the entry's — the chain over (the combo's rule, {@code ComboRules}).
      */
     public static final List<Way> WAYS = List.of(
             // ---- the entry: what a press starts with nothing playing — or, at its cancel point, out of a move with no
-            // way of its own for the press ----
+            // way of its own for the press, or past all its windows ----
             entry(LIGHT, "Light1").ignoring(LIGHT_FINISHING),
             entry(CHARGE, "Charge"),
-            entry(HEAVY, "FrostNight").requiring(R1_READY),
-            entry(HEAVY, "Heavy1").ignoring(HEAVY_FINISHING),
+            // R is the slash while it is ready, and never the heavy chain then
+            entry(HEAVY, "FrostNight").requiring(R1_READY).ignoring(SLASHING),
+            entry(HEAVY, "Heavy1").ignoring(HEAVY_FINISHING).ignoring(R1_READY),
             entry(SKILL, "Skill1").ignoring(SKILL_FINISHING),
             entry(SPECIAL, "Special"),
 
-            // ---- the light chain: each stage in its next window, the chain over after it ----
-            way("Light1", LIGHT, "Light2").in(NEXT), way("Light1", LIGHT, "Light1").in(AGAIN),
-            way("Light2", LIGHT, "Light3").in(NEXT), way("Light2", LIGHT, "Light1").in(AGAIN),
-            way("Light3", LIGHT, "Light4").in(NEXT), way("Light3", LIGHT, "Light1").in(AGAIN),
+            // ---- the light chain: each stage in its next window — after it, the chain over from the entry ----
+            way("Light1", LIGHT, "Light2").in(NEXT),
+            way("Light2", LIGHT, "Light3").in(NEXT),
+            way("Light3", LIGHT, "Light4").in(NEXT),
 
-            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point;
-            // held again, itself over once its swing is spent — dropped before
+            // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point ----
             way("Charge", HEAVY, "FrostNight").requiring(R1_READY).immediately(),
             way("Charge", HEAVY, "Heavy1").ignoring(R1_READY),
-            way("Charge", CHARGE, "Charge").in(AGAIN),
-
-            // ---- the slash and the special, pressed again: over once the swing is spent, dropped before (mashing R after a
-            // parry is how the slash is asked for, and must not give a second one); R with the slash not ready, the heavy
-            // chain at the cancel point, as from anything else ----
-            way("FrostNight", HEAVY, "FrostNight").in(AGAIN).requiring(R1_READY),
-            way("FrostNight", HEAVY, "Heavy1").ignoring(R1_READY),
-            way("Special", SPECIAL, "Special").in(AGAIN),
 
             // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage ----
             way("Heavy1", HEAVY, "FrostNight").requiring(R1_READY),
             way("Heavy1", HEAVY, "Heavy2").in(NEXT).ignoring(R1_READY),
-            way("Heavy1", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
             way("Heavy2", HEAVY, "FrostNight").requiring(R1_READY),
             way("Heavy2", HEAVY, "Heavy3").in(NEXT).ignoring(R1_READY),
-            way("Heavy2", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
             way("Heavy3", HEAVY, "FrostNight").requiring(R1_READY),
             way("Heavy3", HEAVY, "Heavy4").in(NEXT).ignoring(R1_READY),
-            way("Heavy3", HEAVY, "Heavy1").in(AGAIN).ignoring(R1_READY),
 
             // ---- the war arts: the third forks on hot blood ----
-            way("Skill1", SKILL, "Skill2").in(NEXT), way("Skill1", SKILL, "Skill1").in(AGAIN),
+            way("Skill1", SKILL, "Skill2").in(NEXT),
             way("Skill2", SKILL, "Skill3S").in(NEXT).requiring(HOT_BLOOD),
-            way("Skill2", SKILL, "Skill3").in(NEXT).ignoring(HOT_BLOOD),
-            way("Skill2", SKILL, "Skill1").in(AGAIN));
+            way("Skill2", SKILL, "Skill3").in(NEXT).ignoring(HOT_BLOOD));
 
     // ---- aiming: what a move bends its travel toward (Motion Warping) ----
 
     /**
-     * The warp target a thing a move locks onto is set as, as the move starts ({@code ComboGraphs.aim}): followed, and
+     * The warp target a thing a move locks onto is set as, as the move starts ({@code ComboGraphs.aimFunction}): followed, and
      * carried to, stopped short of it ({@link Move#stopShort}).
      */
     public static final String AIM_TARGET = "Target";
@@ -719,6 +711,7 @@ public final class SnowSwordMoves {
         row.accept(R1_READY, "R is the frost night slash now, not a heavy stage");
         row.accept(R1_FROM_CHARGE, "The light charge's wind-up: R now is the slash, cutting it");
         row.accept(R1_FROM_PARRY, "Just after a parry: R now is the slash");
+        row.accept(SLASHING, "The frost night slash is swinging: R starts no second slash");
         row.accept(HOT_BLOOD, "Hot blood (热血难凉), left by the special: the third war art is s3s");
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY_WINDOW, "The block's opening: a blow landing now is parried");

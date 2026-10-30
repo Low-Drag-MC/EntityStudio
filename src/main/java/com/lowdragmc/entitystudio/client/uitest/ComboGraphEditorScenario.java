@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -25,6 +26,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
@@ -68,10 +70,11 @@ public class ComboGraphEditorScenario implements UIScenario {
             var montages = EsUiTest.fileProvider(MontageResource.INSTANCE);
             ctx.require("a montage folder to write in", montages != null);
             IResourcePath a = montages.createSubPath(MONTAGE_A);
-            // the first has a combo window the way on will name
+            // the first has a combo window the way on will name, and its cancel point; the second marks none
             montages.addResource(a, ESGameTestHelpers.montageOf(MONTAGE_A, "swing", 1.0f, Montage.defaultSections(),
                     ESGameTestHelpers.noBlend(), true,
-                    NotifyEvent.state(1, 0.4f, 0.5f, 0, ComboWindowNotify.named("next"))));
+                    NotifyEvent.state(1, 0.4f, 0.5f, 0, ComboWindowNotify.named("next")),
+                    NotifyEvent.instant(2, 0.6f, 1, new ComboCancelPointNotify())));
             IResourcePath b = montages.createSubPath(MONTAGE_B);
             montages.addResource(b, ESGameTestHelpers.montageOf(MONTAGE_B, "swing", 1.2f, Montage.defaultSections(),
                     ESGameTestHelpers.noBlend(), true));
@@ -82,23 +85,28 @@ public class ComboGraphEditorScenario implements UIScenario {
         EsUiTest.collapseScene(s, ComboGraphEditorScenario::view);
         s.screenshot("combo_01_empty");
 
-        s.group("a montage dropped on the canvas is a move that plays it, named after it, playing out, selected", g -> {
+        s.group("a montage dropped on the canvas is a move that plays it, named after it, selected; its cancel point "
+                + "read off its montage", g -> {
             g.step("arm a drag of the first montage", ctx -> armMontage(ctx, PATH_A, MONTAGE_A));
             EsUiTest.drag(g, "drop it on the canvas", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> canvasPoint(ctx, 0.45f, 0.4f));
             g.waitUntil("a move", ctx -> graph(ctx).moves().size() == 1)
-                    .check("named after the montage, playing it, its cancel point the montage's end", ctx -> {
+                    .check("named after the montage, playing it", ctx -> {
                         ComboMove move = graph(ctx).moves().getFirst();
-                        ctx.log("move = " + move + ", montage = " + move.montage() + ", cancel at " + move.cancelAt());
+                        ctx.log("move = " + move + ", montage = " + move.montage());
                         return move.name().equals(MONTAGE_A)
-                                && move.montage().equals(((IResourcePath) ctx.get(PATH_A)).getPathWithType())
-                                && Math.abs(move.cancelAt() - 1.0f) < 1e-4f;
+                                && move.montage().equals(((IResourcePath) ctx.get(PATH_A)).getPathWithType());
                     })
                     .check("selected, in the Details pane", ctx -> view(ctx).canvas.hasSelection()
                             && ctx.exists("#es_combo_move_name"))
+                    .waitUntil("⭐ its cancel point, the montage's marker", ctx ->
+                            EsUiTest.textOf(ctx.el("#es_combo_move_cancel_at").element()).contains("0.60"))
                     .check("one undo step, and unsaved", ctx -> view(ctx).isDirty());
             g.step("arm a drag of the second montage", ctx -> armMontage(ctx, PATH_B, MONTAGE_B));
             EsUiTest.drag(g, "drop it to the right", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> canvasPoint(ctx, 0.75f, 0.4f));
             g.waitUntil("two moves", ctx -> graph(ctx).moves().size() == 2)
+                    .waitUntil("⭐ the second's montage marks none: it plays out", ctx -> EsUiTest.textOf(
+                            ctx.el("#es_combo_move_cancel_at").element()).equals(Component.translatable(
+                            "es.combo.move.cancel_at.none").getString()))
                     .screenshot("combo_02_two_moves");
         });
 
