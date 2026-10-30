@@ -48,13 +48,49 @@ class ComboRulesTest {
         assertEquals(ComboRules.Kind.AT_CANCEL, early.kind(), "in the window, before the cancel point: waits");
         assertSame(nextLight, early.link());
         assertEquals(ComboRules.Kind.NOW, press(light1, 0.7f, LIGHT).kind(), "past the cancel point: at once");
-        ComboRules.Decision late = press(light1, 0.95f, LIGHT);
-        assertEquals(ComboRules.Kind.NOW, late.kind(), "after the window: the chain over, at once");
-        assertSame(enterLight, late.link(), "the entry's");
+        assertEquals(ComboRules.Kind.NONE, press(light1, 0.95f, LIGHT).kind(),
+                "after the window, by default: nothing — the move plays out");
     }
 
     @Test
-    void aPressBetweenTwoWindowsDoesNothingAndAfterBothGoesBackToTheEntry() {
+    void itsOwnKeyPastItsWindowsDoesWhatTheMoveSays() {
+        light1.setLatePress(ComboLatePress.ENTRY);
+        ComboRules.Decision over = press(light1, 0.95f, LIGHT);
+        assertSame(enterLight, over.link(), "back to the entry: the chain over");
+        assertEquals(ComboRules.Kind.NOW, over.kind());
+
+        light1.setLatePress(ComboLatePress.SELF);
+        ComboRules.Decision again = press(light1, 0.95f, LIGHT);
+        assertSame(graph.selfLink(light1.id()), again.link(), "itself: the move over again");
+        assertEquals(light1.id(), again.link().to());
+        assertSame(again.link(), graph.link(again.link().id()), "named by an id every side finds");
+        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.95f, windows, LIGHT,
+                link -> link != graph.selfLink(light1.id()), 0f).kind(), "and not when it may not be taken (cooldown)");
+    }
+
+    @Test
+    void theKeyThatStartsAMoveFromTheEntryIsOneOfItsOwn() {
+        // the heavy has no way of its own; the entry starts it with the heavy press
+        assertEquals(ComboRules.Kind.NONE, press(heavy, 0.2f, HEAVY).kind(), "in its swing: nothing, not queued");
+        assertEquals(ComboRules.Kind.NONE, press(heavy, 0.7f, HEAVY).kind(), "past its cancel point, by default: nothing");
+        heavy.setLatePress(ComboLatePress.SELF);
+        assertEquals(ComboRules.Kind.NONE, press(heavy, 0.2f, HEAVY).kind(), "itself, in its swing: still nothing");
+        assertSame(graph.selfLink(heavy.id()), press(heavy, 0.7f, HEAVY).link(), "itself, past its cancel point");
+        assertEquals(ComboRules.Kind.AT_CANCEL, press(heavy, 0.2f, LIGHT).kind(),
+                "another key is another string's, waiting for the cancel point as ever");
+    }
+
+    @Test
+    void aFinisherGoesBackToTheEntryForNothingButMayStartItselfOver() {
+        heavy.setFinisher(true).setLatePress(ComboLatePress.ENTRY);
+        assertEquals(ComboRules.Kind.NONE, press(heavy, 0.7f, HEAVY).kind(), "nothing new from the entry");
+        heavy.setLatePress(ComboLatePress.SELF);
+        assertSame(graph.selfLink(heavy.id()), press(heavy, 0.7f, HEAVY).link(), "its own way over");
+    }
+
+    @Test
+    void aPressBetweenTwoWindowsDoesNothingAndAfterBothWhatTheMoveSays() {
+        light1.setLatePress(ComboLatePress.ENTRY);
         ComboWindows twice = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.2f, 0.3f),
                 new ComboWindows.Window("next", 0.6f, 0.7f)), 0.5f);
         assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.45f, twice, LIGHT, link -> true, 0f)
@@ -67,6 +103,7 @@ class ComboRulesTest {
 
     @Test
     void aLinkWhoseWindowTheMontageHasNotGotTakesNothingAndDoesNotRestart() {
+        light1.setLatePress(ComboLatePress.ENTRY);
         ComboWindows renamed = ComboWindows.of(List.of(new ComboWindows.Window("chain", 0.4f, 0.9f)), 0.6f);
         assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.95f, renamed, LIGHT, link -> true, 0f)
                 .kind(), "its window never opens nor closes: not the chain over");
@@ -75,11 +112,12 @@ class ComboRulesTest {
     }
 
     @Test
-    void aLatePressBeforeTheCancelPointWaitsForIt() {
+    void aPressPastItsWindowsIsNothingUntilItsCancelPoint() {
+        light1.setLatePress(ComboLatePress.ENTRY);
         ComboWindows early = ComboWindows.of(List.of(new ComboWindows.Window("next", 0.1f, 0.2f)), 0.6f);
-        ComboRules.Decision late = ComboRules.decide(graph, light1, 0.4f, early, LIGHT, link -> true, 0f);
-        assertEquals(ComboRules.Kind.AT_CANCEL, late.kind(), "the window gone, the cancel point still to come");
-        assertSame(enterLight, late.link());
+        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.4f, early, LIGHT, link -> true, 0f).kind(),
+                "the window gone, the cancel point still to come");
+        assertSame(enterLight, ComboRules.decide(graph, light1, 0.65f, early, LIGHT, link -> true, 0f).link());
     }
 
     @Test
@@ -108,13 +146,23 @@ class ComboRulesTest {
     }
 
     @Test
-    void aMoveWhoseOwnLinkMayNotBeTakenGoesBackToTheEntry() {
-        ComboRules.Decision decision = ComboRules.decide(graph, light1, 0.7f, windows, LIGHT,
-                link -> link != nextLight, 0f);
-        assertSame(enterLight, decision.link(), "its own link barred: as if it had none for the press");
-        assertEquals(ComboRules.Kind.NOW, decision.kind());
-        assertEquals(ComboRules.Kind.AT_CANCEL, ComboRules.decide(graph, light1, 0.2f, windows, LIGHT,
-                link -> link != nextLight, 0f).kind(), "and before the cancel point, at it — not dropped as too soon");
+    void anOwnLinkOverTheWholeMoveHasNoWindowToBePast() {
+        // the snow sword's heavies: "R → the slash, while R is the slash" over the whole stage, the next stage in a window
+        ComboLink whole = graph.addLink(new ComboLink(light1.id(), heavyAlt.id()).setInput(LIGHT));
+        light1.setLatePress(ComboLatePress.ENTRY);
+        assertSame(enterLight, ComboRules.decide(graph, light1, 0.95f, windows, LIGHT, link -> link != whole, 0f).link(),
+                "past the next window, the whole-move way it may not take holding nothing back");
+        assertSame(whole, ComboRules.decide(graph, light1, 0.95f, windows, LIGHT, link -> true, 0f).link(),
+                "and taken whenever it may be");
+    }
+
+    @Test
+    void anOwnLinkTheBodyMayNotTakeStillHoldsItsWindow() {
+        light1.setLatePress(ComboLatePress.ENTRY);
+        assertEquals(ComboRules.Kind.NONE, ComboRules.decide(graph, light1, 0.7f, windows, LIGHT,
+                link -> link != nextLight, 0f).kind(), "inside its window: nothing — not the entry's first stage");
+        assertSame(enterLight, ComboRules.decide(graph, light1, 0.95f, windows, LIGHT,
+                link -> link != nextLight, 0f).link(), "past it: what the move says");
     }
 
     @Test

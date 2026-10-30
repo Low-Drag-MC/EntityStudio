@@ -940,8 +940,8 @@ public final class SnowSwordExample {
         if (move.chained()) {
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
             // the next stage from its last blow (SnowSwordMoves.Move.chainOpens): a press before it is dropped — not
-            // the chain over (user report, 2026-10-03: "只能连击刀第二段就没了"); one after it, the chain over — the
-            // combo's own rule, from the entry (ComboRules)
+            // the chain over (user report, 2026-10-03: "只能连击刀第二段就没了"); one after it, the chain over from the
+            // entry, as the stage is set to (SnowSwordMoves.LATE_PRESS)
             float opens = move.chainOpens();
             notifies.add(namedComboWindow(opens, until, SnowSwordMoves.NEXT, NEXT_TRACK));
         }
@@ -1184,9 +1184,8 @@ public final class SnowSwordExample {
     /**
      * <b>The combo graph</b> — a box per move ({@link SnowSwordMoves#MOVES}), playing its montage — whose Combo Cancel
      * Point marks where it goes on — carried as every move is ({@link #MOVE_MIX}), the special leaving hot
-     * blood as it starts, a chain's last stage holding its finishing tag and the slash its
-     * {@link SnowSwordMoves#SLASHING} to its cancel point; an arrow per way on
-     * ({@link SnowSwordMoves#WAYS}), in their order.
+     * blood as it starts, a chain's last stage holding its finishing tag, what its own key does past its windows
+     * ({@link SnowSwordMoves#LATE_PRESS}); an arrow per way on ({@link SnowSwordMoves#WAYS}), in their order.
      *
      * <p>⭐ <b>Hot blood as the special starts, not as it is pressed</b>: a special pressed during a swing waits for its
      * cancel point, and should not heat the third war art before it has been cast.
@@ -1199,15 +1198,13 @@ public final class SnowSwordExample {
             float[] at = boxAt(move.name());
             ComboMove box = new ComboMove().setName(move.name()).setMontage(montages.get(move.name()))
                     .setMixMode(MOVE_MIX.mixMode()).setTurn(MOVE_MIX.turn())
+                    .setLatePress(SnowSwordMoves.LATE_PRESS.get(move.name()))
                     .setPosition(at[0], at[1]);
             if (move.heats()) {
                 box.setStartEffects(List.of(hotBloodRef));
             }
             if (move.finishing() != null) {
                 box.setOwnedTags(GameplayTagContainer.ofNames(List.of(move.finishing())));
-            }
-            if (move.name().equals("FrostNight")) {
-                box.setCommittedTags(GameplayTagContainer.ofNames(List.of(SnowSwordMoves.SLASHING)));
             }
             boxes.put(move.name(), graph.addMove(box));
         }

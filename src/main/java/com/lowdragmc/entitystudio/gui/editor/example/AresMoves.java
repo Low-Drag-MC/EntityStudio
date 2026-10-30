@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>The Wither Queen's combo table</b> — every move she has, as data: which clip it plays, which
@@ -32,10 +34,10 @@ import java.util.List;
  * key's, each run by one Gameplay Ability ({@link #ATTACK_ABILITY}, {@link #SKILL_ABILITY}). The input context turns
  * "tap the attack key with sprint held" into {@link #SPRINT_ATTACK_TAP}, and the graph's arrows ({@link #WAYS}) say
  * what that press does: from nothing, the entry's arrow for it starts the combo; while a move plays, the move's own
- * arrow for it in its combo window — the chain's {@link #NEXT} — and pressed later than that window, or for a press the
- * move has no arrow of its own for, the entry's, at the move's cancel point: the chain starts over, the move itself
- * starts over. Pressed earlier than the window, it is nothing. A press before the cancel point waits for it: the press
- * is taken early and the next move starts at the right frame, which is what a queued combo feels like.
+ * arrow for it in its combo window — the chain's {@link #NEXT}; another string's key, the entry's, at the move's cancel
+ * point; the move's own key outside its window, nothing until the window and the cancel point are past, then what
+ * {@link #LATE_PRESS} says — the chain over, or the move over again. A press before the cancel point waits for it: the
+ * press is taken early and the next move starts at the right frame, which is what a queued combo feels like.
  *
  * <p>The ultimate is no box: it is aimed on the ground before it plays, a circle the camera moves, and is its own
  * ability ({@link #ULTIMATE_ABILITY}) under the skill key's.
@@ -756,8 +758,8 @@ public final class AresMoves {
     /**
      * <b>One arrow</b> of a combo graph: {@code input} pressed in {@code from} — null for the entry, nothing playing —
      * goes on to {@code to}, in {@code from}'s combo window {@code window} ({@link #NEXT}; empty for the whole move). A
-     * move's own arrows for a press are tried in order; pressed later than their windows, or with none for it, the
-     * entry's are, at its cancel point.
+     * move's own arrows for a press are tried in order; another string's press goes on from the entry's at its cancel
+     * point; its own key past its windows does what {@link #LATE_PRESS} says.
      */
     public record Way(@Nullable String from, String input, String to, String window) {
 
@@ -777,14 +779,13 @@ public final class AresMoves {
     /**
      * <b>The ways on</b>, both graphs' — a way belongs to the graph its moves are in. What the per-move tags used to say:
      * the chain's stages each a tap in the stage before's {@link #NEXT}; Normal B's ending the third stage's hold in its
-     * {@code NEXT}; the three heavy moves' tap the third stage, anywhere in them. Everything else is the entry's, at
-     * the move's cancel point: a tap after a stage's window starts the chain over, the third stage's hold after it is
-     * the double slash, a move's own press starts it over — taken early, so pressed during the swing it starts over
-     * as the swing is spent.
+     * {@code NEXT}; the three heavy moves' tap the third stage, anywhere in them. A press of another string's key goes
+     * on from the entry at the move's cancel point; what a move's own key does once its windows are past is
+     * {@link #LATE_PRESS}.
      */
     public static final List<Way> WAYS = List.of(
             // ---- the attack key: what a press starts with nothing playing — or, at its cancel point, out of a move it
-            // has no way of its own for, or pressed later than that way's window ----
+            // is another string to; and the chain over, for a move set to go back to the entry ----
             entry(ATTACK_TAP, "Light1"),
             entry(ATTACK_HOLD, "Heavy"),
             entry(SPRINT_ATTACK_TAP, "Dash"),
@@ -808,6 +809,20 @@ public final class AresMoves {
             entry(SKILL_TAP, "SkillA"),
             entry(SPRINT_SKILL_TAP, "SkillB"),
             entry(CROUCH_SKILL_TAP, "SkillC"));
+
+    /**
+     * <b>What a move's own key does once its windows and its cancel point are past</b> — every other move's nothing:
+     * the chain's stages pressed after their next window start the chain over from the entry (the third stage's hold,
+     * the double slash); the double slash, the scythe, the lasers, the dash and the three skills pressed again once
+     * their swing is spent start over — pressed while it swings, nothing (the user, 2026-10-31: 不算 / 回入口 / 自身).
+     */
+    public static final Map<String, ComboLatePress> LATE_PRESS = Map.ofEntries(
+            Map.entry("Light1", ComboLatePress.ENTRY), Map.entry("Light2", ComboLatePress.ENTRY),
+            Map.entry("Light3", ComboLatePress.ENTRY),
+            Map.entry("Heavy", ComboLatePress.SELF), Map.entry("Scythe", ComboLatePress.SELF),
+            Map.entry("BigLaser", ComboLatePress.SELF), Map.entry("Dash", ComboLatePress.SELF),
+            Map.entry("SmallLaser", ComboLatePress.SELF), Map.entry("SkillA", ComboLatePress.SELF),
+            Map.entry("SkillB", ComboLatePress.SELF), Map.entry("SkillC", ComboLatePress.SELF));
 
     /** The ways of the {@code kind} key's combo graph, in {@link #WAYS}' order. */
     public static List<Way> comboWays(Kind kind) {

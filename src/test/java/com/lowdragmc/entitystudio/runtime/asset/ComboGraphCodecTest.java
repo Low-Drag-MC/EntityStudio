@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -26,7 +27,7 @@ class ComboGraphCodecTest {
     void aGraphComesBackAsItWasWritten() {
         ComboGraph graph = new ComboGraph();
         ComboMove a = graph.addMove(new ComboMove().setName("A").setMontage("ns:a").setPlayRate(1.5f)
-                .setCancelPointName("late").setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
+                .setCancelPointName("late").setLatePress(ComboLatePress.SELF).setCooldownEffect("ns:cd").setStartEffects(List.of("ns:buff"))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held")))
                 .setCommittedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.committed"))).setFinisher(true)
@@ -47,6 +48,11 @@ class ComboGraphCodecTest {
         assertEquals(1.5f, readA.playRate());
         assertEquals("late", readA.cancelPointName());
         assertEquals("", back.move(b.id()).cancelPointName(), "unset: the earliest");
+        assertEquals(ComboLatePress.SELF, readA.latePress());
+        assertEquals(ComboLatePress.NOTHING, back.move(b.id()).latePress(), "unset: nothing");
+        assertEquals(graph.selfLink(a.id()).id(), back.selfLink(a.id()).id(),
+                "a move's way over again is named alike by every copy of the graph");
+        assertEquals(a.id(), back.link(graph.selfLink(a.id()).id()).to());
         assertEquals("ns:cd", readA.cooldownEffect());
         assertEquals(List.of("ns:buff"), readA.startEffects());
         assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));

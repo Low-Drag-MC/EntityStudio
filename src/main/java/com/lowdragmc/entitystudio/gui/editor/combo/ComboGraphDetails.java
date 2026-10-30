@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.combo;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
@@ -72,6 +73,11 @@ final class ComboGraphDetails {
             cancelPoint.addEventListener(UIEvents.TICK, e -> cancelPoint.setValue(cancelPointText(move)));
             cancelAt.addInlineChild(cancelPoint);
             cancelAt.setTips("es.combo.move.cancel_at.tips");
+            var latePress = new SelectorConfigurator<>("es.combo.move.late_press", move::latePress,
+                    edit(host, "es.combo.undo.edit", move::setLatePress), ComboLatePress.NOTHING, true,
+                    List.of(ComboLatePress.values()), EnumAccessor::getEnumDisplayKey);
+            latePress.setTips("es.combo.move.late_press.tips");
+            latePress.selector.setId("es_combo_move_late_press");
             BooleanConfigurator finisher = new BooleanConfigurator("es.combo.move.finisher", move::finisher,
                     edit(host, "es.combo.undo.edit", move::setFinisher), false, true);
             finisher.setTips("es.combo.move.finisher.tips");
@@ -84,7 +90,7 @@ final class ComboGraphDetails {
                     edit(host, "es.combo.undo.edit", move::setTurn), RootMotionTurn.MOVER_SETTING, true,
                     List.of(RootMotionTurn.values()), EnumAccessor::getEnumDisplayKey);
             turn.setTips("es.combo.move.turn.tips");
-            group.addConfigurators(name, montage, rate, cancelAt, finisher, mix, turn);
+            group.addConfigurators(name, montage, rate, cancelAt, latePress, finisher, mix, turn);
 
             ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
             var cooldown = AssetPickers.row("es.combo.move.cooldown", ESAssetKinds.EFFECT, move::cooldownEffect,

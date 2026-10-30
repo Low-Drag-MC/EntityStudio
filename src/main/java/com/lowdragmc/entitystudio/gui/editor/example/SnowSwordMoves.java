@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>The snow-parting blade's combo graph</b> (doc 57 §11) — every move it has and every way from one to the next, as
@@ -139,13 +141,6 @@ public final class SnowSwordMoves {
     public static final String R1_FROM_PARRY = R1_READY + ".counter";
     /** How long after a parry R is the slash. */
     public static final float COUNTER_SECONDS = 0.8f;
-    /**
-     * <b>The slash is swinging</b> — its committed tags, from its start to its cancel point, which the entry's slash
-     * refuses: the slash has no way on of its own, so R pressed then goes to the entry, where a parry's readiness,
-     * still on for its {@link #COUNTER_SECONDS}, would queue a second slash. So mashed R is dropped while R
-     * is the slash, and — that run out — is the heavy chain at the cancel point.
-     */
-    public static final String SLASHING = "state.snow.frost_night.slashing";
 
     /** <b>Hot blood</b> (热血难凉) — held while the special's effect lasts: the third war art is s3s. */
     public static final String HOT_BLOOD = "state.snow.hot_blood";
@@ -170,7 +165,8 @@ public final class SnowSwordMoves {
 
     /**
      * <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE}
-     * past its cancel point. Before it a press is dropped; after it, the chain is over and the press starts it again.
+     * past its cancel point. Before it a press is dropped; after it, the chain is over and the press starts it again
+     * ({@link #LATE_PRESS}).
      */
     public static final String NEXT = "next";
 
@@ -558,22 +554,22 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A press for which its move
-     * has no way it may take goes on from the entry's at the move's cancel point; one earlier than all its own ways'
-     * windows does nothing, and one later goes on from the entry's — the chain over (the combo's rule, {@code ComboRules}).
+     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A press of another string's
+     * key goes on from the entry's at the move's cancel point; one of a move's own keys that no window of its own takes is
+     * nothing, until its windows and its cancel point are past — then what {@link #LATE_PRESS} says (the combo's rule,
+     * {@code ComboRules}).
      */
     public static final List<Way> WAYS = List.of(
-            // ---- the entry: what a press starts with nothing playing — or, at its cancel point, out of a move with no
-            // way of its own for the press, or past all its windows ----
+            // ---- the entry: what a press starts with nothing playing — or, at its cancel point, out of a move it is
+            // another string to; and the chain over, past a stage's window ----
             entry(LIGHT, "Light1").ignoring(LIGHT_FINISHING),
             entry(CHARGE, "Charge"),
-            // R is the slash while it is ready, and never the heavy chain then
-            entry(HEAVY, "FrostNight").requiring(R1_READY).ignoring(SLASHING),
-            entry(HEAVY, "Heavy1").ignoring(HEAVY_FINISHING).ignoring(R1_READY),
+            entry(HEAVY, "FrostNight").requiring(R1_READY),
+            entry(HEAVY, "Heavy1").ignoring(HEAVY_FINISHING),
             entry(SKILL, "Skill1").ignoring(SKILL_FINISHING),
             entry(SPECIAL, "Special"),
 
-            // ---- the light chain: each stage in its next window — after it, the chain over from the entry ----
+            // ---- the light chain: each stage in its next window ----
             way("Light1", LIGHT, "Light2").in(NEXT),
             way("Light2", LIGHT, "Light3").in(NEXT),
             way("Light3", LIGHT, "Light4").in(NEXT),
@@ -581,6 +577,10 @@ public final class SnowSwordMoves {
             // ---- the charge: R in its wind-up is the slash, cutting it; R after it, the heavy chain at its cancel point ----
             way("Charge", HEAVY, "FrostNight").requiring(R1_READY).immediately(),
             way("Charge", HEAVY, "Heavy1").ignoring(R1_READY),
+
+            // ---- the slash: R as it swings is nothing while R is still the slash — a way of its own the body cannot
+            // take, over the whole move — and the heavy chain at its cancel point once that has run out ----
+            way("FrostNight", HEAVY, "Heavy1").ignoring(R1_READY),
 
             // ---- the heavy chain: the slash whenever it is ready, at the stage's cancel point; else the next stage ----
             way("Heavy1", HEAVY, "FrostNight").requiring(R1_READY),
@@ -594,6 +594,20 @@ public final class SnowSwordMoves {
             way("Skill1", SKILL, "Skill2").in(NEXT),
             way("Skill2", SKILL, "Skill3S").in(NEXT).requiring(HOT_BLOOD),
             way("Skill2", SKILL, "Skill3").in(NEXT).ignoring(HOT_BLOOD));
+
+    /**
+     * <b>What a move's own key does once its windows are past</b> — every other move's nothing, playing out: a chain's
+     * stage pressed after its next window starts the chain over from the entry; the charge, the special and the slash
+     * pressed again once their swing is spent start over (the user, 2026-10-31: 不算 / 回入口 / 自身).
+     */
+    public static final Map<String, ComboLatePress> LATE_PRESS = Map.ofEntries(
+            Map.entry("Light1", ComboLatePress.ENTRY), Map.entry("Light2", ComboLatePress.ENTRY),
+            Map.entry("Light3", ComboLatePress.ENTRY),
+            Map.entry("Heavy1", ComboLatePress.ENTRY), Map.entry("Heavy2", ComboLatePress.ENTRY),
+            Map.entry("Heavy3", ComboLatePress.ENTRY),
+            Map.entry("Skill1", ComboLatePress.ENTRY), Map.entry("Skill2", ComboLatePress.ENTRY),
+            Map.entry("Charge", ComboLatePress.SELF), Map.entry("Special", ComboLatePress.SELF),
+            Map.entry("FrostNight", ComboLatePress.SELF));
 
     // ---- aiming: what a move bends its travel toward (Motion Warping) ----
 
@@ -711,7 +725,6 @@ public final class SnowSwordMoves {
         row.accept(R1_READY, "R is the frost night slash now, not a heavy stage");
         row.accept(R1_FROM_CHARGE, "The light charge's wind-up: R now is the slash, cutting it");
         row.accept(R1_FROM_PARRY, "Just after a parry: R now is the slash");
-        row.accept(SLASHING, "The frost night slash is swinging: R starts no second slash");
         row.accept(HOT_BLOOD, "Hot blood (热血难凉), left by the special: the third war art is s3s");
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY_WINDOW, "The block's opening: a blow landing now is parried");

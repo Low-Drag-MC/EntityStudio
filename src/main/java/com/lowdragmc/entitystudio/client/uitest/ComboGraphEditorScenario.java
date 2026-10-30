@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -112,6 +113,11 @@ public class ComboGraphEditorScenario implements UIScenario {
                     .waitUntil("⭐ the move goes on at the marker it picked", ctx -> "late".equals(
                             graph(ctx).moves().getFirst().cancelPointName())
                             && EsUiTest.textOf(ctx.el("#es_combo_move_cancel_at").element()).contains("0.80"))
+                    .check("its own key past its windows: nothing, by default", ctx ->
+                            graph(ctx).moves().getFirst().latePress() == ComboLatePress.NOTHING)
+                    .step("set it to start itself over", ctx -> latePressSelector(ctx).setSelected(ComboLatePress.SELF))
+                    .waitUntil("⭐ the move starts itself over", ctx ->
+                            graph(ctx).moves().getFirst().latePress() == ComboLatePress.SELF)
                     .screenshot("combo_01b_cancel_point");
             g.step("arm a drag of the second montage", ctx -> armMontage(ctx, PATH_B, MONTAGE_B));
             EsUiTest.drag(g, "drop it to the right", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> canvasPoint(ctx, 0.75f, 0.4f));
@@ -284,6 +290,11 @@ public class ComboGraphEditorScenario implements UIScenario {
     @SuppressWarnings("unchecked")
     private static Selector<String> cancelPointSelector(TestContext ctx) {
         return ctx.el("#es_combo_move_cancel_point").as(Selector.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<ComboLatePress> latePressSelector(TestContext ctx) {
+        return ctx.el("#es_combo_move_late_press").as(Selector.class);
     }
 
     // ---- gestures ----

@@ -1255,8 +1255,8 @@ public final class AresWitherQueenExample {
         // no jumping while it swings; moving walks out of what follows — for whoever wears her
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
         if (move.aimed() == null && move.chained()) {
-            // a box of its key's combo graph: the chain's window, which the ways name — a tap after it goes back to the
-            // entry and starts the chain over
+            // a box of its key's combo graph: the chain's window, which the ways name — a tap after it starts the chain
+            // over from the entry, as the stage is set to (AresMoves.LATE_PRESS)
             notifies.add(ComboGraphs.namedComboWindow(AresMoves.CHAIN_OPEN, move.nextUntil(duration),
                     AresMoves.NEXT, NEXT_TRACK));
         }
@@ -1698,6 +1698,7 @@ public final class AresWitherQueenExample {
                     .setCommittedTags(GameplayTagContainer.ofNames(List.of(move.committedTag())))
                     .setMixMode(MoveMixMode.OVERRIDE_ALL).setTurn(move.turning())
                     .setCooldownEffect(cooldowns.getOrDefault(move.name(), ""))
+                    .setLatePress(AresMoves.LATE_PRESS.get(move.name()))
                     .setPosition(at[0], at[1]);
             if (move.trails()) {
                 box.setStartEffects(List.of(trailRef));

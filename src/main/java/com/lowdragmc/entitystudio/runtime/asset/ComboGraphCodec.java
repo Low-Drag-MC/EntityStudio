@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -85,6 +86,7 @@ public final class ComboGraphCodec {
         if (!move.cancelPointName().isEmpty()) {
             tag.putString("cancelPoint", move.cancelPointName());
         }
+        tag.putString("latePress", move.latePress().name());
         tag.putString("cooldown", move.cooldownEffect());
         ListTag effects = new ListTag();
         for (String effect : move.startEffects()) {
@@ -110,6 +112,7 @@ public final class ComboGraphCodec {
                 .setMontage(tag.getString("montage"))
                 .setPlayRate(tag.contains("rate") ? tag.getFloat("rate") : 1f)
                 .setCancelPointName(tag.getString("cancelPoint"))
+                .setLatePress(enumOf(ComboLatePress.class, tag.getString("latePress"), ComboLatePress.NOTHING))
                 .setCooldownEffect(tag.getString("cooldown"))
                 .setCancelAbilitiesWithTag(TagNbt.readTags(tag, "cancelTags"))
                 .setOwnedTags(TagNbt.readTags(tag, "ownedTags"))

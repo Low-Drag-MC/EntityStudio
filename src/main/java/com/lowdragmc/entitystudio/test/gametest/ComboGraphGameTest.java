@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -201,7 +202,10 @@ public final class ComboGraphGameTest {
         return graph;
     }
 
-    /** One graph for the library: an asset is shared by every body playing it, and nothing here changes it. */
+    /**
+     * One graph for the library: an asset is shared by every body playing it. ⚠️ Two tests set a move's
+     * {@code latePress} on it for their own synchronous run, and put it back.
+     */
     private static final ComboGraph GRAPH_ASSET = graph();
 
     private static final String TREE_GRAPH = "estest:combo_graph_tree";
@@ -430,32 +434,81 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press later than its move's own window goes back to the entry</b> — the chain starts over, past the cancel
-     * point at once; and a move's own key, which it has no way of its own for, is the entry's too: pressed during the
-     * swing, it starts the move over at the cancel point.
+     * ⭐⭐ <b>A move's own key past its windows does what the move says</b> (doc 57 §11.16): by default nothing, the move
+     * plays out; set to the entry, the chain starts over; set to itself, the move starts over — and its own key pressed
+     * while it swings, before its cancel point, is nothing whatever it is set to. The modes are set on the shared asset
+     * for the test's own synchronous run and put back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPressLaterThanItsWindowGoesBackToTheEntry(GameTestHelper helper) {
-        AbilitySystemComponent system = bare();
-        Heard heard = new Heard();
-        int handle = system.grantAbility(moves(heard), 1);
-        press(system, LIGHT);
-        advance(system, 0.95f);
-        press(system, LIGHT);
-        assertTrue(helper, "⭐ after the window closed: the chain over, at once — " + heard.said,
-                "Light1".equals(playing(system)) && heard.said.equals(List.of("+Light1<", "-Light1", "+Light1<Light1")));
+    public static void aMovesOwnKeyPastItsWindowsDoesWhatTheMoveSays(GameTestHelper helper) {
+        ComboMove light1 = GRAPH_ASSET.moveNamed("Light1");
+        ComboMove heavy1 = GRAPH_ASSET.moveNamed("Heavy1");
+        try {
+            AbilitySystemComponent plain = bare();
+            Heard plainHeard = new Heard();
+            int plainHandle = plain.grantAbility(moves(plainHeard), 1);
+            press(plain, LIGHT);
+            advance(plain, 0.95f);
+            press(plain, LIGHT);
+            assertTrue(helper, "⭐ by default, after the window closed: nothing — " + plainHeard.said,
+                    plainHeard.said.equals(List.of("+Light1<")) && pending(plain, plainHandle).isEmpty());
 
-        system.cancelAbilities(MOVES, null, null);
-        heard.said.clear();
-        press(system, HEAVY);
-        advance(system, 0.2f);
-        press(system, HEAVY);
-        assertTrue(helper, "⭐ its own key in the swing: the entry's, waiting for the cancel point — "
-                + pending(system, handle), "Heavy1".equals(playing(system)) && "Heavy1".equals(pending(system, handle)));
-        advance(system, 0.35f);
-        assertTrue(helper, "⭐ and started over there: " + heard.said,
-                heard.said.equals(List.of("+Heavy1<", "-Heavy1", "+Heavy1<Heavy1")));
+            light1.setLatePress(ComboLatePress.ENTRY);
+            AbilitySystemComponent entry = bare();
+            Heard entryHeard = new Heard();
+            entry.grantAbility(moves(entryHeard), 1);
+            press(entry, LIGHT);
+            advance(entry, 0.95f);
+            press(entry, LIGHT);
+            assertTrue(helper, "⭐ back to the entry: the chain over, at once — " + entryHeard.said,
+                    entryHeard.said.equals(List.of("+Light1<", "-Light1", "+Light1<Light1")));
+
+            heavy1.setLatePress(ComboLatePress.SELF);
+            AbilitySystemComponent self = bare();
+            Heard selfHeard = new Heard();
+            int selfHandle = self.grantAbility(moves(selfHeard), 1);
+            press(self, HEAVY);
+            advance(self, 0.2f);
+            press(self, HEAVY);
+            assertTrue(helper, "⭐ itself, its own key in the swing: nothing, not queued — " + pending(self, selfHandle),
+                    "Heavy1".equals(playing(self)) && pending(self, selfHandle).isEmpty());
+            advance(self, 0.4f);
+            press(self, HEAVY);
+            assertTrue(helper, "⭐ past its cancel point: over again, at once — " + selfHeard.said,
+                    selfHeard.said.equals(List.of("+Heavy1<", "-Heavy1", "+Heavy1<Heavy1")));
+        } finally {
+            light1.setLatePress(ComboLatePress.NOTHING);
+            heavy1.setLatePress(ComboLatePress.NOTHING);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Both sides start a move over under one key</b> — the way a move starts itself over is no arrow of the graph's,
+     * and the server must know the one the client names: the same id on both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void bothSidesStartAMoveOverUnderOneKey(GameTestHelper helper) {
+        ComboMove heavy1 = GRAPH_ASSET.moveNamed("Heavy1");
+        heavy1.setLatePress(ComboLatePress.SELF);
+        try {
+            AbilityCopies.Link link = linked(helper, 3);
+            link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+            AbilityCopies.tell(link.server, link.client);
+            press(link.client, HEAVY);
+            advance(link, 0.7f);
+            press(link.client, HEAVY);
+            int key = lastKeyTold(link);
+            assertTrue(helper, "the client started it over at once: " + keyOf(link.client) + " / " + key,
+                    "Heavy1".equals(playing(link.client)) && keyOf(link.client) == key);
+            advance(link, 0.4f);
+            assertTrue(helper, "⭐ and the server under the same key: " + keyOf(link.server) + ", told " + link.toClient,
+                    "Heavy1".equals(playing(link.server)) && keyOf(link.server) == key && !refusedAny(link));
+        } finally {
+            heavy1.setLatePress(ComboLatePress.NOTHING);
+        }
         helper.succeed();
     }
 

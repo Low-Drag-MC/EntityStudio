@@ -26,6 +26,7 @@ public final class ComboMove {
     private String montage = "";
     private float playRate = 1f;
     private String cancelPointName = "";
+    private ComboLatePress latePress = ComboLatePress.NOTHING;
     private String cooldownEffect = "";
     private List<String> startEffects = new ArrayList<>();
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
@@ -93,6 +94,16 @@ public final class ComboMove {
 
     public ComboMove setCancelPointName(@Nullable String name) {
         this.cancelPointName = name == null ? "" : name;
+        return this;
+    }
+
+    /** What its own key pressed after its windows does: nothing, the chain over from the entry, or it over again. */
+    public ComboLatePress latePress() {
+        return latePress;
+    }
+
+    public ComboMove setLatePress(@Nullable ComboLatePress latePress) {
+        this.latePress = latePress == null ? ComboLatePress.NOTHING : latePress;
         return this;
     }
 

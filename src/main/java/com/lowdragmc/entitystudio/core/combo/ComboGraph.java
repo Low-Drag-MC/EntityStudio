@@ -3,12 +3,15 @@ package com.lowdragmc.entitystudio.core.combo;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>A character's combo graph</b> (doc 57 §11) — every move it has ({@link ComboMove}) and every way from one to the next
@@ -25,6 +28,8 @@ public final class ComboGraph {
 
     private final List<ComboMove> moves = new ArrayList<>();
     private final List<ComboLink> links = new ArrayList<>();
+    /** Each move's {@link #selfLink}, made as asked — an asset is shared by both sides' threads. */
+    private final Map<UUID, ComboLink> selfLinks = new ConcurrentHashMap<>();
     private float entryX;
     private float entryY;
 
@@ -94,6 +99,7 @@ public final class ComboGraph {
         return null;
     }
 
+    /** A link of the graph's, or a move's {@link #selfLink}, by id. */
     @Nullable
     public ComboLink link(@Nullable UUID id) {
         if (id == null) {
@@ -104,7 +110,25 @@ public final class ComboGraph {
                 return link;
             }
         }
+        for (ComboMove move : moves) {
+            if (selfLinkId(move.id()).equals(id)) {
+                return selfLink(move.id());
+            }
+        }
         return null;
+    }
+
+    /**
+     * <b>The way a move starts itself over</b> — its own key pressed after its windows, on a move set to
+     * {@link ComboLatePress#SELF}. Not one of {@link #links}: not drawn, not saved; its id is made from the move's, so
+     * every side names the same one, and a press along it is sent and checked as along any other.
+     */
+    public ComboLink selfLink(UUID move) {
+        return selfLinks.computeIfAbsent(move, id -> new ComboLink(selfLinkId(id), id, id));
+    }
+
+    private static UUID selfLinkId(UUID move) {
+        return UUID.nameUUIDFromBytes(("combo-self:" + move).getBytes(StandardCharsets.UTF_8));
     }
 
     /** The links on from {@code from} — the entry's for null — in the graph's order. */
