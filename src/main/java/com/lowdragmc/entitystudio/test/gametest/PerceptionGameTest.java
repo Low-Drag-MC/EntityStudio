@@ -101,6 +101,46 @@ public final class PerceptionGameTest {
     }
 
     /**
+     * A pig heard somewhere else while it is seen: a second on, where it was last perceived is where it is seen — sight
+     * sees it again and again, the youngest — until hearing is made the dominant sense, whose place is taken while it
+     * still senses the pig (doc 50 §6.13, Unreal's {@code GetLastStimulusLocation}). A body never perceived is not
+     * known.
+     */
+    @GameTest(template = "nav_area", batch = "perception_dominant_sense", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void takesTheDominantSensesPlaceOfABodyWhileItSensesIt(GameTestHelper helper) {
+        deck(helper);
+        Perceiver both = Perceiver.at(helper, 8, 16, EAST, TeamAgent.NO_TEAM, sight(20, 25, 60, true),
+                hearing(30, true));
+        Pig ahead = pig(helper, 18, 16);
+        Pig behind = pig(helper, 3, 16);
+        Vec3 noise = both.body.getEyePosition().add(4, 0, 6);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(both.sees(ahead) && both.listening(), "sees the pig, listening"))
+                .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(helper.getLevel(), noise, 1f, ahead, 0f, "step"))
+                .thenWaitUntil(() -> helper.assertTrue(both.told(ahead, AISenses.HEARING).size() == 1, "heard"))
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    // ⚠️ a script's vector is float: millions of blocks out, as GameTest places its tests, a block or
+                    // so is all it tells apart — and the noise and the pig are ten apart
+                    AIPerceptionComponent.PerceivedLocation youngest = both.perception.getPerceivedActorLocation(ahead);
+                    helper.assertTrue(youngest.known() && distance(youngest, ahead.getBoundingBox().getCenter()) < 1,
+                            "no dominant sense: where it is seen, seen again and again since the noise: " + youngest);
+                    both.perception.setDominantSense(AISenses.HEARING);
+                    AIPerceptionComponent.PerceivedLocation heard = both.perception.getPerceivedActorLocation(ahead);
+                    helper.assertTrue(heard.known() && distance(heard, noise) < 1,
+                            "hearing dominant, the noise still sensed: where it was heard: " + heard);
+                    helper.assertFalse(both.perception.getPerceivedActorLocation(behind).known(),
+                            "a body never perceived is not known");
+                })
+                .thenSucceed();
+    }
+
+    private static double distance(AIPerceptionComponent.PerceivedLocation perceived, Vec3 to) {
+        return Math.sqrt(to.distanceToSqr(perceived.location().x(), perceived.location().y(), perceived.location().z()));
+    }
+
+    /**
      * A pig out of reach — 22 blocks off, the radii 10 and 12 — is not looked at; put 6 blocks ahead, it is seen within
      * the quarter of a second sight takes to gather the bodies round a listener again. Three pigs spawned ahead on three
      * ticks running are each seen the tick after — a new source is paired at once, not at the next gathering.

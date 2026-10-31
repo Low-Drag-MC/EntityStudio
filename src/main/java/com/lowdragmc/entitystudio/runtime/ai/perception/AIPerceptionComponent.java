@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -18,7 +20,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -149,7 +153,7 @@ public class AIPerceptionComponent extends ESComponent {
 
     /**
      * The sense whose last place of a body is taken over the others' while it perceives the body — Unreal's
-     * {@code DominantSense}; none, the youngest stimulus.
+     * {@code DominantSense}; none, the youngest stimulus. Read by {@link #getPerceivedActorLocation}.
      */
     @Configurable(name = "es.ai_perception.dominant_sense", tips = "es.ai_perception.dominant_sense.tips")
     private SenseName dominantSense = SenseName.NONE;
@@ -543,6 +547,32 @@ public class AIPerceptionComponent extends ESComponent {
     public ActorPerception getActorsPerception(@Nullable Entity actor) {
         ActorPerceptionInfo info = actor == null || actor.isRemoved() ? null : perceptualData.get(actor);
         return info == null ? new ActorPerception(null, List.of(), false, false) : info.snapshot();
+    }
+
+    /**
+     * Where a body was last perceived, and whether it ever was.
+     *
+     * @param location where; zero when it never was
+     * @param known    whether it was
+     */
+    @ScriptStruct
+    public record PerceivedLocation(@ScriptProperty Vector3f location, @ScriptProperty boolean known) {
+    }
+
+    /**
+     * <b>Where {@code actor} was last perceived</b> — Unreal's {@code GetActorLocation} of its perception, C++ only there:
+     * the youngest stimulus, a sensed one before one that was not, and the dominant sense's before all while it senses
+     * the body.
+     *
+     * @param actor the body asked about
+     */
+    @ScriptCallable(name = "getPerceivedActorLocation", pure = true, keywords = {"last known", "where", "dominant"})
+    @ScriptPin(split = true)
+    public PerceivedLocation getPerceivedActorLocation(@Nullable Entity actor) {
+        ActorPerceptionInfo info = actor == null || actor.isRemoved() ? null : perceptualData.get(actor);
+        Vec3 at = info == null ? null : info.lastStimulusLocation();
+        return at == null ? new PerceivedLocation(new Vector3f(), false)
+                : new PerceivedLocation(new Vector3f((float) at.x, (float) at.y, (float) at.z), true);
     }
 
     /**

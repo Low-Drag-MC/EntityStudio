@@ -751,6 +751,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.ActorPerception.class,
+            com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.PerceivedLocation.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.SenseEvent.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
             // state trees (doc 52)

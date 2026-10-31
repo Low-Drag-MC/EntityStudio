@@ -3731,7 +3731,7 @@
   "es.ai_perception.senses.tips": "The senses it perceives with, each with its own settings - Unreal's Senses Config. One of each kind.",
   "es.ai_perception.sense": "Sense",
   "es.ai_perception.dominant_sense": "Dominant Sense",
-  "es.ai_perception.dominant_sense.tips": "While this sense perceives a body, where it last perceived it is taken over where the other senses did. None: the youngest stimulus.",
+  "es.ai_perception.dominant_sense.tips": "While this sense perceives a body, where it last perceived it is taken over where the other senses did. None: the youngest stimulus. Read by Get Perceived Actor Location.",
   "es.ai_sense.none": "(None)",
   "es.state_tree.component.state_tree": "State Tree",
   "es.state_tree.component.state_tree.tips": "The state tree this body runs - Unreal's State Tree. It runs on the server, as an AI does, unless Run on Clients Too is on.",
