@@ -123,6 +123,7 @@ runs {
     //
     //   ./gradlew runNavBench   (-PnavBenchCounts=100,500 -PnavBenchRadius=1024 -PnavBenchMeasure=30)
     //   ./gradlew runNavBench -PnavBenchMode=long -PnavBenchRadius=256 -PnavBenchBands=mid,far   (long ways, no crowd)
+    //   ./gradlew runNavBench -PnavBenchMode=churn -PnavBenchChurn=40 -PnavBenchWorld=normal   (blocks changing round it)
     navBench {
         runType 'server'
         workingDirectory project.file('runs/navBench')
@@ -133,6 +134,7 @@ runs {
         systemProperty 'entitystudio.navBench.radius', (project.findProperty('navBenchRadius') ?: '1024').toString()
         systemProperty 'entitystudio.navBench.measure', (project.findProperty('navBenchMeasure') ?: '30').toString()
         systemProperty 'entitystudio.navBench.bands', (project.findProperty('navBenchBands') ?: 'near,mid,far,very_far').toString()
+        systemProperty 'entitystudio.navBench.churn', (project.findProperty('navBenchChurn') ?: '40').toString()
         jvmArgument "-Xmx${(project.findProperty('navBenchXmx') ?: '12G')}"
         // ⚠️ out of memory, the server thread dies and the process hangs there for good: end it instead
         jvmArgument '-XX:+ExitOnOutOfMemoryError'

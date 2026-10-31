@@ -16,10 +16,12 @@ import java.util.Arrays;
  * <b>Where the navigation bench is driven from</b>: the server's ticks, timed from the first listener to the last; and,
  * on a server started with {@code -Dentitystudio.navBench=matrix} ({@code ./gradlew runNavBench}), the whole matrix over
  * the area round the world's spawn, kept loaded, then the server stopped (doc 50 §5.16); with {@code =long}, the long
- * ways through the area built whole instead ({@link NavBench.Plan#longWays}).
+ * ways through the area built whole instead ({@link NavBench.Plan#longWays}); {@code =ahead}, ground built ahead and
+ * not; {@code =churn}, blocks changing round the crowd and not ({@link NavBench.Plan#churn}).
  *
  * <p>Other properties: {@code entitystudio.navBench.radius} (1024), {@code .counts} ("100,500,1000,2000"),
- * {@code .warmup} (10 s), {@code .measure} (30 s), {@code .bands} (all), {@code .pairs} (100, long ways a band).
+ * {@code .warmup} (10 s), {@code .measure} (30 s), {@code .bands} (all), {@code .pairs} (100, long ways a band),
+ * {@code .churn} (40 changing places).
  */
 public final class NavBenchHooks {
 
@@ -69,6 +71,8 @@ public final class NavBenchHooks {
         NavBench.Plan plan = switch (mode) {
             case "long" -> NavBench.Plan.longWays(bands, Integer.getInteger("entitystudio.navBench.pairs", 100), true);
             case "ahead" -> NavBench.Plan.ahead(counts, bands, warmup, measure, true);
+            case "churn" -> NavBench.Plan.churn(counts, bands, Integer.getInteger("entitystudio.navBench.churn", 40),
+                    warmup, measure, true);
             default -> NavBench.Plan.matrix(counts, bands, warmup, measure, true);
         };
         NavBench.start(level, spawn.getX(), spawn.getZ(), radius, plan,

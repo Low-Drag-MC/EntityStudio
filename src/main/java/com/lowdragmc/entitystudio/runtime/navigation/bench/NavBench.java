@@ -75,16 +75,26 @@ public final class NavBench {
 
     /**
      * One run: the band the crowd is sent across, with the region graph on or off and ground built ahead of a body or
-     * not ({@code navigation.buildAhead}, doc 50 §5.14), warmed up then measured.
+     * not ({@code navigation.buildAhead}, doc 50 §5.14), {@code churnSites} places changing their blocks over and over
+     * round the crowd ({@link NavBenchChanges}; at 0 only its probes), warmed up then measured.
      */
-    public record Run(Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds) {
+    public record Run(Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds,
+                      int churnSites) {
 
         Run(Band band, boolean regionGraph, int warmupSeconds, int measureSeconds) {
-            this(band, regionGraph, true, warmupSeconds, measureSeconds);
+            this(band, regionGraph, true, warmupSeconds, measureSeconds, NO_CHANGES);
         }
 
+        Run(Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds) {
+            this(band, regionGraph, buildAhead, warmupSeconds, measureSeconds, NO_CHANGES);
+        }
+
+        /** {@link #churnSites} for a run with nothing changed round the crowd, not even its probes. */
+        static final int NO_CHANGES = -1;
+
         String label() {
-            return (regionGraph ? "on" : "off") + (buildAhead ? "" : ", not built ahead");
+            return (regionGraph ? "on" : "off") + (buildAhead ? "" : ", not built ahead")
+                    + (churnSites > 0 ? ", churn " + churnSites : churnSites == 0 ? ", no churn" : "");
         }
     }
 
@@ -117,6 +127,22 @@ public final class NavBench {
             for (Band band : bands) {
                 runs.add(new Run(band, true, true, warmupSeconds, measureSeconds));
                 runs.add(new Run(band, true, false, warmupSeconds, measureSeconds));
+            }
+            return new Plan(counts, runs, 120, 5, force, new Band[0], 0);
+        }
+
+        /**
+         * These bands without changes round the crowd and with {@code sites} changing over and over, in turn twice — the
+         * first run of a session is dearer, and a move goes on from one run into the next — at each count.
+         */
+        public static Plan churn(int[] counts, Band[] bands, int sites, int warmupSeconds, int measureSeconds,
+                                 boolean force) {
+            List<Run> runs = new ArrayList<>();
+            for (Band band : bands) {
+                for (int i = 0; i < 2; i++) {
+                    runs.add(new Run(band, true, true, warmupSeconds, measureSeconds, 0));
+                    runs.add(new Run(band, true, true, warmupSeconds, measureSeconds, sites));
+                }
             }
             return new Plan(counts, runs, 120, 5, force, new Band[0], 0);
         }
@@ -180,6 +206,9 @@ public final class NavBench {
     /** {@link BuildAll}'s invoker, gone with the session. */
     @Nullable
     private NavInvoker wholeArea;
+    /** The run's changes round the crowd, put back if the session ends in the middle of it. */
+    @Nullable
+    private NavBenchChanges activeChanges;
 
     private NavBench(ServerLevel level, int centerX, int centerZ, int radius, Plan plan, Path out, Consumer<String> say,
                      long seed, @Nullable Runnable onDone) {
@@ -307,6 +336,10 @@ public final class NavBench {
         }
         regionGraph(regionGraphBefore);
         flag("navigation.buildAhead", buildAheadBefore);
+        if (activeChanges != null) {
+            activeChanges.restore();
+            activeChanges = null;
+        }
         for (Walker walker : crowd) {
             walker.body.discard();
         }
@@ -601,6 +634,11 @@ public final class NavBench {
         private long buildBefore;
         private long wallBefore;
         private long buildsAtStart;
+        @Nullable
+        private NavBenchChanges changes;
+        private NavigationSystem.Stats statsBefore;
+        private long owedSum;
+        private int owedMax;
 
         Measure(Run run) {
             this.run = run;
@@ -624,15 +662,26 @@ public final class NavBench {
                 for (Walker walker : crowd) {
                     walker.listening = null;
                 }
+                if (run.churnSites() >= 0) {
+                    changes = new NavBenchChanges(level, siteSpots(run.churnSites()), NavBench.this::probeSpot);
+                    activeChanges = changes;
+                }
             }
             boolean measuring = tick >= warm();
             if (tick == warm()) {
                 navBefore = system.tickNanosTotal();
                 buildBefore = system.buildNanosTotal();
                 wallBefore = System.nanoTime();
+                statsBefore = system.stats();
                 system.setQueryRecorder(this::answered);
             } else if (measuring) {
                 serverTicks.add(lastTickNanos);
+                int owed = system.buildsOwed();
+                owedSum += owed;
+                owedMax = Math.max(owedMax, owed);
+            }
+            if (changes != null) {
+                changes.tick(measuring && tick > warm());
             }
             for (Walker walker : crowd) {
                 walker.listening = measuring ? this : null;
@@ -664,7 +713,33 @@ public final class NavBench {
                 walker.stop();
             }
             report(system, wall, waitingAtEnd);
+            if (changes != null) {
+                noteChanges(system);
+                changes.restore();
+                changes = null;
+                activeChanges = null;
+            }
             return true;
+        }
+
+        /** What the changes round the crowd cost, and how long an ordinary one waited to be built (doc 50 §5.16.10). */
+        private void noteChanges(NavigationSystem system) {
+            NavBenchChanges made = changes;
+            NavigationSystem.Stats after = system.stats();
+            double seconds = run.measureSeconds();
+            long[] waitedTicks = made.latencies();
+            notes.add(String.format(Locale.ROOT, "- changes, %d walkers, %s, %s: %d sites; %.0f block changes seen /s,"
+                            + " %.0f sections built /s; owed to build mean %.1f / max %d; an ordinary change built after"
+                            + " p50 %d / p99 %d / max %d ticks (%d measured, %d not within 20 s, %d where nothing is"
+                            + " built); coarse cells made %.2f s; searches a move %.2f", crowd.size(),
+                    run.band().label(), run.label(), made.siteCount(),
+                    (after.changesSeen() - statsBefore.changesSeen()) / seconds,
+                    (after.builds() - statsBefore.builds()) / seconds, owedSum / Math.max(1.0, serverTicks.size()),
+                    owedMax, at(waitedTicks, 0.5), at(waitedTicks, 0.99),
+                    waitedTicks.length == 0 ? 0 : waitedTicks[waitedTicks.length - 1], waitedTicks.length,
+                    made.gaveUp(), made.untracked(),
+                    (after.regionMakeNanos() - statsBefore.regionMakeNanos()) / 1e9,
+                    searchNanos.size() / Math.max(1.0, asked)));
         }
 
         private void answered(NavPathQuery query, NavPathfinder.Result result, long nanos, int waitedTicks) {
@@ -1076,6 +1151,31 @@ public final class NavBench {
     @Nullable
     private Vec3 target(StudioLivingEntity body, Band band) {
         return target(body.getX(), body.getZ(), band);
+    }
+
+    /** Feet height on open ground 4–12 blocks off a walker picked at random, on each axis; null when there is none. */
+    @Nullable
+    private BlockPos probeSpot() {
+        if (crowd.isEmpty()) {
+            return null;
+        }
+        Walker walker = crowd.get(random.nextInt(crowd.size()));
+        int x = (int) Math.floor(walker.body.getX()) + (4 + random.nextInt(9)) * (random.nextBoolean() ? 1 : -1);
+        int z = (int) Math.floor(walker.body.getZ()) + (4 + random.nextInt(9)) * (random.nextBoolean() ? 1 : -1);
+        int y = ground(x, z);
+        return y == Integer.MIN_VALUE ? null : new BlockPos(x, y, z);
+    }
+
+    /** {@code count} places for {@link NavBenchChanges}' sites by the crowd, 24 blocks apart at least. */
+    private List<BlockPos> siteSpots(int count) {
+        List<BlockPos> spots = new ArrayList<>();
+        for (int attempt = 0; attempt < count * 8 && spots.size() < count; attempt++) {
+            BlockPos at = probeSpot();
+            if (at != null && spots.stream().noneMatch(spot -> spot.closerThan(at, 24))) {
+                spots.add(at);
+            }
+        }
+        return spots;
     }
 
     /** {@link #target(StudioLivingEntity, Band)} from the column at ({@code bx}, {@code bz}). */
