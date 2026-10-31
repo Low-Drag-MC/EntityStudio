@@ -107,10 +107,18 @@ public final class NavPathfinder {
      * @param explored what the search went through, when the query asked ({@link NavPathQuery#recordExplored}); null
      *                 otherwise, and for a search that never started
      */
-    public record Result(Status status, NavPath path, boolean metUnknown, @Nullable NavSearchTrace explored) {
+    /**
+     * @param uses what the search went by on its way to this answer, {@code USED_*} bits — none: cell by cell through built
+     *             ground alone
+     */
+    public record Result(Status status, NavPath path, boolean metUnknown, @Nullable NavSearchTrace explored, int uses) {
+
+        public Result(Status status, NavPath path, boolean metUnknown, @Nullable NavSearchTrace explored) {
+            this(status, path, metUnknown, explored, 0);
+        }
 
         public Result(Status status, NavPath path, boolean metUnknown) {
-            this(status, path, metUnknown, null);
+            this(status, path, metUnknown, null, 0);
         }
 
         public static Result of(Status status, boolean metUnknown) {
@@ -119,9 +127,35 @@ public final class NavPathfinder {
 
         /** The same answer with another path — straightened — and what the search went through kept. */
         public Result withPath(NavPath path) {
-            return new Result(status, path, metUnknown, explored);
+            return new Result(status, path, metUnknown, explored, uses);
+        }
+
+        Result withUses(int uses) {
+            return new Result(status, path, metUnknown, explored, uses);
         }
     }
+
+    // ---- what a search went by (Result.uses): counted, so whether the region graph answers is measured, not guessed ----
+
+    /** The region graph showed the goal out of reach. */
+    public static final int USED_PROVEN_UNREACHABLE = 1;
+    /** The goal sealed off: gone for the nearest place the body can come instead. */
+    public static final int USED_NEAREST = 1 << 1;
+    /** Narrowed to a corridor through the sections' regions. */
+    public static final int USED_CORRIDOR = 1 << 2;
+    /** That corridor found under a coarser level's — the levels above the sections' regions. */
+    public static final int USED_COARSE = 1 << 3;
+    /** Along the corridor a leg at a time. */
+    public static final int USED_LEGS = 1 << 4;
+    /** On through ground not built yet. */
+    public static final int USED_UNBUILT = 1 << 5;
+    /** A corridor gone through short of the goal, and searched again without it. */
+    public static final int USED_AGAIN = 1 << 6;
+    /** How many {@code USED_*} bits there are. */
+    public static final int USES = 7;
+
+    /** What the search running has gone by so far — see {@link Result#uses}. */
+    private int uses;
 
     private static final float SQRT2 = (float) Math.sqrt(2.0);
     /** A one-block jump's air time beyond walking the same distance, and a little more, so stairs are preferred. */
@@ -318,11 +352,14 @@ public final class NavPathfinder {
 
     /** <b>Finds a path</b> — Unreal's {@code FindPath}: see {@link NavPathQuery}. Not straightened. */
     public Result find(NavSectionSource source, NavPathQuery query) {
-        return search(source, query, true);
+        uses = 0;
+        Result result = search(source, query, true);
+        return result.withUses(uses);
     }
 
     /** <b>Whether a path exists</b> — Unreal's {@code TestPath}: the same search, no path built. */
     public boolean testPath(NavSectionSource source, NavPathQuery query) {
+        uses = 0;
         return search(source, query, false).status() == Status.SUCCESS;
     }
 
@@ -339,7 +376,7 @@ public final class NavPathfinder {
      * {@code ARecastNavMesh::TestHierarchicalPath} does from its clusters: some way through the regions within
      * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
      * regular test — Unreal's fallback; ours also falls back with the region graph turned off, for a body it does not
-     * cover, with an end on no cell, and where the cells near enough the goal cannot all be listed (an accept radius
+     * cover or the sections' regions are not grouped for ({@link NavRegionBuilder#groupedFor}), with an end on no cell, and where the cells near enough the goal cannot all be listed (an accept radius
      * past {@link #PROVING_ACCEPT}, or ground not built within it). It goes by the coarsest level made over both ends —
      * for a body that walks wherever the default one does ({@link NavRegionHierarchy#walksAsReference}); any other goes
      * by the sections' own regions, as Unreal's clusters are its own agent type's. A coarse level that finds no way after
@@ -355,7 +392,8 @@ public final class NavPathfinder {
                 goalZ = query.goalZ();
                 int start = project(query.startX(), query.startY(), query.startZ());
                 int goal = project(goalX, goalY, goalZ);
-                if (start >= 0 && goal >= 0 && seeds(goal, query.acceptRadius())) {
+                if (NavRegionBuilder.groupedFor(agent, allowedAreas()) && start >= 0 && goal >= 0
+                        && seeds(goal, query.acceptRadius())) {
                     try {
                         // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons — for
                         // a body that walks wherever the default one does: Unreal's are its own agent type's (review
@@ -613,11 +651,12 @@ public final class NavPathfinder {
      * is looked for at the coarsest level its length is worth ({@link #topLevel}) first, and each level under it only
      * under the corridor the level above found: Castle Story's hierarchy (GDC 2018, doc 50 §4.15), refined level by level
      * as HPA* does, so that no level's search goes through more than a few of its cells across the way. False, the search
-     * left as it was, when there is none: a body the region graph does not cover, an end whose cells cannot all be
-     * listed, or no way within {@link #CORRIDOR_REGIONS} regions.
+     * left as it was, when there is none: a body the region graph does not cover, or whose legs or filter the sections'
+     * regions are not grouped for ({@link NavRegionBuilder#groupedFor}), an end whose cells cannot all be listed, or no
+     * way within {@link #CORRIDOR_REGIONS} regions.
      */
     private boolean corridor(int start, int goal, double accept) {
-        if (!useRegions || !NavRegionSearch.eligible(agent)) {
+        if (!useRegions || !NavRegionSearch.eligible(agent) || !NavRegionBuilder.groupedFor(agent, allowedAreas())) {
             return false;
         }
         // ⚠️ the look round the goal is not the search meeting ground nobody built (review G4c-1 L3)
@@ -695,6 +734,7 @@ public final class NavPathfinder {
             }
             legs(start, way);
             corridorOn = true;
+            uses |= USED_CORRIDOR | (corridorUnder ? USED_COARSE : 0);
             for (int slot = 0; slot < slotCount; slot++) {
                 corridorBits[slot] = regionsInCorridor(sectionOf[slot]);
                 wayOf[slot] = wayIn(sectionOf[slot]);
@@ -963,6 +1003,7 @@ public final class NavPathfinder {
         System.arraycopy(targetZ, 0, goalTargetZ, 0, targetCount);
         goalTargetCount = targetCount;
         legsOn = true;
+        uses |= USED_LEGS;
         droppedCount = 0;
         int farthest = wayPlace(current);
         for (int i = 0; i < heapSize; i++) {
@@ -1074,19 +1115,21 @@ public final class NavPathfinder {
      * <b>How near the body can come to a goal shown sealed off</b> — {@code regions} the question that showed it, at
      * {@code level}. If the body's side can be gone through whole, nothing the body may reach is off it: the nearest of
      * its cells within {@link #NEAREST_RADIUS} gives {@link #goalBound}, and is {@link #nearest} — gone for at once — where
-     * that side is as true of this body as the level makes it: the sections' own regions, or a coarse level's groups for
-     * a body that walks as the default one ({@link NavRegionHierarchy#walksAsReference}); a body short of it may find
-     * its coarse side's nearest cell up a step it cannot take, and the search for it, and then the whole search again,
-     * would cost twice what it saves (review G4c-1 M2). If the side cannot be gone through, no cell on the goal's side is
+     * that side is as true of this body as the level makes it: the sections' own regions for a body they are grouped for
+     * ({@link NavRegionBuilder#groupedFor}), a coarse level's groups for one that walks as the default one
+     * ({@link NavRegionHierarchy#walksAsReference}); a body short of it may find its side's nearest cell up a step it
+     * cannot take, and the search for it, and then the whole search again, would cost twice what it saves (review G4c-1
+     * M2). If the side cannot be gone through, no cell on the goal's side is
      * reachable, and the nearest off it within {@link #BOUND_RADIUS} — ground nobody knows counting as near as its column
      * is across — is only a bound.
      */
     private void bound(NavRegionGraphSearch<?> regions, int level) {
         boolean whole = regions.exhaustForward(REACH_REGIONS);
         // a coarse level's groups are joined as the default body walks by the default filter: a filter keeping it off
-        // some of that is a body short of it (review G4c-1 round 2, F2)
-        boolean aim = whole && (level == 1 || NavRegionHierarchy.walksAsReference(agent)
-                && filter == NavQueryFilter.defaults());
+        // some of that is a body short of it (review G4c-1 round 2, F2); the sections' regions, past half a block, as it
+        // jumps and drops
+        boolean aim = whole && (level == 1 ? NavRegionBuilder.groupedFor(agent, allowedAreas())
+                : NavRegionHierarchy.walksAsReference(agent) && filter == NavQueryFilter.defaults());
         double radius = whole ? NEAREST_RADIUS : BOUND_RADIUS;
         boundBest = radius;
         boundFound = false;
@@ -1242,12 +1285,7 @@ public final class NavPathfinder {
      */
     @Nullable
     private NavRegionGraphSearch<?> beginRegions(int start, int level) {
-        long allowed = 0L;
-        for (int area = 0; area < NavAreas.MAX; area++) {
-            if (areaCost[area] >= 0f) {
-                allowed |= 1L << area;
-            }
-        }
+        long allowed = allowedAreas();
         double startX = columnX(start) + 0.5;
         double startY = floorOf(start) / 16.0;
         double startZ = columnZ(start) + 0.5;
@@ -1279,6 +1317,17 @@ public final class NavPathfinder {
         return coarse;
     }
 
+    /** The areas this search's filter lets the body onto, a bit per number. */
+    private long allowedAreas() {
+        long allowed = 0L;
+        for (int area = 0; area < NavAreas.MAX; area++) {
+            if (areaCost[area] >= 0f) {
+                allowed |= 1L << area;
+            }
+        }
+        return allowed;
+    }
+
     /**
      * A search, in built ground first. A goal it does not reach there — the built ground gone through, or the budget
      * spent — with ground not built yet in or next to its section and met on the way, is searched for again going on
@@ -1306,6 +1355,7 @@ public final class NavPathfinder {
             towardNearest = false;
             Result there = searchNearest(source, query, build);
             if (there != null) {
+                uses |= USED_NEAREST;
                 return there;
             }
             nearestRefused = true;
@@ -1398,6 +1448,7 @@ public final class NavPathfinder {
         if (!corridorEmptied) {
             return result;
         }
+        uses |= USED_AGAIN;
         if (corridorUnder) {
             corridorEmptied = false;
             corridorFlat = true;
@@ -1459,6 +1510,7 @@ public final class NavPathfinder {
                 // the region graph shows it out of reach: all a search could find is a partial path, and none is asked
                 // for — answered without expanding a node (doc 50 §5.12)
                 provenUnreachable = true;
+                uses |= USED_PROVEN_UNREACHABLE;
                 return new Result(query.allowPartialPaths() ? Status.PARTIAL : Status.FAIL, null, metUnknown,
                         explored(query));
             }
@@ -1546,6 +1598,7 @@ public final class NavPathfinder {
                     provenUnreachable = provenUnreachable(start, goal, accept, true, true);
                     metUnknown = met;
                     asked = provenUnreachable;
+                    uses |= provenUnreachable ? USED_PROVEN_UNREACHABLE : 0;
                     if (bestDistance <= goalBound) {
                         nearest = null;
                         break;
@@ -1581,6 +1634,7 @@ public final class NavPathfinder {
                 // goal sealed off in built ground, which no way on through what is not built leads into. Only the goal's
                 // side: a body sealed in still has the second search's larger budget to find a closer place in with
                 provenUnreachable = provenUnreachable(start, goal, accept, true);
+                uses |= provenUnreachable ? USED_PROVEN_UNREACHABLE : 0;
             }
             if (!query.allowPartialPaths()) {
                 return new Result(Status.FAIL, null, metUnknown, explored(query));
@@ -2313,6 +2367,7 @@ public final class NavPathfinder {
             return;
         }
         optimistic = true;
+        uses |= USED_UNBUILT;
         // plain ground walked — and never under what the estimate takes a block to cost, which keeps it consistent
         unknownPerBlock = Math.max(estimatePerBlock, walkTicks * plain);
         int startSx = columnX(start) >> 4;

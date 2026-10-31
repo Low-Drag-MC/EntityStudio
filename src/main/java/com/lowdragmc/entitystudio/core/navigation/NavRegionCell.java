@@ -244,6 +244,37 @@ public final class NavRegionCell {
         return links.matches(serial, level, count);
     }
 
+    /** What it takes on the heap, headers and alignment counted; adds its groups and edges to {@code counts} [0] and [1]. */
+    long heapBytes(long[] counts) {
+        long bytes = 96 + NavSection.arrayBytes(children.length, 4) + NavSection.arrayBytes(up.length, 4)
+                + 7 * NavSection.arrayBytes(count, 4) + out.heapBytes() + in.heapBytes() + 16
+                + NavSection.arrayBytes(27, 4);
+        for (int[] map : up) {
+            bytes += map == null ? 0 : NavSection.arrayBytes(map.length, 4);
+        }
+        counts[0] += count;
+        counts[1] += out.edges() + in.edges();
+        int[] children = new int[count];
+        for (int[] map : up) {
+            if (map != null) {
+                for (int group : map) {
+                    children[group]++;
+                }
+            }
+        }
+        for (int n : children) {
+            counts[2] += n == 1 ? 1 : 0;
+        }
+        for (int d = 0; d < 27; d++) {
+            NavSideLinks side = sides.get(d);
+            if (side != null && side != NavSideLinks.NONE) {
+                bytes += 32 + side.out.heapBytes() + side.in.heapBytes();
+                counts[1] += side.out.edges() + side.in.edges();
+            }
+        }
+        return bytes;
+    }
+
     long memoryBytes() {
         long bytes = 96 + 8 * 4L + 4L * 7 * count + out.memoryBytes() + in.memoryBytes() + 16 + 4 * 27;
         for (int[] map : up) {

@@ -26,6 +26,12 @@ class NavRegionsTest {
     private static final long SLAB = NavTestWorld.BOTTOM_SLAB;
     private static final long CARPET = NavBlockInfo.of(NavBlockInfo.SOLID, 1, 0) | NavBlockInfo.COLLIDES;
     private static final long TOP_SLAB = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
+    /**
+     * A beam a block up from a floor, its underside a sixteenth short of the block's top: over ground a block below a
+     * ledge, room for the default body to jump the ledge (47 sixteenths, its height and the rise) — and not for the
+     * two blocks over the jump ground is grouped across a block's rise with, so the ledge stays two regions.
+     */
+    private static final long BEAM = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 15) | NavBlockInfo.COLLIDES;
 
     private static final NavAgent WALKER = NavAgent.HUMANOID;
     /** Grounded: no jumping, no ladders, no water, no opening doors. */
@@ -87,30 +93,54 @@ class NavRegionsTest {
     // ---- how cells are grouped ----
 
     @Test
-    void flatGroundIsARegionASection() {
+    void flatGroundIsARegionAQuarter() {
         NavTestWorld world = new NavTestWorld().ground();
         NavRegions flat = regions(world, 0, 0, 0);
-        assertEquals(1, flat.count());
+        assertEquals(4, flat.count(), "a region is a quarter of its section at most");
         for (int cell = 0; cell < 256; cell++) {
-            assertEquals(0, flat.region(cell), "every cell in it");
+            int x = cell & 15;
+            int z = cell >> 4;
+            assertEquals((z >= 8 ? 2 : 0) + (x >= 8 ? 1 : 0), flat.region(cell), "every cell in its quarter's");
         }
-        assertEquals(1, regions(world, 1, 0, 1).count());
+        assertEquals(4, regions(world, 1, 0, 1).count());
         assertEquals(NavRegions.EMPTY, regions(world, 0, 1, 0), "a section of air has none");
     }
 
     @Test
-    void stairsSlabsAndCarpetsAreTheGroundTheyRiseFrom() {
+    void aBlocksRiseWithRoomIsOneRegionAndABlockAndAHalfIsTwo() {
+        // a raised floor north of z = 4, a block up, two blocks of room over the jump onto it: one region, the default
+        // body jumping up and dropping down (doc 50 §5.16)
+        NavTestWorld world = new NavTestWorld().ground().fill(-8, 1, -8, 40, 1, 3, STONE);
+        assertEquals(regionAt(world, 3, 1, 6), regionAt(world, 3, 2, 2), "a block up, jumped");
+        // a beam over the low side: a sixteenth short of two blocks over the jump, and two regions
+        world.fill(-8, 3, 4, 40, 3, 40, BEAM);
+        assertNotEquals(regionAt(world, 3, 1, 6), regionAt(world, 3, 2, 2), "no room for the jump grouped across");
+        // half a block more of rise and no beam: past the default body's jump
+        world.fill(-8, 3, 4, 40, 3, 40, 0L).fill(-8, 2, -8, 40, 2, 3, SLAB);
+        assertNotEquals(regionAt(world, 3, 1, 6), regionAt(world, 3, 2, 2), "a block and a half up");
+        assertFalse(NavRegionBuilder.groupedFor(PLAIN, -1L), "a body that cannot jump is not one they are grouped for");
+        assertTrue(NavRegionBuilder.groupedFor(WALKER, -1L));
+        assertFalse(NavRegionBuilder.groupedFor(WALKER, ~(1L << NavAreas.JUMP.index())), "nor a filter keeping it from"
+                + " jumping");
+    }
+
+    @Test
+    void stairsAndCarpetsAreTheGroundTheyRiseFrom() {
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
         NavTestWorld world = new NavTestWorld().ground();
         world.profiles = stairs(interner);
-        // a raised floor north of z = 4, a stair up to it walked from the south, a slab and a carpet beside the stair
-        world.fill(-8, 1, -8, 40, 1, 3, STONE).set(3, 1, 4, stair(interner, NavEntryProfiles.NORTH))
-                .set(6, 1, 4, SLAB).set(9, 1, 6, CARPET);
-        assertEquals(1, regions(world, 0, 0, 0).count(), "the stair's front, the slab and the carpet are walked onto");
-        // without the stair and the slab the raised floor is a block up: a region of its own
-        world.set(3, 1, 4, 0L).set(6, 1, 4, 0L);
-        NavRegions split = regions(world, 0, 0, 0);
-        assertEquals(2, split.count());
+        // a raised floor north of z = 4 a block up, a stair up to it walked from the south, a carpet on the low ground —
+        // all under ceilings a sixteenth short of two blocks over each floor: below the top band of headroom, where a
+        // block's rise is joined by nothing but a stair's front
+        long ceiling = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
+        world.fill(-8, 1, -8, 40, 1, 3, STONE).fill(-8, 2, 4, 40, 2, 40, ceiling).fill(-8, 3, -8, 40, 3, 4, ceiling)
+                .set(3, 2, 4, 0L).set(3, 1, 4, stair(interner, NavEntryProfiles.NORTH)).set(9, 1, 6, CARPET);
+        int ground = regionAt(world, 3, 1, 6);
+        assertEquals(ground, regionAt(world, 3, 2, 4), "the stair's front walked onto");
+        assertEquals(ground, regionAt(world, 3, 2, 2), "and from its top the raised floor");
+        assertEquals(regionAt(world, 9, 1, 7), regionAt(world, 9, 1, 6), "and the carpet");
+        // without the stair the raised floor is a block up: a region of its own
+        world.set(3, 1, 4, 0L);
         assertNotEquals(regionAt(world, 3, 1, 6), regionAt(world, 3, 2, 2));
     }
 
@@ -125,22 +155,26 @@ class NavRegionsTest {
         world.set(1, 2, 12, TOP_SLAB);   // a slab overhead: a block and a half of room under it
         world.set(4, 3, 12, NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
         NavRegions regions = regions(world, 0, 0, 0);
+        // each against the ground beside it in its quarter, a region's most
         int ground = regionAt(world, 0, 1, 0);
         assertNotEquals(ground, regionAt(world, 3, 0, 3), "the pond's surface");
         assertEquals(regionAt(world, 2, 0, 2), regionAt(world, 4, 0, 4), "one pond, one region");
-        assertNotEquals(ground, regionAt(world, 8, 1, 7), "the doorway");
+        assertNotEquals(regionAt(world, 9, 1, 7), regionAt(world, 8, 1, 7), "the doorway");
         assertNotEquals(regionAt(world, 12, 1, 12), regionAt(world, 12, 2, 12), "every rung its own");
-        assertNotEquals(ground, regionAt(world, 14, 1, 2), "the lava");
-        assertNotEquals(ground, regionAt(world, 1, 1, 12), "under the slab, a block and a half of room");
-        assertNotEquals(ground, regionAt(world, 4, 1, 12), "under the cobweb");
-        assertEquals(ground, regionAt(world, 0, 1, 15), "and the rest one region, round all of it");
+        assertNotEquals(regionAt(world, 13, 1, 2), regionAt(world, 14, 1, 2), "the lava");
+        assertNotEquals(regionAt(world, 0, 1, 12), regionAt(world, 1, 1, 12), "under the slab, a block and a half of"
+                + " room");
+        assertNotEquals(regionAt(world, 5, 1, 12), regionAt(world, 4, 1, 12), "under the cobweb");
+        assertEquals(ground, regionAt(world, 7, 1, 7), "and the rest of its quarter one region, round the pond");
         assertTrue(regions.count() >= 8);
     }
 
     @Test
     void aLedgeIsTwoRegionsUpOneWayDownTheOther() {
-        // the ledge's top is at 2, from x = 5 on
-        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE);
+        // the ledge's top is at 2, from x = 5 on; beams over the low side, so it is two regions and their edges say who
+        // crosses it
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE)
+                .fill(-8, 3, -8, 4, 3, 40, BEAM);
         NavSection section = world.section(0, 0, 0);
         NavRegions regions = section.regions();
         int low = regionAt(world, 0, 1, 0);
@@ -162,8 +196,10 @@ class NavRegionsTest {
         // two low quadrants, x, z ≤ 5 and x, z ≥ 6, meeting corner to corner at (5, 5) and (6, 6); the other two a block
         // higher. The search takes a diagonal only between two sides it walks level into: a body that steps a block
         // crosses the corner, one that steps half a block does not — the region graph says as much (doc 50 §5.12 G4c-2:
-        // it took the corner for any body's, and a way through the regions of terraced ground ended at one)
-        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 40, 1, 5, STONE).fill(-8, 1, 6, 5, 1, 40, STONE);
+        // it took the corner for any body's, and a way through the regions of terraced ground ended at one). Beams over
+        // the low quadrants keep them regions apart from the high ones
+        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 40, 1, 5, STONE).fill(-8, 1, 6, 5, 1, 40, STONE)
+                .fill(-8, 3, -8, 5, 3, 5, BEAM).fill(6, 3, 6, 40, 3, 40, BEAM);
         NavRegions regions = world.section(0, 0, 0).regions();
         int north = regionAt(world, 5, 1, 5);
         int south = regionAt(world, 6, 1, 6);
@@ -387,9 +423,10 @@ class NavRegionsTest {
 
     @Test
     void edgesToAChangedNeighbourAreWorkedOutAgain() {
-        // a wall three high along x = 16, the first column of the next section east, across all the ground
+        // a wall three high along x = 16, the first column of the next section east, across all the ground; from the
+        // west section's quarter next to it
         NavTestWorld world = new NavTestWorld().ground().fill(16, 1, -8, 16, 3, 40, STONE);
-        NavPathQuery across = query(WALKER, 0.5, 1.0, 0.5, 20.5, 1.0, 0.5);
+        NavPathQuery across = query(WALKER, 12.5, 1.0, 0.5, 20.5, 1.0, 0.5);
         assertProven(world, across, "walled off");
         NavSection west = world.section(0, 0, 0);
         int east = NavRegions.direction(1, 0, 0);
@@ -410,7 +447,7 @@ class NavRegionsTest {
                 "worked out again against the new one, and kept in place of the old");
         // ⚠️ the way through: the west ground into the gap, as only edges worked out again would know — the search that
         // met the backward side would also have passed with the old ones, the east section's own being new
-        int ground = regionAt(world, 0, 1, 0);
+        int ground = regionAt(world, 12, 1, 0);
         int gap = regionAt(world, 16, 1, 0);
         boolean into = false;
         for (int e = after.out.start(ground); e < after.out.end(ground); e++) {

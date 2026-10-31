@@ -29,6 +29,9 @@ public class EntityStudio {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+                    // the navigation bench's body, built in code — see NavBenchWalker
+                    com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchWalker.register();
+                    com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchHooks.register();
                     // the events a script can hear, before a graph naming one is read — see ESEvents
                     com.lowdragmc.entitystudio.runtime.event.ESEvents.init();
                     // and what their script members are called on — see MemberTargets

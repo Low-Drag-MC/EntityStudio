@@ -66,7 +66,8 @@ public final class NavDebugCommands {
                             context.getSource().sendSuccess(() -> Component.literal(
                                     "every tracked section of this level will be built again"), false);
                             return 1;
-                        }));
+                        }))
+                .then(com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands.create());
     }
 
     private static int show(CommandSourceStack source, int radius, int regions)
@@ -190,6 +191,12 @@ public final class NavDebugCommands {
                     + stats.queryNodes() + " nodes expanded in all), " + stats.pendingQueries() + " waiting; one"
                     + " query p50 " + stats.queryP50Nanos() / 1000 + " µs, p99 " + stats.queryP99Nanos() / 1000
                     + " µs"), false);
+            long[] uses = stats.queryUses();
+            source.sendSuccess(() -> Component.literal("answered by: " + stats.queriesPlain()
+                    + " cell by cell alone; region graph " + uses[0] + " showed out of reach, " + uses[1]
+                    + " went for the nearest, " + uses[2] + " held to a corridor (" + uses[3] + " under coarser levels, "
+                    + uses[4] + " a leg at a time, " + uses[6] + " searched again without it); " + uses[5]
+                    + " went on through ground not built yet"), false);
         }
         return 1;
     }

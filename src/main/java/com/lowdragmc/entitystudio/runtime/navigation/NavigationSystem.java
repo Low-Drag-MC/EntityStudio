@@ -183,6 +183,9 @@ public final class NavigationSystem {
     private long timingCount;
     private long lastTickNanos;
     private long lastCopies;
+    /** Running totals since the level loaded: navigation's own server-thread time, and the builds' time on workers. */
+    private long tickNanosTotal;
+    private long buildNanosTotal;
 
     /** A tracked section: wanted, or kept since it was. */
     private static final class Entry {
@@ -770,6 +773,67 @@ public final class NavigationSystem {
         schedule(table, deadline);
         remakeHierarchy(deadline);
         lastTickNanos = System.nanoTime() - start - callbackNanos;
+        tickNanosTotal += lastTickNanos;
+    }
+
+    /**
+     * <b>What this level's navigation takes on the heap, by part</b> (doc 50 §5.16): {@code cells} the sections and their
+     * cells; {@code regions} the regions' own arrays; {@code regionLinks} the edges between a section's own regions;
+     * {@code sideLinks} the edges kept between sections; {@code coarse} the coarser levels' cells, by level. Counts:
+     * sections with cells, regions, edges inside sections, side tables kept, edges in them, coarse groups and edges, and
+     * coarse groups made of one group a level down. Walks every section — for a report, not a tick. Server thread.
+     */
+    public record HeapAccount(long cells, long regions, long regionLinks, long sideLinks, long[] coarse,
+                              long sectionsWithCells, long regionCount, long innerEdges, long sideTables, long sideEdges,
+                              long coarseGroups, long coarseEdges, long coarseSingles) {
+
+        public long total() {
+            long sum = cells + regions + regionLinks + sideLinks;
+            for (long level : coarse) {
+                sum += level;
+            }
+            return sum;
+        }
+    }
+
+    /** {@link com.lowdragmc.entitystudio.core.navigation.NavRegionBuilder#splitReasons} over every section. Server thread. */
+    public long[] regionSplitReasons() {
+        long[] counts = new long[17];
+        for (NavSection section : published.values()) {
+            if (!section.isEmpty()) {
+                com.lowdragmc.entitystudio.core.navigation.NavRegionBuilder.splitReasons(section, counts);
+            }
+        }
+        return counts;
+    }
+
+    public HeapAccount heapAccount() {
+        long[] bytes = new long[4];
+        long[] counts = new long[4];
+        long withCells = 0;
+        for (NavSection section : published.values()) {
+            section.addHeap(bytes, counts);
+            withCells += section.isEmpty() ? 0 : 1;
+        }
+        long[] coarseCounts = new long[3];
+        long[] coarse = hierarchy.heapBytes(coarseCounts);
+        return new HeapAccount(bytes[0], bytes[1], bytes[2], bytes[3], coarse, withCells, counts[0], counts[1],
+                counts[2], counts[3], coarseCounts[0], coarseCounts[1], coarseCounts[2]);
+    }
+
+    /** Navigation's own server-thread time since the level loaded, nanoseconds — without the listeners it called. */
+    public long tickNanosTotal() {
+        return tickNanosTotal;
+    }
+
+    /** The published builds' time on workers since the level loaded, nanoseconds. */
+    public long buildNanosTotal() {
+        return buildNanosTotal;
+    }
+
+    /** How many sections wait to be built or are building now — what is still owed round the invokers. Server thread. */
+    public int buildsOwed() {
+        return dirtyCount + inFlight;
     }
 
     // ---- paths scripts hold (doc 50 §5.11) ----
@@ -867,9 +931,26 @@ public final class NavigationSystem {
     private final ArrayDeque<PathQuery> inlineQueries = new ArrayDeque<>();
     private long queriesAnswered;
     private long queryNodes;
+    /** How many answered queries went by each of the pathfinder's {@code USED_*} ways — and how many by none. */
+    private final long[] queryUses = new long[NavPathfinder.USES];
+    private long queriesPlain;
     private final long[] queryTimings = new long[TIMINGS];
     private long queryTimingCount;
     private long callbackNanos;
+    @Nullable
+    private QueryRecorder recorder;
+
+    /** Told of every query answered here, on the server thread, as it is given to its asker. */
+    public interface QueryRecorder {
+
+        /** @param waitedTicks server ticks from being asked to being answered */
+        void answered(NavPathQuery query, NavPathfinder.Result result, long nanos, int waitedTicks);
+    }
+
+    /** What is told of every query answered from now on — the navigation bench (doc 50 §5.16); null for nothing. */
+    public void setQueryRecorder(@Nullable QueryRecorder recorder) {
+        this.recorder = recorder;
+    }
 
     /**
      * <b>Finds a path now, on the calling thread</b> — Unreal's {@code FindPathSync}, straightened. Any thread:
@@ -1038,6 +1119,16 @@ public final class NavigationSystem {
             if (result.path() != null) {
                 queryNodes += result.path().explored();
             }
+            int uses = result.uses();
+            if (uses == 0) {
+                queriesPlain++;
+            }
+            for (int bit = 0; bit < NavPathfinder.USES; bit++) {
+                queryUses[bit] += uses >>> bit & 1;
+            }
+            if (recorder != null) {
+                recorder.answered(query.query, result, query.nanos, now - query.askedTick);
+            }
             deliver(query, result);
         }
     }
@@ -1151,6 +1242,7 @@ public final class NavigationSystem {
             publish(entry.key, built.section());
             builds++;
             buildTimings[(int) (timingCount++ % TIMINGS)] = built.nanos();
+            buildNanosTotal += built.nanos();
             if (built.version() != entry.version) {
                 // changed while it was building: what came back is still newer than what was there
                 markDirty(entry);
@@ -1393,14 +1485,17 @@ public final class NavigationSystem {
      * {@code regionCellBytes} what they hold, {@code regionCellsMade} / {@code regionMakeNanos} how many it has made
      * since the level loaded and in how long, on workers, {@code regionCellsWaiting} how many wait to be made again,
      * {@code regionRemaking} whether a worker is making some now, and {@code regionSlots} how many places the hierarchy
-     * keeps a cell or a last change for (doc 50 §5.12).
+     * keeps a cell or a last change for (doc 50 §5.12). {@code queriesPlain} is how many queries were answered cell by
+     * cell through built ground alone, {@code queryUses} how many went by each of the pathfinder's {@code USED_*} ways,
+     * by bit (doc 50 §5.16).
      */
     public record Stats(int invokers, int tracked, int published, int withCells, int cells, int dirty, int inFlight,
                         long builds, long empties, long discarded, long failed, long changesSeen, long buildP50Nanos,
                         long buildP99Nanos, long memoryBytes, long lastTickNanos, long lastCopies,
                         long queries, int pendingQueries, long queryP50Nanos, long queryP99Nanos, long queryNodes,
                         long regionCells, long regionCellBytes, long regionCellsMade, long regionMakeNanos,
-                        long regionCellsWaiting, boolean regionRemaking, long regionSlots) {
+                        long regionCellsWaiting, boolean regionRemaking, long regionSlots, long queriesPlain,
+                        long[] queryUses) {
     }
 
     public Stats stats() {
@@ -1420,7 +1515,7 @@ public final class NavigationSystem {
         return new Stats(invokers.size(), entries.size(), published.size(), withCells, cells, dirtyCount, inFlight,
                 builds, empties, discarded, failed, changesSeen, build[0], build[1], memory, lastTickNanos, lastCopies,
                 queriesAnswered, queries.size(), query[0], query[1], queryNodes, regions[0], regions[1], regions[2],
-                regions[3], regions[4], remaking.get(), regions[5]);
+                regions[3], regions[4], remaking.get(), regions[5], queriesPlain, queryUses.clone());
     }
 
     /**

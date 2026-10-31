@@ -225,24 +225,26 @@ public final class NavigationRegionGameTest {
     }
 
     /**
-     * ⭐ <b>An island of rough ground in a deep lake, answered at once by a coarser level</b> (doc 50 §5.12) — a block-high
-     * bump on every other two by two of the island and of the shore round the lake, hundreds of regions each side, past
-     * the first level's budget both ways (⚠️ a flat shore, closed in by the drop off the field's edge, is a few dozen
-     * regions: the first level shows it alone — review H2), but a few groups a cell at level 2 and up, the default body
-     * jumping the bumps. On the floor of the world, as GameTests stand: the cells under it are outside the world. A body
+     * ⭐ <b>An island of patched ground in a deep lake, answered at once by a coarser level</b> (doc 50 §5.12) — a rail on
+     * every other two by two of the island and of the shore round the lake, ground of another area, hundreds of regions
+     * each side, past the first level's budget both ways (⚠️ a flat shore, closed in by the drop off the field's edge, is
+     * a few dozen regions: the first level shows it alone — review H2; and so is one of block-high bumps, grouped for the
+     * default body jumping them — doc 50 §5.16), but a few groups a cell at level 2 and up, the default body walking both
+     * areas. On the floor of the world, as GameTests stand: the cells under it are outside the world. A body
      * that cannot swim is shown it cannot get there without a node expanded; a bridge built across is seen once the
      * hierarchy is made again over it, and taken away, the same.
      */
     @GameTest(template = "nav_maze", batch = COARSE_BATCH, timeoutTicks = 1600)
     @PrefixGameTestTemplate(false)
-    public static void anIslandOfRoughGroundIsAnsweredAtOnceByACoarseLevel(GameTestHelper helper) {
+    public static void anIslandOfPatchedGroundIsAnsweredAtOnceByACoarseLevel(GameTestHelper helper) {
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
         BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState rail = Blocks.RAIL.defaultBlockState();
         BlockState water = Blocks.WATER.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
         Vec3 shore = at(helper, 20.5, BASE + 1, 63.5);
         Vec3 island = at(helper, 61.5, BASE + 1, 62.5);
-        // ⚠️ cell by cell, round the shore to the water's edge and over the island's bumps takes more than the default
+        // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the default
         // 4096 nodes, with the region graph or without: given them, the levels must let the search look
         NavQueryFilter more = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
         helper.startSequence()
@@ -255,7 +257,7 @@ public final class NavigationRegionGameTest {
                                 place(helper, x, y, z, lake && y >= BASE - 2 ? water : stone);
                             }
                             for (int y = BASE + 1; y < 16; y++) {
-                                place(helper, x, y, z, !lake && (x / 2 + z / 2) % 2 == 0 && y == BASE + 1 ? stone : air);
+                                place(helper, x, y, z, !lake && (x / 2 + z / 2) % 2 == 0 && y == BASE + 1 ? rail : air);
                             }
                         }
                     }
@@ -287,7 +289,7 @@ public final class NavigationRegionGameTest {
                             regionGraph().set(true);
                         }
                     }
-                    EntityStudio.LOGGER.info("[es] nav regions: an island of rough ground, a body that cannot swim — {} µs"
+                    EntityStudio.LOGGER.info("[es] nav regions: an island of patched ground, a body that cannot swim — {} µs"
                             + " with the region graph, {} µs cell by cell", nanos[0] / 1000, nanos[1] / 1000);
                     // taking a partial path, as a move does: the shore nearest the island, gone for once the island is
                     // shown sealed off — no farther than the search alone gets (doc 50 §5.12 G4c)

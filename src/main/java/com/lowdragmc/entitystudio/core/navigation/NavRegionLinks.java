@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 
 import java.util.Arrays;
@@ -38,26 +39,34 @@ public final class NavRegionLinks {
     public static final long NARROW = 1L << 40;
     /** How many labels one edge keeps that do not cover each other; past it they are merged into one. */
     static final int MAX_LABELS = 4;
+    /**
+     * How many regions or groups the other end of an edge can be numbered among: a section's regions always fit, and a
+     * coarse cell with more groups is not made ({@link NavRegionHierarchy}).
+     */
+    static final int MAX_UNITS = 1 << 20;
+    /** How many labels one table holds; past it the last says only what all of those merged into it say. */
+    private static final int MAX_TABLE = 1 << 16;
+    private static final int LABEL_SHIFT = 20;
+    private static final int PORTAL_SHIFT = 36;
 
-    static final NavRegionLinks NONE = new NavRegionLinks(new int[1], new int[0], new long[0], new long[0],
-            new long[0], new int[0]);
+    static final NavRegionLinks NONE = new NavRegionLinks(new int[1], new long[0], new long[0]);
 
     private final int[] start;
-    /** ⚠️ Not chars: a section's regions fit, but a coarse cell's groups can run past 65536 (doc 50 §5.12). */
-    private final int[] other;
-    private final long[] need;
-    private final long[] all;
-    private final long[] any;
-    /** Per edge: where its steps leave from, on the average ({@link #portal}). */
-    private final int[] portal;
+    /**
+     * Per edge, one long (doc 50 §5.16, at a quarter of what four arrays took): the region at the other end, below
+     * {@link #MAX_UNITS}; where its label is in {@link #labels}; and its {@link #portal}, 28 bits.
+     */
+    private final long[] edges;
+    /**
+     * The labels of the edges, each once — need, all, any: an edge's three numbers repeat across a section (a walk up
+     * a block onto grass, under so much room), and its place in here is what it keeps.
+     */
+    private final long[] labels;
 
-    private NavRegionLinks(int[] start, int[] other, long[] need, long[] all, long[] any, int[] portal) {
+    private NavRegionLinks(int[] start, long[] edges, long[] labels) {
         this.start = start;
-        this.other = other;
-        this.need = need;
-        this.all = all;
-        this.any = any;
-        this.portal = portal;
+        this.edges = edges;
+        this.labels = labels;
     }
 
     /** The first edge of region {@code region}. */
@@ -72,19 +81,23 @@ public final class NavRegionLinks {
 
     /** The region at the other end of edge {@code e}. */
     public int other(int e) {
-        return other[e];
+        return (int) edges[e] & MAX_UNITS - 1;
+    }
+
+    private int label(int e) {
+        return 3 * ((int) (edges[e] >>> LABEL_SHIFT) & MAX_TABLE - 1);
     }
 
     public long need(int e) {
-        return need[e];
+        return labels[label(e)];
     }
 
     public long all(int e) {
-        return all[e];
+        return labels[label(e) + 1];
     }
 
     public long any(int e) {
-        return any[e];
+        return labels[label(e) + 2];
     }
 
     /**
@@ -94,7 +107,7 @@ public final class NavRegionLinks {
      * the regions is measured through, as Detour's is through the middle of a polygon's portal edge (doc 50 §5.12 G4c).
      */
     public int portal(int e) {
-        return portal[e];
+        return (int) (edges[e] >>> PORTAL_SHIFT);
     }
 
     /** The column across of a {@link #portal}, from its unit's west edge: up to 255, a coarsest cell's width. */
@@ -130,7 +143,29 @@ public final class NavRegionLinks {
     }
 
     long memoryBytes() {
-        return 16 + 4L * start.length + 4L * other.length + 28L * other.length;
+        return heapBytes();
+    }
+
+    /**
+     * What it takes on the heap: its object and its three arrays, headers and alignment counted — none for
+     * {@link #NONE}.
+     */
+    long heapBytes() {
+        if (this == NONE) {
+            return 0;
+        }
+        return 24 + NavSection.arrayBytes(start.length, 4) + NavSection.arrayBytes(edges.length, 8)
+                + NavSection.arrayBytes(labels.length, 8);
+    }
+
+    /** How many edges it holds. */
+    int edges() {
+        return edges.length;
+    }
+
+    /** How many labels its table holds. */
+    int labels() {
+        return labels.length / 3;
     }
 
     // ---- labels ----
@@ -311,27 +346,68 @@ public final class NavRegionLinks {
                 start[r + 1] += start[r];
             }
             int[] fill = Arrays.copyOf(start, regions);
-            int[] other = new int[total];
-            long[] need = new long[total];
-            long[] all = new long[total];
-            long[] any = new long[total];
-            int[] portals = new int[total];
+            long[] edges = new long[total];
+            tableCount = 0;
+            // at most half full with a label an edge: never grown on the way, and never one a coarse cell's build
+            // left as big cleared for a section's
+            int wanted = Math.max(128, Integer.highestOneBit(2 * Math.min(total, MAX_TABLE) - 1) << 1);
+            if (slots.length != wanted) {
+                slots = new int[wanted];
+            } else {
+                Arrays.fill(slots, 0);
+            }
             for (int p = 0; p < pairCount; p++) {
                 int region = byFrom ? pairFrom[p] : pairTo[p];
+                int other = byFrom ? pairTo[p] : pairFrom[p];
+                if (other >= MAX_UNITS) {
+                    throw new IllegalStateException("an edge to unit " + other + " of more than can be numbered");
+                }
                 int base = p * MAX_LABELS;
                 int n = steps[p];
-                int at = portal(Math.round((float) sumX[p] / n), Math.round((float) sumZ[p] / n),
+                long at = portal(Math.round((float) sumX[p] / n), Math.round((float) sumZ[p] / n),
                         Math.round((float) sumFloor[p] / n));
                 for (int i = 0; i < labelCount[p]; i++) {
-                    int e = fill[region]++;
-                    other[e] = byFrom ? pairTo[p] : pairFrom[p];
-                    need[e] = needs[base + i];
-                    all[e] = alls[base + i];
-                    any[e] = anys[base + i];
-                    portals[e] = at;
+                    long label = intern(needs[base + i], alls[base + i], anys[base + i]);
+                    edges[fill[region]++] = other | label << LABEL_SHIFT | at << PORTAL_SHIFT;
                 }
             }
-            return new NavRegionLinks(start, other, need, all, any, portals);
+            return new NavRegionLinks(start, edges, Arrays.copyOf(table, 3 * tableCount));
+        }
+
+        /** The labels of the links being built, each once, by where they are in it. */
+        private long[] table = new long[3 * 64];
+        private int tableCount;
+        /** Open-addressed over a label's three numbers: its place in the table and one, or 0 for none. */
+        private int[] slots = new int[128];
+
+        /** Where label ({@code need}, {@code all}, {@code any}) is in the table, put there if it was not. */
+        private int intern(long need, long all, long any) {
+            int mask = slots.length - 1;
+            int h = (int) HashCommon.mix(need * 31 + all * 961 + any) & mask;
+            for (int at; (at = slots[h]) != 0; h = h + 1 & mask) {
+                int i = 3 * (at - 1);
+                if (table[i] == need && table[i + 1] == all && table[i + 2] == any) {
+                    return at - 1;
+                }
+            }
+            if (tableCount == MAX_TABLE) {
+                // ⚠️ no room: the last one comes to say only what it and this both say — less than either, which
+                // shows more within reach, never less
+                int last = 3 * (MAX_TABLE - 1);
+                table[last] = loosest(table[last], need);
+                table[last + 1] &= all;
+                table[last + 2] = table[last + 2] == 0L || any == 0L ? 0L : table[last + 2] | any;
+                return MAX_TABLE - 1;
+            }
+            int label = tableCount++;
+            if (3 * tableCount > table.length) {
+                table = Arrays.copyOf(table, table.length * 2);
+            }
+            table[3 * label] = need;
+            table[3 * label + 1] = all;
+            table[3 * label + 2] = any;
+            slots[h] = label + 1;
+            return label;
         }
 
         /** The numbers both labels let through: the smaller need of each, the larger room. */

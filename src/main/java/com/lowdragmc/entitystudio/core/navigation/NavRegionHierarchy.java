@@ -26,9 +26,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <h2>Joined by the default body's own legs</h2>
  *
- * <p>The first level joins only what every body walks between alike (half a block, a stair's front). Doing the same here
- * would keep every one-block terrace of natural ground apart at every level, and the levels would hardly shrink anything.
- * So children's groups are joined here when, both ways, some edge between them lets {@link NavAgent#HUMANOID} through with
+ * <p>The first level joins cells next to each other of one area and one band of headroom ({@link NavRegionBuilder}).
+ * Here children's groups are joined further — across areas, sections' edges, drops and climbs out of a hollow taken by
+ * edges rather than by side-by-side cells — when, both ways, some edge between them lets {@link NavAgent#HUMANOID} through with
  * the default filter on its legs alone — walked, jumped or dropped; never swum, waded, climbed or through a door, which
  * keep apart what a body without the capability does not cross. That only makes more seem reachable — never less — so a
  * goal a coarse level shows out of reach is out of reach for every body; for one that cannot jump or drop as far, a coarse
@@ -156,6 +156,24 @@ public final class NavRegionHierarchy {
             }
         }
         return true;
+    }
+
+    /**
+     * What the coarser levels take on the heap, by level 2 to {@link #TOP} (index = level), and how many groups and edges
+     * they hold in all ({@code counts} [0] and [1]), and groups made of one group a level down ([2]) — the navigation
+     * bench's account (doc 50 §5.16).
+     */
+    public long[] heapBytes(long[] counts) {
+        long[] bytes = new long[TOP + 1];
+        for (int level = 2; level <= TOP; level++) {
+            for (Slot slot : levels[level].values()) {
+                NavRegionCell cell = slot.cell;
+                if (cell != null) {
+                    bytes[level] += cell.heapBytes(counts);
+                }
+            }
+        }
+        return bytes;
     }
 
     /**
@@ -422,6 +440,7 @@ public final class NavRegionHierarchy {
                     && NavRegionLinks.passes(links.need(e), links.all(e), 0L, NavAgent.HUMANOID, allowed);
         }
 
+        @Nullable
         NavRegionCell make(int level, int x, int y, int z, long stamp, Object[] children, int unknownChildren) {
             long allowed = reference();
             int total = 0;
@@ -487,6 +506,10 @@ public final class NavRegionHierarchy {
                     group[root] = count++;
                 }
                 group[n] = group[root];
+            }
+            if (count > NavRegionLinks.MAX_UNITS) {
+                // ⚠️ more groups than an edge numbers: not made, and searched for by the finer levels, as one waiting
+                return null;
             }
             int[][] up = new int[8][];
             for (int i = 0; i < 8; i++) {

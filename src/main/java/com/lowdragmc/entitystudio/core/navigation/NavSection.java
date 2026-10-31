@@ -175,6 +175,22 @@ public final class NavSection {
         return bytes + regions.memoryBytes();
     }
 
+    /**
+     * Adds what it takes on the heap — [0] itself and its cells, [1]–[3] its regions ({@link NavRegions#addHeap}) — to
+     * {@code bytes}, and its regions' counts to {@code counts}.
+     */
+    public void addHeap(long[] bytes, long[] counts) {
+        bytes[0] += 56 + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
+                + (hazards == null ? 0 : arrayBytes(hazards.length, 4))
+                + (openings == null ? 0 : arrayBytes(openings.length, 1));
+        regions.addHeap(bytes, counts);
+    }
+
+    /** An array of {@code length} elements of {@code size} bytes on the heap: its header, aligned to eight. */
+    static long arrayBytes(int length, int size) {
+        return (16L + (long) length * size + 7) & ~7L;
+    }
+
     /** Minecraft's {@code SectionPos.asLong}. */
     public static long key(int x, int y, int z) {
         return ((long) x & 0x3FFFFFL) << 42 | ((long) y & 0xFFFFFL) | ((long) z & 0x3FFFFFL) << 20;

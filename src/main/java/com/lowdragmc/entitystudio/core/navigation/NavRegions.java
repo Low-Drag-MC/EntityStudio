@@ -114,6 +114,31 @@ public final class NavRegions {
         return sides == null ? null : sides.get(direction);
     }
 
+    /**
+     * Adds what it takes on the heap to {@code bytes} — [1] itself and its per-cell and per-region arrays, [2] the edges
+     * between its own regions, [3] the edges kept to the sections round it — and to {@code counts} — [0] regions, [1]
+     * edges between its own, [2] side tables kept, [3] edges in them (doc 50 §5.16).
+     */
+    void addHeap(long[] bytes, long[] counts) {
+        if (count == 0) {
+            return;
+        }
+        bytes[1] += 48 + NavSection.arrayBytes(regionOf.length, 2) + NavSection.arrayBytes(bounds.length, 4)
+                + NavSection.arrayBytes(first.length, 2) + NavSection.arrayBytes(reach.length, 4);
+        bytes[2] += out.heapBytes() + in.heapBytes();
+        bytes[3] += 16 + NavSection.arrayBytes(27, 4);
+        counts[0] += count;
+        counts[1] += out.edges() + in.edges();
+        for (int d = 0; d < 27; d++) {
+            NavSideLinks side = sides.get(d);
+            if (side != null && side != NavSideLinks.NONE) {
+                bytes[3] += 32 + side.out.heapBytes() + side.in.heapBytes();
+                counts[2]++;
+                counts[3] += side.out.edges() + side.in.edges();
+            }
+        }
+    }
+
     void side(int direction, NavSideLinks links) {
         if (sides != null) {
             sides.set(direction, links);

@@ -117,6 +117,32 @@ runs {
         programArgument '--nogui'
     }
 
+    // The navigation bench (doc 50 §5.16): a dedicated server on an amplified world of a fixed seed, in a directory of its
+    // own — it keeps the square round spawn loaded, runs the bench's matrix, writes runs/navBench/nav-bench/ and stops.
+    // The world is kept, so only the first run generates it.
+    //
+    //   ./gradlew runNavBench   (-PnavBenchCounts=100,500 -PnavBenchRadius=1024 -PnavBenchMeasure=30)
+    //   ./gradlew runNavBench -PnavBenchMode=long -PnavBenchRadius=256 -PnavBenchBands=mid,far   (long ways, no crowd)
+    navBench {
+        runType 'server'
+        workingDirectory project.file('runs/navBench')
+        programArgument '--nogui'
+        systemProperty 'entitystudio.navBench', (project.findProperty('navBenchMode') ?: 'matrix').toString()
+        systemProperty 'entitystudio.navBench.pairs', (project.findProperty('navBenchPairs') ?: '100').toString()
+        systemProperty 'entitystudio.navBench.counts', (project.findProperty('navBenchCounts') ?: '100,500,1000,2000').toString()
+        systemProperty 'entitystudio.navBench.radius', (project.findProperty('navBenchRadius') ?: '1024').toString()
+        systemProperty 'entitystudio.navBench.measure', (project.findProperty('navBenchMeasure') ?: '30').toString()
+        systemProperty 'entitystudio.navBench.bands', (project.findProperty('navBenchBands') ?: 'near,mid,far,very_far').toString()
+        jvmArgument "-Xmx${(project.findProperty('navBenchXmx') ?: '12G')}"
+        // ⚠️ out of memory, the server thread dies and the process hangs there for good: end it instead
+        jvmArgument '-XX:+ExitOnOutOfMemoryError'
+        // -PnavBenchJfr: a Flight Recorder profile of the whole run, kept on this machine (runs/navBench/bench.jfr) — read
+        // with the JDK's `jfr` tool; nothing is uploaded anywhere
+        if (project.hasProperty('navBenchJfr')) {
+            jvmArgument "-XX:StartFlightRecording=filename=${project.file('runs/navBench/bench.jfr')},settings=profile,dumponexit=true"
+        }
+    }
+
     // This run config launches GameTestServer and runs all registered gametests, then exits.
     // By default, the server will crash when no gametests are provided.
     // The gametest system is also enabled by default for other run configs under the /test command.
@@ -201,6 +227,36 @@ runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.
 // Translations: langReport / langExport / langImport / langStamp, and the script members' English merged into the
 // en_us.json the jar carries. See the file.
 apply from: rootProject.file('gradle/lang.gradle')
+
+// The navigation bench's server (the navBench run above): the EULA, and the world it is generated as — amplified, a fixed
+// seed, no watchdog (a bench tick may well run past a minute while thousands of walkers start), nothing spawning. Written
+// once; edit runs/navBench/server.properties to try another, and delete runs/navBench/world to generate it again.
+tasks.matching { it.name == 'runNavBench' }.configureEach {
+    doFirst {
+        def dir = project.file('runs/navBench')
+        dir.mkdirs()
+        new File(dir, 'eula.txt').text = 'eula=true\n'
+        def props = new File(dir, 'server.properties')
+        if (!props.exists()) {
+            props.text = [
+                    'level-type=minecraft\\:amplified',
+                    'level-seed=20261031',
+                    'online-mode=false',
+                    'max-tick-time=-1',
+                    'spawn-monsters=false',
+                    'spawn-animals=false',
+                    'spawn-npcs=false',
+                    'spawn-protection=0',
+                    'view-distance=8',
+                    'simulation-distance=8',
+                    'server-port=25587',
+                    'enable-status=false',
+                    'sync-chunk-writes=false',
+                    'motd=EntityStudio navigation bench',
+            ].join('\n') + '\n'
+        }
+    }
+}
 
 // The second client needs the first one's asset library, and this is the part of the two-client
 // setup that is a design consequence rather than a build detail.

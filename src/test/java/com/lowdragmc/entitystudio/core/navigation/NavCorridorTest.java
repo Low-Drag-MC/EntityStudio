@@ -627,11 +627,12 @@ class NavCorridorTest {
     void aDeadEndPastWhereALegEndedIsGoneRoundThroughWhatTheLegLetGoOf() {
         // a passage a block wide along z = 8 from x = 2 to 280; the body starts in a room 24 a side off its near end,
         // whose door faces away from the goal — the search spends its first 512 nodes in the room, and the corridor and
-        // its legs begin there. At x = 146..148 the passage goes under a ceiling 30 sixteenths over the floor, 24 in its
-        // middle: one region, into and out of which the body fits (as the tunnel above) — the way through the regions,
-        // and a dead end two blocks past where the leg ending at x = 144 let go of all else open. The way round winds
-        // through honey off x = 134 back to x = 157: opened as the search went by, let go of at x = 144, and in the
-        // corridor — its regions each beside one of the way's. Off x = 40 a passage leads up to a field 288 by 32 the
+        // its legs begin there, each ending as the way leaves a quarter of a section. At x = 137..139 the passage goes
+        // under a ceiling 30 sixteenths over the floor, 24 in its middle: one region, into and out of which the body fits
+        // (as the tunnel above) — the way through the regions, and a dead end two blocks past where the leg ending at
+        // x = 135 let go of all else open. The way round winds through honey off x = 130 back to x = 142: opened as the
+        // search went by, let go of at x = 135, and in the corridor — its two regions, a quarter each, beside the way's
+        // where the honey is come into and left. Off x = 40 a passage leads up to a field 288 by 32 the
         // corridor does not hold: the search alone, the honey dear, goes through the field's thousands of cells first
         // and runs out of its budget — as the search with the corridor did when a dead end after a leg had it searched
         // for again without one (review G4c-3 M1)
@@ -650,20 +651,21 @@ class NavCorridorTest {
         carve(world, 2, 9, 2, 31, STONE);
         carve(world, 40, 9, 40, 63, STONE);
         carve(world, 0, 64, 287, 95, STONE);
-        world.set(146, 2, 8, ceiling30).set(147, 2, 8, ceiling24).set(148, 2, 8, ceiling30)
-                .fill(146, 3, 8, 148, 3, 8, STONE);
-        // the honey: in, three rows to and fro off x = 134, over into x = 145..157, three rows back, and out
-        carve(world, 134, 9, 134, 9, honey);
-        carve(world, 134, 10, 142, 10, honey);
-        carve(world, 142, 11, 142, 11, honey);
-        carve(world, 134, 12, 142, 12, honey);
-        carve(world, 134, 13, 134, 13, honey);
-        carve(world, 134, 14, 157, 14, honey);
-        carve(world, 157, 13, 157, 13, honey);
-        carve(world, 145, 12, 157, 12, honey);
-        carve(world, 145, 11, 145, 11, honey);
-        carve(world, 145, 10, 157, 10, honey);
-        carve(world, 157, 9, 157, 9, honey);
+        world.set(137, 2, 8, ceiling30).set(138, 2, 8, ceiling24).set(139, 2, 8, ceiling30)
+                .fill(137, 3, 8, 139, 3, 8, STONE);
+        // the honey: in at x = 130, three rows to and fro over x = 128..134, over into x = 137..143 by the third, three
+        // rows back, and out at x = 142
+        carve(world, 130, 9, 130, 9, honey);
+        carve(world, 128, 10, 134, 10, honey);
+        carve(world, 134, 11, 134, 11, honey);
+        carve(world, 128, 12, 134, 12, honey);
+        carve(world, 128, 13, 128, 13, honey);
+        carve(world, 128, 14, 143, 14, honey);
+        carve(world, 143, 13, 143, 13, honey);
+        carve(world, 137, 12, 143, 12, honey);
+        carve(world, 137, 11, 137, 11, honey);
+        carve(world, 137, 10, 143, 10, honey);
+        carve(world, 142, 9, 142, 9, honey);
         NavPathQuery query = NavPathQuery.of(WALKER.withSize(0.6f, 1.75f), 16.5, 1.0, 32.5, 280.5, 1.0, 8.5);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
@@ -671,7 +673,7 @@ class NavCorridorTest {
         assertTrue(without.status() != NavPathfinder.Status.SUCCESS, "the search alone runs out in the field");
         NavPathfinder.Result cheapest = alone.find(world, query.withFilter(UNLIMITED));
         assertEquals(NavPathfinder.Status.SUCCESS, cheapest.status());
-        // through the tunnel, were it a way, some 314 blocks; round through the honey, some 365
+        // through the tunnel, were it a way, some 314 blocks; round through the honey, some 351
         assertTrue(cheapest.path().length() > 340, "round through the honey: " + cheapest.path().length());
         NavPathfinder.Result with = new NavPathfinder().find(world, query);
         assertEquals(NavPathfinder.Status.SUCCESS, with.status(), "on round from the dead end within the corridor");

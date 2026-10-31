@@ -20,6 +20,11 @@ class NavRegionHierarchyTest {
 
     private static final long STONE = NavTestWorld.STONE;
     private static final long WATER = NavTestWorld.WATER;
+    /**
+     * A rail at the feet: ground of its own area, a region apart at the first level from the ground round it, which
+     * keeps to one area — and joined with it at the coarser ones, the default body walking both.
+     */
+    private static final long RAIL = NavBlockInfo.of(NavBlockInfo.RAIL, 0, 0);
 
     private static final NavAgent WALKER = NavAgent.HUMANOID;
     private static final NavAgent NON_SWIMMER = NavAgent.HUMANOID.without(NavCapabilities.SWIM);
@@ -59,28 +64,34 @@ class NavRegionHierarchyTest {
     }
 
     @Test
-    void terracesTheDefaultBodyJumpsJoinAtLevelTwo() {
-        // ground rising a block every four along x: every terrace its own region at the first level
+    void terracesTheDefaultBodyJumpsAreOneRegionAndOneGroup() {
+        // ground rising a block every four along x: the terraces of a quarter one region at the first level — grouped
+        // for the default body, which jumps up and drops down every one (doc 50 §5.16) — and one group at level 2
         NavTestWorld world = new NavTestWorld().ground();
         for (int step = 1; step < 8; step++) {
             world.fill(step * 4, 1, -8, 40, step, 40, STONE);
         }
         world.remakeHierarchy();
-        assertTrue(world.section(0, 0, 0).regions().count() >= 4, "terraces are regions apart");
-        assertEquals(1, groupsAt(world, 2, 0, 0, 0), "and one group where the default body jumps up and drops down");
-        // a body that cannot jump: still shown out of reach at once — level 2, which joins the terraces, can only say it
-        // may get there, and the first level is asked after it
+        assertEquals(4, world.section(0, 0, 0).regions().count(), "a region a quarter, terraces and all");
+        assertEquals(1, groupsAt(world, 2, 0, 0, 0), "and one group");
+        // a body that cannot jump, up a terrace in its own quarter: the region claims more for it than it walks, and
+        // shows it nothing out of reach — it is searched for cell by cell. (Into the next quarter it is shown at once:
+        // the edge there is up a terrace's step)
         NavAgent plain = WALKER.withReach(9, 0, 48).withCapabilities(NavCapabilities.PASS_DOORS);
-        NavPathfinder.TestResult up = new NavPathfinder().test(world, query(plain, 0.5, 1.0, 0.5, 9.5, 3.0, 0.5),
-                NavPathfindingMode.REGULAR);
+        NavPathQuery upTerrace = query(plain, 0.5, 1.0, 0.5, 5.5, 2.0, 0.5);
+        NavPathfinder.TestResult up = new NavPathfinder().test(world, upTerrace, NavPathfindingMode.REGULAR);
         assertFalse(up.exists());
-        assertEquals(0, up.visited(), "shown by the first level, the coarse one claiming more for it");
-        assertFalse(truth(world, query(plain, 0.5, 1.0, 0.5, 9.5, 3.0, 0.5)));
-        // and its hierarchical test goes by the sections' regions, as Unreal's by its own agent type's clusters: a coarse
-        // level would find the terraces one group
+        assertTrue(up.visited() > 0, "searched cell by cell");
+        assertFalse(truth(world, upTerrace));
+        NavPathQuery nextQuarter = query(plain, 0.5, 1.0, 0.5, 9.5, 3.0, 0.5);
+        assertFalse(truth(world, nextQuarter));
+        assertEquals(0, new NavPathfinder().test(world, nextQuarter, NavPathfindingMode.REGULAR).visited());
+        // and its hierarchical test is the regular one, as Unreal's falls back for what its clusters are not made for:
+        // the region would have the terraces one
         assertFalse(NavRegionHierarchy.walksAsReference(plain));
-        assertFalse(new NavPathfinder().test(world, query(plain, 0.5, 1.0, 0.5, 9.5, 3.0, 0.5),
-                NavPathfindingMode.HIERARCHICAL).exists(), "the terraces apart for a body that cannot jump");
+        assertFalse(NavRegionBuilder.groupedFor(plain, -1L));
+        assertFalse(new NavPathfinder().test(world, upTerrace, NavPathfindingMode.HIERARCHICAL).exists(),
+                "the terraces apart for a body that cannot jump");
         assertTrue(NavRegionHierarchy.walksAsReference(NON_SWIMMER), "a body that cannot swim walks as the default one");
         NavPathfinder.TestResult walked = new NavPathfinder().test(world, query(WALKER, 0.5, 1.0, 0.5, 30.5, 8.0, 0.5),
                 NavPathfindingMode.HIERARCHICAL);
@@ -115,13 +126,13 @@ class NavRegionHierarchyTest {
 
     @Test
     void aCoarseLevelShowsOutOfReachWhatTheFirstLevelsBudgetCannot() {
-        // both banks of the river rough: a block-high bump every other two by two, hundreds of regions a side — far past
-        // the first level's 128 a side — but one group a cell at level 2, the default body jumping them
+        // both banks of the river patched: a rail on every other two by two, hundreds of regions a side — far past the
+        // first level's 128 a side — but one group a cell at level 2, the default body walking both
         NavTestWorld world = river(new NavTestWorld().ground());
         for (int x = -8; x <= 40; x += 2) {
             for (int z = -8; z <= 40; z += 2) {
                 if ((x + z) / 2 % 2 == 0 && (x < 13 || x > 19)) {
-                    world.fill(x, 1, z, x + 1, 1, z + 1, STONE);
+                    world.fill(x, 1, z, x + 1, 1, z + 1, RAIL);
                 }
             }
         }
@@ -172,12 +183,12 @@ class NavRegionHierarchyTest {
     }
 
     @Test
-    void anIslandOfRoughGroundAndABridgeToIt() {
-        // the GameTest's island, smaller: a lake ring three deep round an island, shore and island both rough — a block-
-        // high bump on every other two by two, hundreds of regions a side, so the first level shows nothing — and a bridge
-        // built across later
+    void anIslandOfPatchedGroundAndABridgeToIt() {
+        // the GameTest's island, smaller: a lake ring three deep round an island, shore and island both patched — a rail
+        // on every other two by two, hundreds of regions a side, so the first level shows nothing — and a bridge built
+        // across later
         NavTestWorld world = new NavTestWorld();
-        roughIsland(world, -8, 56, 4, 44, 10, 38, -3, 0);
+        patchedIsland(world, -8, 56, 4, 44, 10, 38, -3, 0);
         NavPathQuery across = query(NON_SWIMMER, 0.5, 1.0, 27.5, 24.5, 1.0, 26.5);
         assertFalse(truth(world, across), "walled off by the lake");
         NavPathfinder.TestResult firstLevel = new NavPathfinder().test(world, across, NavPathfindingMode.REGULAR);
@@ -216,7 +227,7 @@ class NavRegionHierarchyTest {
         world.minSz = -1;
         world.maxSz = 8;
         world.worldMinSy = 0;
-        roughIsland(world, 0, 126, 36, 90, 44, 82, 0, 4);
+        patchedIsland(world, 0, 126, 36, 90, 44, 82, 0, 4);
         world.remakeHierarchy();
         assertEquals(3, NavCoarseSearch.levelOf(world.hierarchy, world.section(1, 0, 3), true));
         NavPathQuery partial = NavPathQuery.of(NON_SWIMMER, 20.5, 5.0, 63.5, 61.5, 5.0, 62.5);
@@ -237,11 +248,11 @@ class NavRegionHierarchyTest {
 
     /**
      * Ground over x, z {@code from..to}, its top at {@code top}, from {@code bottom}: a lake ring three deep over
-     * {@code lakeFrom..lakeTo} round an island over {@code islandFrom..islandTo}, and a block-high bump on every other
-     * two by two of the ground — the regions of the first level far past its budget, both sides.
+     * {@code lakeFrom..lakeTo} round an island over {@code islandFrom..islandTo}, and a rail on every other two by two
+     * of the ground — the regions of the first level far past its budget, both sides.
      */
-    private static void roughIsland(NavTestWorld world, int from, int to, int lakeFrom, int lakeTo, int islandFrom,
-                                    int islandTo, int bottom, int top) {
+    private static void patchedIsland(NavTestWorld world, int from, int to, int lakeFrom, int lakeTo, int islandFrom,
+                                      int islandTo, int bottom, int top) {
         for (int x = from; x <= to; x++) {
             for (int z = from; z <= to; z++) {
                 boolean lake = x >= lakeFrom && x <= lakeTo && z >= lakeFrom && z <= lakeTo
@@ -250,7 +261,7 @@ class NavRegionHierarchyTest {
                     world.blocks.put(packed(x, y, z), lake && y >= top - 2 ? WATER : STONE);
                 }
                 if (!lake && (Math.floorDiv(x, 2) + Math.floorDiv(z, 2)) % 2 == 0) {
-                    world.blocks.put(packed(x, top + 1, z), STONE);
+                    world.blocks.put(packed(x, top + 1, z), RAIL);
                 }
             }
         }
@@ -264,7 +275,7 @@ class NavRegionHierarchyTest {
         // every level, not ground nobody knows, or no group near the floor would ever show anything
         NavTestWorld world = new NavTestWorld();
         world.worldMinSy = -2;
-        roughIsland(world, -8, 56, 4, 44, 10, 38, -32, -29);
+        patchedIsland(world, -8, 56, 4, 44, 10, 38, -32, -29);
         NavPathQuery across = query(NON_SWIMMER, 0.5, -28.0, 27.5, 24.5, -28.0, 26.5);
         assertFalse(truth(world, across));
         assertTrue(new NavPathfinder().test(world, across, NavPathfindingMode.REGULAR).visited() > 0,
