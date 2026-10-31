@@ -132,8 +132,8 @@ public final class BasedMovementGameTest {
         MovementComponent mover = rider.movement();
         PlayerInputComponent input = ESEntityRuntime.find(rider, PlayerInputComponent.class);
         assertTrue(helper, "the rider has the input component", input != null);
-        assertEq(helper, "and knows what it stands on", boat.getId(),
-                mover.state().movementBaseId());
+        assertEq(helper, "and knows what it stands on", (long) boat.getId(),
+                mover.state().movementBaseKey());
         mover.state().velocity.zero();
 
         // made now: forward, looking along the world's +Z
@@ -224,12 +224,15 @@ public final class BasedMovementGameTest {
         Boat boat = platform(helper, new BlockPos(1, 3, 1));
         StudioEntity rider = riderOn(helper, boat);
         CharacterMovementComponent mover = rider.movement();
+        // each step as the boat's own tick takes it: where it was kept first, which is what its speed is read from
         for (int i = 0; i < 4; i++) {
+            boat.setOldPosAndRot();
             boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
             ESGameTestHelpers.tick(rider);
         }
 
         assertTrue(helper, "it can jump", mover.jump());
+        boat.setOldPosAndRot();
         boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
         ESGameTestHelpers.tick(rider);
 
@@ -241,7 +244,7 @@ public final class BasedMovementGameTest {
         // own, which was nothing, would have nothing to brake
         float kept = mover.state().velocity.x;
         assertTrue(helper, "and took the deck's velocity with it: " + kept + " of " + deck,
-                kept > deck * 0.6f && kept <= deck + 1e-3f);
+                kept > deck - 0.45f && kept <= deck + 1e-3f);
         helper.succeed();
     }
 
@@ -271,8 +274,7 @@ public final class BasedMovementGameTest {
         ESGameTestHelpers.tick(rider);
 
         assertEq(helper, "landed where it was sent, not a deck's step beyond it", toX, rider.getX(), 1e-4);
-        assertEq(helper, "on no platform", com.lowdragmc.entitystudio.core.movement.MoveState.NO_BASE,
-                mover.state().movementBaseId());
+        assertTrue(helper, "on no platform", !mover.state().hasMovementBase());
         helper.succeed();
     }
 

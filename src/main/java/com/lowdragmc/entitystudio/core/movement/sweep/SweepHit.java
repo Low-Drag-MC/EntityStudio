@@ -18,6 +18,11 @@ public final class SweepHit {
     public boolean startPenetrating;
     /** How far the box must move along the normal to be clear, when {@link #startPenetrating}. */
     public double depth;
+    /**
+     * The normal is the surface's own — a rigid body's ({@link ObstacleSource}) — not a separating axis of two boxes,
+     * whose face {@code OrientedMover.impactNormal} picks.
+     */
+    public boolean exactNormal;
 
     public SweepHit set(SweepHit other) {
         time = other.time;
@@ -26,6 +31,7 @@ public final class SweepHit {
         nz = other.nz;
         startPenetrating = other.startPenetrating;
         depth = other.depth;
+        exactNormal = other.exactNormal;
         return this;
     }
 
@@ -36,5 +42,6 @@ public final class SweepHit {
         nz = 0.0;
         startPenetrating = false;
         depth = 0.0;
+        exactNormal = false;
     }
 }

@@ -491,6 +491,29 @@ public final class MovementUtils {
                 (float) StrictMath.cos(half));
     }
 
+    /**
+     * <b>How far {@code rotation} turns about {@code up}</b>, as a yaw in degrees: its twist about that axis (the
+     * swing–twist split), with a turn about the axis by θ read as a yaw of −θ ({@link Orientation}).
+     *
+     * <p>What a body standing on a base takes from the base's turn — the swing, the base tipping, it does not, because
+     * it stands up straight. ⚠️ The twist rather than Unreal's "turn the facing by the whole rotation, then level it":
+     * that leveling depends on which way the body faces, so a rider facing across a see-saw would spin as it rocked.
+     * Zero when the rotation is a half turn about an axis across {@code up}, which has no twist to speak of.
+     */
+    public static float twistYawDegrees(double qx, double qy, double qz, double qw, Vector3fc up) {
+        double along = qx * up.x() + qy * up.y() + qz * up.z();
+        if (along == 0.0 && qw == 0.0) {
+            return 0f;
+        }
+        return wrapDegrees((float) -StrictMath.toDegrees(2.0 * StrictMath.atan2(along, qw)));
+    }
+
+    /** The rotation a thing facing {@code yaw} degrees is turned by, about the world's up — through {@link StrictMath}. */
+    public static org.joml.Quaterniond yawRotation(double yaw, org.joml.Quaterniond dest) {
+        double half = -StrictMath.toRadians(yaw) * 0.5;
+        return dest.set(0.0, StrictMath.sin(half), 0.0, StrictMath.cos(half));
+    }
+
     /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
     public static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;

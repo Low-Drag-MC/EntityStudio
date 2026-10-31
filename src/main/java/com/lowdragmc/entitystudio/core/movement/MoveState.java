@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -164,23 +166,57 @@ public final class MoveState {
                 // which it is half of.
                 .custom("movementBase", ESStateField.NET,
                         (state, out) -> {
-                            out.i32(state.baseId);
-                            out.f64(state.baseX);
-                            out.f64(state.baseY);
-                            out.f64(state.baseZ);
-                            out.f32(state.baseYaw);
+                            BaseRef.write(out, state.baseKind, state.baseKey, state.basePart);
+                            if (state.baseKind != BaseRef.NO_KIND) {
+                                out.bool(state.carriedByBase);
+                                if (!state.carriedByBase) {
+                                    out.f64(state.leftX);
+                                    out.f64(state.leftY);
+                                    out.f64(state.leftZ);
+                                }
+                                out.f64(state.baseX);
+                                out.f64(state.baseY);
+                                out.f64(state.baseZ);
+                                out.f64(state.baseQx);
+                                out.f64(state.baseQy);
+                                out.f64(state.baseQz);
+                                out.f64(state.baseQw);
+                            }
                         },
                         (state, in) -> {
-                            state.baseId = in.i32();
-                            state.baseX = in.f64();
-                            state.baseY = in.f64();
-                            state.baseZ = in.f64();
-                            state.setBaseYaw(in.f32());
-                            // ⚠️ The live object is NOT the id, and a decoded state has only the
-                            // id. Dropping it here is what forces resolveMovementBase() to look the
-                            // platform up again; keeping the one we happened to be holding would
-                            // have a corrected client carried by whatever it was standing on before
-                            // the correction.
+                            state.baseKind = BaseRef.readKind(in);
+                            if (state.baseKind == BaseRef.NO_KIND) {
+                                state.baseKey = 0;
+                                state.basePart = BaseRef.NO_PART;
+                                state.carriedByBase = true;
+                                state.leftX = state.leftY = state.leftZ = 0;
+                                state.baseX = state.baseY = state.baseZ = 0;
+                                state.setBaseRotation(0, 0, 0, 1);
+                            } else {
+                                state.baseKey = in.varLong();
+                                state.basePart = BaseRef.readPart(in);
+                                state.carriedByBase = in.bool();
+                                if (state.carriedByBase) {
+                                    state.leftX = state.leftY = state.leftZ = 0;
+                                } else {
+                                    state.leftX = in.f64();
+                                    state.leftY = in.f64();
+                                    state.leftZ = in.f64();
+                                }
+                                state.baseX = in.f64();
+                                state.baseY = in.f64();
+                                state.baseZ = in.f64();
+                                double qx = in.f64(), qy = in.f64(), qz = in.f64(), qw = in.f64();
+                                if (Double.isFinite(qx + qy + qz + qw) && (qx != 0 || qy != 0 || qz != 0 || qw != 0)) {
+                                    state.setBaseRotation(qx, qy, qz, qw);
+                                } else {
+                                    state.setBaseRotation(0, 0, 0, 1);   // not a rotation: from no capture of ours
+                                }
+                            }
+                            // ⚠️ The live object is NOT the reference, and a decoded state has only the
+                            // reference. Dropping it here is what forces resolveMovementBase() to look the
+                            // platform up again; keeping the one we happened to be holding would have a
+                            // corrected client carried by whatever it was standing on before the correction.
                             state.base = null;
                         })
                 // ⚠️⚠️ NET: nothing anywhere broadcasts what a body is TRYING to do. A watcher's
@@ -262,9 +298,6 @@ public final class MoveState {
      */
     public final Vector3f angularVelocityDegrees = new Vector3f();
 
-    /** {@link #movementBaseId()} when the body is standing on nothing — the ordinary case. */
-    public static final int NO_BASE = -1;
-
     /**
      * Where the body is: <b>relative to the movement base if there is one, world space
      * otherwise</b>. See the class javadoc for why it is here at all.
@@ -278,16 +311,32 @@ public final class MoveState {
     private double z;
 
     /**
-     * The live base, or null. <b>Not serialised</b> — {@link #baseId} is what travels, and
-     * {@link #resolveMovementBase} is what turns it back into this.
+     * The live base, or null. <b>Not serialised</b> — the reference ({@link #baseKind}, {@link #baseKey},
+     * {@link #basePart}) is what travels, and {@link #resolveMovementBase} is what turns it back into this.
      */
     @Nullable
     private transient MovementBase base;
 
-    private int baseId = NO_BASE;
+    private int baseKind = BaseRef.NO_KIND;
+    private long baseKey;
+    private int basePart = BaseRef.NO_PART;
 
     /**
-     * Where the base was <b>when this location was measured against it</b>.
+     * Whether the base carries the body, or is only what its location is measured against: <b>the base it left into
+     * the air</b>, until it comes down ({@link #leaveMovementBase}). The air is not carried (Unreal lets go of the base
+     * off the ground) — but the two ends of a connection see a moving deck apart, and a body each put in the air off
+     * its own deck is where the other's is only in the deck's frame: kept there, a jump on a moving deck that comes down
+     * on it again is never corrected, and a correction made mid-air puts the body back off the deck as this end sees it.
+     */
+    private boolean carriedByBase = true;
+    /** Where on the base it left into the air, in the base's frame — what "still off its deck" is measured from. */
+    private double leftX;
+    private double leftY;
+    private double leftZ;
+
+    /**
+     * Where the base was, and how it was turned, <b>when this location was measured against it</b> — Unreal's
+     * {@code MovementBasePos} / {@code MovementBaseQuat}.
      *
      * <p>⚠️ Not "where the base is": the difference between the two is precisely one tick of the
      * platform's travel, which is the carry. {@link #updateCurrentMovementBase()} is the moment
@@ -296,14 +345,21 @@ public final class MoveState {
     private double baseX;
     private double baseY;
     private double baseZ;
-    private float baseYaw;
+    private double baseQx;
+    private double baseQy;
+    private double baseQz;
+    private double baseQw = 1;
 
-    /**
-     * {@link #baseYaw} as a rotation, kept because every conversion needs both and the field is
-     * written once per tick and read several times.
-     */
-    private transient double baseCos = 1;
-    private transient double baseSin;
+    /** The captured rotation as a matrix, row by row: re-worked only when the rotation changes. */
+    private transient double m00 = 1;
+    private transient double m01;
+    private transient double m02;
+    private transient double m10;
+    private transient double m11 = 1;
+    private transient double m12;
+    private transient double m20;
+    private transient double m21;
+    private transient double m22 = 1;
 
     /**
      * Which way the body faces, in degrees, Minecraft's convention — 0 is +Z, 90 is −X.
@@ -503,17 +559,17 @@ public final class MoveState {
     // storage is base-relative when there is a base, every caller works in world space, and the
     // conversion is nobody else's business.
 
-    /** Where the body is, world space. */
+    /** Where the body is, world space: on a base, the captured pose applied to the stored offset. */
     public double locationX() {
-        return baseId == NO_BASE ? x : baseX + x * baseCos - z * baseSin;
+        return baseKind == BaseRef.NO_KIND ? x : baseX + m00 * x + m01 * y + m02 * z;
     }
 
     public double locationY() {
-        return baseId == NO_BASE ? y : baseY + y;
+        return baseKind == BaseRef.NO_KIND ? y : baseY + m10 * x + m11 * y + m12 * z;
     }
 
     public double locationZ() {
-        return baseId == NO_BASE ? z : baseZ + x * baseSin + z * baseCos;
+        return baseKind == BaseRef.NO_KIND ? z : baseZ + m20 * x + m21 * y + m22 * z;
     }
 
     /**
@@ -525,17 +581,19 @@ public final class MoveState {
      * a location should see where it really went.
      */
     public void setLocationWorld(double worldX, double worldY, double worldZ) {
-        if (baseId == NO_BASE) {
+        if (baseKind == BaseRef.NO_KIND) {
             x = worldX;
             y = worldY;
             z = worldZ;
             return;
         }
         double dx = worldX - baseX;
+        double dy = worldY - baseY;
         double dz = worldZ - baseZ;
-        x = dx * baseCos + dz * baseSin;
-        y = worldY - baseY;
-        z = -dx * baseSin + dz * baseCos;
+        // the transpose: the inverse of a rotation
+        x = m00 * dx + m10 * dy + m20 * dz;
+        y = m01 * dx + m11 * dy + m21 * dz;
+        z = m02 * dx + m12 * dy + m22 * dz;
     }
 
     /**
@@ -549,11 +607,50 @@ public final class MoveState {
         setLocationWorld(locationX() + dx, locationY() + dy, locationZ() + dz);
     }
 
+    /**
+     * Where the body is <b>as stored</b>: in the base's frame, measured from where the base was captured, when there
+     * is one — what two ends standing on the same base compare, however differently they see the base — and world
+     * space when there is none.
+     */
+    public double relativeX() {
+        return x;
+    }
+
+    public double relativeY() {
+        return y;
+    }
+
+    public double relativeZ() {
+        return z;
+    }
+
     // ---- what the body is standing on ----
 
-    /** The base's id, or {@link #NO_BASE}. */
-    public int movementBaseId() {
-        return baseId;
+    public boolean hasMovementBase() {
+        return baseKind != BaseRef.NO_KIND;
+    }
+
+    /** The base this state is measured against, by reference — {@link BaseRef#NONE} when none. */
+    public BaseRef movementBase() {
+        return baseKind == BaseRef.NO_KIND ? BaseRef.NONE : new BaseRef(baseKind, baseKey, basePart);
+    }
+
+    public int movementBaseKind() {
+        return baseKind;
+    }
+
+    public long movementBaseKey() {
+        return baseKey;
+    }
+
+    public int movementBasePart() {
+        return basePart;
+    }
+
+    /** The live base, once resolved; null when there is none or it has not been found on this end. */
+    @Nullable
+    public MovementBase liveMovementBase() {
+        return base;
     }
 
     /** Where the base was when this state's location was measured against it. */
@@ -569,13 +666,14 @@ public final class MoveState {
         return baseZ;
     }
 
-    public float capturedBaseYaw() {
-        return baseYaw;
+    public Quaterniond capturedBaseRotation(Quaterniond dest) {
+        return dest.set(baseQx, baseQy, baseQz, baseQw);
     }
 
     /** Whether {@code candidate} is the base this state is already measured against. */
     public boolean isOnMovementBase(@Nullable MovementBase candidate) {
-        return candidate == null ? baseId == NO_BASE : baseId == candidate.id();
+        return candidate == null ? baseKind == BaseRef.NO_KIND
+                : baseKind == candidate.kind() && baseKey == candidate.key() && basePart == candidate.part();
     }
 
     /**
@@ -590,10 +688,8 @@ public final class MoveState {
      *         the one offered has already gone away
      */
     public boolean setMovementBase(@Nullable MovementBase newBase) {
-        if (newBase == null && baseId == NO_BASE) {
-            // ⚠️ The ordinary case, every tick, for every body in the air — and without this it
-            // costs a pair of trigonometry calls and three conversions to arrive back where it
-            // started. Nothing is standing on nothing.
+        if (newBase == null && baseKind == BaseRef.NO_KIND) {
+            // the ordinary case, every tick, for every body in the air: nothing is standing on nothing
             base = null;
             return false;
         }
@@ -601,10 +697,49 @@ public final class MoveState {
         double worldY = locationY();
         double worldZ = locationZ();
         base = newBase;
-        baseId = newBase == null ? NO_BASE : newBase.id();
+        carriedByBase = true;
+        if (newBase == null) {
+            baseKind = BaseRef.NO_KIND;
+        } else {
+            baseKind = newBase.kind();
+            baseKey = newBase.key();
+            basePart = newBase.part();
+        }
         boolean captured = captureBase();
         setLocationWorld(worldX, worldY, worldZ);
         return captured;
+    }
+
+    /** Whether there is a base and it carries the body — not one the body left into the air ({@link #leaveMovementBase}). */
+    public boolean isCarriedByBase() {
+        return baseKind != BaseRef.NO_KIND && carriedByBase;
+    }
+
+    /**
+     * <b>Off the base into the air</b>: still measured against it, no longer carried by it — see
+     * {@link #carriedByBase}. Landing, the body is put on what it lands on ({@link #setMovementBase}).
+     */
+    public void leaveMovementBase() {
+        if (baseKind != BaseRef.NO_KIND && carriedByBase) {
+            carriedByBase = false;
+            leftX = x;
+            leftY = y;
+            leftZ = z;
+        }
+    }
+
+    /**
+     * How far a body in the air off its base has gone from where it left it, squared, in the base's frame; 0 for one
+     * carried or on none.
+     */
+    public double distanceFromWhereItLeftSquared() {
+        if (baseKind == BaseRef.NO_KIND || carriedByBase) {
+            return 0;
+        }
+        double dx = x - leftX;
+        double dy = y - leftY;
+        double dz = z - leftZ;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     /**
@@ -622,14 +757,70 @@ public final class MoveState {
      * meaning something else entirely; here that would teleport the body to within a few blocks of
      * the world origin the instant a platform was destroyed under it.
      *
+     * <p>A base the body only left into the air does not carry it: re-captured, the body keeps its place in the world
+     * and its place on the base follows ({@link #carriedByBase}).
+     *
      * @return whether there is still a base
      */
     public boolean updateCurrentMovementBase() {
         if (base != null && base.isValidBase()) {
+            if (carriedByBase) {
+                captureBase();
+            } else {
+                double worldX = locationX();
+                double worldY = locationY();
+                double worldZ = locationZ();
+                captureBase();
+                setLocationWorld(worldX, worldY, worldZ);
+            }
+            return true;
+        }
+        if (baseKind != BaseRef.NO_KIND) {
+            setMovementBase(null);
+        }
+        return false;
+    }
+
+    /**
+     * Re-captures the base keeping the body's place on it, carried by it or not — <b>a state measured against the base
+     * as another end saw it</b>, put where this end sees the base: a correction (the server's capture of a deck this
+     * client draws elsewhere), a watched body's frame.
+     *
+     * @return whether there is still a base
+     */
+    public boolean catchUpWithMovementBase() {
+        return catchUp();
+    }
+
+    /**
+     * <b>The same place on the same base, as {@code seen} saw the base</b>: this state's place on its base kept, its
+     * capture of the base replaced by {@code seen}'s — a server's state put the way this client saw the deck at the same
+     * frame, so a correction lands the body on (or off) the deck this client draws. Nothing when the two are not
+     * measured against the same base.
+     */
+    public void measureAgainstCaptureOf(MoveState seen) {
+        if (baseKind == BaseRef.NO_KIND || baseKind != seen.baseKind || baseKey != seen.baseKey
+                || basePart != seen.basePart) {
+            return;
+        }
+        // and the facing with it: turned against the deck as the other end had it turned, it is turned by the two ends'
+        // disagreement here — as the carry that used to follow the restore turned it
+        Quaterniond turn = new Quaterniond(seen.baseQx, seen.baseQy, seen.baseQz, seen.baseQw)
+                .mul(new Quaterniond(baseQx, baseQy, baseQz, baseQw).conjugate());
+        yaw = MovementUtils.wrapDegrees(yaw + MovementUtils.twistYawDegrees(turn.x, turn.y, turn.z, turn.w,
+                gravity.upDirection(new Vector3f())));
+        baseX = seen.baseX;
+        baseY = seen.baseY;
+        baseZ = seen.baseZ;
+        setBaseRotation(seen.baseQx, seen.baseQy, seen.baseQz, seen.baseQw);
+    }
+
+    private boolean catchUp() {
+        if (base != null && base.isValidBase()) {
             captureBase();
             return true;
         }
-        if (baseId != NO_BASE) {
+        if (baseKind != BaseRef.NO_KIND) {
             setMovementBase(null);
         }
         return false;
@@ -638,17 +829,20 @@ public final class MoveState {
     /**
      * Re-attaches a decoded state to the live base it names.
      *
-     * <p>Only ever does anything after a correction or a load: {@link #baseId} arrived over the wire
-     * and {@link #base} did not, because a live object is not a thing bytes can carry. A base that
+     * <p>Only ever does anything after a correction or a load — the reference arrived over the wire
+     * and {@link #base} did not, because a live object is not a thing bytes can carry — or once the
+     * handle held has gone invalid. A base that
      * cannot be found — unloaded, dead, out of range — is dropped, with the world location
-     * preserved, so the body stands where it was rather than where an offset from a platform nobody
-     * has says.
+     * preserved (the captured pose that came with the state), so the body stands where it was rather
+     * than where an offset from a platform nobody has says.
      */
     public void resolveMovementBase(MovementBaseResolver resolver) {
-        if (baseId == NO_BASE || base != null) {
+        if (baseKind == BaseRef.NO_KIND || base != null && base.isValidBase()) {
             return;
         }
-        MovementBase found = resolver.resolve(baseId);
+        // a handle gone invalid is looked up again by its reference too: the same base made again under the same key (a
+        // rigid body's replica rebuilt when its shapes change) is still the base, not one to fall off
+        MovementBase found = resolver.resolve(baseKind, baseKey, basePart);
         if (found == null) {
             setMovementBase(null);
             return;
@@ -659,32 +853,72 @@ public final class MoveState {
         base = found;
     }
 
+    /**
+     * Holds {@code same}, the base this state is already measured against, found again as another object — an
+     * entity the client re-spawned under the same id, a kind that hands out a new handle — without re-measuring
+     * against it, as {@link #resolveMovementBase} does. Anything else is refused.
+     */
+    public void rebindMovementBase(MovementBase same) {
+        if (baseKind == BaseRef.NO_KIND || !isOnMovementBase(same)) {
+            throw new IllegalArgumentException("not the base this state is on: " + BaseRef.of(same));
+        }
+        base = same;
+    }
+
+    private static final ThreadLocal<Vector3d> SCRATCH_POSITION = ThreadLocal.withInitial(Vector3d::new);
+    private static final ThreadLocal<Quaterniond> SCRATCH_ROTATION = ThreadLocal.withInitial(Quaterniond::new);
+
     private boolean captureBase() {
         if (base != null && base.isValidBase()) {
-            baseX = base.baseX();
-            baseY = base.baseY();
-            baseZ = base.baseZ();
-            setBaseYaw(base.baseYaw());
+            Vector3d p = SCRATCH_POSITION.get();
+            Quaterniond q = SCRATCH_ROTATION.get();
+            base.pose(p, q);
+            baseX = p.x;
+            baseY = p.y;
+            baseZ = p.z;
+            // normalised here and only here, where a kind hands it over: a float rotation's rounding would otherwise
+            // scale a rider's offset — and normalising again on a copy or a decode is not a no-op in floating point
+            double length = Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+            if (length > 0 && Double.isFinite(length)) {
+                setBaseRotation(q.x / length, q.y / length, q.z / length, q.w / length);
+            } else {
+                setBaseRotation(0, 0, 0, 1);
+            }
             return true;
         }
         base = null;
-        baseId = NO_BASE;
+        baseKind = BaseRef.NO_KIND;
+        baseKey = 0;
+        basePart = BaseRef.NO_PART;
+        carriedByBase = true;
         baseX = 0;
         baseY = 0;
         baseZ = 0;
-        setBaseYaw(0f);
+        setBaseRotation(0, 0, 0, 1);
         return false;
     }
 
-    private void setBaseYaw(float yaw) {
-        if (yaw == baseYaw) {
-            return;   // the cached pair already describes it — and a still platform is every tick
+    /** Exactly as given — {@link #captureBase} normalised it once; a copy and a decode keep its bits. */
+    private void setBaseRotation(double qx, double qy, double qz, double qw) {
+        if (qx == baseQx && qy == baseQy && qz == baseQz && qw == baseQw) {
+            return;   // a still platform, every tick
         }
-        baseYaw = yaw;
-        // StrictMath: both ends measure a rider against this, and Math's may differ by an ulp
-        double radians = StrictMath.toRadians(yaw);
-        baseCos = StrictMath.cos(radians);
-        baseSin = StrictMath.sin(radians);
+        baseQx = qx;
+        baseQy = qy;
+        baseQz = qz;
+        baseQw = qw;
+        double xx = qx * qx, yy = qy * qy, zz = qz * qz;
+        double xy = qx * qy, xz = qx * qz, yz = qy * qz;
+        double wx = qw * qx, wy = qw * qy, wz = qw * qz;
+        m00 = 1 - 2 * (yy + zz);
+        m01 = 2 * (xy - wz);
+        m02 = 2 * (xz + wy);
+        m10 = 2 * (xy + wz);
+        m11 = 1 - 2 * (xx + zz);
+        m12 = 2 * (yz - wx);
+        m20 = 2 * (xz - wy);
+        m21 = 2 * (yz + wx);
+        m22 = 1 - 2 * (xx + yy);
     }
 
     public void copyFrom(MoveState other) {
@@ -694,11 +928,17 @@ public final class MoveState {
         y = other.y;
         z = other.z;
         base = other.base;
-        baseId = other.baseId;
+        baseKind = other.baseKind;
+        baseKey = other.baseKey;
+        basePart = other.basePart;
+        carriedByBase = other.carriedByBase;
+        leftX = other.leftX;
+        leftY = other.leftY;
+        leftZ = other.leftZ;
         baseX = other.baseX;
         baseY = other.baseY;
         baseZ = other.baseZ;
-        setBaseYaw(other.baseYaw);
+        setBaseRotation(other.baseQx, other.baseQy, other.baseQz, other.baseQw);
         modeId = other.modeId;
         modeRequested = other.modeRequested;
         yaw = other.yaw;
@@ -840,9 +1080,12 @@ public final class MoveState {
         // measured against the same platform at different moments of its travel can name the same
         // world position and mean different things, and it is the platform-relative one a
         // correction is about.
-        if (x != other.x || y != other.y || z != other.z || baseId != other.baseId
+        if (x != other.x || y != other.y || z != other.z || baseKind != other.baseKind || baseKey != other.baseKey
+                || basePart != other.basePart || carriedByBase != other.carriedByBase
+                || !carriedByBase && (leftX != other.leftX || leftY != other.leftY || leftZ != other.leftZ)
                 || baseX != other.baseX || baseY != other.baseY || baseZ != other.baseZ
-                || baseYaw != other.baseYaw) {
+                || baseQx != other.baseQx || baseQy != other.baseQy || baseQz != other.baseQz
+                || baseQw != other.baseQw) {
             return false;
         }
         if (!sameLayered(layered, other.layered)) {

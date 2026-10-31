@@ -52,8 +52,14 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                             (b, v) -> b.suggestedMovementMode = v)
                     .bool("usingMovementBase", ESStateField.NET, b -> b.usingMovementBase,
                             (b, v) -> b.usingMovementBase = v)
-                    .varInt("movementBaseId", ESStateField.NET, b -> b.movementBaseId,
-                            (b, v) -> b.movementBaseId = v)
+                    .custom("movementBase", ESStateField.NET,
+                            (b, out) -> BaseRef.write(out, b.movementBaseKind, b.movementBaseKey, b.movementBasePart),
+                            (b, in) -> {
+                                b.movementBaseKind = BaseRef.readKind(in);
+                                boolean none = b.movementBaseKind == BaseRef.NO_KIND;
+                                b.movementBaseKey = none ? 0L : in.varLong();
+                                b.movementBasePart = none ? BaseRef.NO_PART : BaseRef.readPart(in);
+                            })
                     .build();
 
     public static final MoveIntentBlockType<CharacterIntentBlock> TYPE =
@@ -235,7 +241,8 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
     /**
      * <b>Whether the move input and the facing are relative to a movement base</b> — Unreal's
      * {@code bUsingMovementBase} ({@code MoverDataModelTypes.h:68-74}) — and which one:
-     * {@link #movementBaseId}, the same entity id {@code MoveState} names its base by.
+     * {@link #movementBaseKind} / {@link #movementBaseKey} / {@link #movementBasePart}, the reference
+     * {@code MoveState} names its base by.
      *
      * <p>The point is a turning platform. A request saying "walk that way" in world space means a
      * different way on the deck by the time it is simulated if the deck turned in between — which
@@ -252,8 +259,16 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
      */
     public boolean usingMovementBase;
 
-    /** The entity id of the base {@link #usingMovementBase} is relative to. */
-    public int movementBaseId;
+    /** The base {@link #usingMovementBase} is relative to, as a {@link BaseRef}'s three parts. */
+    public int movementBaseKind = BaseRef.NO_KIND;
+    public long movementBaseKey;
+    public int movementBasePart = BaseRef.NO_PART;
+
+    public void setMovementBase(BaseRef ref) {
+        movementBaseKind = ref.kind();
+        movementBaseKey = ref.key();
+        movementBasePart = ref.part();
+    }
 
     /** Past this a velocity input is not a request anything can honour; it is a packet to refuse. */
     static final float MAX_VELOCITY_INPUT = 1024f;
@@ -342,7 +357,9 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         velocity.set(source.velocity);
         suggestedMovementMode = source.suggestedMovementMode;
         usingMovementBase = source.usingMovementBase;
-        movementBaseId = source.movementBaseId;
+        movementBaseKind = source.movementBaseKind;
+        movementBaseKey = source.movementBaseKey;
+        movementBasePart = source.movementBasePart;
     }
 
     @Override
@@ -362,7 +379,9 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                 && Float.compare(velocity.z, source.velocity.z) == 0
                 && suggestedMovementMode.equals(source.suggestedMovementMode)
                 && usingMovementBase == source.usingMovementBase
-                && movementBaseId == source.movementBaseId;
+                && movementBaseKind == source.movementBaseKind
+                && movementBaseKey == source.movementBaseKey
+                && movementBasePart == source.movementBasePart;
     }
 
     @Override
@@ -377,7 +396,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         velocity.zero();
         suggestedMovementMode = "";
         usingMovementBase = false;
-        movementBaseId = 0;
+        setMovementBase(BaseRef.NONE);
     }
 
     /**

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -9,41 +11,66 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Where a body is, and what it is standing on</b> — {@link MoveState}'s transform, which is
  * stored relative to the movement base and read in world space.
  *
- * <p>The conversion looks like two lines of trigonometry and has four cases that are each easy to
- * get exactly backwards: attaching, detaching, a base that turns, and a base that stops existing.
- * Three of them move a body by a lot when they are wrong and by nothing at all in a test that only
- * ever uses a base at the origin facing north.
+ * <p>The conversion has four cases that are each easy to get exactly backwards: attaching, detaching,
+ * a base that turns, and a base that stops existing — and a fifth since bases turn every way: a
+ * deck that pitches or rolls. Each moves a body by a lot when wrong and by nothing at all in a test
+ * that only ever uses a base at the origin facing north.
  */
 class MoveStateLocationTest {
 
     private static final double EPS = 1e-9;
 
-    /** A platform whose transform the test drives by hand. */
-    private static final class Platform implements MovementBase {
+    /** A platform whose pose the test drives by hand. */
+    static final class Platform implements MovementBase {
 
-        private final int id;
+        private final int kind;
+        private final long key;
+        private final int part;
         double x;
         double y;
         double z;
-        float yaw;
+        final Quaterniond rotation = new Quaterniond();
         boolean alive = true;
 
-        Platform(int id, double x, double y, double z) {
-            this.id = id;
+        Platform(long key, double x, double y, double z) {
+            this(0, key, BaseRef.NO_PART, x, y, z);
+        }
+
+        Platform(int kind, long key, int part, double x, double y, double z) {
+            this.kind = kind;
+            this.key = key;
+            this.part = part;
             this.x = x;
             this.y = y;
             this.z = z;
         }
 
+        Platform yaw(float degrees) {
+            MovementUtils.yawRotation(degrees, rotation);
+            return this;
+        }
+
         @Override
-        public int id() {
-            return id;
+        public int kind() {
+            return kind;
+        }
+
+        @Override
+        public long key() {
+            return key;
+        }
+
+        @Override
+        public int part() {
+            return part;
         }
 
         @Override
@@ -52,23 +79,14 @@ class MoveStateLocationTest {
         }
 
         @Override
-        public double baseX() {
-            return x;
+        public void pose(Vector3d position, Quaterniond rotation) {
+            position.set(x, y, z);
+            rotation.set(this.rotation);
         }
 
         @Override
-        public double baseY() {
-            return y;
-        }
-
-        @Override
-        public double baseZ() {
-            return z;
-        }
-
-        @Override
-        public float baseYaw() {
-            return yaw;
+        public boolean velocityAt(double x, double y, double z, Vector3d out) {
+            return false;
         }
     }
 
@@ -91,13 +109,18 @@ class MoveStateLocationTest {
         return decoded;
     }
 
+    private static void assertAt(MoveState state, double x, double y, double z, double eps) {
+        assertEquals(x, state.locationX(), eps, "x");
+        assertEquals(y, state.locationY(), eps, "y");
+        assertEquals(z, state.locationZ(), eps, "z");
+    }
+
     @Test
     void withNoBaseTheLocationIsSimplyWorldSpace() {
         MoveState state = at(120.5, 64.0, -30.25);
-        assertEquals(120.5, state.locationX(), EPS);
-        assertEquals(64.0, state.locationY(), EPS);
-        assertEquals(-30.25, state.locationZ(), EPS);
-        assertEquals(MoveState.NO_BASE, state.movementBaseId());
+        assertAt(state, 120.5, 64.0, -30.25, EPS);
+        assertFalse(state.hasMovementBase());
+        assertTrue(state.movementBase().isNone());
     }
 
     /**
@@ -109,14 +132,13 @@ class MoveStateLocationTest {
     @Test
     void attachingToABaseKeepsTheBodyWhereItIs() {
         MoveState state = at(10.0, 64.0, 5.0);
-        Platform boat = new Platform(7, 8.0, 63.0, 5.0);
+        Platform boat = new Platform(3, 7L, 2, 8.0, 63.0, 5.0);
 
         assertTrue(state.setMovementBase(boat));
 
-        assertEquals(10.0, state.locationX(), EPS);
-        assertEquals(64.0, state.locationY(), EPS);
-        assertEquals(5.0, state.locationZ(), EPS);
-        assertEquals(7, state.movementBaseId());
+        assertAt(state, 10.0, 64.0, 5.0, EPS);
+        assertEquals(new BaseRef(3, 7L, 2), state.movementBase());
+        assertSame(boat, state.liveMovementBase());
     }
 
     /** And letting go of it does not either. */
@@ -132,7 +154,8 @@ class MoveStateLocationTest {
         assertFalse(state.setMovementBase(null));
 
         assertEquals(carriedTo, state.locationX(), EPS);
-        assertEquals(MoveState.NO_BASE, state.movementBaseId());
+        assertFalse(state.hasMovementBase());
+        assertNull(state.liveMovementBase());
     }
 
     /**
@@ -150,9 +173,7 @@ class MoveStateLocationTest {
         boat.z -= 0.5;
         assertTrue(state.updateCurrentMovementBase());
 
-        assertEquals(10.25, state.locationX(), EPS);
-        assertEquals(4.5, state.locationZ(), EPS);
-        assertEquals(64.0, state.locationY(), EPS, "and nothing happened vertically");
+        assertAt(state, 10.25, 64.0, 4.5, EPS);
     }
 
     /**
@@ -168,24 +189,86 @@ class MoveStateLocationTest {
         Platform carousel = new Platform(7, 0.0, 63.0, 0.0);
         state.setMovementBase(carousel);
 
-        carousel.yaw = 90f;
+        carousel.yaw(90f);
         state.updateCurrentMovementBase();
 
-        assertEquals(0.0, state.locationX(), 1e-6);
-        assertEquals(2.0, state.locationZ(), 1e-6);
+        assertAt(state, 0.0, 64.0, 2.0, 1e-9);
     }
 
-    /** Attaching to a base that is already turned still keeps the body where it is. */
+    /**
+     * ⭐⭐⭐ <b>A deck that pitches lifts what stands on its far end</b> — the rotation a yaw-only base
+     * could not hold. A ramp hinged at the origin raises its far end (+Z) a quarter turn, −90° about
+     * +X; a body a block above it and two along ends two up and one back.
+     */
     @Test
-    void attachingToATurnedBaseKeepsTheBodyWhereItIs() {
-        MoveState state = at(3.0, 64.0, -1.0);
-        Platform boat = new Platform(7, 1.0, 63.0, 1.0);
-        boat.yaw = 37f;
+    void aBaseThatPitchesCarriesTheBodyRoundItsHinge() {
+        MoveState state = at(0.0, 65.0, 2.0);
+        Platform ramp = new Platform(7, 0.0, 64.0, 0.0);
+        state.setMovementBase(ramp);
 
+        ramp.rotation.set(BaseRotationTest.aboutX(-Math.PI / 2));
+        state.updateCurrentMovementBase();
+
+        assertAt(state, 0.0, 66.0, -1.0, 1e-9);
+    }
+
+    /** A roll, about the deck's length: what stood on its right side is lowered to its right. */
+    @Test
+    void aBaseThatRollsCarriesTheBodyRoundItsLength() {
+        MoveState state = at(2.0, 65.0, 0.0);
+        Platform deck = new Platform(7, 0.0, 65.0, 0.0);
+        state.setMovementBase(deck);
+
+        deck.rotation.rotationZ(-Math.PI / 6);   // +X tips down by 30°
+        state.updateCurrentMovementBase();
+
+        assertAt(state, 2.0 * Math.cos(Math.PI / 6), 65.0 - 2.0 * Math.sin(Math.PI / 6), 0.0, 1e-9);
+    }
+
+    /**
+     * ⚠️ <b>Any rotation at all keeps the body where it is when it attaches</b>, and putting the same
+     * world location back after a round trip through the base's frame changes nothing: the
+     * conversion is the transpose of the rotation, which a sign slip anywhere would break for all but
+     * the rotations a hand-picked test happens to use.
+     */
+    @Test
+    void attachingToABaseTurnedAnyWayKeepsTheBodyWhereItIs() {
+        Quaterniond[] turns = {
+                new Quaterniond().rotationXYZ(0.3, -1.1, 2.0),
+                new Quaterniond().rotationAxis(2.5, 1, 1, -1),
+                BaseRotationTest.aboutX(Math.PI),
+                new Quaterniond(0.1, 0.2, 0.3, 0.4),          // not unit: normalised on capture
+        };
+        for (Quaterniond turn : turns) {
+            MoveState state = at(3.0, 64.5, -1.0);
+            Platform boat = new Platform(7, 1.0, 63.0, 1.0);
+            boat.rotation.set(turn);
+
+            state.setMovementBase(boat);
+            assertAt(state, 3.0, 64.5, -1.0, 1e-9);
+
+            state.setLocationWorld(-4.25, 70.0, 9.5);
+            assertAt(state, -4.25, 70.0, 9.5, 1e-9);
+        }
+    }
+
+    /**
+     * A base turning by a rotation the body had already been carried through answers the same place
+     * as the rotation applied to its offset — the carry is the whole rotation, not its parts.
+     */
+    @Test
+    void aBaseTurnedEveryWayCarriesTheBodyByTheWholeRotation() {
+        MoveState state = at(1.0, 65.0, 2.0);
+        Platform boat = new Platform(7, 0.5, 64.0, -0.5);
         state.setMovementBase(boat);
 
-        assertEquals(3.0, state.locationX(), 1e-6);
-        assertEquals(-1.0, state.locationZ(), 1e-6);
+        Quaterniond turn = new Quaterniond().rotationXYZ(0.4, 0.9, -0.2);
+        boat.rotation.set(turn);
+        boat.x += 3.0;
+        state.updateCurrentMovementBase();
+
+        Vector3d expected = turn.transform(new Vector3d(1.0 - 0.5, 65.0 - 64.0, 2.0 + 0.5)).add(3.5, 64.0, -0.5);
+        assertAt(state, expected.x, expected.y, expected.z, 1e-9);
     }
 
     /**
@@ -200,37 +283,36 @@ class MoveStateLocationTest {
     void aBaseThatGoesAwayLeavesTheBodyWhereItWas() {
         MoveState state = at(300.0, 64.0, -120.0);
         Platform boat = new Platform(7, 299.0, 63.0, -120.0);
+        boat.rotation.rotationXYZ(0.2, 1.0, 0.1);
         state.setMovementBase(boat);
 
         boat.alive = false;
         assertFalse(state.updateCurrentMovementBase());
 
-        assertEquals(300.0, state.locationX(), EPS);
-        assertEquals(64.0, state.locationY(), EPS);
-        assertEquals(-120.0, state.locationZ(), EPS);
-        assertEquals(MoveState.NO_BASE, state.movementBaseId());
+        assertAt(state, 300.0, 64.0, -120.0, 1e-9);
+        assertFalse(state.hasMovementBase());
     }
 
     /**
-     * ⚠️ <b>Re-attaching a decoded state does not move the body.</b> A correction arrives with an id
-     * and a captured transform and no live object; finding the object again is recognising the base
-     * the state was already measured against, not stepping onto a new one. Written as
+     * ⚠️ <b>Re-attaching a decoded state does not move the body.</b> A correction arrives with a
+     * reference and a captured pose and no live object; finding the object again is recognising the
+     * base the state was already measured against, not stepping onto a new one. Written as
      * {@code setMovementBase} — the obvious thing — it re-measures against the platform's
-     * <i>present</i> position, which discards exactly the travel the correction was about.
+     * <i>present</i> pose, which discards exactly the travel the correction was about.
      */
     @Test
     void resolvingABaseDoesNotRemeasureAgainstIt() {
         MoveState state = at(10.0, 64.0, 5.0);
-        Platform boat = new Platform(7, 8.0, 63.0, 5.0);
+        Platform boat = new Platform(4, 7L, 1, 8.0, 63.0, 5.0);
         state.setMovementBase(boat);
 
         MoveState decoded = overTheWire(state);
         boat.x = 50.0;   // the platform has moved on since the state was captured
 
-        decoded.resolveMovementBase(id -> id == 7 ? boat : null);
+        decoded.resolveMovementBase((kind, key, part) -> kind == 4 && key == 7L && part == 1 ? boat : null);
 
         assertEquals(10.0, decoded.locationX(), EPS, "still where it was when it was captured");
-        assertEquals(7, decoded.movementBaseId());
+        assertSame(boat, decoded.liveMovementBase());
 
         decoded.updateCurrentMovementBase();
         assertEquals(52.0, decoded.locationX(), EPS, "and now it catches up with the platform");
@@ -238,9 +320,9 @@ class MoveStateLocationTest {
 
     /**
      * ⚠️⚠️⚠️ <b>A correction is decoded over a state that is already holding a platform</b>, and the
-     * id is what travels — the live object cannot. Keeping the one we happened to be holding gives
-     * a corrected client a body carried by the boat it <i>used</i> to be standing on, with the id
-     * saying otherwise and nothing in between disagreeing loudly enough to notice.
+     * reference is what travels — the live object cannot. Keeping the one we happened to be holding
+     * gives a corrected client a body carried by the boat it <i>used</i> to be standing on, with the
+     * reference saying otherwise and nothing in between disagreeing loudly enough to notice.
      */
     @Test
     void decodingOverALiveStateForgetsThePlatformItWasHolding() {
@@ -256,9 +338,10 @@ class MoveStateLocationTest {
         schema.write(sent, schema.allMask(), out);
         schema.read(live, schema.allMask(), ESStateBytes.reading(out.toByteArray()));
 
-        assertEquals(2, live.movementBaseId());
+        assertEquals(2L, live.movementBaseKey());
+        assertNull(live.liveMovementBase());
         leaving.x = 500.0;   // the boat it used to be on sails away
-        live.resolveMovementBase(id -> id == 1 ? leaving : arriving);
+        live.resolveMovementBase((kind, key, part) -> key == 1L ? leaving : arriving);
         live.updateCurrentMovementBase();
 
         assertEquals(100.5, live.locationX(), EPS,
@@ -269,13 +352,32 @@ class MoveStateLocationTest {
     @Test
     void anUnresolvableBaseIsDroppedWithoutMovingTheBody() {
         MoveState state = at(10.0, 64.0, 5.0);
-        state.setMovementBase(new Platform(7, 8.0, 63.0, 5.0));
+        Platform boat = new Platform(7, 8.0, 63.0, 5.0);
+        boat.rotation.rotationXYZ(0.5, -0.4, 0.3);
+        state.setMovementBase(boat);
 
         MoveState decoded = overTheWire(state);
-        decoded.resolveMovementBase(id -> null);
+        decoded.resolveMovementBase((kind, key, part) -> null);
 
-        assertEquals(10.0, decoded.locationX(), EPS);
-        assertEquals(MoveState.NO_BASE, decoded.movementBaseId());
+        assertAt(decoded, 10.0, 64.0, 5.0, 1e-9);
+        assertFalse(decoded.hasMovementBase());
+    }
+
+    /**
+     * ⚠️ A base is the kind, the key <b>and</b> the part: two bones of one giant are two bases, and
+     * the same number in two kinds is two different things.
+     */
+    @Test
+    void aBaseIsItsKindItsKeyAndItsPart() {
+        MoveState state = at(0.0, 64.0, 0.0);
+        state.setMovementBase(new Platform(1, 7L, 3, 0.0, 63.0, 0.0));
+
+        assertTrue(state.isOnMovementBase(new Platform(1, 7L, 3, 5.0, 0.0, 0.0)));
+        assertFalse(state.isOnMovementBase(new Platform(1, 7L, 4, 0.0, 63.0, 0.0)), "another part");
+        assertFalse(state.isOnMovementBase(new Platform(2, 7L, 3, 0.0, 63.0, 0.0)), "another kind");
+        assertFalse(state.isOnMovementBase(new Platform(1, 8L, 3, 0.0, 63.0, 0.0)), "another one");
+        assertFalse(state.isOnMovementBase(null));
+        assertTrue(at(0.0, 0.0, 0.0).isOnMovementBase(null), "on nothing, and asked about nothing");
     }
 
     /**
@@ -288,13 +390,12 @@ class MoveStateLocationTest {
     void aStepIsTakenInWorldSpaceWhateverTheBaseIsDoing() {
         MoveState state = at(0.0, 64.0, 0.0);
         Platform boat = new Platform(7, 0.0, 63.0, 0.0);
-        boat.yaw = 90f;
+        boat.rotation.rotationXYZ(0.3, 1.2, -0.7);
         state.setMovementBase(boat);
 
         state.moveByWorld(0.5f, 0f, 0f);
 
-        assertEquals(0.5, state.locationX(), 1e-6);
-        assertEquals(0.0, state.locationZ(), 1e-6);
+        assertAt(state, 0.5, 64.0, 0.0, 1e-6);
     }
 
     /**
@@ -316,21 +417,55 @@ class MoveStateLocationTest {
         assertNotEquals(far, state.locationX(), "a float would not have moved at all");
     }
 
-    /** A copy is a copy: the location, the base and the captured transform all come with it. */
+    /** And on a turned base out there, carried by a sliver: the offset is small, the pose is a double. */
+    @Test
+    void aTurnedBaseFarFromSpawnStillCarriesBySmallAmounts() {
+        MoveState state = at(29_000_000.5, 64.0, 10_875_603.25);
+        Platform boat = new Platform(7, 29_000_000.0, 63.0, 10_875_603.0);
+        boat.rotation.rotationXYZ(0.1, 0.7, 0.0);
+        state.setMovementBase(boat);
+
+        boat.x += 0.001;
+        state.updateCurrentMovementBase();
+
+        assertAt(state, 29_000_000.501, 64.0, 10_875_603.25, 1e-6);
+    }
+
+    /** A copy is a copy: the location, the base and the captured pose all come with it. */
     @Test
     void copyingAStateCopiesWhereItIsAndWhatItIsStandingOn() {
         MoveState state = at(10.0, 64.0, 5.0);
-        Platform boat = new Platform(7, 8.0, 63.0, 5.0);
-        boat.yaw = 44f;
+        Platform boat = new Platform(2, 7L, 5, 8.0, 63.0, 5.0);
+        boat.rotation.rotationXYZ(0.2, 0.77, -0.3);
         state.setMovementBase(boat);
 
         MoveState copy = state.copy();
 
-        assertEquals(state.locationX(), copy.locationX(), EPS);
-        assertEquals(state.locationZ(), copy.locationZ(), EPS);
-        assertEquals(7, copy.movementBaseId());
-        assertEquals(44f, copy.capturedBaseYaw(), 1e-6f);
+        assertAt(copy, state.locationX(), state.locationY(), state.locationZ(), EPS);
+        assertEquals(new BaseRef(2, 7L, 5), copy.movementBase());
+        assertSame(boat, copy.liveMovementBase());
+        assertTrue(copy.capturedBaseRotation(new Quaterniond())
+                .equals(state.capturedBaseRotation(new Quaterniond()), 0.0));
         assertTrue(state.matches(copy));
+    }
+
+    /** The same base found again as another object is held without re-measuring; another base is refused. */
+    @Test
+    void rebindingHoldsTheSameBaseAsAnotherObject() {
+        MoveState state = at(10.0, 64.0, 5.0);
+        Platform boat = new Platform(2, 7L, 1, 8.0, 63.0, 5.0);
+        state.setMovementBase(boat);
+        boat.x = 9.0;
+
+        Platform again = new Platform(2, 7L, 1, 9.0, 63.0, 5.0);
+        state.rebindMovementBase(again);
+        assertSame(again, state.liveMovementBase());
+        assertEquals(10.0, state.locationX(), EPS, "not re-measured: still against the old capture");
+        state.updateCurrentMovementBase();
+        assertEquals(11.0, state.locationX(), EPS, "carried from it by the new object");
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> state.rebindMovementBase(new Platform(2, 8L, 1, 0, 0, 0)));
     }
 
     /**
@@ -341,21 +476,151 @@ class MoveStateLocationTest {
     @Test
     void theWireCarriesWhereTheBodyIsAndWhatItIsStandingOn() {
         MoveState state = at(10.5, 64.25, -3.75);
-        Platform boat = new Platform(7, 8.0, 63.0, 5.0);
-        boat.yaw = 44f;
+        Platform boat = new Platform(5, 1L << 40, 9, 8.0, 63.0, 5.0);
+        boat.rotation.rotationXYZ(-0.4, 0.77, 1.3);
         state.setMovementBase(boat);
         state.angularVelocityDegrees.set(1f, -90f, 0.5f);
 
         MoveState decoded = overTheWire(state);
 
-        assertEquals(10.5, decoded.locationX(), EPS);
-        assertEquals(64.25, decoded.locationY(), EPS);
-        assertEquals(-3.75, decoded.locationZ(), EPS);
-        assertEquals(7, decoded.movementBaseId());
+        assertAt(decoded, 10.5, 64.25, -3.75, 1e-9);
+        assertEquals(new BaseRef(5, 1L << 40, 9), decoded.movementBase());
         assertEquals(8.0, decoded.capturedBaseX(), EPS);
-        assertEquals(44f, decoded.capturedBaseYaw(), 1e-6f);
+        assertEquals(63.0, decoded.capturedBaseY(), EPS);
+        assertEquals(5.0, decoded.capturedBaseZ(), EPS);
+        assertTrue(decoded.capturedBaseRotation(new Quaterniond())
+                .equals(state.capturedBaseRotation(new Quaterniond()), 0.0), "to the bit");
         assertEquals(-90f, decoded.angularVelocityDegrees.y, 1e-6f);
         assertTrue(state.matches(decoded), "and it is the same state on both sides");
+    }
+
+    /**
+     * ⚠️⚠️ <b>A copy and the wire keep the captured rotation to the bit</b>, for any rotation: a replay compares states
+     * exactly. Normalising a quaternion again is not a no-op in floating point — about a third of random rotations
+     * move a bit — so the rotation is normalised once, when a kind hands it over, and never after.
+     */
+    @Test
+    void aCopyAndTheWireKeepTheCapturedRotationToTheBit() {
+        java.util.Random random = new java.util.Random(58);
+        for (int i = 0; i < 2000; i++) {
+            Platform boat = new Platform(7, random.nextDouble() * 100, 64.0, random.nextDouble() * 100);
+            boat.rotation.set(random.nextGaussian(), random.nextGaussian(), random.nextGaussian(), random.nextGaussian());
+            if (i == 0) {
+                boat.rotation.rotationXYZ(-2.0, -1.8, 0.3);   // one that moves when normalised twice
+            }
+            MoveState state = at(50.0, 65.0, 50.0);
+            state.setMovementBase(boat);
+
+            Quaterniond captured = state.capturedBaseRotation(new Quaterniond());
+            assertTrue(state.copy().matches(state), "a copy, rotation " + i);
+            MoveState decoded = overTheWire(state);
+            assertTrue(decoded.matches(state), "the wire, rotation " + i);
+            assertTrue(decoded.capturedBaseRotation(new Quaterniond()).equals(captured, 0.0), "bits, rotation " + i);
+        }
+    }
+
+    /** A kind handing over no rotation at all — zero, NaN, infinite — is read as none, not as a NaN location. */
+    @Test
+    void aRotationThatIsNotOneIsTakenAsNone() {
+        double[][] broken = {{0, 0, 0, 0}, {Double.NaN, 0, 0, 1}, {Double.POSITIVE_INFINITY, 0, 0, 1}};
+        for (double[] q : broken) {
+            MoveState state = at(3.0, 64.0, 4.0);
+            Platform boat = new Platform(7, 1.0, 63.0, 1.0);
+            boat.rotation.set(q[0], q[1], q[2], q[3]);
+            state.setMovementBase(boat);
+            assertAt(state, 3.0, 64.0, 4.0, 1e-12);
+            assertTrue(state.capturedBaseRotation(new Quaterniond()).equals(new Quaterniond(), 0.0));
+        }
+    }
+
+    /**
+     * ⭐ <b>In the air off a base the body is measured against it and not carried</b>: re-captured, it keeps its place in
+     * the world and its place on the base follows; caught up (a correction, a watched body), it keeps its place on the
+     * base. Landing, it is carried again.
+     */
+    @Test
+    void aBaseLeftIntoTheAirIsFollowedNotCarried() {
+        MoveState state = at(10.0, 65.0, 5.0);
+        Platform deck = new Platform(7, 8.0, 64.0, 5.0);
+        state.setMovementBase(deck);
+        assertTrue(state.isCarriedByBase());
+
+        state.leaveMovementBase();
+        assertTrue(state.hasMovementBase() && !state.isCarriedByBase());
+        deck.x += 1.0;
+        deck.yaw(30f);
+        assertTrue(state.updateCurrentMovementBase());
+        assertAt(state, 10.0, 65.0, 5.0, 1e-9);
+        Vector3d onDeck = new Vector3d(state.relativeX(), state.relativeY(), state.relativeZ());
+        assertEquals(new Vector3d(1.0, 1.0, 0.0).rotateY(Math.toRadians(30)).x, onDeck.x, 1e-9,
+                "its place on the deck went the other way: the deck turned under it");
+
+        deck.x += 2.0;
+        assertTrue(state.catchUpWithMovementBase());
+        assertEquals(12.0, state.locationX(), 1e-9, "caught up: its place on the deck kept");
+
+        state.setMovementBase(deck);
+        assertTrue(state.isCarriedByBase(), "landed: carried again");
+    }
+
+    /** Whether the base carries the body travels with it, copies with it and decides whether two states match. */
+    @Test
+    void whetherTheBaseCarriesTravelsAndMatters() {
+        MoveState state = at(10.0, 65.0, 5.0);
+        state.setMovementBase(new Platform(7, 8.0, 64.0, 5.0));
+        MoveState carried = state.copy();
+        state.leaveMovementBase();
+
+        assertFalse(overTheWire(state).isCarriedByBase());
+        assertFalse(state.copy().isCarriedByBase());
+        assertTrue(overTheWire(state).matches(state));
+        assertFalse(carried.matches(state), "the same place, carried or not, is two states");
+        state.setMovementBase(null);
+        assertTrue(at(0, 0, 0).isCarriedByBase() == false && !state.hasMovementBase());
+    }
+
+    /**
+     * ⭐ <b>A correction's place on a base, put where this end saw the base</b>: the server's place on the deck kept, its
+     * capture of the deck replaced by this client's of the same moment — so the body lands on the deck this client
+     * draws. A state on another base is left as it came.
+     */
+    @Test
+    void aPlaceOnABaseIsPutWhereThisEndSawTheBase() {
+        Platform serverDeck = new Platform(7, 100.0, 64.0, 0.0);
+        MoveState server = at(101.0, 65.0, 0.0);
+        server.setMovementBase(serverDeck);
+        server.leaveMovementBase();
+
+        Platform clientDeck = new Platform(7, 99.5, 64.0, 0.0).yaw(10f);   // the same deck, seen half a block behind
+        MoveState client = at(100.5, 65.0, 0.0);
+        client.setMovementBase(clientDeck);
+
+        MoveState correction = overTheWire(server);
+        correction.yaw = 30f;
+        correction.measureAgainstCaptureOf(client);
+        Vector3d expected = clientDeck.rotation.transform(new Vector3d(1.0, 1.0, 0.0)).add(99.5, 64.0, 0.0);
+        assertAt(correction, expected.x, expected.y, expected.z, 1e-9);
+        assertFalse(correction.isCarriedByBase(), "and still in the air off it");
+        assertEquals(40f, correction.yaw, 1e-4f, "facing turned by how much further this end has the deck turned");
+
+        MoveState elsewhere = at(0, 65, 0);
+        elsewhere.setMovementBase(new Platform(8, 0.0, 64.0, 0.0));
+        MoveState untouched = overTheWire(server);
+        untouched.measureAgainstCaptureOf(elsewhere);
+        assertAt(untouched, 101.0, 65.0, 0.0, 1e-9);
+    }
+
+    /** One byte says "on nothing", the way nearly every body in the world is. */
+    @Test
+    void noBaseCostsOneByteOnTheWire() {
+        ESStateBytes none = new ESStateBytes(8);
+        BaseRef.write(none, BaseRef.NO_KIND, 0L, BaseRef.NO_PART);
+        assertEquals(1, none.toByteArray().length);
+        assertSame(BaseRef.NONE, BaseRef.read(ESStateBytes.reading(none.toByteArray())));
+
+        ESStateBytes some = new ESStateBytes(8);
+        BaseRef.write(some, 0, -5L, BaseRef.NO_PART);
+        assertEquals(new BaseRef(0, -5L, BaseRef.NO_PART), BaseRef.read(ESStateBytes.reading(some.toByteArray())));
     }
 
     /**
@@ -387,7 +652,7 @@ class MoveStateLocationTest {
     /**
      * ⚠️ And two states at the same world position measured against <b>different moments of the same
      * platform's travel</b> do not match either: they say different things about where on the
-     * platform the body is, which is what a correction is about.
+     * platform the body is, which is what a correction is about. A turn alone is a different moment.
      */
     @Test
     void twoStatesMeasuredAgainstDifferentMomentsDoNotMatch() {
@@ -401,5 +666,11 @@ class MoveStateLocationTest {
 
         assertEquals(early.locationX(), late.locationX(), EPS, "the same place in the world");
         assertFalse(early.matches(late), "and not the same place on the boat");
+
+        boat.x = 8.0;
+        boat.rotation.set(BaseRotationTest.aboutX(0.01));
+        MoveState tipped = at(10.0, 64.0, 5.0);
+        tipped.setMovementBase(boat);
+        assertFalse(early.matches(tipped), "nor on a boat that has tipped since");
     }
 }

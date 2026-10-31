@@ -53,7 +53,8 @@ final class MoveUplink {
         MoveState state = mover.state();
         MoveBatch batch = new MoveBatch(session, new ArrayList<>(recent),
                 entity.getX(), entity.getY(), entity.getZ(),
-                state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state));
+                state.yaw, state.modeId, MoveBatch.trackOf(state), MoveBatch.modifiersOf(state),
+                mover.baseClaim());
         // ⚠️ Logged HERE and not where the block was attached. A request is numbered twice — the
         // gather counts its own gathers, and what goes on the wire is the backend's tick — so a
         // "sent" line taken at the gather names a sequence the server has never heard of. Read

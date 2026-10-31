@@ -133,7 +133,7 @@ class TurnOverrideTest {
     @Test
     void aWorldFacingIsReExpressedOnAMovementBase() {
         MoveIntentBuilder out = steered(90f);
-        out.relativeToBase(7, 30f);
+        out.relativeToBase(0, 7L, -1, 30f);
         TurnOverride.of(TurnMode.CONTROL_ROTATION, 45f).applyTo(out, null, 30f, new Vector3f());
         assertEquals(60f, MovementUtils.wrapDegrees(facingYaw(out)), 1e-3f, "90 in the world is 60 on a deck facing 30");
     }

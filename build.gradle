@@ -9,6 +9,8 @@ plugins {
 version = mod_version
 group = mod_group_id
 
+ext.minebox3d_version = '0.2.5'
+
 // Enable the Jar-in-Jar system for your mod
 jarJar.enable()
 
@@ -629,6 +631,13 @@ dependencies {
             require "${photon_version}"
         }
     }
+    // MineBox3D — the rigid-body physics (doc 56 §16), its native library inside its own jar. The version lives here,
+    // not in gradle.properties, for jBox3D's reason above.
+    jarJar(api(group: 'com.lowdragmc.minebox3d', name: "minebox3d-${minecraft_version}")) {
+        version {
+            require minebox3d_version
+        }
+    }
 
     // spark, the profiler. localRuntime = present in `runClient`/`runGameTestServer` and nowhere
     // else: it is not a compile dependency, not in the published jar, and not in mods.toml. It is
@@ -715,6 +724,7 @@ tasks.withType(ProcessResources).configureEach {
             "ldlib2_version_range": ldlib2_version_range,
             "kilagraph_version_range": kilagraph_version_range,
             "photon_version_range": photon_version_range,
+            "minebox3d_version_range": "[${minebox3d_version},)",
     ]
     inputs.properties replaceProperties
 

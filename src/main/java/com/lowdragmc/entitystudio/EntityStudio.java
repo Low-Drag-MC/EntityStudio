@@ -53,6 +53,8 @@ public class EntityStudio {
                     // against a schema with no room for its legs, and animates it as airborne for
                     // ever. See MoveStateBlocks.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveStateBlocks.bootstrap();
+                    // and a movement base's kind, which a BaseRef carries as its place in the sorted list
+                    com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds.bootstrap();
                     // ⚠️ And a third, whose exposure is the worst of the three: a MoveIntent block
                     // is decoded by the SERVER, which never runs a producer and so has no reason to
                     // have touched the class at all. See MoveIntentBlocks.bootstrap.

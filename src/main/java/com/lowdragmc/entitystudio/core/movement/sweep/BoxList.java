@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.sweep;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Arrays;
 
 /**
@@ -14,9 +16,24 @@ public final class BoxList {
 
     private double[] bounds = new double[6 * 32];
     private int size;
+    /** What else is in the way — a physics mod's rigid bodies — or null. */
+    @Nullable
+    private ObstacleSource extra;
 
+    /** Empties the list, and lets go of its {@link #extra} source. */
     public void clear() {
         size = 0;
+        extra = null;
+    }
+
+    /** What else is in the way of this move besides the boxes, swept with them: rigid bodies. */
+    public void setExtra(@Nullable ObstacleSource extra) {
+        this.extra = extra;
+    }
+
+    @Nullable
+    public ObstacleSource extra() {
+        return extra;
     }
 
     public int size() {
@@ -85,11 +102,15 @@ public final class BoxList {
                 touched = true;
             }
         }
+        if (extra != null && extra.sweep(box, dx, dy, dz, false, probe) && (!touched || earlier(probe, out))) {
+            out.set(probe);
+            touched = true;
+        }
         return touched;
     }
 
     /** Whether {@code a} comes before {@code b}: starting inside first, deepest first; then soonest. */
-    private static boolean earlier(SweepHit a, SweepHit b) {
+    static boolean earlier(SweepHit a, SweepHit b) {
         if (a.startPenetrating != b.startPenetrating) {
             return a.startPenetrating;
         }

@@ -320,7 +320,8 @@ public final class MoveIntentBuilder {
     /**
      * <b>Re-expresses what has been gathered relative to a movement base</b>, so that it means the
      * same thing whenever it is simulated — Unreal's example producer's {@code bUseBaseRelativeMovement}
-     * block ({@code MoverExamplesCharacter.cpp:271-290}). {@code baseYaw} is where the base faces now.
+     * block ({@code MoverExamplesCharacter.cpp:271-290}). {@code baseYaw} is how far the base is turned about the
+     * body's up now ({@code MoveTarget.movementBaseYaw}).
      *
      * <p>Turns the stick, the velocity and the facing by {@code -baseYaw}; leaves the look alone,
      * which is world space in Unreal's input as it is here. Undone by {@code MoveIntent.applyTo}
@@ -330,7 +331,7 @@ public final class MoveIntentBuilder {
      * later producer pushing in world space would be pushing in the wrong direction by however far
      * the base has turned.
      */
-    public MoveIntentBuilder relativeToBase(int baseId, float baseYaw) {
+    public MoveIntentBuilder relativeToBase(int baseKind, long baseKey, int basePart, float baseYaw) {
         CharacterIntentBlock block = character();
         Vector3f stick = stickScratch.set(block.strafe, 0f, block.forward);
         MovementUtils.rotateYaw(stick, -baseYaw);
@@ -339,7 +340,9 @@ public final class MoveIntentBuilder {
         MovementUtils.rotateYaw(block.velocity, -baseYaw);
         MovementUtils.rotateYaw(block.orientationIntent, -baseYaw);
         block.usingMovementBase = true;
-        block.movementBaseId = baseId;
+        block.movementBaseKind = baseKind;
+        block.movementBaseKey = baseKey;
+        block.movementBasePart = basePart;
         return this;
     }
 

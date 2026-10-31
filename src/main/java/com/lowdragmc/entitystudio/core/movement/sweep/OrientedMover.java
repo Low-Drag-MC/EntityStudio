@@ -256,6 +256,12 @@ public final class OrientedMover {
                 touched = true;
             }
         }
+        ObstacleSource extra = world.extra();
+        if (extra != null && extra.sweep(box, dx, dy, dz, true, probe)
+                && (!touched || probe.startPenetrating || (!out.startPenetrating && probe.time < out.time))) {
+            out.set(probe);
+            touched = true;
+        }
         return touched;
     }
 
@@ -347,6 +353,9 @@ public final class OrientedMover {
         out[0] = hit.nx;
         out[1] = hit.ny;
         out[2] = hit.nz;
+        if (hit.exactNormal) {
+            return;   // a rigid body's surface is its own normal already
+        }
         double[] n = {hit.nx, hit.ny, hit.nz};
         for (int axis = 0; axis < 3; axis++) {
             if (Math.abs(n[axis]) <= 1.0E-4) {

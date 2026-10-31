@@ -684,11 +684,19 @@ public final class LayeredMoveGroup {
      */
     private void writeIds(List<LayeredMove> all, ESStateOut out) {
         out.varInt(NAMED);
-        out.varInt(all.size());
+        int kept = 0;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).survivesSave()) {
+                kept++;
+            }
+        }
+        out.varInt(kept);
         for (int i = 0; i < all.size(); i++) {
             LayeredMove move = all.get(i);
-            out.utf(move.type().id());
-            writePayload(move, out);
+            if (move.survivesSave()) {
+                out.utf(move.type().id());
+                writePayload(move, out);
+            }
         }
     }
 

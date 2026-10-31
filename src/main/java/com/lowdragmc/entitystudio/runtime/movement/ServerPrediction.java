@@ -133,7 +133,29 @@ public final class ServerPrediction {
      * claiming it is ours. The modifiers ({@link MoveBatch#modifiersOf}) are Mover's own
      * {@code ShouldReconcile}: which rules the body was running under.
      */
-    public record Claim(double x, double y, double z, float yaw, String mode, float track, int modifiers) {
+    public record Claim(double x, double y, double z, float yaw, String mode, float track, int modifiers,
+                        MoveBatch.BaseClaim base) {
+
+        /**
+         * How far, squared, the server's body is from where the client says it is: <b>on the base both are measured
+         * against — standing on it, or in the air off it — in its frame</b> (Unreal reconciles a based body's relative
+         * location), and in the world when they are on different things, or one on nothing.
+         */
+        public double distanceSquared(MovementComponent mover, Entity entity) {
+            double dx, dy, dz;
+            var state = mover.state();
+            if (!base.isNone() && state.hasMovementBase() && state.movementBaseKind() == base.kind()
+                    && state.movementBaseKey() == base.key() && state.movementBasePart() == base.part()) {
+                dx = state.relativeX() - base.x();
+                dy = state.relativeY() - base.y();
+                dz = state.relativeZ() - base.z();
+            } else {
+                dx = entity.getX() - x;
+                dy = entity.getY() - y;
+                dz = entity.getZ() - z;
+            }
+            return dx * dx + dy * dy + dz * dz;
+        }
     }
 
     /**
@@ -198,7 +220,7 @@ public final class ServerPrediction {
             if (newest > Integer.MIN_VALUE) {
                 claims.put(newest, new Claim(batch.clientX(), batch.clientY(), batch.clientZ(),
                         batch.clientYaw(), batch.clientMode(), batch.clientTrack(),
-                        batch.clientModifiers()));
+                        batch.clientModifiers(), batch.clientBase()));
                 while (claims.size() > MAX_CLAIMS) {
                     claims.pollFirstEntry();
                 }
@@ -383,14 +405,11 @@ public final class ServerPrediction {
             if (everCorrected && lastAppliedSeq - lastCorrectionSeq < CORRECTION_COOLDOWN) {
                 return null;
             }
-            double dx = entity.getX() - claim.x();
-            double dy = entity.getY() - claim.y();
-            double dz = entity.getZ() - claim.z();
             // ⭐ Unreal's FMoverSyncState::ShouldReconcile: the position, AND the mode, AND which
             // modifiers are on the body (MoverSimulationTypes.h:290-295). The last two do not show in
             // the position until they have already moved it wrongly — or ever, for a modifier that
             // only slows a turn — so the client would predict a body the server is not running
-            boolean agrees = dx * dx + dy * dy + dz * dz
+            boolean agrees = claim.distanceSquared(mover, entity)
                     <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
                     && claim.mode().equals(mover.state().modeId)
                     && claim.modifiers() == MoveBatch.modifiersOf(mover.state());

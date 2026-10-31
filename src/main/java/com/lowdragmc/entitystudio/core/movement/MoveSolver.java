@@ -135,13 +135,16 @@ public final class MoveSolver {
         //
         // ⚠️ Along the plane, for a constrained body: the constraint is absolute, and a plane a
         // platform can carry you off is not one.
+        //
+        // ⚠️ Through the base (MOVECOMP_IgnoreBases): it moved first, so a deck rising under its rider
+        // would otherwise stop the very carry that is following it.
         if (env.baseCarry.lengthSquared() > 0f) {
             scratch.carry.set(env.baseCarry);
             if (constrained) {
                 MovementUtils.projectOntoPlane(scratch.carry, plane.planeConstraintNormal);
             }
             scratch.sweep.reset();
-            tracked.sweep(scratch.carry, env.up, scratch.sweep);
+            tracked.sweepCarry(scratch.carry, env.up, state.liveMovementBase(), scratch.sweep);
         }
 
         while (remaining > 1e-6f && changes < MAX_MODE_CHANGES) {

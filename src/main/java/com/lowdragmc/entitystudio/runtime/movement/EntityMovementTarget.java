@@ -113,11 +113,15 @@ public final class EntityMovementTarget implements IMovementTarget {
         var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
                 entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
         double stepHeight = entity.maxUpStep();
-        collectObstacles(box, asked, stepHeight, x0, y0, z0);
-        asked = backOffFromEdge(asked, up, frame);
         var result = RESULT.get();
-        com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
-                asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
+        try {
+            collectObstacles(box, asked, stepHeight, x0, y0, z0);
+            asked = backOffFromEdge(asked, up, frame);
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
+                    asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
+        } finally {
+            releaseObstacles();
+        }
 
         forgiveTheFallThroughWhatStopsIt(x0, y0, z0, result);
         entity.setPos(x0 + result.mx, y0 + result.my, z0 + result.mz);
@@ -200,10 +204,14 @@ public final class EntityMovementTarget implements IMovementTarget {
         var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, FLOOR_FRAME.get());
         var box = FLOOR_BOX.get().standing(0, 0, 0, frame, entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
         Vector3f down = FLOOR_DOWN.get().set(up).mul(-maxDistance);
-        collectObstacles(box, down, 0.0, entity.getX(), entity.getY(), entity.getZ());
         var result = RESULT.get();
-        com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
-                down.x, down.y, down.z, 0.0, false, result);
+        try {
+            collectObstacles(box, down, 0.0, entity.getX(), entity.getY(), entity.getZ());
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
+                    down.x, down.y, down.z, 0.0, false, result);
+        } finally {
+            releaseObstacles();
+        }
         if (!result.onGround) {
             return Float.POSITIVE_INFINITY;
         }
@@ -469,6 +477,65 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (border.isInsideCloseToBorder(entity, region)) {
             addShape(border.getCollisionShape(), x0, y0, z0);
         }
+        // and the rigid bodies, swept as exactly (doc 58 §16)
+        obstacles.setExtra(com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles.at(level, x0, y0, z0,
+                carriedWith));
+    }
+
+    /**
+     * The base the body is being carried with while its carry is swept ({@link #sweepCarry}), passed through; null
+     * otherwise.
+     */
+    @org.jetbrains.annotations.Nullable
+    private com.lowdragmc.entitystudio.core.movement.MovementBase carriedWith;
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The world's up is {@code Entity.move}, which passes through a base it is carried with already (a block base moved
+     * first is not in the way of a body that was on it; MineBox3D lets its carrying body be). A turned body's is swept here
+     * through the base and touches nothing: the entity's motion and contact flags are its mode's, not the carry's.
+     */
+    @Override
+    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up,
+                           @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base,
+                           SweepResult out) {
+        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+            sweep(delta, out);
+            return;
+        }
+        out.reset();
+        double x0 = entity.getX();
+        double y0 = entity.getY();
+        double z0 = entity.getZ();
+        if (entity.noPhysics) {
+            entity.setPos(x0 + delta.x, y0 + delta.y, z0 + delta.z);
+            out.moved.set(delta);
+            return;
+        }
+        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, FLOOR_FRAME.get());
+        var box = FLOOR_BOX.get().standing(0, 0, 0, frame, entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        var result = RESULT.get();
+        carriedWith = base;
+        try {
+            collectObstacles(box, delta, 0.0, x0, y0, z0);
+            com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
+                    delta.x, delta.y, delta.z, 0.0, false, result);
+        } finally {
+            carriedWith = null;
+            releaseObstacles();
+        }
+        entity.setPos(x0 + result.mx, y0 + result.my, z0 + result.mz);
+        out.moved.set((float) result.mx, (float) result.my, (float) result.mz);
+        out.horizontalCollision = result.horizontalCollision;
+        out.verticalCollision = result.verticalCollision;
+        out.onGround = result.onGround;
+    }
+
+    /** The obstacles are this move's only: dropped after it, with the level their rigid bodies were asked in. */
+    private static void releaseObstacles() {
+        OBSTACLES.get().clear();
+        com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles.release();
     }
 
     private static void addShape(net.minecraft.world.phys.shapes.VoxelShape shape, double x0, double y0, double z0) {
@@ -635,8 +702,14 @@ public final class EntityMovementTarget implements IMovementTarget {
             double atX = x + up.x() * lift;
             double atY = y + up.y() * lift;
             double atZ = z + up.z() * lift;
-            collectObstacles(box, still, 0.0, atX, atY, atZ);
-            if (!OBSTACLES.get().sweep(box, 0.0, 0.0, 0.0, PROBE.get())) {
+            boolean blocked;
+            try {
+                collectObstacles(box, still, 0.0, atX, atY, atZ);
+                blocked = OBSTACLES.get().sweep(box, 0.0, 0.0, 0.0, PROBE.get());
+            } finally {
+                releaseObstacles();
+            }
+            if (!blocked) {
                 teleportTo(atX, atY, atZ);
                 return true;
             }

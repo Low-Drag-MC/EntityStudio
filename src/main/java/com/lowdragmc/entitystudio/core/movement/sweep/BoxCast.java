@@ -191,6 +191,7 @@ public final class BoxCast {
             if (first > 1.0 || last < 0.0 || first > last) {
                 return false;
             }
+            out.exactNormal = false;
             if (leastOverlap > SKIN) {
                 // inside it before moving at all, deeper than touching: which way out, and how far
                 out.startPenetrating = true;

@@ -234,6 +234,12 @@ public final class MontageRootMotionMove extends LayeredMove {
         }
     };
 
+    /** A montage's travel follows the montage, which a save does not keep: loaded, it would push a body that plays nothing. */
+    @Override
+    public boolean survivesSave() {
+        return false;
+    }
+
     public MontageRootMotionMove() {
         // Unreal's FLayeredMove_AnimRootMotion (AnimRootMotionLayeredMove.cpp:37): the travel is the
         // whole translation, height included, and a mode that owns its height has it handed back

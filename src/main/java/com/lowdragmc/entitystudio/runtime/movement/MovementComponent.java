@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
 import com.lowdragmc.entitystudio.core.movement.MoveInputType;
+import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
@@ -186,6 +188,12 @@ public abstract class MovementComponent extends ESComponent
      */
     private final BasedMovement based = new BasedMovement();
 
+    /** The base's speed at the last tick lived through — what a replay leaves with, from a base that cannot say. */
+    private final Vector3f liveBaseVelocity = new Vector3f();
+    /** The level's riders this mover is listed among for {@link #carryAfterTick}, or null. */
+    @Nullable
+    BasedRiders listedIn;
+
     /**
      * This tick's input, handed to the solver.
      *
@@ -231,6 +239,8 @@ public abstract class MovementComponent extends ESComponent
     private final Vector3f pendingVelocityInput = new Vector3f();
     private boolean pendingIsVelocity;
     private String pendingSuggestedMode = "";
+    /** See {@link MoveInput#baseYawApplied}. */
+    private float pendingBaseYawApplied = Float.NaN;
 
     private int rollbackEpoch;
 
@@ -579,15 +589,19 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>One embed of {@link #moveStateSchema()}, which is the same shape the correction channel
      * writes — so a watcher and a replay are two masks over one description rather than two
-     * descriptions that can drift. The {@code NET} filter narrows it: a correction gets
-     * {@link ESStateSchema#allMask()} because a replay has to reproduce everything, and a watcher
-     * gets only the fields that were declared worth its while.
+     * descriptions that can drift. A correction gets {@link ESStateSchema#allMask()} because a
+     * replay has to reproduce everything; a watcher gets the {@code NET} fields and the save the
+     * {@code SAVE} ones.
+     *
+     * <p>⚠️ The embed's flags are ANDed into every field's, so they have to let {@code SAVE} through.
+     * They were {@code NET} alone from 2026-08 to 10, and nothing a mover's state marks {@code SAVE}
+     * — its orientation, layered moves, modifiers, gravity, a character's flying — was ever saved.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MovementComponent.class)
-                .embed("", moveStateSchema(), ESStateField.NET,
+                .embed("", moveStateSchema(), ESStateField.NET | ESStateField.SAVE,
                 MovementComponent::replicationTarget, mover -> mover.state);
     }
 
@@ -685,6 +699,14 @@ public abstract class MovementComponent extends ESComponent
     /** Whether a client is driving this mover — i.e. whether anything has ever asked. */
     public boolean isDriven() {
         return prediction != null;
+    }
+
+    /**
+     * Whether the tick being run is a replay after a correction rather than lived through ({@link MoveEnv#resimulating}):
+     * what it meets it already met, so it gives nothing to the world it moves in.
+     */
+    public boolean isResimulating() {
+        return env.resimulating;
     }
 
     /**
@@ -1147,6 +1169,64 @@ public abstract class MovementComponent extends ESComponent
     public Vector3f getVelocity() {
         return velocity(new Vector3f());
     }
+
+    /**
+     * How fast the body moves through the world, blocks per second: Get Velocity plus Get Movement Base Velocity. A
+     * shot leading a target on a moving deck aims by this. Get Velocity leaves the base out, as Unreal's does, because
+     * the walk an animation plays is the body's own.
+     */
+    @ScriptCallable(pure = true, keywords = {"velocity with base", "absolute velocity", "platform"})
+    public Vector3f getWorldVelocity() {
+        return movementBaseVelocity(new Vector3f()).add(state.velocity);
+    }
+
+    // ---- what the body stands on (doc 58) ----
+
+    /**
+     * <b>What the body stands on and is carried by</b> — Unreal's {@code GetMovementBase}: a boat, a lift, a rigid
+     * body's deck, a shulker. None on the ground and in the air. A body that jumped off a deck has none until it
+     * lands, as in Unreal, even though it is still measured against the deck so the two ends agree where it is. The
+     * Based Movement functions ask about it.
+     */
+    @Nullable
+    @ScriptCallable(pure = true, keywords = {"platform", "standing on", "base", "floor"})
+    public MovementBase getMovementBase() {
+        return state.isCarriedByBase() ? state.liveMovementBase() : null;
+    }
+
+    /**
+     * Which part of its base the body stands on — Unreal's {@code GetMovementBaseBoneName}. -1 for the whole of it, and
+     * with no base; no kind of base has parts yet.
+     */
+    @ScriptCallable(pure = true, threadSafe = true)
+    public int getMovementBasePart() {
+        return state.isCarriedByBase() ? state.movementBasePart() : BaseRef.NO_PART;
+    }
+
+    /**
+     * How fast the base moves where the body stands, blocks per second, world space; zero with no base. Its turn is
+     * included: a body near the rim of a turntable reads the rim's speed. It is what the body takes with it when it
+     * jumps off.
+     */
+    @ScriptCallable(pure = true, keywords = {"platform speed", "base speed"})
+    public Vector3f getMovementBaseVelocity() {
+        return movementBaseVelocity(new Vector3f());
+    }
+
+    /** {@link #getMovementBaseVelocity} into {@code dest}. */
+    public Vector3f movementBaseVelocity(Vector3f dest) {
+        MovementBase base = getMovementBase();
+        Entity entity = hostEntity();
+        if (base == null || entity == null || !base.isValidBase()) {
+            return dest.zero();
+        }
+        if (base.velocityAt(entity.getX(), entity.getY(), entity.getZ(), baseVelocityRead)) {
+            return dest.set((float) baseVelocityRead.x, (float) baseVelocityRead.y, (float) baseVelocityRead.z);
+        }
+        return dest.set(liveBaseVelocity);   // a kind that cannot tell: the last tick's carry over its length
+    }
+
+    private final org.joml.Vector3d baseVelocityRead = new org.joml.Vector3d();
 
     /**
      * Which way, and how hard, the body was last asked to move — Unreal's {@code GetLastInputVector}: world space, and
@@ -2801,6 +2881,9 @@ public abstract class MovementComponent extends ESComponent
     @Override
     public void onDisable() {
         super.onDisable();
+        BasedRiders.untrack(this);
+        basedToldKind = BaseRef.NO_KIND;
+        forgetUntoldBasedMovement();
         Entity entity = hostEntity();
         if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {
             IESEntity.of(entity).esSetBodyFrame(null);
@@ -2894,17 +2977,78 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Where the movement base with that entity id faces, or {@code NaN} when there is none — what a
-     * base-relative request is turned back into world space against. The same lookup the state's own
-     * base goes through ({@link BasedMovement}), so a request and the body agree on which entity is
-     * meant and which way it faces.
+     * How far the movement base so named is turned about this body's up, or {@code NaN} when it cannot be found —
+     * what a base-relative request is turned back into world space against. The body's own base when it is the one
+     * named, the same lookup a decoded state's base goes through otherwise.
      */
     @Override
-    public float movementBaseYaw(int baseId) {
-        Entity host = hostEntity();
-        MovementBase base = host == null ? null : based.resolve(host.level(), baseId);
-        return base == null ? Float.NaN : base.baseYaw();
+    public void baseRelativeApplied(float baseYaw) {
+        pendingBaseYawApplied = baseYaw;
     }
+
+    /**
+     * <b>Re-reads a base-relative request against the base as it is turned now</b> — Unreal converts at simulation
+     * time ({@code GetMoveInput_WorldSpace}). A replay re-runs ticks whose request was turned into world space a round
+     * trip ago, and bases are not rewound: on a turning deck the recorded push would point where the deck pointed
+     * then. Live, the request was turned this tick and nothing changes. The recorded input is left re-read, so a
+     * second replay of the same tick starts from this one.
+     */
+    private void turnRequestWithBase(MoveInput input) {
+        if (Float.isNaN(input.baseYawApplied)) {
+            return;
+        }
+        CharacterIntentBlock asked = input.peekIntentBlock(CharacterIntentBlock.TYPE);
+        if (asked == null || !asked.usingMovementBase) {
+            return;
+        }
+        float found = movementBaseYaw(asked.movementBaseKind, asked.movementBaseKey, asked.movementBasePart);
+        float now = Float.isNaN(found) ? 0f : found;
+        float then = input.baseYawApplied;
+        if (now == then) {
+            return;
+        }
+        Vector3f up = upDirection(turnUp);
+        Vector3f turned = requestScratch;
+        if (input.moveInputType == MoveInputType.VELOCITY) {
+            MovementUtils.rotateYaw(MovementUtils.worldToLocal(up, input.intent), now - then);
+            MovementUtils.localToWorld(up, input.intent);
+        } else if (!asked.isIdle()) {
+            // only the request's own push: anything else pushing this tick (a current, a script) was world space
+            MovementUtils.rotateYaw(asked.worldPush(turned), then);
+            input.intent.sub(MovementUtils.localToWorld(up, turned));
+            MovementUtils.rotateYaw(asked.worldPush(turned), now);
+            input.intent.add(MovementUtils.localToWorld(up, turned));
+        }
+        MovementUtils.rotateYaw(MovementUtils.worldToLocal(up, input.orientationIntent), now - then);
+        MovementUtils.localToWorld(up, input.orientationIntent);
+        input.baseYawApplied = now;
+    }
+
+    private final Vector3f requestScratch = new Vector3f();
+
+    @Override
+    public float movementBaseYaw(int baseKind, long baseKey, int basePart) {
+        Entity host = hostEntity();
+        if (host == null || baseKind == BaseRef.NO_KIND) {
+            return Float.NaN;
+        }
+        MovementBase base = state.liveMovementBase();
+        if (base == null || base.kind() != baseKind || base.key() != baseKey || base.part() != basePart) {
+            base = MovementBaseKinds.resolve(host.level(), baseKind, baseKey, basePart);
+        }
+        if (base == null || !base.isValidBase()) {
+            return Float.NaN;
+        }
+        base.pose(basePosition, baseRotation);
+        return MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w,
+                upDirection(baseUp));
+    }
+
+    private final org.joml.Vector3d basePosition = new org.joml.Vector3d();
+    private final org.joml.Vector3d baseVelocity = new org.joml.Vector3d();
+    private final org.joml.Quaterniond baseRotation = new org.joml.Quaterniond();
+    private final org.joml.Quaterniond baseWasRotation = new org.joml.Quaterniond();
+    private final Vector3f baseUp = new Vector3f();
 
     /**
      * <b>Whether this body's controller is refusing movement input</b> — Unreal's
@@ -3001,7 +3145,7 @@ public abstract class MovementComponent extends ESComponent
             CharacterIntentBlock asked = intentBuilder.peekCharacter();
             float baseYaw = 0f;
             if (asked != null && asked.usingMovementBase) {
-                float found = movementBaseYaw(asked.movementBaseId);
+                float found = movementBaseYaw(asked.movementBaseKind, asked.movementBaseKey, asked.movementBasePart);
                 baseYaw = Float.isNaN(found) ? 0f : found;
             }
             turn.applyTo(intentBuilder, turn.facesWarpTarget() ? towardWarpTarget(turn.warpTarget()) : null,
@@ -3244,6 +3388,8 @@ public abstract class MovementComponent extends ESComponent
             input.intent.set(pendingInput);
         }
         input.suggestedMovementMode = pendingSuggestedMode;
+        input.baseYawApplied = pendingBaseYawApplied;
+        pendingBaseYawApplied = Float.NaN;
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
         input.controlPitch = controlPitch();
@@ -3294,6 +3440,7 @@ public abstract class MovementComponent extends ESComponent
         // what had started and not yet been told it ended, as the state being thrown away had it
         state.modifiers.startedInto(startedBeforeRollback);
         snapshot.restore(this, entity);
+        leftAt(entity);   // put here on purpose: not "moved by something else" to the next tick
         state.modifiers.rolledBack(startedBeforeRollback, modifierContext());
         startedBeforeRollback.clear();
         notifySimulationRollback(newPendingFrame);
@@ -3525,6 +3672,13 @@ public abstract class MovementComponent extends ESComponent
             com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
                     "correction for move {} arrived after its history expired", correction.seq());
         }
+        // ⚠️ On the base where this client has it now, before the offset is measured: with nothing to replay (the
+        // correction names the newest move, as on a LAN it mostly does) the restore left the body where the SERVER saw
+        // the base, and the drawing would jump back by the two ends' disagreement about the base and creep forward again
+        based.resolveIn(entity.level());
+        state.resolveMovementBase(based);
+        carryToBase(entity);
+        leftAt(entity);
         noteVisualDisplacement(entity, wasX, wasY, wasZ);
         correctionsApplied++;
         double jumped = Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
@@ -3734,6 +3888,9 @@ public abstract class MovementComponent extends ESComponent
         renderPitchO = state.pitch;
         renderRollO = state.roll;
         drawClock++;
+        if (role == MovementRole.AUTONOMOUS && MovementHolds.isHeld(entity)) {
+            return;   // the world around it has not arrived: held still, nothing predicted or asked
+        }
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
@@ -3743,6 +3900,13 @@ public abstract class MovementComponent extends ESComponent
         frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
         rememberOurOwnVelocity(entity);
         applyOrientation();
+        boolean simulated = ownsTarget && role != MovementRole.SIMULATED && !interpolating;
+        if (simulated) {
+            noteBaseChange();
+        }
+        if (supportsBasedMovement && state.hasMovementBase() && (interpolating || simulated)) {
+            BasedRiders.track(this, entity.level());
+        }
         followDrawnFrame(entity);
         // ⚠️ The warp windows' script events, now that the tick is solved and not before: they are
         // raised from inside the layered move loop, and a handler that plays a montage edits the
@@ -3820,6 +3984,25 @@ public abstract class MovementComponent extends ESComponent
 
     public void setPushedByTheWorld(boolean pushed) {
         this.pushedByTheWorld = pushed;
+    }
+
+    /**
+     * <b>Whether the body is carried again after the level has ticked</b> — Unreal's
+     * {@code bSupportsKinematicBasedMovement}, with the same default (on). With it off, a base that moves after the
+     * body's own tick (a rigid body, an entity that ticks later) leaves the body a tick behind it, and On Based Movement
+     * Applied is never raised. The carry at the start of each tick still happens. Turn it off for a crowd of bodies that
+     * never stand on anything that moves.
+     */
+    @Configurable(name = "es.movement.supports_based_movement",
+            tips = "es.movement.supports_based_movement.tips")
+    protected boolean supportsBasedMovement = true;
+
+    public boolean isSupportsBasedMovement() {
+        return supportsBasedMovement;
+    }
+
+    public void setSupportsBasedMovement(boolean supports) {
+        this.supportsBasedMovement = supports;
     }
 
     /**
@@ -4287,7 +4470,21 @@ public abstract class MovementComponent extends ESComponent
         double fromY = entity.getY();
         double fromZ = entity.getZ();
         drawnAngularVelocityFrom.set(state.angularVelocityDegrees);
+        MovementBase held = state.liveMovementBase();
         state.copyFrom(told);
+        if (state.hasMovementBase()) {
+            // ⭐ On the base as THIS client draws it, not where the server saw it: the two are a round trip and an
+            // interpolation apart, and a rider placed by the server's capture slides about on the deck it is drawn on
+            // — which Unreal's does (doc 58, UE §7 #26). A base this client cannot find leaves it where the server's
+            // capture puts it
+            if (held != null && state.isOnMovementBase(held) && held.isValidBase()) {
+                state.rebindMovementBase(held);
+            } else {
+                based.resolveIn(entity.level());
+                state.resolveMovementBase(based);
+            }
+            state.catchUpWithMovementBase();   // in the air off it too: drawn off the deck as this client has it
+        }
         if (entity.isPassenger()) {
             // a passenger is where its vehicle seats it, and the vehicle is drawn by vanilla's own
             // interpolation, not by this timeline: the frame's position would put the rider ahead of
@@ -4491,6 +4688,25 @@ public abstract class MovementComponent extends ESComponent
         // exists to hide it, arriving at roughly twice the error in the wrong direction. Vanilla's
         // own Entity.moveTo pairs every discontinuous reposition with exactly this call.
         entity.setOldPosAndRot();
+    }
+
+    /**
+     * Turns the outstanding offset with the base the body stands on: it is a displacement on the deck, and left
+     * pointing where it pointed it would draw the body sliding across the deck as the deck turns (Unreal turns its
+     * smoothing state with the base, {@code BasedMovementUtils.cpp}).
+     */
+    private void rotateVisualOffset(org.joml.Quaterniond turn) {
+        if (offsetX == 0 && offsetY == 0 && offsetZ == 0 && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
+            return;
+        }
+        org.joml.Vector3d turned = turn.transform(offsetX, offsetY, offsetZ, basePosition);
+        offsetX = turned.x;
+        offsetY = turned.y;
+        offsetZ = turned.z;
+        turn.transform(prevOffsetX, prevOffsetY, prevOffsetZ, turned);
+        prevOffsetX = turned.x;
+        prevOffsetY = turned.y;
+        prevOffsetZ = turned.z;
     }
 
     /** What to add to the drawn position this frame. Zero unless a correction just happened. */
@@ -5490,6 +5706,50 @@ public abstract class MovementComponent extends ESComponent
         return impactDelegate.add(listener);
     }
 
+    /**
+     * What the body's base did to it, as {@link #ON_BASED_MOVEMENT_APPLIED} hands it over.
+     *
+     * @param translation how far the base carried the body, blocks, world space
+     * @param turn        how far it turned the body's facing, degrees of yaw, positive turning right
+     * @param deltaTime   the seconds of simulation since it was last told: a frame's length, two on a server that ran
+     *                    two of a client's frames in one tick; the last frame's on a change of base
+     */
+    public record BasedMovementApplied(Vector3fc translation, float turn, float deltaTime) {
+    }
+
+    /**
+     * <b>The body's base carried it</b> — Unreal's {@code OnBasedMovementApplied} ({@code MoverComponent.h:138-141}):
+     * after each level tick in which the body simulated while a base carried it, once the base has moved, with how far
+     * the base moved and turned the body since the last time. When the body steps off one base, onto another or off it
+     * altogether, it is told once with nothing in it. For keeping something in step with what the body rides: a camera
+     * that turns with the ship, a held aim that should not slide off.
+     *
+     * <p>Raised where the body is simulated, as Unreal's is: the server, and the client predicting its own body. Never
+     * during a correction's replay. A mover with Supports Based Movement off never raises it. ⚠️ The carry at the start
+     * of a tick is told as it was asked: a wall that stopped part of it is not taken off (Unreal's is).
+     */
+    public static final ESEvent<MovementComponent, BasedMovementApplied> ON_BASED_MOVEMENT_APPLIED = ESEvent
+            .builder("entitystudio:mover/based_movement_applied", "es.event.mover.based_movement_applied",
+                    MovementComponent.class, BasedMovementApplied.class)
+            .docs("es.event.mover.based_movement_applied")
+            .category("es.event.category.movement")
+            .providedBy("es.event.provider.mover")
+            .side(ESEvent.Side.SIMULATING)
+            .delegate(mover -> mover.basedMovementDelegate)
+            .locator(ESEventLocators.inTree(MovementComponent.class))
+            .param("translation", Vector3f.class, "es.event.param.translation",
+                    applied -> new Vector3f(applied.translation()))
+            .param("turn", Float.class, "es.event.param.turn", BasedMovementApplied::turn)
+            .param("deltaTime", Float.class, "es.event.param.delta_time", BasedMovementApplied::deltaTime)
+            .build();
+
+    private final transient MulticastDelegate<BasedMovementApplied> basedMovementDelegate = new MulticastDelegate<>();
+
+    /** Hears what this body's base does to it — {@link #ON_BASED_MOVEMENT_APPLIED}, from Java. */
+    public Subscription onBasedMovementApplied(java.util.function.Consumer<BasedMovementApplied> listener) {
+        return basedMovementDelegate.add(listener);
+    }
+
     public void addGameplayTagListener(GameplayTagListener listener) {
         Objects.requireNonNull(listener, "listener");
         if (!tagListeners.contains(listener)) {
@@ -5608,6 +5868,7 @@ public abstract class MovementComponent extends ESComponent
     private final InstantEffectQueue preSimulationEffects = new InstantEffectQueue();
 
     private void solveFrame(MoveInput input, MoveExecutor executor) {
+        turnRequestWithBase(input);
         takeWarpTargets(input);
         // Unreal's state machine enters the mode the state names at the top of the tick when it is
         // not the one it is in — at first, when that is none (MovementModeStateMachine.cpp:227-235):
@@ -5658,6 +5919,7 @@ public abstract class MovementComponent extends ESComponent
         // state that is about to be published — and possibly sent as a correction — exactly the
         // entity's position rather than a sum of narrowed sweep results.
         syncLocationFromWorld();
+        settleMovementBase(legs);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
@@ -5720,9 +5982,12 @@ public abstract class MovementComponent extends ESComponent
      *       it achieved.</li>
      * </ol>
      *
-     * <p>⚠️⚠️ Nothing is asked of the world while <b>resimulating</b>. A replay re-runs ticks whose
-     * platform has since moved on, so re-querying would carry the body by this frame's platform
-     * travel once for every replayed tick. See {@link MoveEnv#resimulating}.
+     * <p>Which base is the one the last tick ended on ({@link #settleMovementBase}): nothing is looked for here.
+     *
+     * <p>⭐ A replay carries too, against the base where it is <b>now</b> — bases are not rewound (Unreal's
+     * reconcile): the first replayed tick catches the body up with all the travel since the state it was put back
+     * to, and the rest carry nothing, because the base does not move while they run. What the body would leave the
+     * base with is then the last speed lived through, the replay having no travel of its own to measure.
      *
      * @param dt the tick's length, which the carry is spread over for {@link MoveEnv#baseVelocity}
      */
@@ -5731,41 +5996,375 @@ public abstract class MovementComponent extends ESComponent
         env.baseCarry.zero();
         env.baseVelocity.zero();
         env.baseCarryYaw = 0f;
+        if (!env.resimulating) {
+            carriedInTick.zero();
+            turnedInTick = 0f;
+            lastLiveDt = dt;
+            liveFrameUntold = true;
+        }
         Entity entity = hostEntity();
         if (entity == null) {
             return;
         }
         state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
-        if (env.resimulating) {
-            return;
+        if (!env.resimulating && leftAtLevel != null && entity.level() != leftAtLevel) {
+            state.setMovementBase(null);   // into another level: a key names a base only in its own
         }
-        var standing = based.find(entity, legs != null && legs.grounded);
-        // ⚠️ After find(), which is also what tells the resolver which level to look in. This does
-        // nothing except after a correction or a load, when the state holds a base's id and no
-        // object behind it — see MoveState.resolveMovementBase.
+        // after a correction or a load the state names a base and holds no object behind it
+        based.resolveIn(entity.level());
         state.resolveMovementBase(based);
-        if (standing == null || !state.isOnMovementBase(standing)) {
-            // ⚠️ A base met for the first time carries nothing this tick: there is no previous
-            // capture to difference against, and inventing one from its velocity would make the
-            // first tick of standing on a platform a lurch.
-            state.setMovementBase(standing);
-            return;
+        if (!env.resimulating && state.hasMovementBase() && movedSinceLeft(entity)) {
+            // moved by something else since its base was settled: on what it stands on now, not on what it left
+            settleMovementBase(legs);
+            if (state.hasMovementBase() && !state.isCarriedByBase()) {
+                state.setMovementBase(null);   // put in the air, not jumped off: nothing to be measured against
+            }
         }
+        MovementBase base = state.liveMovementBase();
         double wasX = state.locationX();
         double wasY = state.locationY();
         double wasZ = state.locationZ();
-        float wasYaw = state.capturedBaseYaw();
-        state.updateCurrentMovementBase();
+        state.capturedBaseRotation(baseWasRotation);
+        if (base == null || !state.updateCurrentMovementBase() || !state.isCarriedByBase()) {
+            // on nothing, let go of a base gone since, or in the air off one (followed, not carried): the body where
+            // it stood
+            return;
+        }
         env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
                 (float) (state.locationZ() - wasZ));
-        if (dt > 1e-6f) {
+        // the turn since the last capture, Δ = now · was⁻¹: the facing takes as much of it as turns about the body's
+        // up, and the drawn body's lag behind the simulated one is a displacement on the deck that turns with it
+        state.capturedBaseRotation(baseRotation).mul(baseWasRotation.conjugate());
+        var character = effective.characterMovement();
+        if (character == null || !character.ignoreBaseRotation) {
+            env.baseCarryYaw = MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z,
+                    baseRotation.w, upDirection(baseUp));
+        }
+        if (!env.resimulating) {
+            rotateVisualOffset(baseRotation);
+            noteCarryInTick(env.baseCarry, env.baseCarryYaw, dt);
+        }
+        if (base.velocityAt(state.locationX(), state.locationY(), state.locationZ(), baseVelocity)) {
+            env.baseVelocity.set((float) baseVelocity.x, (float) baseVelocity.y, (float) baseVelocity.z);
+        } else if (env.resimulating) {
+            env.baseVelocity.set(liveBaseVelocity);
+        } else if (dt > 1e-6f) {
+            // a kind that cannot tell: this frame's carry, which is the base's speed only when it moved before the
+            // body's tick — every kind that can say should
             env.baseVelocity.set(env.baseCarry).div(dt);
         }
-        var character = effective.characterMovement();
-        env.baseCarryYaw = character != null && character.ignoreBaseRotation ? 0f
-                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);
+        if (!env.resimulating) {
+            liveBaseVelocity.set(env.baseVelocity);
+        }
+        float carried = env.baseCarry.lengthSquared();
+        if (carried == 0f) {
+            return;   // a still base, every tick: the body is where it was
+        }
+        if (carried <= TOO_SMALL_TO_SWEEP) {
+            // put rather than swept: Entity.move would drop it and the body would slide off a creeping base
+            env.baseCarry.zero();
+            entity.setPos(state.locationX(), state.locationY(), state.locationZ());
+            return;
+        }
         state.setLocationWorld(wasX, wasY, wasZ);
     }
+
+    /**
+     * <b>What the body ends the tick standing on</b> — Unreal's {@code CaptureFinalState}: found after the move, along
+     * the body's own down, so a lift going down faster than a body falls is still under it (it carried the body
+     * down first), and a body on a wall stands on what is on the wall.
+     *
+     * <p>Still on the same base, the body is not re-measured against it (Unreal's guard against creep); on another, or
+     * off, it is, with the world location kept.
+     */
+    private void settleMovementBase(@Nullable CharacterMoveBlock legs) {
+        Entity entity = hostEntity();
+        if (entity == null) {
+            return;
+        }
+        MovementBase held = state.liveMovementBase();
+        boolean grounded = legs != null && legs.grounded;
+        MovementBase standing = based.find(entity, grounded, upDirection(baseUp), held);
+        if (standing != null && state.isOnMovementBase(standing)) {
+            if (standing != held) {
+                state.rebindMovementBase(standing);
+            }
+            if (!state.isCarriedByBase()) {
+                state.setMovementBase(standing);   // down on the deck it jumped off: carried by it again
+            }
+        } else if (standing == null && !grounded && held != null && stillOffItsDeck()) {
+            // off it into the air — a jump, a step off its edge: still measured against it, not carried (MoveState's
+            // carriedByBase says why)
+            state.leaveMovementBase();
+        } else {
+            state.setMovementBase(standing);
+        }
+        leftAt(entity);
+    }
+
+    /**
+     * Whether a body in the air off its base is still only that — a jump, a fall off its edge — rather than gone off on
+     * its own: swimming, flying, gliding, or further than {@link #OFF_THE_DECK} from where it left the deck. Gone, it is
+     * measured in the world again: the two ends' small disagreement about how the deck is turned grows with the distance
+     * from it, and in the world there is none. Read off the state, so the two ends let go on the same frame.
+     */
+    private boolean stillOffItsDeck() {
+        if (!com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING.equals(state.modeId)) {
+            return false;
+        }
+        return state.distanceFromWhereItLeftSquared() <= OFF_THE_DECK * OFF_THE_DECK;
+    }
+
+    /** How far from where it left the deck a body in the air off it is still measured against it, blocks. */
+    private static final double OFF_THE_DECK = 16.0;
+
+    /** Where this body says it is on its base — carried by it or left into the air — for the server to compare there. */
+    public MoveBatch.BaseClaim baseClaim() {
+        return state.hasMovementBase()
+                ? new MoveBatch.BaseClaim(state.movementBaseKind(), state.movementBaseKey(), state.movementBasePart(),
+                state.relativeX(), state.relativeY(), state.relativeZ())
+                : MoveBatch.BaseClaim.NONE;
+    }
+
+    /**
+     * <b>Carries the body once more after the level has ticked</b> — Unreal's based movement tick after its base's
+     * (for a simulated base, after physics): what moved the base after this body's own tick — a rigid body stepped
+     * once the entities have moved, an entity that ticks after this one — moves the body now, so the two are drawn
+     * together rather than the body a tick behind. Run for every body on a base by {@link BasedRiders}; a base that
+     * moved before the body's tick has already carried it, and this finds nothing to do.
+     *
+     * <p>The same carry as the tick's own: swept, the body sliding along the base where something stops it, the
+     * facing turned by the base's turn about the body's up; the location stays where it is on the base. A watched body
+     * is only put back on its base where this client draws it now ({@link #presentReplicated}'s rule).
+     *
+     * @return whether the body is still a rider worth keeping on the list
+     */
+    boolean carryAfterTick() {
+        Entity entity = hostEntity();
+        if (entity == null || entity.isRemoved() || target == null || !supportsBasedMovement) {
+            return false;
+        }
+        if (leftAtLevel == null || entity.level() == leftAtLevel) {
+            based.resolveIn(entity.level());
+            state.resolveMovementBase(based);   // the same base made again since (a replica rebuilt) is still it
+        }
+        MovementBase base = state.liveMovementBase();
+        if (base == null) {
+            return false;
+        }
+        if (interpolating) {
+            // a watched body is drawn, not simulated: put back on the base where this client has it now
+            if (!state.catchUpWithMovementBase()) {
+                return false;
+            }
+            entity.setPos(state.locationX(), state.locationY(), state.locationZ());
+            return true;
+        }
+        if (!ownsTarget || role == MovementRole.SIMULATED) {
+            return false;
+        }
+        carriedAfterTick.zero();
+        turnedAfterTick = 0f;
+        if (!state.isCarriedByBase()) {
+            return true;   // in the air off it: not carried, and its next tick says where it came down
+        }
+        boolean on = true;
+        // moved by something else since its base was settled (a teleport after its tick): carrying it now would swing
+        // it about the base from wherever it was put. Its next tick asks what it stands on first
+        if (!movedSinceLeft(entity)) {
+            double wasX = entity.getX();
+            double wasY = entity.getY();
+            double wasZ = entity.getZ();
+            float wasYaw = state.yaw;
+            on = carryToBase(entity);
+            leftAt(entity);
+            carriedAfterTick.set((float) (entity.getX() - wasX), (float) (entity.getY() - wasY),
+                    (float) (entity.getZ() - wasZ));
+            turnedAfterTick = MovementUtils.wrapDegrees(state.yaw - wasYaw);
+            basedUntold.add(carriedAfterTick);
+            basedTurnUntold += turnedAfterTick;
+        }
+        tellBasedMovement();
+        return on;
+    }
+
+    // ---- what the bases did: On Based Movement Applied, and the debugger ----
+
+    /** What the base carried and turned the body by at the start of its last live frame (path A) — the debugger's. */
+    final Vector3f carriedInTick = new Vector3f();
+    float turnedInTick;
+    /** The same for the last carry after the level's tick (path B). */
+    final Vector3f carriedAfterTick = new Vector3f();
+    float turnedAfterTick;
+    /** What On Based Movement Applied has yet to tell — carried and turned since it last did, over how long. */
+    private final Vector3f basedUntold = new Vector3f();
+    private float basedTurnUntold;
+    private float basedSecondsUntold;
+    /** The last live frame's length — Unreal's {@code GetLastTimeStep}. */
+    private float lastLiveDt;
+    /**
+     * Whether a live frame has run since the last telling — Unreal tells once its server frame has moved on. A server
+     * that runs none of a client's frames in a tick tells nothing that tick.
+     */
+    private boolean liveFrameUntold;
+    /** The base it has been telling about — Unreal's tick dependency on it. */
+    private int basedToldKind = BaseRef.NO_KIND;
+    private long basedToldKey;
+    private int basedToldPart = BaseRef.NO_PART;
+
+    /** A live frame's carry at its start, for the event and the debugger. ⚠️ What was asked: a wall stopping part of it is not taken off. */
+    private void noteCarryInTick(Vector3fc carry, float turn, float dt) {
+        carriedInTick.set(carry);
+        turnedInTick = turn;
+        if (supportsBasedMovement) {
+            basedUntold.add(carry);
+            basedTurnUntold += turn;
+            basedSecondsUntold += dt;
+        }
+    }
+
+    /** After the level's tick, when a live frame has run since the last telling: what the base has done since. */
+    private void tellBasedMovement() {
+        if (!liveFrameUntold) {
+            return;
+        }
+        liveFrameUntold = false;
+        if (!basedMovementDelegate.isEmpty()) {
+            basedMovementDelegate.broadcast(new BasedMovementApplied(new Vector3f(basedUntold), basedTurnUntold,
+                    basedSecondsUntold));
+        }
+        forgetUntoldBasedMovement();
+    }
+
+    /**
+     * After a tick this copy simulated: off the base it was telling about — onto another, or off any — the event is told
+     * nothing, once, and what it had not told yet is dropped (Unreal's {@code UpdateBasedMovementScheduling}). Onto one,
+     * the frame it got on is the first it tells about. With Supports Based Movement off nothing is kept, as Unreal
+     * schedules nothing then.
+     */
+    private void noteBaseChange() {
+        if (!supportsBasedMovement) {
+            basedToldKind = BaseRef.NO_KIND;
+            forgetUntoldBasedMovement();
+            return;
+        }
+        boolean carried = state.isCarriedByBase();
+        int kind = carried ? state.movementBaseKind() : BaseRef.NO_KIND;
+        long key = carried ? state.movementBaseKey() : 0L;
+        int part = carried ? state.movementBasePart() : BaseRef.NO_PART;
+        if (kind == basedToldKind && key == basedToldKey && part == basedToldPart) {
+            return;
+        }
+        boolean wasOnOne = basedToldKind != BaseRef.NO_KIND;
+        basedToldKind = kind;
+        basedToldKey = key;
+        basedToldPart = part;
+        if (wasOnOne) {
+            forgetUntoldBasedMovement();
+            if (!basedMovementDelegate.isEmpty()) {
+                basedMovementDelegate.broadcast(new BasedMovementApplied(new Vector3f(), 0f, lastLiveDt));
+            }
+        }
+        // from none, what is untold can only be this base's — the frame Supports Based Movement was turned on in
+        if (kind != BaseRef.NO_KIND && basedSecondsUntold == 0f) {
+            basedSecondsUntold = lastLiveDt;
+        }
+    }
+
+    private void forgetUntoldBasedMovement() {
+        basedUntold.zero();
+        basedTurnUntold = 0f;
+        basedSecondsUntold = 0f;
+    }
+
+    /**
+     * The carry outside a tick — after the level's ({@link #carryAfterTick}) and after a correction ({@link
+     * #applyPendingCorrection}): the base's travel since its last capture, swept; the body sliding along the base
+     * where something stops it; the facing turned by the base's turn about the body's up.
+     *
+     * @return whether the body is still on a base
+     */
+    private boolean carryToBase(Entity entity) {
+        if (target == null || !state.isCarriedByBase()) {
+            return state.hasMovementBase();
+        }
+        state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
+        double wasX = state.locationX();
+        double wasY = state.locationY();
+        double wasZ = state.locationZ();
+        state.capturedBaseRotation(baseWasRotation);
+        if (state.liveMovementBase() == null || !state.updateCurrentMovementBase()) {
+            markStateDirty();
+            return false;
+        }
+        float dx = (float) (state.locationX() - wasX);
+        float dy = (float) (state.locationY() - wasY);
+        float dz = (float) (state.locationZ() - wasZ);
+        state.capturedBaseRotation(baseRotation).mul(baseWasRotation.conjugate());
+        rotateVisualOffset(baseRotation);
+        var character = preSimulationSettings().characterMovement();
+        float turn = character != null && character.ignoreBaseRotation ? 0f
+                : MovementUtils.twistYawDegrees(baseRotation.x, baseRotation.y, baseRotation.z, baseRotation.w,
+                upDirection(baseUp));
+        if (dx == 0f && dy == 0f && dz == 0f && turn == 0f) {
+            return true;
+        }
+        carryAfterTickScratch.set(dx, dy, dz);
+        if (carryAfterTickScratch.lengthSquared() <= TOO_SMALL_TO_SWEEP) {
+            entity.setPos(state.locationX(), state.locationY(), state.locationZ());
+        } else {
+            state.setLocationWorld(wasX, wasY, wasZ);
+            // ⚠️ the sweep writes the carry into deltaMovement, and left there the next tick reads it as a shove
+            // (absorbExternalPush) and moves the body a second time
+            Vec3 velocity = entity.getDeltaMovement();
+            target.sweepCarry(carryAfterTickScratch, upDirection(baseUp), state.liveMovementBase(), carryAfterTickSweep);
+            entity.setDeltaMovement(velocity);
+            // where the sweep got it, on the base: a body stopped short has slid along the deck rather than being
+            // pulled back through what stopped it next tick
+            state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
+        }
+        if (turn != 0f) {
+            state.yaw = MovementUtils.wrapDegrees(state.yaw + turn);
+            applyOrientation();
+        }
+        markStateDirty();
+        return true;
+    }
+
+    /**
+     * {@code Entity.move} drops a move whose square length is this or less — about 3e-4 of a block — so a carry this
+     * small is put rather than swept: swept, a creeping base (a rigid body settling, a rider near a slow turn's pivot)
+     * would leave its rider behind a sliver at a time.
+     */
+    private static final float TOO_SMALL_TO_SWEEP = 1e-7f;
+
+    /**
+     * Where the body was left by the last thing that settled its base — the end of its tick, the carry after the
+     * level's. Somewhere else at the next tick, something else moved it (a teleport, a piston), and what it stands on
+     * is asked again before anything carries it. In another level, the base it had is let go first: a key names a base
+     * only in its own level.
+     */
+    private double leftAtX = Double.NaN;
+    private double leftAtY;
+    private double leftAtZ;
+    @Nullable
+    private net.minecraft.world.level.Level leftAtLevel;
+
+    private void leftAt(Entity entity) {
+        leftAtX = entity.getX();
+        leftAtY = entity.getY();
+        leftAtZ = entity.getZ();
+        leftAtLevel = entity.level();
+    }
+
+    private boolean movedSinceLeft(Entity entity) {
+        return entity.getX() != leftAtX || entity.getY() != leftAtY || entity.getZ() != leftAtZ
+                || entity.level() != leftAtLevel;
+    }
+
+    private final Vector3f carryAfterTickScratch = new Vector3f();
+    private final com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult carryAfterTickSweep =
+            new com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult();
 
     /**
      * <b>Where this body is heading, if nothing changes</b> — Unreal's

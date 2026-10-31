@@ -41,6 +41,18 @@ public interface MoveExecutor {
     }
 
     /**
+     * <b>The carry of a body standing on {@code base}</b> — Unreal's {@code ApplyMovementBaseChange} sweep: through the
+     * base itself ({@code MOVECOMP_IgnoreBases}: the base moved first, and met, the body catching up with it would start
+     * inside it, be put out of it, and be carried again), stopped by anything else, and nothing but a move — no step, no
+     * block touched, no edge backed off from. The default sweeps as any move does, for an executor whose sweep never
+     * meets a base.
+     */
+    default void sweepCarry(Vector3f delta, org.joml.Vector3fc up, @org.jetbrains.annotations.Nullable MovementBase base,
+                            SweepResult out) {
+        sweep(delta, up, out);
+    }
+
+    /**
      * <b>How far below the body its floor is</b>, looking no further than {@code maxDistance} —
      * Unreal's {@code UFloorQueryUtils::FindFloor}: a question, which moves nothing.
      *

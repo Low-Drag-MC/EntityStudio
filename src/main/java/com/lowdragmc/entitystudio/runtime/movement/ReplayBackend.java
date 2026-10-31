@@ -193,6 +193,12 @@ public final class ReplayBackend implements MoveBackend {
             return false;
         }
 
+        // ⭐ On a base, put the server's place on it where THIS end saw the base at that frame: the two see a moving
+        // deck apart, and the server's capture of it would put the body off the deck this client draws — in the air,
+        // where nothing carries it back (doc 58 §11). What this end saw is the state after `tick`: the next frame's
+        // start, or the live state when `tick` is the newest
+        int after = indexOf(tick + 1);
+        authoritative.state().measureAgainstCaptureOf(after >= 0 ? frames[after].before.state() : mover.state());
         // the state is AFTER `tick`: the next is run again
         mover.rollBackTo(authoritative, entity, tick + 1);
         // ⚠️ Muted, not skipped — see replayFrom

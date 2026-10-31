@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -36,6 +37,12 @@ final class LocationTracker implements MoveExecutor {
     @Override
     public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
         delegate.sweep(delta, up, out);
+        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
+    }
+
+    @Override
+    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up, @Nullable MovementBase base, SweepResult out) {
+        delegate.sweepCarry(delta, up, base, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }
 

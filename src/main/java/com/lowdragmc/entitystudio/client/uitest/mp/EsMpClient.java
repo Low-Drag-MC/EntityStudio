@@ -82,6 +82,33 @@ public final class EsMpClient {
         return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
+    /** Whether this client simulates its replica of the synced body named {@code name} itself — pushed by it, a moment ago. */
+    public static boolean predictsBody(TestContext ctx, String name) {
+        var replica = replicaNamed(ctx, name);
+        return replica != null && com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isPredicting(replica);
+    }
+
+    /** Where this client has its own player. */
+    public static org.joml.Vector3d ownPosition(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player == null ? new org.joml.Vector3d(Double.NaN) : new org.joml.Vector3d(player.getX(), player.getY(),
+                player.getZ());
+    }
+
+    /** Where this client has its replica of the synced body named {@code name}, or {@code null} for none. */
+    @Nullable
+    public static org.joml.Vector3d replicaPosition(TestContext ctx, String name) {
+        var replica = replicaNamed(ctx, name);
+        return replica == null ? null : replica.position(new org.joml.Vector3d());
+    }
+
+    @Nullable
+    private static com.lowdragmc.minebox3d.physics.Body replicaNamed(TestContext ctx, String name) {
+        var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
+        return physics == null ? null : physics.sync().replicas().stream()
+                .filter(body -> body.isValid() && name.equals(body.name())).findFirst().orElse(null);
+    }
+
     /** The mover on this client's copy of somebody else — a watching client asking about them. */
     @Nullable
     public static MovementComponent moverOf(TestContext ctx, String username) {

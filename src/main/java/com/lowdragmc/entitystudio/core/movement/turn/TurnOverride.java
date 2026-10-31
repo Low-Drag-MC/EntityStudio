@@ -67,7 +67,7 @@ public record TurnOverride(TurnMode mode, float rate, String warpTarget) {
      *
      * @param toTarget where the warp target is from the body, in the body's own frame (world space unless its up is
      *                 turned); null when the body has no such target, which holds it where it faces
-     * @param baseYaw  where the movement base faces, when the request is relative to one
+     * @param baseYaw  how far the movement base is turned about the body's up, when the request is relative to one
      *                 ({@link CharacterIntentBlock#usingMovementBase}) — a camera and a target are in world space
      *                 and the request's facing is then in the base's
      */

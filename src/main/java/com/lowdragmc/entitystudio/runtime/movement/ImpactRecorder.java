@@ -122,6 +122,22 @@ public final class ImpactRecorder implements MoveExecutor {
             return;
         }
         delegate.sweep(delta, up, out);
+        recordAlong(delta, up, out);
+    }
+
+    /** The carry, recorded as any sweep is: a platform carrying the body into a wall stops it as walking into one does. */
+    @Override
+    public void sweepCarry(Vector3f delta, org.joml.Vector3fc up,
+                           @Nullable com.lowdragmc.entitystudio.core.movement.MovementBase base, SweepResult out) {
+        if (delegate == null) {
+            out.reset();
+            return;
+        }
+        delegate.sweepCarry(delta, up, base, out);
+        recordAlong(delta, up, out);
+    }
+
+    private void recordAlong(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
         if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
             record(delta, out.moved, out);
             return;

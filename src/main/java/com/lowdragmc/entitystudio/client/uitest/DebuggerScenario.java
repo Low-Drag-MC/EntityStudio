@@ -143,6 +143,7 @@ public class DebuggerScenario implements UIScenario {
                 server.getCommands().performPrefixedCommand(source, "es unmount @s " + BODY);
                 server.getCommands().performPrefixedCommand(source, "es unmount @s " + WINGS);
                 server.getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:pig]");
+                server.getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:boat]");
             });
         });
 
@@ -470,6 +471,33 @@ public class DebuggerScenario implements UIScenario {
                     ctx.log("problems " + problems);
                     return problems.isEmpty();
                 });
+
+        // ---- standing on something (doc 58) ----
+        s.server("stand the player on a boat", sc -> {
+            var player = sc.player();
+            var boat = EntityType.BOAT.create(sc.level());
+            boat.moveTo(player.getX(), player.getY(), player.getZ(), 30f, 0f);
+            sc.level().addFreshEntity(boat);
+            player.connection.teleport(player.getX(), boat.getBoundingBox().maxY, player.getZ(), player.getYRot(), 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        s.timeoutMs(20_000).waitUntil("the mover's tab says what it stands on, and where on it", ctx -> {
+            window().refreshForTests();
+            String text = window().tabTextForTests(at(ctx, BODY, MovementComponent.class));
+            return text.contains("entitystudio:entity") && text.contains("on it at")
+                    && text.contains("base captured") && text.contains("after the level");
+        });
+        s.settleMs(300).screenshotSurface("42_window_mover_on_a_boat", ctx -> window().surface());
+        s.check("and its foldouts still lie one under the other", ctx -> {
+            List<String> problems = window().layoutProblemsForTests(at(ctx, BODY, MovementComponent.class));
+            ctx.log("problems " + problems);
+            return problems.isEmpty();
+        });
+        s.server("and off it again", sc -> {
+            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:boat]");
+        });
+
         s.check("two tabs, each named by its component alone — no other tab says the same", ctx -> {
             List<String> tabs = window().tabsForTests();
             ctx.log("tabs " + tabs);

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -40,10 +41,31 @@ import java.util.List;
  */
 public record MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY,
                         double clientZ, float clientYaw, String clientMode, float clientTrack,
-                        int clientModifiers) {
+                        int clientModifiers, BaseClaim clientBase) {
 
     /** {@link #clientTrack} when no montage is carrying the body — Unreal's own sentinel. */
     public static final float NO_TRACK = -1f;
+
+    /** A claim made standing on nothing. */
+    public MoveBatch(int session, List<MoveIntent> moves, double clientX, double clientY, double clientZ,
+                     float clientYaw, String clientMode, float clientTrack, int clientModifiers) {
+        this(session, moves, clientX, clientY, clientZ, clientYaw, clientMode, clientTrack, clientModifiers,
+                BaseClaim.NONE);
+    }
+
+    /**
+     * <b>Where on its base the client says the body ended up</b> — the base and the position in its frame, as the
+     * client's state stores it ({@code MoveState.relativeX}). Unreal reconciles on this when both ends stand on the
+     * same base: the two see the base in different places (a round trip, an interpolation apart), and comparing world
+     * positions would correct a body that is exactly where it should be on the deck.
+     */
+    public record BaseClaim(int kind, long key, int part, double x, double y, double z) {
+        public static final BaseClaim NONE = new BaseClaim(BaseRef.NO_KIND, 0L, BaseRef.NO_PART, 0, 0, 0);
+
+        public boolean isNone() {
+            return kind == BaseRef.NO_KIND;
+        }
+    }
 
     /**
      * <b>Which modifiers {@code state}'s body is under</b>, as one number — what Unreal's
@@ -137,6 +159,12 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
         out.utf(clientMode);
         out.f32(clientTrack);
         out.i32(clientModifiers);
+        BaseRef.write(out, clientBase.kind(), clientBase.key(), clientBase.part());
+        if (!clientBase.isNone()) {
+            out.f64(clientBase.x());
+            out.f64(clientBase.y());
+            out.f64(clientBase.z());
+        }
     }
 
     /**
@@ -178,8 +206,15 @@ public record MoveBatch(int session, List<MoveIntent> moves, double clientX, dou
             schema.read(move, schema.allMask(), in);
             moves.add(move);
         }
-        return new MoveBatch(session, moves, in.f64(), in.f64(), in.f64(),
-                in.f32(), in.utf(), in.f32(), in.i32());
+        double x = in.f64(), y = in.f64(), z = in.f64();
+        float yaw = in.f32();
+        String mode = in.utf();
+        float track = in.f32();
+        int modifiers = in.i32();
+        BaseRef base = BaseRef.read(in);
+        BaseClaim claim = base.isNone() ? BaseClaim.NONE
+                : new BaseClaim(base.kind(), base.key(), base.part(), in.f64(), in.f64(), in.f64());
+        return new MoveBatch(session, moves, x, y, z, yaw, mode, track, modifiers, claim);
     }
 
     /**

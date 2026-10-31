@@ -353,7 +353,7 @@ public final class MoveIntent {
             // zero.
             mover.setControlRotation(character.yaw, character.pitch);
         }
-        // ⭐ Base-relative input back into world space, against where the live base faces NOW —
+        // ⭐ Base-relative input back into world space, against how far the live base is turned NOW —
         // on the client's first run, the server a round trip later, and a replay alike: bases are
         // not rewound, so a replay reads today's facing, not the replayed tick's. Unreal's
         // GetMoveInput_WorldSpace / GetOrientationIntentDir_WorldSpace
@@ -361,8 +361,10 @@ public final class MoveIntent {
         // leaves the input as it came, i.e. read as world space.
         float baseYaw = 0f;
         if (character.usingMovementBase) {
-            float found = mover.movementBaseYaw(character.movementBaseId);
+            float found = mover.movementBaseYaw(character.movementBaseKind, character.movementBaseKey,
+                    character.movementBasePart);
             baseYaw = Float.isNaN(found) ? 0f : found;
+            mover.baseRelativeApplied(baseYaw);
         }
         // ⭐ And out of the body's own frame (doc 43): a request says "forward", "the way I am
         // looking", measured against the body's up — which is the world's until something turns it
@@ -417,10 +419,14 @@ public final class MoveIntent {
         void setSuggestedMovementMode(String modeId);
 
         /**
-         * Where the movement base with this entity id faces, in degrees — or {@code NaN} when it
-         * cannot be found, which reads a base-relative request as world space.
+         * How far the movement base so named is turned about this body's up, as a yaw in degrees — or
+         * {@code NaN} when it cannot be found, which reads a base-relative request as world space.
          */
-        float movementBaseYaw(int baseId);
+        float movementBaseYaw(int baseKind, long baseKey, int basePart);
+
+        /** The base yaw the request was just turned into world space against — {@code MoveInput.baseYawApplied}. */
+        default void baseRelativeApplied(float baseYaw) {
+        }
 
         /**
          * The body's up — the frame a request's directions are measured in (doc 43). The world's

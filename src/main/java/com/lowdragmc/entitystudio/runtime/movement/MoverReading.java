@@ -26,16 +26,22 @@ import com.lowdragmc.entitystudio.core.state.ESStateValues;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKind;
+import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
@@ -237,10 +243,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         fields.add(new Field("at", fixed(state.locationX()) + ", " + fixed(state.locationY()) + ", "
                 + fixed(state.locationZ())));
         fields.add(new Field("stance", lower(mover.stance())));
-        if (state.movementBaseId() != MoveState.NO_BASE) {
-            Entity base = body.level().getEntity(state.movementBaseId());
-            fields.add(new Field("base", (base == null ? "entity" : base.getName().getString())
-                    + " #" + state.movementBaseId()));
+        if (state.hasMovementBase()) {
+            base(mover, state, body, fields);
         }
         FloorCheckResult floor = mover.simBlackboard().tryGet(CommonBlackboard.LAST_FLOOR_RESULT,
                 FloorCheckResult.class);
@@ -292,7 +296,41 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         return new Block("world", fields);
     }
 
+    /**
+     * What the body stands on (doc 58): which base, carried or only measured against it in the air, where on it, where
+     * the base was captured, what the two carries did last, how fast the base moves under the feet.
+     */
+    private static void base(MovementComponent mover, MoveState state, Entity body, List<Field> fields) {
+        MovementBaseKind kind = MovementBaseKinds.byIndex(state.movementBaseKind());
+        String name = MovementBaseKinds.describe(body.level(), state.movementBaseKind(), state.movementBaseKey(),
+                state.movementBasePart());
+        fields.add(new Field("base", (kind == null ? "" : kind.id() + "  ") + name
+                + (state.isCarriedByBase() ? "" : "  (in the air off it, not carried)")
+                + (state.liveMovementBase() == null ? "  (not found here)" : "")));
+        fields.add(new Field("on it at", fixed(state.relativeX()) + ", " + fixed(state.relativeY()) + ", "
+                + fixed(state.relativeZ())));
+        Vector3f turned = Orientation.yawPitchRollOf(
+                new Quaternionf(state.capturedBaseRotation(new Quaterniond())), new Vector3f());
+        fields.add(new Field("base captured", fixed(state.capturedBaseX()) + ", " + fixed(state.capturedBaseY()) + ", "
+                + fixed(state.capturedBaseZ()) + "  yaw " + angle(turned.x) + " pitch " + angle(turned.y)
+                + " roll " + angle(turned.z)));
+        if (state.isCarriedByBase()) {
+            fields.add(new Field("carried", "tick " + vec(mover.carriedInTick) + " turn " + angle(mover.turnedInTick)
+                    + "  ·  after the level " + vec(mover.carriedAfterTick) + " turn "
+                    + angle(mover.turnedAfterTick)));
+            fields.add(new Field("base speed", vec(mover.movementBaseVelocity(new Vector3f()))));
+        }
+        if (!mover.isSupportsBasedMovement()) {
+            fields.add(new Field("after the level", "off (Supports Based Movement)"));
+        }
+    }
+
     // ---------------------------------------------------------------------------------- formatting
+
+    /** A turn, to a tenth: what a rotation's arithmetic leaves a hair under zero is written 0, not -0.0. */
+    private static String angle(float degrees) {
+        return degrees(Math.round(degrees * 10f) / 10f);
+    }
 
     private static String vec(Vector3fc vector) {
         return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());

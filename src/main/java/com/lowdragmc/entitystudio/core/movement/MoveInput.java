@@ -260,8 +260,17 @@ public final class MoveInput {
         orientationIntent.zero();
         flags = 0;
         jumpJustPressed = false;
+        baseYawApplied = Float.NaN;
         localEffects.clear();
     }
+
+    /**
+     * How far the movement base was turned when a base-relative request was turned into {@link #intent} and
+     * {@link #orientationIntent} — {@code NaN} when the request was not relative to one. A tick simulated against
+     * the base turned otherwise (a replay: bases are not rewound) re-reads the request against the base as it is
+     * then — Unreal converts at simulation time ({@code GetMoveInput_WorldSpace}).
+     */
+    public float baseYawApplied = Float.NaN;
 
     /**
      * <b>Everything, blocks included.</b> The caller that matters is {@code ReplayBackend}, which
@@ -280,6 +289,7 @@ public final class MoveInput {
         orientationIntent.set(other.orientationIntent);
         flags = other.flags;
         jumpJustPressed = other.jumpJustPressed;
+        baseYawApplied = other.baseYawApplied;
         blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
         localEffects.copyFrom(other.localEffects);
     }

@@ -1,56 +1,51 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
 /**
- * <b>Something a mover is standing on and moves with</b> — Unreal's movement base, as the few
- * numbers the simulation needs from it.
- *
- * <p>An interface rather than an entity because {@code core.movement} does not know what a
- * Minecraft entity is, and because the simulation only ever asks a base four questions: where is
- * it, which way is it facing, is it still there, and what do I call it on the wire.
- *
- * <h2>⚠️ A yaw, not a full rotation, and that is a deliberate narrowing of Unreal's</h2>
- *
- * <p>{@code FMoverDefaultSyncState} captures a {@code FQuat} because a base there is a
- * {@code UPrimitiveComponent} that may be oriented any way at all. Here a base is an entity, its
- * collision shape is an axis-aligned box whatever it is drawn like, and {@code yRot} is the only
- * angle vanilla turns one by. Carrying a quaternion would mean carrying two angles nothing can
- * ever set, converting through them on every access, and — because the body's own facing is three
- * Euler floats — round-tripping an orientation through a quaternion twenty times a second, which
- * is exactly where a replay's exact comparison stops being exact.
- *
- * <h2>⚠️ No bone name, and the reason is structural rather than an omission</h2>
- *
- * <p>Unreal's base carries a {@code MovementBaseBoneName} because one skeletal mesh component has
- * many bones and a rider stands on one of them. Here a per-bone collider <i>is its own entity</i>
- * with its own id, so {@link #id()} already names the bone. Adding a second name that nothing could
- * ever set would read like a feature and be a lie.
+ * <b>Something a mover stands on and moves with</b> — Unreal's movement base (a movable primitive, optionally one of
+ * its bones), as what the simulation asks of it. What it is — an entity, a rigid body, another mod's ship — is its
+ * kind's business ({@code MovementBaseKind}); {@code core} only sees where it is, how it turns and how fast a point of
+ * it moves.
  */
+@ScriptClass(category = "es_movement")
 public interface MovementBase {
 
-    /**
-     * What this base is called on the wire — an entity id.
-     *
-     * <p>A correction carries this rather than the object, so a client that rolls back re-finds the
-     * same platform and replays against it. See {@link MoveState#resolveMovementBase}.
-     */
-    int id();
+    /** Its kind's position in the sorted registry — what a {@link BaseRef} carries. */
+    int kind();
 
-    /**
-     * Whether the base still exists.
-     *
-     * <p>Asked every time its transform is captured: a platform can be killed, removed or unloaded
-     * while somebody is standing on it, and a mover that kept a stale capture would be positioned
-     * relative to a transform that had stopped being updated — which reads as the body slowly
-     * drifting rather than as anything about the platform.
-     */
+    /** Which one of its kind: the same number on both ends. */
+    long key();
+
+    /** Which part of it the body stands on (a bone), or {@link BaseRef#NO_PART}. */
+    int part();
+
+    /** Whether the base is still there: false once the entity has died or the rigid body has been destroyed. */
+    @ScriptCallable(pure = true, keywords = {"is valid", "exists"})
     boolean isValidBase();
 
-    double baseX();
+    /** Where it is and how it is turned, now, in the world. */
+    void pose(Vector3d position, Quaterniond rotation);
 
-    double baseY();
+    /**
+     * How fast its point at {@code (x, y, z)} moves, blocks per second, world space — what a body leaving it takes
+     * along. False when the kind cannot tell; the carry's own displacement over the tick stands in then.
+     */
+    boolean velocityAt(double x, double y, double z, Vector3d out);
 
-    double baseZ();
+    /**
+     * Whether it can move — Unreal's {@code IsADynamicBase} (a Movable component). Every kind so far can: an entity, a
+     * rigid body (a static one can still be put somewhere else).
+     */
+    default boolean isDynamic() {
+        return true;
+    }
 
-    /** Which way the base faces, degrees, Minecraft's convention — see {@link Orientation}. */
-    float baseYaw();
+    /** Whether a physics engine moves it — Unreal's {@code IsBaseSimulatingPhysics}. */
+    default boolean simulatesPhysics() {
+        return false;
+    }
 }

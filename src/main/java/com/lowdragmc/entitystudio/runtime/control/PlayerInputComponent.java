@@ -340,13 +340,16 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (mover == null) {
             return;
         }
-        int baseId = mover.state().movementBaseId();
-        if (baseId == com.lowdragmc.entitystudio.core.movement.MoveState.NO_BASE) {
+        var state = mover.state();
+        if (!state.hasMovementBase()) {
             return;
         }
-        float baseYaw = mover.movementBaseYaw(baseId);
+        int kind = state.movementBaseKind();
+        long key = state.movementBaseKey();
+        int part = state.movementBasePart();
+        float baseYaw = mover.movementBaseYaw(kind, key, part);
         if (!Float.isNaN(baseYaw)) {
-            out.relativeToBase(baseId, baseYaw);
+            out.relativeToBase(kind, key, part, baseYaw);
         }
     }
 

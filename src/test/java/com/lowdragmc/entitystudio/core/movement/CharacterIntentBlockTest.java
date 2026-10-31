@@ -218,7 +218,9 @@ class CharacterIntentBlockTest {
                 b -> b.velocity.z = 1f,
                 b -> b.suggestedMovementMode = MovementModes.FLYING,
                 b -> b.usingMovementBase = true,
-                b -> b.movementBaseId = 7);
+                b -> b.movementBaseKind = 2,
+                b -> b.movementBaseKey = 7L,
+                b -> b.movementBasePart = 3);
         for (int i = 0; i < changes.size(); i++) {
             CharacterIntentBlock other = new CharacterIntentBlock();
             changes.get(i).accept(other);

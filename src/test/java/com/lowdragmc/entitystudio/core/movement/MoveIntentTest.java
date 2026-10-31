@@ -269,14 +269,17 @@ class MoveIntentTest {
      */
     @Test
     void aBaseRelativeRequestTurnsWithItsBase() {
-        final int base = 57;
+        final BaseRef base = new BaseRef(1, 57L, 4);
         MoveIntentBuilder builder = new MoveIntentBuilder();
         builder.reset(0f, 0f);
         builder.look(0f, 0f);
         builder.move(1f, 0f);                      // forward along +Z, in world terms, now
         builder.orientToYaw(0f);                   // and facing +Z
-        builder.relativeToBase(base, 30f);
+        builder.relativeToBase(base.kind(), base.key(), base.part(), 30f);
         MoveIntent sent = roundTrip(builder.build(1));
+        assertEquals(base, new BaseRef(CharacterIntentBlock.of(sent).movementBaseKind,
+                CharacterIntentBlock.of(sent).movementBaseKey, CharacterIntentBlock.of(sent).movementBasePart),
+                "the whole reference travels");
 
         RecordingTarget same = new RecordingTarget();
         same.bases.put(base, 30f);
@@ -304,7 +307,7 @@ class MoveIntentTest {
         builder.reset(0f, 0f);
         builder.look(0f, 0f);
         builder.move(1f, 0f);
-        builder.relativeToBase(99, 90f);           // now forward, relative to that base, is +X
+        builder.relativeToBase(0, 99L, BaseRef.NO_PART, 90f);   // now forward, relative to that base, is +X
         RecordingTarget gone = new RecordingTarget();
         roundTrip(builder.build(1)).applyTo(gone);
         assertEquals(1, gone.pushes.size(), "the push still arrives");
@@ -363,7 +366,7 @@ class MoveIntentTest {
         private org.joml.Vector3f velocity;
         private String suggested;
         /** Where each base this stand-in knows of faces; anything else cannot be found. */
-        private final java.util.Map<Integer, Float> bases = new java.util.HashMap<>();
+        private final java.util.Map<BaseRef, Float> bases = new java.util.HashMap<>();
 
         @Override
         public void setVelocityInput(Vector3fc velocity) {
@@ -376,8 +379,8 @@ class MoveIntentTest {
         }
 
         @Override
-        public float movementBaseYaw(int baseId) {
-            Float yaw = bases.get(baseId);
+        public float movementBaseYaw(int baseKind, long baseKey, int basePart) {
+            Float yaw = bases.get(new BaseRef(baseKind, baseKey, basePart));
             return yaw == null ? Float.NaN : yaw;
         }
 

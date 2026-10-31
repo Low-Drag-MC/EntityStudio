@@ -42,6 +42,13 @@ versionRange = "${kilagraph_version_range}"
 ordering = "AFTER"
 side = "BOTH"
 
+[[dependencies."${mod_id}"]]
+modId = "minebox3d"
+type = "required"
+versionRange = "${minebox3d_version_range}"
+ordering = "AFTER"
+side = "BOTH"
+
 # Photon is a reference/companion mod, not a hard runtime dependency.
 [[dependencies."${mod_id}"]]
 modId = "photon"

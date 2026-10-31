@@ -221,7 +221,7 @@ class GravityFrameTest {
             }
 
             @Override
-            public float movementBaseYaw(int baseId) {
+            public float movementBaseYaw(int baseKind, long baseKey, int basePart) {
                 return Float.NaN;
             }
 

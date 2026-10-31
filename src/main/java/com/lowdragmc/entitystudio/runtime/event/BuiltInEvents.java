@@ -51,6 +51,7 @@ final class BuiltInEvents {
         ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_ADDED);
         ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_REMOVED);
         ESEvents.register(MovementComponent.ON_MOVEMENT_IMPACT);
+        ESEvents.register(MovementComponent.ON_BASED_MOVEMENT_APPLIED);
         ESEvents.register(WarpEvents.ON_WARP_BEGIN);
         ESEvents.register(WarpEvents.ON_WARP_UPDATE);
         ESEvents.register(WarpEvents.ON_WARP_END);

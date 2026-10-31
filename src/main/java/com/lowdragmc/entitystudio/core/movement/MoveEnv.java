@@ -345,7 +345,8 @@ public final class MoveEnv {
     public final org.joml.Vector3f baseVelocity = new org.joml.Vector3f();
 
     /**
-     * How far the platform has turned this tick, degrees — zero when nothing is turning this body.
+     * How far the platform has turned this tick about the body's up, degrees — the twist of its turn, so a deck
+     * that only tips turns nobody. Zero when nothing is turning this body.
      *
      * <p>Applied to the body's facing only: Unreal turns the component and keeps the world velocity
      * ({@code BasedMovementUtils.cpp:331-349, 519-524}). Its {@code bIgnoreBaseRotation} is what

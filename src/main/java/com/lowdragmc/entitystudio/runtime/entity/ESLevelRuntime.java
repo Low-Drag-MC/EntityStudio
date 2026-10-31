@@ -302,6 +302,24 @@ public final class ESLevelRuntime {
         return pending;
     }
 
+    // ---- the bodies standing on a base ----
+
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.movement.BasedRiders riders;
+
+    /** This level's riders, made on first use — see {@code BasedRiders}. */
+    public com.lowdragmc.entitystudio.runtime.movement.BasedRiders riders() {
+        if (riders == null) {
+            riders = new com.lowdragmc.entitystudio.runtime.movement.BasedRiders();
+        }
+        return riders;
+    }
+
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.movement.BasedRiders ridersOrNull() {
+        return riders;
+    }
+
     // ---- the timeline watched bodies are drawn on, client side ----
 
     @Nullable

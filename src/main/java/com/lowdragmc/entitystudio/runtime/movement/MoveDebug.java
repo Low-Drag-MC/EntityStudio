@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
@@ -238,6 +239,15 @@ public final class MoveDebug {
                 state.modeId, claim.mode(),
                 round(track), round(claim.track()),
                 state.layered.moves());
+        var base = claim.base();
+        if (!base.isNone()) {
+            boolean same = state.movementBase().equals(new BaseRef(base.kind(), base.key(), base.part()));
+            EntityStudio.LOGGER.info("[es][server]   on base {}#{}: client ({}, {}, {}) server {}", base.kind(),
+                    base.key(), round(base.x()), round(base.y()), round(base.z()),
+                    !same ? "on another (" + state.movementBase() + ")" : "(" + round(state.relativeX()) + ", "
+                            + round(state.relativeY()) + ", " + round(state.relativeZ()) + ")"
+                            + (state.isCarriedByBase() ? "" : " in the air off it"));
+        }
         lastServerTick = tick;
     }
 

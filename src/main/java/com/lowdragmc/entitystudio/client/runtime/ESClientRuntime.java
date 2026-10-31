@@ -68,6 +68,15 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.runtime.targeting.Targeting.tickClient();
         }
 
+        /** The bodies on a base carried after everything moved this tick — MineBox3D's replicas included. */
+        @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+        public static void onClientTickLast(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+            if (minecraft.level != null && !minecraft.isPaused()) {
+                com.lowdragmc.entitystudio.runtime.movement.BasedRiders.carryRiders(minecraft.level);
+            }
+        }
+
         /**
          * The watched bodies' timeline on by a tick ({@code ProxyTimeline}) — before the entities tick,
          * so every body drawn from it this tick is drawn at the same frame, and not while paused, when

@@ -119,6 +119,15 @@ public abstract class LayeredMove {
     public abstract LayeredMoveType<?> type();
 
     /**
+     * Whether a save keeps this move. True for a move that is the whole of what it does — a dash goes on after a
+     * relog — and false for one that follows something a save does not keep: it would carry the body on, after a
+     * load, behind nothing.
+     */
+    public boolean survivesSave() {
+        return true;
+    }
+
+    /**
      * The tags every move of this kind carries, whatever it was given. Both questions below read
      * it, so a kind cannot answer one and not the other: Unreal's are two virtuals that have to
      * agree, and its montage move overrides only {@code HasGameplayTag}
