@@ -5,6 +5,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameRules;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -32,6 +33,18 @@ public final class NavBenchHooks {
                 event -> NavBench.tickEnded());
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> NavBench.stop());
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> autorun(event.getServer()));
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, NavBenchHooks::dropLeftBehind);
+    }
+
+    /**
+     * A walker a bench left behind, loaded back with its chunk, never let in: an autosave in a run that was then ended, or
+     * ran out of memory, kept its walkers, and every later run had them standing round as invokers. Entities load after
+     * their chunk, so a clean-up when the area is loaded misses them.
+     */
+    private static void dropLeftBehind(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && event.getEntity().getTags().contains(NavBenchWalker.TAG)) {
+            event.setCanceled(true);
+        }
     }
 
     private static void autorun(MinecraftServer server) {
