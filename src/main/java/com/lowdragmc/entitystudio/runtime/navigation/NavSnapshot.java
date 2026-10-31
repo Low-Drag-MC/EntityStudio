@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavBlockSource;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
+import com.lowdragmc.entitystudio.core.navigation.NavVolume;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -132,9 +133,11 @@ final class NavSnapshot implements NavBlockSource {
     NavSection build(NavSectionBuilder builder, Window window) {
         int centre = slot(0, 0, 0);
         int below = slot(0, -1, 0);
-        if (status[centre] != PRESENT
-                || cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
+        if (status[centre] != PRESENT) {
             return NavSection.empty(sx, sy, sz, version, generation);
+        }
+        if (cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
+            return NavSection.empty(sx, sy, sz, version, generation, emptyVolume(containers[centre]));
         }
         window.fill(this);
         return builder.build(sx, sy, sz, version, generation, profiles, window);
@@ -176,6 +179,19 @@ final class NavSnapshot implements NavBlockSource {
         int index = chunk.getSectionIndexFromSectionY(sy);
         LevelChunkSection section = chunk.getSection(index);
         return cannotHoldCells(section.getStates(), index > 0 ? chunk.getSection(index - 1).getStates() : null);
+    }
+
+    /**
+     * The volume of a section {@link #cannotHoldCells} said holds no cells: all air, or nothing but full blocks no body
+     * passes through (doc 59 §5.1).
+     */
+    static NavVolume emptyVolume(PalettedContainer<BlockState> states) {
+        return states.maybeHas(state -> !state.isAir()) ? NavVolume.SOLID : NavVolume.AIR;
+    }
+
+    /** {@link #emptyVolume} of a live section of a loaded chunk. Server thread. */
+    static NavVolume emptyVolume(LevelChunk chunk, int sy) {
+        return emptyVolume(chunk.getSection(chunk.getSectionIndexFromSectionY(sy)).getStates());
     }
 
     /** The decoded neighbourhood one worker builds against; reused from section to section. */

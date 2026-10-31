@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
+import com.lowdragmc.entitystudio.core.navigation.NavVolume;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
@@ -1344,7 +1345,8 @@ public final class NavigationSystem {
     @Nullable
     private NavSection searchSection(int sx, int sy, int sz) {
         if (sy < minSection || sy >= maxSection) {
-            return NavSection.empty(sx, sy, sz, 0, 0);
+            // over the world's top a body flies on in air; under its floor there is nothing to be in
+            return NavSection.empty(sx, sy, sz, 0, 0, sy < minSection ? NavVolume.SOLID : NavVolume.AIR);
         }
         return published.get(NavSection.key(sx, sy, sz));
     }
@@ -1517,7 +1519,8 @@ public final class NavigationSystem {
                     continue;
                 }
                 if (NavSnapshot.cannotHoldCells(chunk, sy)) {
-                    publish(key, NavSection.empty(sx, sy, sz, entry.version, table.generation()));
+                    publish(key, NavSection.empty(sx, sy, sz, entry.version, table.generation(),
+                            NavSnapshot.emptyVolume(chunk, sy)));
                     empties++;
                     continue;
                 }

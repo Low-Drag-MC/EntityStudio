@@ -34,6 +34,8 @@ public final class NavCapabilities {
     public static final NavCapability CLIMB = register("entitystudio:climb");
     /** Walks along the bottom of water too deep to keep its head out. */
     public static final NavCapability WALK_UNDERWATER = register("entitystudio:walk_underwater");
+    /** Flies: its ways are through the air, not on the ground (doc 59). */
+    public static final NavCapability FLY = register("entitystudio:fly");
 
     private NavCapabilities() {
     }

@@ -47,9 +47,11 @@ public final class NavSection {
     private final byte[] openings;
     /** Its cells grouped, for the region graph (doc 50 §5.12). */
     private final NavRegions regions;
+    /** Its space for bodies that fly or swim (doc 59). */
+    private final NavVolume volume;
 
     NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
-               char[] columns, int[] hazards, byte[] openings, NavRegions regions) {
+               char[] columns, int[] hazards, byte[] openings, NavRegions regions, NavVolume volume) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -61,17 +63,28 @@ public final class NavSection {
         this.hazards = hazards;
         this.openings = openings;
         this.regions = regions;
+        this.volume = volume;
     }
 
-    /** A section nothing can stand in — air over air, stone in stone, or nothing at all past the world's height. */
+    /** A section nothing can stand in, and nothing be in either — stone in stone, or what nobody knows. */
     public static NavSection empty(int x, int y, int z, long version, int generation) {
+        return empty(x, y, z, version, generation, NavVolume.SOLID);
+    }
+
+    /** A section nothing can stand in — air over air, stone in stone, or past the world's height — of {@code volume}. */
+    public static NavSection empty(int x, int y, int z, long version, int generation, NavVolume volume) {
         return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null,
-                null, NavRegions.EMPTY);
+                null, NavRegions.EMPTY, volume);
     }
 
     /** The same section, its cells grouped into {@code regions}. */
     NavSection withRegions(NavRegions regions) {
-        return new NavSection(x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions);
+        return new NavSection(x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions,
+                volume);
+    }
+
+    public NavVolume volume() {
+        return volume;
     }
 
     /** Its cells grouped into regions — the first level of the region graph (doc 50 §5.12). */
@@ -172,7 +185,7 @@ public final class NavSection {
         if (openings != null) {
             bytes += 16 + openings.length;
         }
-        return bytes + regions.memoryBytes();
+        return bytes + regions.memoryBytes() + volume.heapBytes();
     }
 
     /**
@@ -182,7 +195,7 @@ public final class NavSection {
     public void addHeap(long[] bytes, long[] counts) {
         bytes[0] += 56 + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
                 + (hazards == null ? 0 : arrayBytes(hazards.length, 4))
-                + (openings == null ? 0 : arrayBytes(openings.length, 1));
+                + (openings == null ? 0 : arrayBytes(openings.length, 1)) + volume.heapBytes();
         regions.addHeap(bytes, counts);
     }
 

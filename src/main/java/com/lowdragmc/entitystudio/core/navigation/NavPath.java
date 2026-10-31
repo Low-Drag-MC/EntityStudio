@@ -29,6 +29,8 @@ public final class NavPath {
     public static final byte SWIM = 5;
     /** Into a doorway whose door or gate is shut: opened first, then walked through. An open one is walked. */
     public static final byte DOOR = 6;
+    /** Flown, straight, through the air (doc 59): no floor under it, up and down as much as along. */
+    public static final byte FLY = 7;
 
     /**
      * How far a body walking or swimming a segment may be below the lower of its two ends, and above the higher, and
@@ -175,6 +177,7 @@ public final class NavPath {
             case CLIMB -> "climb";
             case SWIM -> "swim";
             case DOOR -> "door";
+            case FLY -> "fly";
             default -> "kind " + kind;
         };
     }

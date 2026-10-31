@@ -156,7 +156,7 @@ final class NavTestWorld implements NavSectionSource {
     @Override
     public NavSection section(int sx, int sy, int sz) {
         if (sy < worldMinSy || sy > worldMaxSy) {
-            return NavSection.empty(sx, sy, sz, 0, 0);
+            return NavSection.empty(sx, sy, sz, 0, 0, sy < worldMinSy ? NavVolume.SOLID : NavVolume.AIR);
         }
         if (sx < minSx || sx > maxSx || sz < minSz || sz > maxSz || sy < -2 || sy > 3) {
             return null;

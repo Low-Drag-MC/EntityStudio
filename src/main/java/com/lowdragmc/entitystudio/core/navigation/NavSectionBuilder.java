@@ -99,12 +99,13 @@ public final class NavSectionBuilder {
             }
         }
         columns[256] = (char) count;
+        NavVolume volume = NavVolume.build(src);
         if (count == 0) {
-            return NavSection.empty(sx, sy, sz, version, generation);
+            return NavSection.empty(sx, sy, sz, version, generation, volume);
         }
         NavSection section = new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count),
                 columns.clone(), anyHazard ? Arrays.copyOf(hazards, count) : null,
-                anyOpening ? Arrays.copyOf(openings, count) : null, NavRegions.EMPTY);
+                anyOpening ? Arrays.copyOf(openings, count) : null, NavRegions.EMPTY, volume);
         // grouped here, on the worker, from its own cells: published together, never one without the other
         return section.withRegions(regionBuilder.build(section));
     }

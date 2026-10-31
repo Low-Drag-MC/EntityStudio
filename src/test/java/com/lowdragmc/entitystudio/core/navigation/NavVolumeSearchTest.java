@@ -1,0 +1,200 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Ways through the air for a body that flies (doc 59 §5): what the volume holds, and what the search makes of it. */
+class NavVolumeSearchTest {
+
+    private static final long STONE = NavTestWorld.STONE;
+    private static final long WATER = NavTestWorld.WATER;
+    private static final NavAgent FLYER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
+    private static final NavAgent TWO = NavAgent.of(1.9f, 1.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
+    private static final NavAgent THREE = NavAgent.of(2.9f, 2.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
+
+    private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, double sx, double sy, double sz,
+                                             double gx, double gy, double gz) {
+        return new NavVolumeSearch().find(world, NavPathQuery.of(agent, sx, sy, sz, gx, gy, gz));
+    }
+
+    /**
+     * A wall across the whole world at x = 10, floor to top — under the ground is air too — but for a hole {@code size}
+     * blocks square at y 12, z 4.
+     */
+    private static NavTestWorld walled(long wall, int size) {
+        NavTestWorld world = new NavTestWorld().ground().fill(10, -32, -32, 10, 63, 63, wall);
+        return world.fill(10, 12, 4, 10, 11 + size, 3 + size, 0L);
+    }
+
+    /**
+     * Every straight run of {@code path} flown by a box the agent's own size, its feet on the line: never in a block that
+     * blocks — checked from the blocks themselves, not by the search's own masks.
+     */
+    private static void assertFlown(NavTestWorld world, NavAgent agent, NavPath path) {
+        double half = agent.width16() / 32.0;
+        double height = agent.height16() / 16.0;
+        for (int i = 1; i < path.size(); i++) {
+            double length = Math.sqrt(Math.pow(path.x(i) - path.x(i - 1), 2) + Math.pow(path.y(i) - path.y(i - 1), 2)
+                    + Math.pow(path.z(i) - path.z(i - 1), 2));
+            int steps = Math.max(1, (int) Math.ceil(length / 0.1));
+            for (int s = 0; s <= steps; s++) {
+                double t = (double) s / steps;
+                double x = path.x(i - 1) + (path.x(i) - path.x(i - 1)) * t;
+                double y = path.y(i - 1) + (path.y(i) - path.y(i - 1)) * t;
+                double z = path.z(i - 1) + (path.z(i) - path.z(i - 1)) * t;
+                for (int bx = (int) Math.floor(x - half); bx <= (int) Math.floor(x + half - 1.0E-6); bx++) {
+                    for (int by = (int) Math.floor(y); by <= (int) Math.floor(y + height - 1.0E-6); by++) {
+                        for (int bz = (int) Math.floor(z - half); bz <= (int) Math.floor(z + half - 1.0E-6); bz++) {
+                            assertFalse(NavVolume.blocks(world.info(bx, by, bz))
+                                            || NavBlockInfo.fluid(world.info(bx, by, bz)) == NavBlockInfo.FLUID_WATER,
+                                    "segment " + i + " at " + x + " " + y + " " + z + " runs into " + bx + " " + by + " "
+                                            + bz);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aSectionAllAirOrAllStoneIsOneSharedVolume() {
+        NavTestWorld world = new NavTestWorld().ground().fill(16, 16, 16, 31, 31, 31, STONE);
+        assertSame(NavVolume.AIR, world.section(0, 2, 0).volume(), "high in the air");
+        assertSame(NavVolume.SOLID, world.section(1, 1, 1).volume(), "stone through");
+        NavVolume ground = world.section(0, 0, 0).volume();
+        assertNotSame(NavVolume.AIR, ground);
+        assertTrue(ground.blocked(3, 0, 3) && !ground.blocked(3, 1, 3), "the floor, and the air over it");
+        assertEquals(0, ground.openRow(0, 3, false), "nothing open along the floor");
+        assertEquals(0xFFFF, ground.openRow(1, 3, false), "all of it a block up");
+    }
+
+    @Test
+    void openAirIsOneStraightRun() {
+        NavTestWorld world = new NavTestWorld().ground();
+        NavPathfinder.Result result = find(world, FLYER, 0.5, 5, 0.5, 30.5, 20, 30.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status());
+        NavPath path = result.path();
+        assertEquals(2, path.size(), "straight there");
+        assertEquals(NavPath.FLY, path.kind(1));
+        assertEquals(30.5, path.x(1), 1.0E-9);
+        assertEquals(20, path.y(1), 1.0E-9);
+        assertFlown(world, FLYER, path);
+    }
+
+    @Test
+    void goesThroughTheHoleInAWall() {
+        NavTestWorld world = walled(STONE, 2);
+        NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "through the hole: " + result);
+        NavPath path = result.path();
+        assertTrue(path.size() > 2, "not straight: " + path.size());
+        assertFlown(world, FLYER, path);
+        // where the run that crosses the wall is at its middle plane: in the hole
+        boolean through = false;
+        for (int i = 1; i < path.size(); i++) {
+            if (path.x(i - 1) < 10.5 && path.x(i) >= 10.5) {
+                double t = (10.5 - path.x(i - 1)) / (path.x(i) - path.x(i - 1));
+                double y = path.y(i - 1) + (path.y(i) - path.y(i - 1)) * t;
+                double z = path.z(i - 1) + (path.z(i) - path.z(i - 1)) * t;
+                through = y >= 12 && y < 14 && z >= 4 && z < 6;
+            }
+        }
+        assertTrue(through, "across the wall by the hole");
+    }
+
+    @Test
+    void aBodyTooBigForTheHoleDoesNotGetThroughAndOneItFitsDoes() {
+        NavTestWorld world = walled(STONE, 2);
+        NavVolumeSearch search = new NavVolumeSearch();
+        assertTrue(search.test(world, NavPathQuery.of(TWO, 2.5, 5, 2.5, 20.5, 5, 2.5)), "two by two: just fits");
+        NavPathfinder.Result two = find(world, TWO, 2.5, 5, 2.5, 20.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, two.status());
+        assertFlown(world, TWO, two.path());
+        assertFalse(search.test(world, NavPathQuery.of(THREE, 2.5, 5, 2.5, 20.5, 5, 2.5)), "three by three: does not");
+        NavPathfinder.Result three = find(world, THREE, 2.5, 5, 2.5, 20.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, three.status());
+        assertTrue(three.path().x(three.path().size() - 1) < 10, "stopped this side of the wall");
+        assertFlown(world, THREE, three.path());
+    }
+
+    @Test
+    void waterIsNoWayForABodyThatFlies() {
+        NavTestWorld world = walled(WATER, 2);
+        NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "through the hole, not the water");
+        assertFlown(world, FLYER, result.path());
+        world.fill(10, 12, 4, 10, 13, 5, WATER);
+        assertFalse(new NavVolumeSearch().test(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5)),
+                "a wall of water all the way: no way");
+    }
+
+    @Test
+    void aGoalInsideStoneIsNoEnd() {
+        NavTestWorld world = new NavTestWorld().ground().fill(20, 1, -8, 30, 20, 10, STONE);
+        assertEquals(NavPathfinder.Status.NO_END, find(world, FLYER, 2.5, 5, 2.5, 25.5, 10, 0.5).status());
+        NavPathfinder.Result nearest = new NavVolumeSearch().find(world, NavPathQuery.of(FLYER, 2.5, 5, 2.5, 25.5,
+                10, 0.5).withRequireNavigableEndLocation(false));
+        assertEquals(NavPathfinder.Status.PARTIAL, nearest.status(), "or as near as it gets");
+        assertFlown(world, FLYER, nearest.path());
+    }
+
+    @Test
+    void groundNobodyHasBuiltIsNoSpaceAndSaidToBeUnknown() {
+        NavTestWorld world = new NavTestWorld().ground();
+        // y 70: past the sections the test world knows, so nobody has built them
+        NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 2.5, 70, 2.5);
+        assertTrue(result.metUnknown(), "met ground not built");
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.y(path.size() - 1) <= 63, "no further than what is built: " + path.y(path.size() - 1));
+        boolean dependsOnUnbuilt = false;
+        for (int i = 0; i < path.sectionCount(); i++) {
+            dependsOnUnbuilt |= path.sectionVersion(i) == NavPath.UNBUILT;
+        }
+        assertTrue(dependsOnUnbuilt, "and found again once it is built");
+    }
+
+    @Test
+    void aPathRemembersTheSectionsItWasFoundThrough() {
+        NavTestWorld world = walled(STONE, 2);
+        NavPath path = find(world, FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5).path();
+        long hole = NavSection.key(0, 0, 0);
+        boolean knows = false;
+        for (int i = 0; i < path.sectionCount(); i++) {
+            knows |= path.sectionKey(i) == hole && path.sectionVersion(i) == world.section(0, 0, 0).version();
+        }
+        assertTrue(knows, "the hole's section, at the version read");
+        world.change(10, 12, 4, STONE);
+        assertTrue(world.section(0, 0, 0).version() != path.sectionVersion(indexOf(path, hole)),
+                "a change there is a version the path did not read");
+    }
+
+    private static int indexOf(NavPath path, long key) {
+        for (int i = 0; i < path.sectionCount(); i++) {
+            if (path.sectionKey(i) == key) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Test
+    void aPlaceIsProjectedIntoTheAirAndARaycastStopsAtAWall() {
+        NavTestWorld world = walled(STONE, 2);
+        NavVolumeSearch search = new NavVolumeSearch();
+        NavLocation onGround = search.project(world, FLYER, 3.5, 0.2, 3.5, 2, 2);
+        assertNotNull(onGround);
+        assertEquals(1, onGround.y(), 1.0E-9, "the block over the floor");
+        assertEquals(-1, onGround.cell(), "no ground cell");
+        NavPathSmoother.Raycast blocked = search.raycast(world, FLYER, 2.5, 5, 2.5, 20.5, 5, 2.5);
+        assertTrue(blocked.hit());
+        assertTrue(blocked.x() < 10, "stopped short of the wall: " + blocked.x());
+        assertFalse(search.raycast(world, FLYER, 2.5, 5, 2.5, 8.5, 20, 2.5).hit(), "this side of it, clear");
+    }
+}

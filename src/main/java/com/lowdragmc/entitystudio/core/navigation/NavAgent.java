@@ -25,9 +25,12 @@ package com.lowdragmc.entitystudio.core.navigation;
  * @param climbDownSpeed blocks per second down one
  * @param capabilities   what it can do, a bit per {@link NavCapability} — what an area may need
  *                       ({@link NavArea#requires})
+ * @param flySpeed       blocks per second in the air, for one that flies ({@link NavCapabilities#FLY}); 0 for its
+ *                       walking speed
  */
 public record NavAgent(int footprint, int width16, int height16, int step16, int jump16, int drop16, int swimExit16,
-                       float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed, int capabilities) {
+                       float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed, int capabilities,
+                       float flySpeed) {
 
     /**
      * What the default mover climbs out of water onto, in sixteenths above the floor of the water it swims in: a
@@ -62,7 +65,7 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
                 (int) Math.floor(stepHeight * 16f + 1.0E-3f),
                 jumpHeight <= 0f ? 0 : (int) Math.floor(jumpHeight * 16f + 1.0E-3f),
                 (int) Math.floor(maxDrop * 16f + 1.0E-3f), SWIM_EXIT,
-                walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities);
+                walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities, 0f);
     }
 
     private static int footprintOf(float width) {
@@ -86,10 +89,15 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
         return (capabilities & requires) == requires;
     }
 
+    /** Whether it flies — its ways are through the air ({@link NavVolumeSearch}), not on the ground (doc 59 §5.3). */
+    public boolean flies() {
+        return can(NavCapabilities.FLY);
+    }
+
     /** The same agent able to do {@code capabilities}, bits ({@link NavCapabilities#bits}), and nothing else. */
     public NavAgent withCapabilities(int capabilities) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, capabilities);
+                climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 
     /** The same agent able to do {@code capabilities} and nothing else. */
@@ -105,24 +113,30 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
     /** The same agent, a different size, in blocks. */
     public NavAgent withSize(float width, float height) {
         return new NavAgent(footprintOf(width), width16Of(width), height16Of(height), step16, jump16, drop16,
-                swimExit16, walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities);
+                swimExit16, walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 
     /** The same agent with different reach: what it steps, jumps and drops, in sixteenths. */
     public NavAgent withReach(int step16, int jump16, int drop16) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, capabilities);
+                climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 
     /** The same agent climbing out of water onto ground up to {@code swimExit16} above where it swims. */
     public NavAgent withSwimExit(int swimExit16) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, capabilities);
+                climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 
     /** The same agent at different speeds, blocks per second. */
     public NavAgent withSpeeds(float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, capabilities);
+                climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
+    }
+
+    /** The same agent flying {@code flySpeed} blocks a second, and so flying ({@link NavCapabilities#FLY}). */
+    public NavAgent withFlight(float flySpeed) {
+        return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
+                climbUpSpeed, climbDownSpeed, capabilities | 1 << NavCapabilities.FLY.bit(), flySpeed);
     }
 }
