@@ -86,6 +86,8 @@ public final class ESAssetKinds {
     public static final String STATE_TREE_NODE_ID = "state_tree_node";
     public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
     public static final String COMBO_GRAPH_ID = "combo_graph";
+    public static final String PHYSICS_ASSET_ID = "physics_asset";
+    public static final String PHYSICAL_MATERIAL_ID = "physical_material";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
 
@@ -208,6 +210,16 @@ public final class ESAssetKinds {
             .builder(COMBO_GRAPH_ID, com.lowdragmc.entitystudio.core.combo.ComboGraph.class)
             .file(com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec.TYPE,
                     com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec::read).build());
+    /** Rigid bodies and constraints on a skeleton's bones (doc 56 §17.2) — both sides: a server may simulate a knockdown. */
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicsAsset> PHYSICS_ASSET = register(ESAssetKind
+            .builder(PHYSICS_ASSET_ID, com.lowdragmc.entitystudio.core.physics.PhysicsAsset.class)
+            .file(com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec::read).build());
+    /** A body's surface and density — wherever its physics asset is. */
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.physics.PhysicalMaterial> PHYSICAL_MATERIAL =
+            register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial.class)
+                    .file(com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec.TYPE,
+                            com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec::read).build());
 
     // ---- loadable, but named by nothing an author picks ----
 

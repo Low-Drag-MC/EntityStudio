@@ -1,0 +1,31 @@
+package com.lowdragmc.entitystudio.core.physics;
+
+import java.util.Objects;
+
+/** How a constraint's limit gives when reached — UE's {@code FConstraintBaseParams}. Hard by default (doc 56 §17.2). */
+public final class LimitSettings {
+
+    /** Pushed back by {@link #spring} once passed, rather than stopped there. */
+    public boolean soft;
+    public final SpringSetting spring = new SpringSetting(4, 1);
+    /** How much of its speed a hard limit gives back when hit: 0 stops it, 1 bounces it back as fast. */
+    public float restitution;
+
+    public LimitSettings set(LimitSettings other) {
+        soft = other.soft;
+        spring.set(other.spring);
+        restitution = other.restitution;
+        return this;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof LimitSettings l && soft == l.soft && spring.equals(l.spring)
+                && Float.compare(restitution, l.restitution) == 0;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(soft, spring, restitution);
+    }
+}

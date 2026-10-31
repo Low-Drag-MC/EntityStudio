@@ -5178,6 +5178,8 @@
   "es.asset.kind.input_context": "输入上下文",
   "es.asset.kind.script": "脚本",
   "es.asset.kind.montage": "蒙太奇",
+  "es.asset.kind.physics_asset": "物理资产",
+  "es.asset.kind.physical_material": "物理材质",
   "kg.node.es_get_script_variable.option.script.tooltip": "变量属于哪个脚本资产——相当于 Unreal 的 Cast To。选定后，“变量”会列出该脚本的公开变量，“值”取该变量的类型，且只有运行该脚本的组件会应答。留空时，节点只按名称匹配，“值”无类型。",
   "kg.node.es_set_script_variable.option.script.tooltip": "变量属于哪个脚本资产——相当于 Unreal 的 Cast To。选定后，“变量”会列出该脚本的公开变量，“值”取该变量的类型，且只有运行该脚本的组件会接受写入。留空时，节点只按名称匹配，“值”无类型。",
   "es.preview.subject": "预览主体",

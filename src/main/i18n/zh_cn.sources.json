@@ -5178,6 +5178,8 @@
   "es.asset.kind.input_context": "ac0015e5c74d/9696f1d1e67c",
   "es.asset.kind.script": "ee6d6afa9f3a/7fbccbeb8a83",
   "es.asset.kind.montage": "7db11d819855/5c4508e8bba4",
+  "es.asset.kind.physics_asset": "e2d76eea1321/fa22c38b1905",
+  "es.asset.kind.physical_material": "d89168cb94fc/fa09410144ee",
   "kg.node.es_get_script_variable.option.script.tooltip": "cd8c647d70d4/52fce47f4fbe",
   "kg.node.es_set_script_variable.option.script.tooltip": "ef04200f7803/2f2e8b40d56b",
   "es.preview.subject": "30ece767a9e1/dbab7c51932e",

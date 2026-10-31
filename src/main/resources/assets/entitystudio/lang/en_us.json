@@ -5194,6 +5194,8 @@
   "es.asset.kind.input_context": "Input Context",
   "es.asset.kind.script": "Script",
   "es.asset.kind.montage": "Montage",
+  "es.asset.kind.physics_asset": "Physics Asset",
+  "es.asset.kind.physical_material": "Physical Material",
   "kg.node.es_get_script_variable.option.script.tooltip": "Which script asset the variable belongs to — Unreal's Cast To. With it chosen, Variable lists that script's exposed variables and Value takes the variable's type; only a component running that script answers. Left empty, the node matches by name alone and Value is untyped.",
   "kg.node.es_set_script_variable.option.script.tooltip": "Which script asset the variable belongs to — Unreal's Cast To. With it chosen, Variable lists that script's exposed variables and Value takes the variable's type; only a component running that script takes the write. Left empty, the node matches by name alone and Value is untyped.",
   "es.preview.subject": "Preview Subject",
