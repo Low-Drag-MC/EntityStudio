@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavCapability;
@@ -83,6 +85,8 @@ public class NavMoverComponent extends InputProducerComponent {
     private final PathFollower.Body body = new PathFollower.Body();
     /** It asked the mover for something last tick — a move, a look: when it stops asking, it says so once. */
     private boolean held;
+    /** It put the body in flight: a request only another mode ends, so it is the one to end it. */
+    private boolean putInFlight;
     /** A velocity a script asked for this tick, over what path following asks — or none. */
     @Nullable
     private Vector3f requested;
@@ -376,6 +380,7 @@ public class NavMoverComponent extends InputProducerComponent {
             letGo(out);
             return;
         }
+        keepToTheAir(mover);
         MoveEnv env = mover.sampledEnv();
         body.x = host.getX();
         body.y = host.getY();
@@ -397,7 +402,8 @@ public class NavMoverComponent extends InputProducerComponent {
         boolean wrote = false;
         if (command.active) {
             // steering wins over a stop left from before it: a move asked for since is under way
-            out.moveVelocity((float) command.vx, (float) command.vy, (float) command.vz);
+            float fit = flightFit(mover, env, command);
+            out.moveVelocity((float) (command.vx * fit), (float) (command.vy * fit), (float) (command.vz * fit));
             if (command.jump) {
                 out.flag(MoveFlags.JUMP, true);
             }
@@ -427,6 +433,47 @@ public class NavMoverComponent extends InputProducerComponent {
         } else {
             letGo(out);
         }
+    }
+
+    /**
+     * A body that flies keeps to the air (doc 59 §5.4): put in flight as the game's decision, which nothing but another
+     * mode ends. Told it no longer flies, a body this put in flight is let fall, and lands by the falling mode's rules.
+     */
+    private void keepToTheAir(MovementComponent mover) {
+        boolean flying = MovementModes.FLYING.equals(mover.modeId());
+        if (capabilities.has(NavCapabilities.FLY) && mover.findMode(MovementModes.FLYING) != null) {
+            if (!flying) {
+                mover.queueNextMode(MovementModes.FLYING);
+                putInFlight = true;
+            }
+        } else if (putInFlight) {
+            if (flying && mover.findMode(MovementModes.FALLING) != null) {
+                mover.queueNextMode(MovementModes.FALLING);
+            }
+            putInFlight = false;
+        }
+    }
+
+    /**
+     * How much of a flown request to ask for: the flying mode caps the speed along and the climb apart
+     * ({@code FlyingMode.generateMove}), so a request over either would come out bent off the line it was aimed along —
+     * slowed whole instead, to fit both. 1 for a body not flying.
+     */
+    private static float flightFit(MovementComponent mover, MoveEnv env, PathFollower.Command command) {
+        FlightSettings flight = mover.settings().get(FlightSettings.TYPE);
+        if (flight == null || !MovementModes.FLYING.equals(mover.modeId())) {
+            return 1f;
+        }
+        double fit = 1.0;
+        double along = Math.sqrt(command.vx * command.vx + command.vz * command.vz);
+        double alongCap = flight.flySpeed * env.blockSpeedFactor;
+        if (along > alongCap) {
+            fit = alongCap / along;
+        }
+        if (Math.abs(command.vy) * fit > flight.verticalSpeed) {
+            fit = flight.verticalSpeed / Math.abs(command.vy);
+        }
+        return (float) Math.max(0.0, fit);
     }
 
     /**

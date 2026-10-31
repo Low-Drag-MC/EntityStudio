@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
@@ -76,6 +77,10 @@ public final class NavAgents {
         if (climbing == null) {
             capabilities &= ~NavCapabilities.bits(NavCapabilities.CLIMB);
         }
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        if (flight == null || mover.findMode(MovementModes.FLYING) == null) {
+            capabilities &= ~NavCapabilities.bits(NavCapabilities.FLY);
+        }
         float jumpSpeed = character == null ? 0f : character.jumpUpwardsSpeed;
         float jump = jumpSpeed <= 0f ? 0f : Math.max(0f, jumpApex(jumpSpeed, env.gravity) - JUMP_MARGIN);
         float drop = DEFAULT_DROP;
@@ -95,8 +100,9 @@ public final class NavAgents {
             down = ladder.slideSpeed();
         }
         int swimExit = water == null ? NavAgent.NO_SWIM_EXIT : swimExit16(water.outOfWaterSpeed, env.gravity);
-        return NavAgent.of(size.width(), size.height(), env.stepHeight, jump, drop, walk, swim, up, down, capabilities)
-                .withSwimExit(swimExit);
+        NavAgent agent = NavAgent.of(size.width(), size.height(), env.stepHeight, jump, drop, walk, swim, up, down,
+                capabilities).withSwimExit(swimExit);
+        return agent.flies() ? agent.withFlight(flight.flySpeed) : agent;
     }
 
     /**

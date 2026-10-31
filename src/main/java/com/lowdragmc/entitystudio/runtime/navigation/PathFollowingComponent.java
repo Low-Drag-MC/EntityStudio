@@ -20,6 +20,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -779,6 +780,14 @@ public class PathFollowingComponent extends ESComponent {
         if (on == null) {
             return null;
         }
+        if (agent.flies()) {
+            // a place in the air, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the body's box
+            // inside the room found — the search's cells are whole blocks, the body a little less
+            double slack = Math.max(0.0, (agent.footprint() - agent.width16() / 16.0) / 2.0);
+            double headroom = Math.max(0.0, Math.ceil(agent.height16() / 16.0) - agent.height16() / 16.0);
+            return new Vec3(Mth.clamp(goal.x, on.x() - slack, on.x() + slack),
+                    Mth.clamp(goal.y, on.y(), on.y() + headroom), Mth.clamp(goal.z, on.z() - slack, on.z() + slack));
+        }
         double half = agent.footprint() / 2.0;
         boolean within = Math.abs(goal.x - on.x()) <= half && Math.abs(goal.z - on.z()) <= half;
         return within ? new Vec3(goal.x, on.y(), goal.z) : new Vec3(on.x(), on.y(), on.z());
@@ -796,8 +805,14 @@ public class PathFollowingComponent extends ESComponent {
 
     /** A straight path from {@code from} to {@code to}: a move with no pathfinding (Unreal's {@code bUsePathfinding} off). */
     public static NavPath straightPath(Vec3 from, Vec3 to) {
-        return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z}, new byte[]{NavPath.START, NavPath.WALK},
-                new float[]{0f, 0f}, false, 0, new long[0], new long[0]);
+        return straightPath(from, to, false);
+    }
+
+    /** {@link #straightPath(Vec3, Vec3)}, flown — up and down as much as along — for a body that flies. */
+    public static NavPath straightPath(Vec3 from, Vec3 to, boolean flown) {
+        return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z},
+                new byte[]{NavPath.START, flown ? NavPath.FLY : NavPath.WALK}, new float[]{0f, 0f}, false, 0,
+                new long[0], new long[0]);
     }
 
     /**
@@ -924,7 +939,8 @@ public class PathFollowingComponent extends ESComponent {
         repathReason = reason;
         if (!request.usePathfinding()) {
             // nothing to find: a straight walk is what it is
-            takePath(straightPath(hostEntity().position(), request.goalPosition()));
+            NavAgent agent = agentNow();
+            takePath(straightPath(hostEntity().position(), request.goalPosition(), agent != null && agent.flies()));
             return;
         }
         follower.repathRequested();
@@ -1185,7 +1201,8 @@ public class PathFollowingComponent extends ESComponent {
                 .withRequireNavigableEndLocation(request.requireNavigableEndLocation());
         if (request.applyCostLimitFromHeuristic()) {
             // Unreal's ComputeCostLimitFromHeuristic: the straight estimate's cost, scaled, and never under the least
-            double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01f, agent.walkSpeed());
+            float speed = agent.flies() && agent.flySpeed() > 0f ? agent.flySpeed() : agent.walkSpeed();
+            double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01f, speed);
             query = query.withCostLimit((float) Math.max(estimate * request.costLimitFactor(), request.minimumCostLimit()));
         }
         return query;

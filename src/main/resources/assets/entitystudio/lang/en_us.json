@@ -3715,6 +3715,8 @@
   "es.nav_capability.entitystudio.climb.tips": "Climbs ladders, vines and scaffolding. Only when its mover has a climbing mode.",
   "es.nav_capability.entitystudio.walk_underwater": "Can Walk Underwater",
   "es.nav_capability.entitystudio.walk_underwater.tips": "Walks along the bottom of water too deep to keep its head out of.",
+  "es.nav_capability.entitystudio.fly": "Can Fly",
+  "es.nav_capability.entitystudio.fly.tips": "Flies: kept in the air by its mover's flying mode, and its ways are found through the air, not on the ground. Needs a flying mode.",
   "es.nav_mover.max_drop_height": "Max Drop Height",
   "es.nav_mover.max_drop_height.tips": "Blocks. The deepest drop a path may take it down. Below zero, what the body's own Safe Fall Distance says (three for most).",
   "es.ai_controller.default_navigation_filter": "Default Navigation Filter",

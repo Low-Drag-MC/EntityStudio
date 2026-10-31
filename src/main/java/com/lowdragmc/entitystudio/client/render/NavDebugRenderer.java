@@ -298,7 +298,7 @@ public final class NavDebugRenderer {
         }
     }
 
-    /** How a body gets to a point: white walk, yellow jump, orange drop, cyan climb, blue swim, purple door. */
+    /** How a body gets to a point: white walk, yellow jump, orange drop, cyan climb, blue swim, purple door, pink fly. */
     static int kindColour(byte kind) {
         return switch (kind) {
             case NavPath.JUMP -> 0xFFFFE040;
@@ -306,6 +306,7 @@ public final class NavDebugRenderer {
             case NavPath.CLIMB -> 0xFF40E0FF;
             case NavPath.SWIM -> 0xFF4080FF;
             case NavPath.DOOR -> 0xFFB060FF;
+            case NavPath.FLY -> 0xFFFF70C0;
             default -> 0xFFFFFFFF;
         };
     }

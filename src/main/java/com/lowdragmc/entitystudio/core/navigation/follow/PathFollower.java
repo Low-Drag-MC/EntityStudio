@@ -802,6 +802,9 @@ public final class PathFollower {
      */
     private boolean offPath(Body body, NavPath path) {
         int from = Math.max(0, segmentEnd - 1);
+        if (path.kind(segmentEnd) == NavPath.FLY) {
+            return offFlight(body, path, from);
+        }
         double ax = path.x(from);
         double az = path.z(from);
         double lx = path.x(segmentEnd) - ax;
@@ -823,6 +826,23 @@ public final class PathFollower {
         return body.y < low - OFF_PATH_BELOW || body.y > high + OFF_PATH_ABOVE;
     }
 
+    /** Whether a body flying segment {@code from}..{@link #segmentEnd} is more than a block off it, every way. */
+    private boolean offFlight(Body body, NavPath path, int from) {
+        double ax = path.x(from);
+        double ay = path.y(from);
+        double az = path.z(from);
+        double lx = path.x(segmentEnd) - ax;
+        double ly = path.y(segmentEnd) - ay;
+        double lz = path.z(segmentEnd) - az;
+        double length = lx * lx + ly * ly + lz * lz;
+        double t = length < 1.0E-9 ? 0.0 : Math.max(0.0, Math.min(1.0,
+                ((body.x - ax) * lx + (body.y - ay) * ly + (body.z - az) * lz) / length));
+        double cx = ax + lx * t - body.x;
+        double cy = ay + ly * t - body.y;
+        double cz = az + lz * t - body.z;
+        return cx * cx + cy * cy + cz * cz > OFF_PATH_DISTANCE * OFF_PATH_DISTANCE;
+    }
+
     /** What to ask for, by the kind of move into the point walked to. */
     private void steer(Body body, NavPath path, float dt, Command out) {
         out.active = true;
@@ -838,6 +858,20 @@ public final class PathFollower {
         }
         byte kind = path.kind(segmentEnd);
         int last = path.size() - 1;
+        if (kind == NavPath.FLY) {
+            // straight at the point, up and down as much as along — at least full speed, into the goal no faster than
+            // gets it there
+            double distance = Math.sqrt(across * across + dy * dy);
+            double toward = dt <= 0f ? 0.0 : distance / dt;
+            double speed = segmentEnd >= last ? toward : Math.max(toward, body.speed);
+            if (distance > 1.0E-6) {
+                out.vx = dx / distance * speed;
+                out.vy = dy / distance * speed;
+                out.vz = dz / distance * speed;
+            }
+            jumpHeldLastTick = false;
+            return;
+        }
         if (kind == NavPath.DOOR && !doorOpen) {
             // at the front of the door: stand, and have it opened — nothing judged meanwhile
             out.door = segmentEnd;
@@ -894,6 +928,21 @@ public final class PathFollower {
             adjuster.adjust(path, index, scratch);
         }
         Goal goal = this.goal;
+        if (index >= path.size() - 1 && goal != null && !bridging && !path.isPartial()
+                && path.kind(index) == NavPath.FLY) {
+            // flown to: the goal itself, its height too — there is no floor to be down on — when it is in the room of
+            // the end's own cell. Not one the search moved the end off (in a block, or where the body has no room):
+            // that is a whole cell away, and aimed at, the body would fly into it
+            double gx = goal.x() - scratch[0];
+            double gy = goal.y() - scratch[1];
+            double gz = goal.z() - scratch[2];
+            if (Math.abs(gx) <= 0.5 && Math.abs(gz) <= 0.5 && gy >= 0.0 && gy < 1.0) {
+                scratch[0] = goal.x();
+                scratch[1] = goal.y();
+                scratch[2] = goal.z();
+            }
+            return scratch;
+        }
         if (index >= path.size() - 1 && goal != null && !bridging && !path.isPartial() && !bodyAirborne
                 && Math.abs(bodyY - path.y(index)) <= STAND_HEIGHT) {
             // the last point of a whole path is the goal, wherever in its cell it is and wherever it has gone since —

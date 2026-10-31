@@ -534,7 +534,13 @@ public final class NavigationSystem {
      */
     public boolean isUpToDate(NavPath path) {
         for (int i = 0; i < path.sectionCount(); i++) {
-            NavSection published = section(path.sectionKey(i));
+            long key = path.sectionKey(i);
+            int sy = NavSection.keyY(key);
+            if (sy < minSection || sy >= maxSection) {
+                // read past the world's top or floor (searchSection): never built, never changed
+                continue;
+            }
+            NavSection published = section(key);
             if ((published == null ? -1L : published.version()) != path.sectionVersion(i)) {
                 return false;
             }
@@ -1079,6 +1085,10 @@ public final class NavigationSystem {
         if (closed) {
             return NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         }
+        if (query.agent().flies()) {
+            // through the air, cut down to its straight runs already (doc 59 §5.3)
+            return NavWorkers.volumeSearch().find(searchSource, query);
+        }
         NavPathfinder.Result raw = searcher().find(searchSource, query);
         if (raw.path() == null) {
             return raw;
@@ -1097,7 +1107,11 @@ public final class NavigationSystem {
 
     /** <b>Whether a path to the goal exists</b> — Unreal's {@code TestPathSync}: the search, no path. Any thread. */
     public boolean testPathSync(NavPathQuery query) {
-        return !closed && searcher().testPath(searchSource, query);
+        if (closed) {
+            return false;
+        }
+        return query.agent().flies() ? NavWorkers.volumeSearch().test(searchSource, query)
+                : searcher().testPath(searchSource, query);
     }
 
     /**
@@ -1111,7 +1125,13 @@ public final class NavigationSystem {
 
     /** {@link #testPathSync(NavPathQuery, NavPathfindingMode)} and how many nodes it looked at. Any thread. */
     public NavPathfinder.TestResult testPath(NavPathQuery query, NavPathfindingMode mode) {
-        return closed ? new NavPathfinder.TestResult(false, 0) : searcher().test(searchSource, query, mode);
+        if (closed) {
+            return new NavPathfinder.TestResult(false, 0);
+        }
+        if (query.agent().flies()) {
+            return new NavPathfinder.TestResult(NavWorkers.volumeSearch().test(searchSource, query), 0);
+        }
+        return searcher().test(searchSource, query, mode);
     }
 
     /** This thread's search, asking the region graph first or not as the server says (doc 50 §5.12). */
@@ -1296,8 +1316,14 @@ public final class NavigationSystem {
     @Nullable
     public NavLocation projectPoint(NavAgent agent, NavQueryFilter filter, Vec3 point, double extentXZ,
                                     double extentY) {
-        return closed ? null : NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y,
-                point.z, extentXZ, extentY);
+        if (closed) {
+            return null;
+        }
+        if (agent.flies()) {
+            return NavWorkers.volumeSearch().project(searchSource, agent, point.x, point.y, point.z, extentXZ, extentY);
+        }
+        return NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y, point.z, extentXZ,
+                extentY);
     }
 
     /**
@@ -1309,8 +1335,15 @@ public final class NavigationSystem {
     @Nullable
     public NavLocation randomReachablePoint(NavAgent agent, NavQueryFilter filter, Vec3 origin, double radius,
                                             RandomGenerator random) {
-        return closed ? null : NavWorkers.pathfinder().randomReachable(searchSource, agent, filter, origin.x,
-                origin.y, origin.z, radius, random);
+        if (closed) {
+            return null;
+        }
+        if (agent.flies()) {
+            return NavWorkers.volumeSearch().randomReachable(searchSource, agent, filter, origin.x, origin.y,
+                    origin.z, radius, random);
+        }
+        return NavWorkers.pathfinder().randomReachable(searchSource, agent, filter, origin.x, origin.y, origin.z,
+                radius, random);
     }
 
     /**
@@ -1320,8 +1353,15 @@ public final class NavigationSystem {
     @Nullable
     public NavLocation randomPointInNavigableRadius(NavAgent agent, NavQueryFilter filter, Vec3 origin,
                                                     double radius, RandomGenerator random) {
-        return closed ? null : NavWorkers.pathfinder().randomNavigable(searchSource, agent, filter, origin.x,
-                origin.y, origin.z, radius, random);
+        if (closed) {
+            return null;
+        }
+        if (agent.flies()) {
+            return NavWorkers.volumeSearch().randomNavigable(searchSource, agent, origin.x, origin.y, origin.z,
+                    radius, random);
+        }
+        return NavWorkers.pathfinder().randomNavigable(searchSource, agent, filter, origin.x, origin.y, origin.z,
+                radius, random);
     }
 
     /**
@@ -1331,6 +1371,10 @@ public final class NavigationSystem {
      * there. Any thread.
      */
     public NavPathSmoother.Raycast raycast(NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 to) {
+        if (agent.flies()) {
+            return closed ? new NavPathSmoother.Raycast(true, from.x, from.y, from.z)
+                    : NavWorkers.volumeSearch().raycast(searchSource, agent, from.x, from.y, from.z, to.x, to.y, to.z);
+        }
         NavLocation at = projectPoint(agent, filter, from, 0, 1.0);
         if (at == null) {
             return new NavPathSmoother.Raycast(true, from.x, from.y, from.z);

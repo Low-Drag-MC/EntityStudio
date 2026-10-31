@@ -3699,6 +3699,8 @@
   "es.nav_capability.entitystudio.climb.tips": "c749b643ee30/d5b3fe5069d7",
   "es.nav_capability.entitystudio.walk_underwater": "1154a0ae9e40/a24c6f607677",
   "es.nav_capability.entitystudio.walk_underwater.tips": "04e140eabc79/364223b37e6d",
+  "es.nav_capability.entitystudio.fly": "103da92a44c3/8f30e90c7a94",
+  "es.nav_capability.entitystudio.fly.tips": "595e986eb825/d8f1954c16ee",
   "es.nav_mover.max_drop_height": "b8dd3f2bf1da/036d051d2056",
   "es.nav_mover.max_drop_height.tips": "384b8948485a/c27454e578c7",
   "es.ai_controller.default_navigation_filter": "32d51ce3d788/060a0c68365d",

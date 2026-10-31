@@ -42,7 +42,7 @@ public final class NavVolume {
                 for (int lx = 0; lx < 16; lx++) {
                     long info = src.info(lx, ly, lz);
                     int i = ly << 8 | lz << 4 | lx;
-                    if (blocks(info)) {
+                    if (blocks(info) || reachesUp(src.info(lx, ly - 1, lz))) {
                         blocked[i >>> 6] |= 1L << (i & 63);
                     } else if (NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_WATER) {
                         water[i >>> 6] |= 1L << (i & 63);
@@ -91,6 +91,11 @@ public final class NavVolume {
                  NavBlockInfo.AVOID -> true;
             default -> false;
         };
+    }
+
+    /** Whether the block of {@code info} collides higher than its own block — a fence, a wall, a shut gate. */
+    private static boolean reachesUp(long info) {
+        return (info & NavBlockInfo.COLLIDES) != 0L && !NavBlockInfo.isUnknown(info) && NavBlockInfo.top(info) > 16;
     }
 
     public boolean blocked(int lx, int ly, int lz) {

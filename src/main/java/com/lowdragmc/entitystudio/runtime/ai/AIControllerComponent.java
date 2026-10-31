@@ -650,7 +650,7 @@ public class AIControllerComponent extends ControllerComponent
         }
         NavPath path = null;
         if (!asked.usePathfinding()) {
-            path = PathFollowingComponent.straightPath(host.position(), asked.goalPosition());
+            path = PathFollowingComponent.straightPath(host.position(), asked.goalPosition(), agent.flies());
         } else if (!asked.asyncPathfinding()) {
             NavPathQuery query = PathFollowingComponent.queryFor(asked, agent, asked.filter(), host.position(),
                     forNow.goalPosition());

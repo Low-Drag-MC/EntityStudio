@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
+import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
@@ -69,6 +70,7 @@ public final class NavWorkers {
         return pathfinder;
     });
     private static final ThreadLocal<NavPathSmoother> SMOOTHERS = ThreadLocal.withInitial(NavPathSmoother::new);
+    private static final ThreadLocal<NavVolumeSearch> VOLUME_SEARCHES = ThreadLocal.withInitial(NavVolumeSearch::new);
     private static final ThreadLocal<NavRegionHierarchy.Scratch> HIERARCHY_SCRATCH =
             ThreadLocal.withInitial(NavRegionHierarchy.Scratch::new);
 
@@ -108,6 +110,11 @@ public final class NavWorkers {
 
     static NavPathSmoother smoother() {
         return SMOOTHERS.get();
+    }
+
+    /** This thread's search through the air, for bodies that fly (doc 59). */
+    static NavVolumeSearch volumeSearch() {
+        return VOLUME_SEARCHES.get();
     }
 
     /** What making the region hierarchy's cells needs, this thread's (doc 50 §5.12). */
