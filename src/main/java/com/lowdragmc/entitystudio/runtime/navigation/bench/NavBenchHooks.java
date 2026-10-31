@@ -53,9 +53,11 @@ public final class NavBenchHooks {
                         .split(",")).map(String::trim).filter(s -> !s.isEmpty())
                 .map(s -> NavBench.Band.valueOf(s.toUpperCase(java.util.Locale.ROOT))).toArray(NavBench.Band[]::new);
         var spawn = level.getSharedSpawnPos();
-        NavBench.Plan plan = mode.equals("long")
-                ? NavBench.Plan.longWays(bands, Integer.getInteger("entitystudio.navBench.pairs", 100), true)
-                : NavBench.Plan.matrix(counts, bands, warmup, measure, true);
+        NavBench.Plan plan = switch (mode) {
+            case "long" -> NavBench.Plan.longWays(bands, Integer.getInteger("entitystudio.navBench.pairs", 100), true);
+            case "ahead" -> NavBench.Plan.ahead(counts, bands, warmup, measure, true);
+            default -> NavBench.Plan.matrix(counts, bands, warmup, measure, true);
+        };
         NavBench.start(level, spawn.getX(), spawn.getZ(), radius, plan,
                 NavBenchCommands.reportFile(server.getServerDirectory()),
                 text -> EntityStudio.LOGGER.info("[es] {}", text), level.getSeed(), () -> server.halt(false));

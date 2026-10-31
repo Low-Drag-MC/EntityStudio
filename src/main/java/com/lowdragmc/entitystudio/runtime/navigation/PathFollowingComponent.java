@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
+import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
@@ -267,6 +268,7 @@ public class PathFollowingComponent extends ESComponent {
         cancelQuery();
         stopInvoking();
         forgetGroundSeen();
+        stopBuildingAhead();
         doorsToClose.clear();
     }
 
@@ -837,8 +839,11 @@ public class PathFollowingComponent extends ESComponent {
                 observeCountdown = OBSERVE_TICKS;
                 observe();
                 keepGroundSeen();
+                buildAhead(host);
             }
             awaitGround();
+        } else {
+            stopBuildingAhead();
         }
         follower.follow(body, TICK, command);
         // its own ask for a path at the end of a frontier path, the ground past it not built yet: searched once it is,
@@ -1038,6 +1043,57 @@ public class PathFollowingComponent extends ESComponent {
             groundKeptIn = null;
         }
     }
+
+    /**
+     * <b>The ground ahead built before the body gets there</b> (doc 50 §5.14), every half second while it moves and builds
+     * ground round itself at all: following a path that ends where ground nobody has built begins, the sections on from
+     * its end toward the goal, nearest first, {@link #ROUTE_REACH} blocks at most ({@link NavigationSystem#buildAlong}) —
+     * the next search goes through ground there is, and the region graph and its levels see a long way whole, rather than
+     * a guess across flat ground that the ground built on the way overturns. With them, and for the rest of the move once
+     * there were any, the ground the path followed was found through, which may be the last way on's. Past its time, or
+     * once the move ends, let go of.
+     *
+     * <p>Not the goal's own ground, nor any round it (§5.14 had a little round the goal too): a goal next to ground not
+     * built is what has a search go on through it when built ground does not get there (§5.8), and a goal past a long
+     * wall whose gap is off the way was stood at the foot of the wall for.
+     */
+    private void buildAhead(Entity host) {
+        if (!(level() instanceof ServerLevel server) || generationRadius <= 0f
+                || !ESServerConfig.navigationBuildAhead()) {
+            stopBuildingAhead();
+            return;
+        }
+        NavigationSystem system = NavigationSystem.of(server);
+        if (routeIn != null && routeIn != system) {
+            stopBuildingAhead();
+        }
+        NavPath path = follower.path();
+        if (path == null || !path.isFrontier() && routeIn == null) {
+            return;
+        }
+        routeIn = system;
+        system.buildAlong(this, path, goalPosition(host), ROUTE_REACH, server.getGameTime() + ROUTE_KEPT_TICKS);
+    }
+
+    /** Where the move goes — its goal body's feet as last seen, or its place; the body's own when there is no move. */
+    private Vec3 goalPosition(Entity host) {
+        PathFollower.Goal goal = follower.goal();
+        return goal == null ? host.position() : new Vec3(goal.x(), goal.y(), goal.z());
+    }
+
+    private void stopBuildingAhead() {
+        if (routeIn != null) {
+            routeIn.forgetRoute(this);
+        }
+        routeIn = null;
+    }
+
+    /** How far on from the end of a frontier path the ground is built ahead of the body, blocks. */
+    private static final double ROUTE_REACH = 256.0;
+    /** How long ground built ahead is kept without being asked for again, ticks: ten of the half seconds it is. */
+    private static final long ROUTE_KEPT_TICKS = 100;
+    @Nullable
+    private NavigationSystem routeIn;
 
     /**
      * The section not built yet {@code path} goes on into, when it is a frontier path — its only dependency built at

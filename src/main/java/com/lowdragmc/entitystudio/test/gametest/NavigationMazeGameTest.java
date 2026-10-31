@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
@@ -21,18 +22,22 @@ import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -490,6 +495,173 @@ public final class NavigationMazeGameTest {
                             + " round twice over: %.0f blocks walked, the shortest way %d", walker.walked(), shortest));
                     log(helper, "far beyond the ground built round it", maze, walker, shortest);
                 })
+                .thenSucceed();
+    }
+
+    /**
+     * A goal 112 blocks across a field from the walker, far past the 32 built round it: the ground on along the way from
+     * where its path runs into ground nobody has built is built ahead of it (doc 50 §5.14) — a section 80 blocks on,
+     * two short of the goal's, is built while the walker is still more than 62 from it, farther than the ground round
+     * the walker ever reaches; a path is found through it that far; and none of it is let go of before the walker gets
+     * there (review: each new way on dropped the ground the path was found through, so the path was out of date, found
+     * again short, the way on asked for from there again, and round). The goal's own is not built (§5.8); without
+     * building ahead (the next test) none of it is until the walker comes near.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void buildsTheGroundAheadOfABodyGoingFar(GameTestHelper helper) {
+        aheadOfAFarGoal(helper, true, new int[]{8, 64}, new int[]{120, 64},
+                new int[][]{{56, 64}, {72, 64}, {88, 64}});
+    }
+
+    /**
+     * The same across the field corner to corner: the sections the way on crosses at a corner of two are built with
+     * both the others there, or a path cannot go on from one to the next — a step across a corner needs the cells
+     * either side of it — and the ground built ahead is no use past the first (review).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void buildsTheGroundAheadOfABodyGoingFarAcross(GameTestHelper helper) {
+        aheadOfAFarGoal(helper, true, new int[]{8, 8}, new int[]{120, 120},
+                new int[][]{{56, 56}, {72, 72}, {88, 88}});
+    }
+
+    @GameTest(template = "nav_maze", batch = "navigation_not_built_ahead", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void withoutBuildingAheadOnlyTheGroundRoundTheBodyIsBuilt(GameTestHelper helper) {
+        aheadOfAFarGoal(helper, false, new int[]{8, 64}, new int[]{120, 64},
+                new int[][]{{56, 64}, {72, 64}, {88, 64}});
+    }
+
+    @BeforeBatch(batch = "navigation_not_built_ahead")
+    public static void stopBuildingAhead(ServerLevel level) {
+        buildAhead().set(false);
+    }
+
+    @AfterBatch(batch = "navigation_not_built_ahead")
+    public static void buildAheadAgain(ServerLevel level) {
+        buildAhead().set(true);
+    }
+
+    private static ModConfigSpec.BooleanValue buildAhead() {
+        return (ModConfigSpec.BooleanValue) ESServerConfig.SPEC.getValues().get("navigation.buildAhead");
+    }
+
+    /**
+     * {@code onTheWay}: places on the way, nearest the walker first; the last 32 short of the goal on each axis it
+     * differs on — two sections off the goal's own wherever the structure falls, so out of the ones never built ahead.
+     */
+    private static void aheadOfAFarGoal(GameTestHelper helper, boolean ahead, int[] start, int[] goal,
+                                        int[][] onTheWay) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        Vec3 goalAt = walker.goalAt(goal);
+        Vec3[] waysAt = Arrays.stream(onTheWay).map(walker::goalAt).toArray(Vec3[]::new);
+        Vec3 wayAt = waysAt[waysAt.length - 1];
+        // the ground round the walker reaches a point at most 32 + two section half-diagonals off: 59.7
+        double nearest = 62;
+        double[] farWhenBuilt = {-1};
+        boolean[] goalBuilt = {false};
+        boolean[] seen = new boolean[waysAt.length];
+        List<String> dropped = new ArrayList<>();
+        helper.onEachTick(() -> {
+            Vec3 at = walker.body.position();
+            if (farWhenBuilt[0] < 0 && builtAt(system, wayAt)) {
+                farWhenBuilt[0] = at.distanceTo(wayAt);
+            }
+            goalBuilt[0] |= at.distanceTo(goalAt) > nearest && builtAt(system, goalAt);
+            for (int i = 0; i < waysAt.length; i++) {
+                if (builtAt(system, waysAt[i])) {
+                    seen[i] = true;
+                } else if (seen[i] && at.distanceTo(goalAt) > waysAt[i].distanceTo(goalAt)) {
+                    seen[i] = false;
+                    dropped.add(Arrays.toString(onTheWay[i]) + " with the walker " + String.format(Locale.ROOT,
+                            "%.0f", at.distanceTo(waysAt[i])) + " off");
+                }
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, goalAt);
+                    helper.assertFalse(builtAt(system, wayAt), "the premise: the ground on the way not built yet");
+                    walker.go(goal);
+                    walker.allow(exploreTicks(walker, goal));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    walker.assertArrived(goal);
+                    // the farthest a path taken went on from where it set off, ending by the last place on the way
+                    double reached = 0;
+                    for (Mazer.Taken taken : walker.taken) {
+                        NavPath path = taken.path();
+                        Vec3 from = new Vec3(path.x(0), path.y(0), path.z(0));
+                        Vec3 end = new Vec3(path.x(path.size() - 1), path.y(path.size() - 1), path.z(path.size() - 1));
+                        if (end.distanceTo(goalAt) <= wayAt.distanceTo(goalAt) + 8) {
+                            reached = Math.max(reached, from.distanceTo(end));
+                        }
+                    }
+                    EntityStudio.LOGGER.info("[es] nav maze: {} to {}, the ground {} blocks on built {} blocks short of"
+                                    + " it; a path went {} blocks on; {} path(s) taken", ahead ? "built ahead"
+                                    : "not built ahead", Arrays.toString(goal),
+                            String.format(Locale.ROOT, "%.0f", walker.goalAt(start).distanceTo(wayAt)),
+                            String.format(Locale.ROOT, "%.1f", farWhenBuilt[0]),
+                            String.format(Locale.ROOT, "%.1f", reached), walker.taken.size());
+                    if (ahead) {
+                        helper.assertTrue(farWhenBuilt[0] > nearest, "the ground on the way built ahead of the walker: "
+                                + farWhenBuilt[0] + " blocks from it");
+                        helper.assertTrue(reached > nearest, "a path found through it, further on than the ground round"
+                                + " the walker reaches: " + reached + " blocks; " + walker.taken);
+                    } else {
+                        helper.assertTrue(farWhenBuilt[0] < nearest, "built as the walker came: " + farWhenBuilt[0]);
+                        helper.assertTrue(reached < nearest, "no path further on than the ground round the walker: "
+                                + reached + " blocks");
+                    }
+                    helper.assertTrue(dropped.isEmpty(), "none of it let go of before the walker got there: " + dropped);
+                    helper.assertFalse(goalBuilt[0], "the goal's ground not built while the walker was far");
+                })
+                .thenSucceed();
+    }
+
+    private static boolean builtAt(NavigationSystem system, Vec3 at) {
+        return system.section(Mth.floor(at.x) >> 4, Mth.floor(at.y) >> 4, Mth.floor(at.z) >> 4) != null;
+    }
+
+    /**
+     * A way on from a frontier path's end straight through the corner of four columns — every look along it, half a
+     * section apart, in a column a corner on from the last: the two columns beside each corner are built with it, or a
+     * path cannot step from one of its sections to the next (review: on a slant, a way joined at corners only).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void buildsTheGroundAheadAcrossACornerWithBothColumnsBesideIt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        int sx = (origin.getX() + 40) >> 4;
+        int sz = (origin.getZ() + 40) >> 4;
+        double y = origin.getY() + BASE + field.stand(40, 40);
+        // 2.5 short of the corner on both axes: its first look past it already a column on in each
+        double ex = (sx << 4) + 13.5;
+        double ez = (sz << 4) + 13.5;
+        NavPath end = new NavPath(new double[]{ex - 1, y, ez - 1, ex, y, ez}, new byte[]{NavPath.START, NavPath.WALK},
+                new float[]{0f, 1f}, false, true, 0, new long[0], new long[0]);
+        Object owner = new Object();
+        Vec3 diagonal = new Vec3((sx << 4) + 24, y, (sz << 4) + 24);
+        Vec3[] beside = {new Vec3((sx << 4) + 24, y, (sz << 4) + 8), new Vec3((sx << 4) + 8, y, (sz << 4) + 24)};
+        helper.startSequence()
+                .thenExecute(() -> system.buildAlong(owner, end, new Vec3(ex + 60, y, ez + 60), 32,
+                        helper.getLevel().getGameTime() + 400))
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(builtAt(system, diagonal), "the column a corner on built");
+                    helper.assertTrue(builtAt(system, beside[0]) && builtAt(system, beside[1]),
+                            "and both beside the corner: " + builtAt(system, beside[0]) + ", "
+                                    + builtAt(system, beside[1]));
+                })
+                .thenExecute(() -> system.forgetRoute(owner))
                 .thenSucceed();
     }
 

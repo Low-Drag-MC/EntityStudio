@@ -34,6 +34,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -302,6 +303,117 @@ public final class NavigationSystem {
             removeInvoker(made);
         }
     }
+
+    /**
+     * <b>Has the ground on from {@code path} built</b>, for {@code owner} (doc 50 §5.14): when it is a frontier path, the
+     * sections over the line from its end toward {@code to}, {@code reach} blocks of it at most — each column's where its
+     * ground is by the world's heightmap, with the section over and the one under — wanted after a body's own ground
+     * ({@link #ROUTE_PAST}) and nearest first, by how far along the line they are; and, whatever path, the sections it
+     * was found through kept. Until game time {@code until}, or asked for again in place of the last; past it, dropped
+     * with nothing else keeping them. Unreal builds only round invokers — a goal off the navmesh is no path at all; a
+     * world without an end can be built round every body only, and a body goes after one far off across it.
+     *
+     * <p>⚠️ The ground the path was found through kept along with the way on: the next path is found through the last
+     * way on, and the way on from its end, put in place of the last, let the ground under that path go — out of date, it
+     * was found again short, the way on from there asked for again, rebuilt, and round (review).
+     *
+     * <p>⚠️ Never the section {@code to} is in, nor one beside it: a goal next to ground not built is what has a search
+     * that cannot get there through built ground go on through what is not (doc 50 §5.8) — built round it, a goal past
+     * a long wall whose gap lies off the line was stood at the foot of the wall for. Server thread.
+     */
+    public void buildAlong(Object owner, NavPath path, Vec3 to, double reach, long until) {
+        Long2DoubleOpenHashMap sections = new Long2DoubleOpenHashMap();
+        sections.defaultReturnValue(Double.MAX_VALUE);
+        for (int i = 0; i < path.sectionCount(); i++) {
+            sections.put(path.sectionKey(i), Double.MAX_VALUE);
+        }
+        if (path.isFrontier() && path.size() > 0) {
+            int end = path.size() - 1;
+            wayOn(sections, path.x(end), path.z(end), to, reach);
+        }
+        // ⚠️ taken up at the next look at the range, a second on at most — not now: asked again every half second by
+        // every body going far, a look each time had the whole range worked out every tick (bench: 0.5 → 3.5 ms a tick)
+        routes.put(owner, new Route(sections, until));
+    }
+
+    /**
+     * The way on's sections into {@code sections}. Where it goes from one column to the next across a corner, both the
+     * columns beside the corner as well: a step across a corner needs the cells either side, and a way joined at
+     * corners only is no way through.
+     */
+    private void wayOn(Long2DoubleOpenHashMap sections, double fromX, double fromZ, Vec3 to, double reach) {
+        double dx = to.x - fromX;
+        double dz = to.z - fromZ;
+        double full = Math.sqrt(dx * dx + dz * dz);
+        double length = Math.min(reach, full);
+        if (length <= 0) {
+            return;
+        }
+        int[] goal = {Mth.floor(to.x) >> 4, Mth.floor(to.y) >> 4, Mth.floor(to.z) >> 4};
+        int lastX = 0;
+        int lastZ = 0;
+        for (double along = 0; along <= length; along += ROUTE_STEP) {
+            int x = Mth.floor(fromX + dx / full * along);
+            int z = Mth.floor(fromZ + dz / full * along);
+            int sx = x >> 4;
+            int sz = z >> 4;
+            if (along > 0 && sx != lastX && sz != lastZ) {
+                wayOnColumn(sections, lastX, sz, x, z, along, goal);
+                wayOnColumn(sections, sx, lastZ, x, z, along, goal);
+            }
+            wayOnColumn(sections, sx, sz, x, z, along, goal);
+            lastX = sx;
+            lastZ = sz;
+        }
+    }
+
+    /**
+     * Column {@code sx, sz}'s sections at its ground — read by the block of it nearest {@code x, z} — and one either
+     * side, as wanted from {@code along} on. A chunk not accessible, or not loaded, skipped: not built there anyway,
+     * and ⚠️ the level's own height lookup waits on the server thread for a chunk still loading (review).
+     */
+    private void wayOnColumn(Long2DoubleOpenHashMap sections, int sx, int sz, int x, int z, double along, int[] goal) {
+        if (!accessibleChunks.contains(ChunkPos.asLong(sx, sz))) {
+            return;
+        }
+        LevelChunk chunk = level.getChunkSource().getChunkNow(sx, sz);
+        if (chunk == null) {
+            return;
+        }
+        int bx = Mth.clamp(x, sx << 4, (sx << 4) + 15);
+        int bz = Mth.clamp(z, sz << 4, (sz << 4) + 15);
+        int ground = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx & 15, bz & 15) >> 4;
+        for (int sy = Math.max(minSection, ground - 1); sy <= Math.min(maxSection - 1, ground + 1); sy++) {
+            if (Math.abs(sx - goal[0]) <= 1 && Math.abs(sy - goal[1]) <= 1 && Math.abs(sz - goal[2]) <= 1) {
+                continue;
+            }
+            long key = NavSection.key(sx, sy, sz);
+            if (ROUTE_PAST + along < sections.get(key)) {
+                sections.put(key, ROUTE_PAST + along);
+            }
+        }
+    }
+
+    /** No more ground built along a way for {@code owner} ({@link #buildAlong}), from the next look at the range. */
+    public void forgetRoute(Object owner) {
+        routes.remove(owner);
+    }
+
+    /**
+     * {@link #buildAlong}'s sections, each as far as it is wanted from — {@link Double#MAX_VALUE}, kept only — and
+     * until when.
+     */
+    private record Route(Long2DoubleOpenHashMap sections, long until) {
+    }
+
+    private final Map<Object, Route> routes = new IdentityHashMap<>();
+    /** How far apart along a way its columns are looked at, blocks: half a section, so no column is jumped. */
+    private static final double ROUTE_STEP = 8.0;
+    /**
+     * How far from an invoker a way's nearest section counts as wanted from: past a body's own ground at the default
+     * generation radius, 32.
+     */
+    private static final double ROUTE_PAST = 48.0;
 
     /**
      * <b>Keeps the sections built now within {@code radius} of {@code at} for {@code owner}</b>, until game time
@@ -1327,6 +1439,18 @@ public final class NavigationSystem {
             }
         }
         long now = level.getGameTime();
+        routes.values().removeIf(route -> route.until < now);
+        for (Route route : routes.values()) {
+            for (var it = route.sections.long2DoubleEntrySet().fastIterator(); it.hasNext(); ) {
+                var section = it.next();
+                long key = section.getLongKey();
+                keep.add(key);
+                if (accessibleChunks.contains(ChunkPos.asLong(NavSection.keyX(key), NavSection.keyZ(key)))
+                        && section.getDoubleValue() < want.get(key)) {
+                    want.put(key, section.getDoubleValue());
+                }
+            }
+        }
         Iterator<Long2LongOpenHashMap> owners = pins.values().iterator();
         while (owners.hasNext()) {
             Long2LongOpenHashMap held = owners.next();

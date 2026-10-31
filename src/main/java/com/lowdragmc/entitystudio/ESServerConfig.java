@@ -13,6 +13,7 @@ public final class ESServerConfig {
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.IntValue NAVIGATION_THREADS;
     private static final ModConfigSpec.BooleanValue NAVIGATION_EVERYWHERE;
+    private static final ModConfigSpec.BooleanValue NAVIGATION_BUILD_AHEAD;
     private static final ModConfigSpec.IntValue NAVIGATION_BUDGET_MICROS;
     private static final ModConfigSpec.BooleanValue NAVIGATION_REGION_GRAPH;
     private static final ModConfigSpec.BooleanValue PERCEPTION_FORGET_STALE;
@@ -41,6 +42,12 @@ public final class ESServerConfig {
                 .comment("Build navigation data for every loaded chunk, not only around navigation invokers.",
                         "Paths are then ready anywhere at once, at the cost of building where nobody needs one.")
                 .define("buildEverywhere", false);
+        NAVIGATION_BUILD_AHEAD = builder
+                .comment("Build navigation ahead of a body going to a goal on ground not built yet: along the way on from"
+                                + " where its path ends, toward the goal (short of the goal's own ground).",
+                        "Off, ground is built round invokers only, as in Unreal, and a far goal is gone toward by a guess"
+                                + " across ground nobody has built, put right as the body comes to it.")
+                .define("buildAhead", true);
         NAVIGATION_BUDGET_MICROS = builder
                 .comment("Server-thread time per tick, in microseconds, for copying sections to build and,"
                         + " without worker threads, for building them.")
@@ -157,6 +164,15 @@ public final class ESServerConfig {
             return NAVIGATION_EVERYWHERE.get();
         } catch (IllegalStateException | NullPointerException ignored) {
             return false;
+        }
+    }
+
+    /** {@code navigation.buildAhead} (doc 50 §5.14). Server thread. */
+    public static boolean navigationBuildAhead() {
+        try {
+            return NAVIGATION_BUILD_AHEAD.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true;
         }
     }
 

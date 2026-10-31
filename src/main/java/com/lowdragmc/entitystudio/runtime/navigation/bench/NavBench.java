@@ -73,8 +73,19 @@ public final class NavBench {
         }
     }
 
-    /** One run: the band the crowd is sent across, with the region graph on or off, warmed up then measured. */
-    public record Run(Band band, boolean regionGraph, int warmupSeconds, int measureSeconds) {
+    /**
+     * One run: the band the crowd is sent across, with the region graph on or off and ground built ahead of a body or
+     * not ({@code navigation.buildAhead}, doc 50 §5.14), warmed up then measured.
+     */
+    public record Run(Band band, boolean regionGraph, boolean buildAhead, int warmupSeconds, int measureSeconds) {
+
+        Run(Band band, boolean regionGraph, int warmupSeconds, int measureSeconds) {
+            this(band, regionGraph, true, warmupSeconds, measureSeconds);
+        }
+
+        String label() {
+            return (regionGraph ? "on" : "off") + (buildAhead ? "" : ", not built ahead");
+        }
     }
 
     /**
@@ -96,6 +107,16 @@ public final class NavBench {
             for (Band band : bands) {
                 runs.add(new Run(band, true, warmupSeconds, measureSeconds));
                 runs.add(new Run(band, false, warmupSeconds, measureSeconds));
+            }
+            return new Plan(counts, runs, 120, 5, force, new Band[0], 0);
+        }
+
+        /** These bands with ground built ahead of the bodies and not — the region graph on — at each count. */
+        public static Plan ahead(int[] counts, Band[] bands, int warmupSeconds, int measureSeconds, boolean force) {
+            List<Run> runs = new ArrayList<>();
+            for (Band band : bands) {
+                runs.add(new Run(band, true, true, warmupSeconds, measureSeconds));
+                runs.add(new Run(band, true, false, warmupSeconds, measureSeconds));
             }
             return new Plan(counts, runs, 120, 5, force, new Band[0], 0);
         }
@@ -136,6 +157,7 @@ public final class NavBench {
     private final Runnable onDone;
     private long tickStart;
     private boolean regionGraphBefore;
+    private boolean buildAheadBefore;
     /** Lines written under the tables when the session ends. */
     private final List<String> notes = new ArrayList<>();
 
@@ -183,6 +205,7 @@ public final class NavBench {
         }
         NavBench bench = new NavBench(level, centerX, centerZ, radius, plan, out, say, seed, onDone);
         bench.regionGraphBefore = ESServerConfig.navigationRegionGraph();
+        bench.buildAheadBefore = ESServerConfig.navigationBuildAhead();
         bench.plan();
         running = bench;
         bench.header();
@@ -283,6 +306,7 @@ public final class NavBench {
             wholeArea = null;
         }
         regionGraph(regionGraphBefore);
+        flag("navigation.buildAhead", buildAheadBefore);
         for (Walker walker : crowd) {
             walker.body.discard();
         }
@@ -576,6 +600,7 @@ public final class NavBench {
         private long navBefore;
         private long buildBefore;
         private long wallBefore;
+        private long buildsAtStart;
 
         Measure(Run run) {
             this.run = run;
@@ -594,6 +619,8 @@ public final class NavBench {
             NavigationSystem system = NavigationSystem.of(level);
             if (tick == 0) {
                 regionGraph(run.regionGraph());
+                flag("navigation.buildAhead", run.buildAhead());
+                buildsAtStart = system.stats().builds();
                 for (Walker walker : crowd) {
                     walker.listening = null;
                 }
@@ -699,7 +726,7 @@ public final class NavBench {
             String row = String.format(Locale.ROOT, "| %s | %s | %.1f | %.1f | %d / %d | %.2f / %.2f / %.1f | %d / %d"
                             + " | %s | %s | %d / %d / %d | %.1f / %.1f / %.1f / %.1f | %.2f | %.0f%% of %d | %d / %d / %d"
                             + " / %d | %.2f | %d |\n",
-                    run.band().label(), run.regionGraph() ? "on" : "off", asked / seconds, searches / seconds,
+                    run.band().label(), run.label(), asked / seconds, searches / seconds,
                     at(wait, 0.5), at(wait, 0.99), at(search, 0.5) / 1e6, at(search, 0.99) / 1e6,
                     (search.length == 0 ? 0 : search[search.length - 1]) / 1e6, at(node, 0.5), at(node, 0.99),
                     shares(ways, searches), wayTimes(), statuses[0], statuses[1], statuses[2], mean(server) / 1e6,
@@ -708,7 +735,8 @@ public final class NavBench {
                     busy * 100, threads, done[0], done[1], done[2], stuckMoves, approach.median(), waitingAtEnd);
             write(row);
             noteCoarse(system, crowd.size() + " walkers, " + run.band().label() + ", region graph "
-                    + (run.regionGraph() ? "on" : "off"));
+                    + run.label() + String.format(Locale.ROOT, ", %d sections built over the run",
+                    system.stats().builds() - buildsAtStart));
             say.accept("nav bench " + crowd.size() + " × " + run.band().label() + (run.regionGraph() ? "" : " (no region"
                     + " graph)") + ": " + String.format(Locale.ROOT, "%.0f searches/s, p50 %.2f ms, tick %.1f ms",
                     searches / seconds, at(search, 0.5) / 1e6, mean(server) / 1e6));
@@ -1197,7 +1225,12 @@ public final class NavBench {
 
     @SuppressWarnings("unchecked")
     private static void regionGraph(boolean on) {
-        Object value = ESServerConfig.SPEC.getValues().get("navigation.useRegionGraph");
+        flag("navigation.useRegionGraph", on);
+    }
+
+    /** Sets server setting {@code path}, a switch, for the runs that follow. */
+    private static void flag(String path, boolean on) {
+        Object value = ESServerConfig.SPEC.getValues().get(path);
         if (value instanceof ModConfigSpec.BooleanValue flag) {
             flag.set(on);
         }
