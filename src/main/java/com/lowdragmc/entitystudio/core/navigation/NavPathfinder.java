@@ -398,7 +398,8 @@ public final class NavPathfinder {
                         // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons — for
                         // a body that walks wherever the default one does: Unreal's are its own agent type's (review
                         // round 2), and a coarse level's groups are joined as the default body walks
-                        int level = NavRegionHierarchy.walksAsReference(agent) ? coarseLevel(start, false) : 1;
+                        int level = NavRegionHierarchy.walksAsReference(agent) ? coarseLevel(start, false,
+                                PROVING_LEVEL) : 1;
                         NavRegionGraphSearch<?> regions = level >= 2 ? beginRegions(start, level) : null;
                         if (regions != null) {
                             boolean reached = regions.test(HIERARCHICAL_NODES);
@@ -475,7 +476,7 @@ public final class NavPathfinder {
             return false;
         }
         // the coarsest level whose cells at both ends have all their children: one missing some shows nothing out of reach
-        int coarse = coarseLevel(start, true);
+        int coarse = coarseLevel(start, true, PROVING_LEVEL);
         try {
             if (coarse >= 2) {
                 NavRegionGraphSearch<?> regions = beginRegions(start, coarse);
@@ -672,7 +673,7 @@ public final class NavPathfinder {
                 // ⚠️ a way that went by a cell waiting to be made again may have gone round the way there is: the
                 // cell's groups are not known, and the way round is all its search found (review G4c-3 M2). Every level
                 // over the section that changed waits as long
-                boolean found = beginRegions(start, level) != null && coarseSearch.corridor(COARSE_REGIONS,
+                boolean found = beginRegions(start, level, level) != null && coarseSearch.corridor(COARSE_REGIONS,
                         coarsePricing, estimatePerBlock, above == null ? null : above.cellsUnder)
                         && !coarseSearch.passedPending();
                 if (found) {
@@ -768,7 +769,17 @@ public final class NavPathfinder {
         while (level < NavRegionHierarchy.TOP && (16L << level) * CELLS_ACROSS <= far) {
             level++;
         }
-        return level < 2 ? 1 : Math.min(level, coarseLevel(start, false));
+        if (level < 2) {
+            return 1;
+        }
+        int made = coarseLevel(start, false, level);
+        if (made < level) {
+            // ⚠️ the levels are made where searches ask for them: what is not made in time asked for along the way now,
+            // for the next search
+            hierarchy.wantAlong(level, columnX(start) + 0.5, floorOf(start) / 16.0, columnZ(start) + 0.5, goalX, goalY,
+                    goalZ);
+        }
+        return Math.min(level, made);
     }
 
     /** The coarser levels' groups priced as plain ground walked: a group holds ground of every sort. */
@@ -1261,17 +1272,19 @@ public final class NavPathfinder {
      * to, through cells with all their children if {@code complete} — 1 when there is none, or not even level 2 for one of
      * them.
      */
-    private int coarseLevel(int start, boolean complete) {
+    private int coarseLevel(int start, boolean complete, int makeTo) {
         NavRegionHierarchy hierarchy = source.hierarchy();
         if (hierarchy == null) {
             return 1;
         }
-        int level = NavCoarseSearch.levelOf(hierarchy, sectionOf(start), complete);
+        int level = NavCoarseSearch.levelOf(hierarchy, sectionOf(start), complete, makeTo, source, hierarchyScratch,
+                makeUntil);
         NavSection last = null;
         for (int i = 0; i < seedCount && level >= 2; i++) {
             NavSection section = sectionOf(seedNodes[i]);
             if (section != last) {
-                level = Math.min(level, NavCoarseSearch.levelOf(hierarchy, section, complete));
+                level = Math.min(level, NavCoarseSearch.levelOf(hierarchy, section, complete, makeTo, source,
+                        hierarchyScratch, makeUntil));
                 last = section;
             }
         }
@@ -1279,12 +1292,41 @@ public final class NavPathfinder {
     }
 
     /**
+     * How long one question may spend making cells of the coarser levels it meets not made, on its own thread
+     * ({@link NavRegionHierarchy#obtain}) — what is left is asked for, and made for the next: on a worker,
+     * {@link #MAKE_NANOS}; on the server's own thread less ({@link #setCoarseMaking}), whose tick it would take from.
+     */
+    public void setCoarseMaking(long nanos) {
+        makeNanos = nanos;
+    }
+
+    public static final long MAKE_NANOS = 2_000_000L;
+    private long makeNanos = MAKE_NANOS;
+    /**
+     * The coarsest level a proof or a hierarchical test has made where it is not ({@link NavRegionHierarchy#obtain}): 64
+     * blocks — a room, a pit, an island of a few dozen sections. Coarser ones it goes by where a long way had them made;
+     * made for every proof, they would be made over all the ground round every body, as they were before they were made
+     * on demand (doc 50 §5.16).
+     */
+    private static final int PROVING_LEVEL = 3;
+    private final NavRegionHierarchy.Scratch hierarchyScratch = new NavRegionHierarchy.Scratch();
+    /** Until when ({@link System#nanoTime}) this question makes coarse cells it meets not made — {@link #MAKE_NANOS}. */
+    private long makeUntil;
+
+    /**
      * Begins a search over the regions of {@code level} — the sections' own at 1, the hierarchy's cells' above — from
      * {@code start} toward the seeds; null when one of them cannot be carried up to it after all, or is carried up to
-     * a cell other than one the search already read under its key — made again in between (review S1).
+     * a cell other than one the search already read under its key — made again in between (review S1). Coarse cells it
+     * meets not made it makes up to {@link #PROVING_LEVEL} — a proof's, a hierarchical test's.
      */
     @Nullable
     private NavRegionGraphSearch<?> beginRegions(int start, int level) {
+        return beginRegions(start, level, PROVING_LEVEL);
+    }
+
+    /** {@link #beginRegions(int, int)}, making coarse cells up to {@code makeTo} — a long way's level, for its corridor. */
+    @Nullable
+    private NavRegionGraphSearch<?> beginRegions(int start, int level, int makeTo) {
         long allowed = allowedAreas();
         double startX = columnX(start) + 0.5;
         double startY = floorOf(start) / 16.0;
@@ -1304,7 +1346,7 @@ public final class NavPathfinder {
             return regions;
         }
         NavCoarseSearch coarse = coarseSearch;
-        coarse.begin(source, level, agent, allowed);
+        coarse.begin(source, level, agent, allowed, makeUntil, makeTo);
         if (!coarse.from(sectionOf(start), start & 0xFFF, startX, startY, startZ)) {
             return null;
         }
@@ -1872,6 +1914,7 @@ public final class NavPathfinder {
         this.source = source;
         this.agent = agent;
         this.filter = filter;
+        this.makeUntil = makeNanos > 0 ? System.nanoTime() + makeNanos : Long.MIN_VALUE;
         this.walkTicks = 20f / Math.max(0.01f, agent.walkSpeed());
         this.swimTicks = 20f / Math.max(0.01f, agent.swimSpeed());
         compileAreas(agent, filter);

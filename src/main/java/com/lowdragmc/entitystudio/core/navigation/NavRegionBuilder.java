@@ -13,9 +13,10 @@ import java.util.Arrays;
  * floor, no water deep enough to swim, no door, gate, ladder or scaffolding, nothing hanging over the floor — of the
  * same area and the same band of headroom, level within half a block or up a stair's front within it, or with two
  * blocks of room over the rise, a block ({@link #GROUPED_RISE}). The surface of deep water is grouped the same way with
- * the surface next to it, the bottom with the bottom. Everything else is a region of its own: a doorway, a gate, a rung,
- * a cell with something over its floor — what one body crosses and another does not, kept apart so an edge can say
- * which.
+ * the surface next to it, the bottom with the bottom; a rung over nothing with the rungs over nothing beside, over and
+ * under it — a ladder, a wall of vines, which only a body that climbs is ever in. Everything else is a region of its
+ * own: a doorway, a gate, a rung on a floor, a cell with something over its floor — what one body crosses and another
+ * does not, kept apart so an edge can say which.
  *
  * <h2>Grouped for the default body</h2>
  *
@@ -51,6 +52,8 @@ public final class NavRegionBuilder {
     private static final int GROUND = 1;
     private static final int SURFACE = 2;
     private static final int BOTTOM = 3;
+    /** A rung over nothing — a ladder's, a vine's, a hatch's: only a body that climbs is ever in one. */
+    private static final int RUNG = 4;
 
     private static final char UNGROUPED = Character.MAX_VALUE;
 
@@ -173,6 +176,23 @@ public final class NavRegionBuilder {
                     stack[top++] = j;
                 }
             }
+            if (kind != RUNG) {
+                continue;
+            }
+            // and a rung over nothing the rungs over nothing straight over and under it: one ladder, one vine
+            int y = NavCell.y(cell);
+            for (int j = section.columnStart(x, z), end = section.columnEnd(x, z); j < end; j++) {
+                long other = section.cell(j);
+                if (regionOf[j] == UNGROUPED && Math.abs(NavCell.y(other) - y) == 1
+                        && kind(section, j, other) == RUNG && NavCell.area(other) == NavCell.area(cell)
+                        && band(NavCell.headroom(other)) == band(NavCell.headroom(cell))) {
+                    regionOf[j] = (char) id;
+                    if (top == stack.length) {
+                        stack = Arrays.copyOf(stack, top * 2);
+                    }
+                    stack[top++] = j;
+                }
+            }
         }
         bounds[id] = NavRegions.bounds(minX, maxX, minZ, maxZ, minFloor, maxFloor);
         first[id] = (char) seed;
@@ -243,10 +263,32 @@ public final class NavRegionBuilder {
         }
     }
 
+    /** Land: what the coarser levels join by the default body's legs ({@link #nature}). */
+    static final int LAND = 0;
+    /** Deep water: joined only with deep water, swum both ways. */
+    static final int WATER = 1;
+    /** Rungs over nothing: joined only with rungs, climbed both ways. */
+    static final int RUNGS = 2;
+
+    /** What a region whose cells are like {@code cell} is to the coarser levels, which join only their like. */
+    static int nature(long cell) {
+        if (NavCell.has(cell, NavCell.SWIM)) {
+            return WATER;
+        }
+        return NavCell.has(cell, NavCell.CLIMB) && NavCell.has(cell, NavCell.NO_FLOOR)
+                && !NavCell.has(cell, NavCell.SCAFFOLD) ? RUNGS : LAND;
+    }
+
     /** What kind of place cell {@code i} is, as far as grouping goes. */
     private static int kind(NavSection section, int i, long cell) {
-        if (section.hazard(i) != 0
-                || NavCell.has(cell, NavCell.DOOR | NavCell.GATE | NavCell.CLIMB | NavCell.SCAFFOLD)) {
+        if (section.hazard(i) != 0) {
+            return SINGLE;
+        }
+        if (NavCell.has(cell, NavCell.CLIMB) && NavCell.has(cell, NavCell.NO_FLOOR)
+                && !NavCell.has(cell, NavCell.SWIM | NavCell.DOOR | NavCell.GATE | NavCell.SCAFFOLD)) {
+            return RUNG;
+        }
+        if (NavCell.has(cell, NavCell.DOOR | NavCell.GATE | NavCell.CLIMB | NavCell.SCAFFOLD)) {
             return SINGLE;
         }
         if (NavCell.has(cell, NavCell.NO_FLOOR)) {

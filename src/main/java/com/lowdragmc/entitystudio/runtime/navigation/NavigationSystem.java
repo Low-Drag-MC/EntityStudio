@@ -745,6 +745,9 @@ public final class NavigationSystem {
 
     /** How long one task making the hierarchy's cells may run before it leaves the rest to the next: a few ticks' worth. */
     private static final long REMAKE_NANOS = 20_000_000L;
+    /** How often the hierarchy lets go of what nobody asked for ({@link NavRegionHierarchy#evict}), ticks. */
+    private static final int EVICT_PERIOD_TICKS = 100;
+    private int evictCountdown = EVICT_PERIOD_TICKS;
 
     // ---- the tick ----
 
@@ -771,6 +774,11 @@ public final class NavigationSystem {
         answer(deadline);
         tickObservedPaths();
         schedule(table, deadline);
+        hierarchy.tick();
+        if (--evictCountdown <= 0) {
+            evictCountdown = EVICT_PERIOD_TICKS;
+            hierarchy.evict(searchSource);
+        }
         remakeHierarchy(deadline);
         lastTickNanos = System.nanoTime() - start - callbackNanos;
         tickNanosTotal += lastTickNanos;
@@ -997,11 +1005,26 @@ public final class NavigationSystem {
     }
 
     /** This thread's search, asking the region graph first or not as the server says (doc 50 §5.12). */
-    private static NavPathfinder searcher() {
+    private NavPathfinder searcher() {
         NavPathfinder pathfinder = NavWorkers.pathfinder();
-        pathfinder.setRegionGraph(ESServerConfig.navigationRegionGraph());
+        pathfinder.setRegionGraph(regionGraph());
         return pathfinder;
     }
+
+    /**
+     * Whether searches ask the region graph — the server's setting, read on its own thread and handed on to the
+     * workers through {@link #useRegionGraph}. ⚠️ Read on a worker, a setting changed while the server runs stayed
+     * unseen there for whole rounds of searches: the config keeps its value in a field nothing makes visible across
+     * threads (doc 50 §5.16).
+     */
+    private boolean regionGraph() {
+        if (level.getServer().isSameThread()) {
+            useRegionGraph = ESServerConfig.navigationRegionGraph();
+        }
+        return useRegionGraph;
+    }
+
+    private volatile boolean useRegionGraph = true;
 
     /** How long the path to the goal is, in blocks — Unreal's {@code GetPathLength}; empty unless it reaches it. */
     public OptionalDouble pathLength(NavPathQuery query) {
@@ -1035,6 +1058,8 @@ public final class NavigationSystem {
         if (closed) {
             return INVALID_QUERY;
         }
+        // the setting as it is now, for the worker that answers
+        regionGraph();
         int tick = level.getServer().getTickCount();
         PathQuery asked = new PathQuery(QUERY_IDS.incrementAndGet(), query, listener, tick);
         queries.put(asked.id, asked);

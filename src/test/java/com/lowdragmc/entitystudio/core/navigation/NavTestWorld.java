@@ -118,6 +118,8 @@ final class NavTestWorld implements NavSectionSource {
     NavTestWorld remakeHierarchy() {
         hierarchy = new NavRegionHierarchy();
         tellHierarchyAll();
+        // made where searches ask, in the game: here all of it, as the tests' questions expect
+        hierarchy.wantAll();
         hierarchy.rebuild(this, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
         return this;
     }

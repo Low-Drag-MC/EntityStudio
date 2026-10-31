@@ -717,7 +717,11 @@ class NavCorridorTest {
             NavPath way = made.path();
             hierarchy.changed((int) Math.floor(way.x(point)) >> 4, (int) Math.floor(way.y(point)) >> 4,
                     (int) Math.floor(way.z(point)) >> 4);
-            NavPathfinder.Result waiting = new NavPathfinder().find(world, query);
+            // a search making no cell on the spot (doc 50 §5.16) — one on the server's thread out of time: the cell
+            // waits for a rebuild
+            NavPathfinder unmaking = new NavPathfinder();
+            unmaking.setCoarseMaking(0);
+            NavPathfinder.Result waiting = unmaking.find(world, query);
             boolean asFlat = waiting.status() == flat.status() && (waiting.path() == null ? flat.path() == null
                     : flat.path() != null && NavRegionsTest.samePoints(waiting.path(), flat.path()));
             boolean asMade = waiting.status() == NavPathfinder.Status.SUCCESS

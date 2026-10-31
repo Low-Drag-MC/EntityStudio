@@ -228,18 +228,39 @@ runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.
 // en_us.json the jar carries. See the file.
 apply from: rootProject.file('gradle/lang.gradle')
 
-// The navigation bench's server (the navBench run above): the EULA, and the world it is generated as — amplified, a fixed
-// seed, no watchdog (a bench tick may well run past a minute while thousands of walkers start), nothing spawning. Written
-// once; edit runs/navBench/server.properties to try another, and delete runs/navBench/world to generate it again.
+// The navigation bench's server (the navBench run above): the EULA, and the world it is generated as — a fixed seed, no
+// watchdog (a bench tick may well run past a minute while thousands of walkers start), nothing spawning. Which world,
+// every run, by -PnavBenchWorld: amplified (runs/navBench/world, the default), normal (world_normal) or flat (world_flat:
+// superflat on twelve layers of stone, which the bench furnishes with mazes, villages, lakes, hills and woods). Delete a
+// world's directory to generate it again.
+def navBenchWorlds = [
+        amplified: ['world', 'minecraft\\:amplified', '{}'],
+        normal   : ['world_normal', 'minecraft\\:normal', '{}'],
+        flat     : ['world_flat', 'minecraft\\:flat', '{"layers"\\:[{"block"\\:"minecraft\\:bedrock","height"\\:1},'
+                + '{"block"\\:"minecraft\\:stone","height"\\:12},{"block"\\:"minecraft\\:dirt","height"\\:3},'
+                + '{"block"\\:"minecraft\\:grass_block","height"\\:1}],"biome"\\:"minecraft\\:plains","features"\\:false,'
+                + '"lakes"\\:false}'],
+]
 tasks.matching { it.name == 'runNavBench' }.configureEach {
     doFirst {
         def dir = project.file('runs/navBench')
         dir.mkdirs()
         new File(dir, 'eula.txt').text = 'eula=true\n'
         def props = new File(dir, 'server.properties')
-        if (!props.exists()) {
+        def world = navBenchWorlds[(project.findProperty('navBenchWorld') ?: 'amplified').toString()]
+        if (world == null) {
+            throw new GradleException("navBenchWorld is one of ${navBenchWorlds.keySet()}")
+        }
+        if (props.exists()) {
+            def chosen = ['level-name': world[0], 'level-type': world[1], 'generator-settings': world[2]]
+            def lines = props.readLines().findAll { line -> !chosen.keySet().any { line.startsWith(it + '=') } }
+            chosen.each { key, value -> lines.add("${key}=${value}".toString()) }
+            props.text = lines.join('\n') + '\n'
+        } else {
             props.text = [
-                    'level-type=minecraft\\:amplified',
+                    "level-name=${world[0]}",
+                    "level-type=${world[1]}",
+                    "generator-settings=${world[2]}",
                     'level-seed=20261031',
                     'online-mode=false',
                     'max-tick-time=-1',

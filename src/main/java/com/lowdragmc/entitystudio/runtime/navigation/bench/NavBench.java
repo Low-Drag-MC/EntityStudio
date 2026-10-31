@@ -22,7 +22,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jetbrains.annotations.Nullable;
@@ -134,6 +136,25 @@ public final class NavBench {
     private final Runnable onDone;
     private long tickStart;
     private boolean regionGraphBefore;
+    /** Lines written under the tables when the session ends. */
+    private final List<String> notes = new ArrayList<>();
+
+    /**
+     * What the coarser levels hold after a run — made where searches asked for them ({@link
+     * com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy}), and kept a while — and what all of navigation does.
+     */
+    private void noteCoarse(NavigationSystem system, String run) {
+        NavigationSystem.HeapAccount account = system.heapAccount();
+        long coarse = 0;
+        for (long level : account.coarse()) {
+            coarse += level;
+        }
+        NavigationSystem.Stats stats = system.stats();
+        notes.add(String.format(Locale.ROOT, "- after %s: coarser levels %d MiB (%d groups), navigation %d MiB; %d coarse"
+                        + " cells made so far, %.1f s", run, coarse >> 20, account.coarseGroups(),
+                account.total() >> 20, stats.regionCellsMade(), stats.regionMakeNanos() / 1e9));
+    }
+
     /** {@link BuildAll}'s invoker, gone with the session. */
     @Nullable
     private NavInvoker wholeArea;
@@ -222,6 +243,9 @@ public final class NavBench {
         if (plan.force) {
             steps.add(new Force());
         }
+        if (level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
+            steps.add(new Furnish());
+        }
         for (int count : plan.counts) {
             steps.add(new Grow(count, plan.settleSeconds));
             steps.add(new Baseline(plan.baselineSeconds));
@@ -252,6 +276,9 @@ public final class NavBench {
             walker.body.discard();
         }
         crowd.clear();
+        if (!notes.isEmpty()) {
+            write("\n" + String.join("\n", notes) + "\n");
+        }
         write("\n_session " + how + " " + now() + "_\n");
         say.accept("nav bench " + how + "; report in " + out.toAbsolutePath());
         if (onDone != null) {
@@ -311,6 +338,54 @@ public final class NavBench {
             write(String.format(Locale.ROOT, "%n%d chunks forced and loaded in %.1f s%n", total,
                     (System.nanoTime() - began) / 1e9));
             write(heap());
+            return true;
+        }
+    }
+
+    /**
+     * <b>A superflat world furnished</b> ({@link NavBenchFurnish}) over the area, a plot or two a tick — once: the world
+     * keeps it, and a file in its directory says how far round it was done.
+     */
+    private final class Furnish implements Step {
+        private final Path marker = level.getServer().getWorldPath(LevelResource.ROOT)
+                .resolve("es_nav_bench_furnished");
+        private final int first = Math.floorDiv(-radius, NavBenchFurnish.PLOT);
+        private final int last = Math.floorDiv(radius - 1, NavBenchFurnish.PLOT);
+        private final int across = last - first + 1;
+        @Nullable
+        private NavBenchFurnish furnish;
+        private int done;
+
+        @Override
+        public boolean tick(long lastTickNanos) {
+            if (furnish == null) {
+                try {
+                    if (Files.exists(marker) && Integer.parseInt(Files.readString(marker).trim()) >= radius) {
+                        write(String.format(Locale.ROOT, "%nsuperflat, furnished already%n"));
+                        return true;
+                    }
+                } catch (IOException | NumberFormatException e) {
+                    // furnished again
+                }
+                furnish = new NavBenchFurnish(level, level.getHeight(Heightmap.Types.WORLD_SURFACE, centerX, centerZ)
+                        - 1);
+            }
+            for (int n = 0; n < 2 && done < across * across; n++, done++) {
+                int px = centerX + (first + done % across) * NavBenchFurnish.PLOT;
+                int pz = centerZ + (first + done / across) * NavBenchFurnish.PLOT;
+                furnish.plot(px, pz, new SplittableRandom(level.getSeed() ^ (31L * px + pz) * 0x9E3779B97F4A7C15L));
+            }
+            if (done < across * across) {
+                return false;
+            }
+            int[] c = furnish.counts;
+            write(String.format(Locale.ROOT, "%nsuperflat furnished: %d plots %d a side — %d mazes, %d villages, %d lakes,"
+                    + " %d hills, %d woods, %d ruins%n", done, NavBenchFurnish.PLOT, c[0], c[1], c[2], c[3], c[4], c[5]));
+            try {
+                Files.writeString(marker, Integer.toString(radius));
+            } catch (IOException e) {
+                EntityStudio.LOGGER.warn("[es] nav bench could not write {}: {}", marker, e.toString());
+            }
             return true;
         }
     }
@@ -619,6 +694,8 @@ public final class NavBench {
                             / 1e6, (system.tickNanosTotal() - navBefore) / 1e6 / Math.max(1, server.length),
                     busy * 100, threads, done[0], done[1], done[2], stuckMoves, approach.median(), waitingAtEnd);
             write(row);
+            noteCoarse(system, crowd.size() + " walkers, " + run.band().label() + ", region graph "
+                    + (run.regionGraph() ? "on" : "off"));
             say.accept("nav bench " + crowd.size() + " × " + run.band().label() + (run.regionGraph() ? "" : " (no region"
                     + " graph)") + ": " + String.format(Locale.ROOT, "%.0f searches/s, p50 %.2f ms, tick %.1f ms",
                     searches / seconds, at(search, 0.5) / 1e6, mean(server) / 1e6));
@@ -674,9 +751,11 @@ public final class NavBench {
             write(account(system.heapAccount()));
             write(splits(system.regionSplitReasons()));
             write(String.format(Locale.ROOT, "%n### the whole area%n%nnavigation over it %s in %.1f s: %d sections with"
-                            + " cells, %d cells (%.1f s of the workers' time)%n", built ? "built" : "NOT all built",
+                            + " cells, %d cells (%.1f s of the workers' time); coarser levels: %d cells made, %.1f s,"
+                            + " %.0f µs each%n", built ? "built" : "NOT all built",
                     (System.nanoTime() - began) / 1e9, stats.withCells(), stats.cells(),
-                    system.buildNanosTotal() / 1e9));
+                    system.buildNanosTotal() / 1e9, stats.regionCellsMade(), stats.regionMakeNanos() / 1e9,
+                    stats.regionMakeNanos() / 1e3 / Math.max(1, stats.regionCellsMade())));
             write(String.format(Locale.ROOT, "%n%s%n%s%n", LongWays.HEAD, LongWays.RULE));
             return true;
         }
@@ -690,8 +769,9 @@ public final class NavBench {
      */
     private final class LongWays implements Step {
         static final String HEAD = "| band | ways (places tried) | region graph | found whole | search p50/p90/p99/max (ms)"
-                + " | nodes p50/p99 | dearer than the cheapest, mean/worst | corridor / of it coarse / legs / had again |";
-        static final String RULE = "|---|---|---|---|---|---|---|---|";
+                + " | nodes p50/p99 | dearer than the cheapest, mean/worst | corridor / of it coarse / legs / had again |"
+                + " shown out of reach or gone for the nearest (each wrong) |";
+        static final String RULE = "|---|---|---|---|---|---|---|---|---|";
         /** Finding ways is the search alone with nodes enough: this long of a tick at most, then the next. */
         private static final long FINDING_NANOS = 250_000_000L;
         private static final NavQueryFilter ENOUGH = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 22)
@@ -734,48 +814,133 @@ public final class NavBench {
             if (ways.size() < pairs && tries < pairs * 40) {
                 return false;
             }
-            for (boolean graph : new boolean[]{true, false}) {
-                regionGraph(graph);
-                LongArrayList nanos = new LongArrayList();
-                LongArrayList nodes = new LongArrayList();
-                int found = 0;
-                double dearer = 0;
-                double worst = 0;
-                long[] uses = new long[4];
-                for (int round = 0; round < 2; round++) {
-                    for (int i = 0; i < ways.size(); i++) {
-                        long at = System.nanoTime();
-                        NavPathfinder.Result result = system.findPathSync(ways.get(i));
-                        long took = System.nanoTime() - at;
-                        if (round == 0) {
-                            continue;
-                        }
-                        nanos.add(took);
-                        nodes.add(result.path() == null ? 0 : result.path().explored());
-                        if (result.status() == NavPathfinder.Status.SUCCESS) {
-                            found++;
-                            double ratio = result.path().cost() / cheapest.get(i);
-                            dearer += ratio;
-                            worst = Math.max(worst, ratio);
-                        }
-                        int used = result.uses();
-                        uses[0] += (used & NavPathfinder.USED_CORRIDOR) != 0 ? 1 : 0;
-                        uses[1] += (used & NavPathfinder.USED_COARSE) != 0 ? 1 : 0;
-                        uses[2] += (used & NavPathfinder.USED_LEGS) != 0 ? 1 : 0;
-                        uses[3] += (used & NavPathfinder.USED_AGAIN) != 0 ? 1 : 0;
-                    }
+            // the rounds, each asked of the workers as a move asks and waited for: the region graph on, first and again
+            // once what the first asked for is made (the coarser levels are made where searches ask); then off, a
+            // round to warm and one measured
+            if (round == null) {
+                round = new Round(true, "on, asked first");
+                round.ask(system);
+                return false;
+            }
+            if (!round.done()) {
+                return false;
+            }
+            if (round.label.endsWith("first")) {
+                round.write();
+                if (!system.isHierarchySettled()) {
+                    return false;
                 }
+                round = new Round(true, "on, asked again");
+                round.ask(system);
+                return false;
+            }
+            if (round.label.endsWith("again")) {
+                round.write();
+                noteCoarse(system, "long ways, " + band.label());
+                round = new Round(false, "off, warming");
+                round.ask(system);
+                return false;
+            }
+            if (round.label.endsWith("warming")) {
+                round = new Round(false, "off");
+                round.ask(system);
+                return false;
+            }
+            round.write();
+            system.setQueryRecorder(null);
+            return true;
+        }
+
+        @Nullable
+        private Round round;
+
+        /** One round of the ways, asked of the workers at once, answered over the next ticks. */
+        private final class Round {
+            final boolean graph;
+            final String label;
+            private final java.util.Map<NavPathQuery, Integer> index = new java.util.IdentityHashMap<>();
+            private final LongArrayList nanos = new LongArrayList();
+            private final LongArrayList nodes = new LongArrayList();
+            private final long[] uses = new long[4];
+            private int answered;
+            private int found;
+            private double dearer;
+            private double worst;
+            private boolean written;
+
+            Round(boolean graph, String label) {
+                this.graph = graph;
+                this.label = label;
+            }
+
+            private long buildsAtAsk;
+            private long tickAtAsk;
+            private long buildsAtDone = -1;
+            private long tickAtDone;
+
+            void ask(NavigationSystem system) {
+                buildsAtAsk = system.stats().builds();
+                tickAtAsk = level.getGameTime();
+                regionGraph(graph);
+                system.setQueryRecorder(this::answered);
+                for (int i = 0; i < ways.size(); i++) {
+                    index.put(ways.get(i), i);
+                    system.findPathAsync(ways.get(i), (id, result) -> {
+                    });
+                }
+            }
+
+            boolean done() {
+                if (answered >= ways.size() && buildsAtDone < 0) {
+                    NavigationSystem system = NavigationSystem.of(level);
+                    buildsAtDone = system.stats().builds();
+                    tickAtDone = level.getGameTime();
+                }
+                return answered >= ways.size();
+            }
+
+            private void answered(NavPathQuery query, NavPathfinder.Result result, long took, int waited) {
+                Integer i = index.get(query);
+                if (i == null) {
+                    return;
+                }
+                answered++;
+                nanos.add(took);
+                nodes.add(result.path() == null ? 0 : result.path().explored());
+                if (result.status() == NavPathfinder.Status.SUCCESS) {
+                    found++;
+                    double ratio = result.path().cost() / cheapest.get(i);
+                    dearer += ratio;
+                    worst = Math.max(worst, ratio);
+                }
+                int used = result.uses();
+                uses[0] += (used & NavPathfinder.USED_CORRIDOR) != 0 ? 1 : 0;
+                uses[1] += (used & NavPathfinder.USED_COARSE) != 0 ? 1 : 0;
+                uses[2] += (used & NavPathfinder.USED_LEGS) != 0 ? 1 : 0;
+                uses[3] += (used & NavPathfinder.USED_AGAIN) != 0 ? 1 : 0;
+                // every way here is one there is: shown out of reach, or gone for the nearest, is the graph wrong
+                wrong += (used & (NavPathfinder.USED_PROVEN_UNREACHABLE | NavPathfinder.USED_NEAREST)) != 0 ? 1 : 0;
+            }
+
+            private int wrong;
+
+            void write() {
+                if (written) {
+                    return;
+                }
+                written = true;
                 long[] time = sorted(nanos);
                 long[] count = sorted(nodes);
                 int n = Math.max(1, ways.size());
-                write(String.format(Locale.ROOT, "| %s | %d (%d) | %s | %d (%.0f%%) | %.2f / %.2f / %.2f / %.2f | %d / %d"
-                                + " | %.3f / %.3f | %.0f%% / %.0f%% / %.0f%% / %.0f%% |%n", band.label(), ways.size(),
-                        tries, graph ? "on" : "off", found, 100.0 * found / n, at(time, 0.5) / 1e6,
+                NavBench.this.write(String.format(Locale.ROOT, "| %s | %d (%d) | %s | %d (%.0f%%) | %.2f / %.2f / %.2f /"
+                                + " %.2f | %d / %d | %.3f / %.3f | %.0f%% / %.0f%% / %.0f%% / %.0f%% | %d |%n",
+                        band.label(), ways.size(), tries, label, found, 100.0 * found / n, at(time, 0.5) / 1e6,
                         at(time, 0.9) / 1e6, at(time, 0.99) / 1e6, at(time, 1.0) / 1e6, at(count, 0.5),
                         at(count, 0.99), found == 0 ? 0 : dearer / found, worst, 100.0 * uses[0] / n,
-                        100.0 * uses[1] / n, 100.0 * uses[2] / n, 100.0 * uses[3] / n));
+                        100.0 * uses[1] / n, 100.0 * uses[2] / n, 100.0 * uses[3] / n, wrong));
+                notes.add(String.format(Locale.ROOT, "- %s, %s: %d sections built while it was answered, over %d ticks",
+                        band.label(), label, buildsAtDone - buildsAtAsk, tickAtDone - tickAtAsk));
             }
-            return true;
         }
     }
 

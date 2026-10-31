@@ -58,12 +58,13 @@ public final class NavWorkers {
     /**
      * Each thread's search. Off a worker — the server's own thread, inline queries and synchronous ones — a search going
      * on through ground not built yet gets no more nodes than its filter allows: four times as many would be a tick
-     * stalled (doc 50 §5.8 review C6).
+     * stalled (doc 50 §5.8 review C6); and it makes coarse cells it meets not made for a quarter of a worker's time.
      */
     private static final ThreadLocal<NavPathfinder> PATHFINDERS = ThreadLocal.withInitial(() -> {
         NavPathfinder pathfinder = new NavPathfinder();
         if (!ON_WORKER.get()) {
             pathfinder.setOptimisticNodes(1);
+            pathfinder.setCoarseMaking(NavPathfinder.MAKE_NANOS / 4);
         }
         return pathfinder;
     });

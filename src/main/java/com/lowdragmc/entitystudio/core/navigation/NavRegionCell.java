@@ -54,6 +54,8 @@ public final class NavRegionCell {
     private final int[] minFloor;
     private final int[] maxFloor;
     private final int[] reach;
+    /** Per group, what it is ({@link NavRegionBuilder#nature}): only its like is joined with it a level up. */
+    private final byte[] nature;
     /** A bit per child that is not there, or is itself missing some of what is under it. */
     private final int unknownChildren;
     private final NavRegionLinks out;
@@ -61,8 +63,8 @@ public final class NavRegionCell {
     private final AtomicReferenceArray<NavSideLinks> sides;
 
     NavRegionCell(int level, int x, int y, int z, long stamp, Object[] children, int[][] up, int count, int[] minX,
-                  int[] maxX, int[] minZ, int[] maxZ, int[] minFloor, int[] maxFloor, int[] reach, int unknownChildren,
-                  NavRegionLinks out, NavRegionLinks in) {
+                  int[] maxX, int[] minZ, int[] maxZ, int[] minFloor, int[] maxFloor, int[] reach, byte[] nature,
+                  int unknownChildren, NavRegionLinks out, NavRegionLinks in) {
         this.level = level;
         this.x = x;
         this.y = y;
@@ -78,6 +80,7 @@ public final class NavRegionCell {
         this.minFloor = minFloor;
         this.maxFloor = maxFloor;
         this.reach = reach;
+        this.nature = nature;
         this.unknownChildren = unknownChildren;
         this.out = out;
         this.in = in;
@@ -90,7 +93,8 @@ public final class NavRegionCell {
      */
     static NavRegionCell empty(int level, int x, int y, int z) {
         return new NavRegionCell(level, x, y, z, 0L, new Object[8], new int[8][], 0, new int[0], new int[0], new int[0],
-                new int[0], new int[0], new int[0], new int[0], 0, NavRegionLinks.NONE, NavRegionLinks.NONE);
+                new int[0], new int[0], new int[0], new int[0], new byte[0], 0, NavRegionLinks.NONE,
+                NavRegionLinks.NONE);
     }
 
     /** Which child a unit {@code (cx, cy, cz)} one level down is, by its coordinates' lowest bits. */
@@ -220,6 +224,11 @@ public final class NavRegionCell {
         return reach[group];
     }
 
+    /** What group {@code group} is: land, water or rungs ({@link NavRegionBuilder#nature}). */
+    int nature(int group) {
+        return nature[group];
+    }
+
     /** The edges between its groups, by the group they leave. */
     public NavRegionLinks out() {
         return out;
@@ -247,7 +256,8 @@ public final class NavRegionCell {
     /** What it takes on the heap, headers and alignment counted; adds its groups and edges to {@code counts} [0] and [1]. */
     long heapBytes(long[] counts) {
         long bytes = 96 + NavSection.arrayBytes(children.length, 4) + NavSection.arrayBytes(up.length, 4)
-                + 7 * NavSection.arrayBytes(count, 4) + out.heapBytes() + in.heapBytes() + 16
+                + 7 * NavSection.arrayBytes(count, 4) + NavSection.arrayBytes(count, 1) + out.heapBytes()
+                + in.heapBytes() + 16
                 + NavSection.arrayBytes(27, 4);
         for (int[] map : up) {
             bytes += map == null ? 0 : NavSection.arrayBytes(map.length, 4);

@@ -20,16 +20,29 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
     private NavRegionHierarchy hierarchy;
     private int level;
     private int mapped;
+    /** Until when ({@link System#nanoTime}) a cell this question meets not made is made on its own thread. */
+    private long makeUntil;
+    /** The coarsest level it makes cells of; over that, it goes only where they are made. */
+    private int makeTo;
 
     /**
      * Begins a question at {@code level} of the hierarchy {@code source} keeps, for {@code agent} whose filter allows
-     * {@code allowed}.
+     * {@code allowed}; a cell it meets not made, of {@code makeTo} or finer, is made on the spot until {@code makeUntil}
+     * ({@link System#nanoTime}), asked for after ({@link NavRegionHierarchy#obtain}) — one coarser is waiting.
      */
-    public void begin(NavSectionSource source, int level, NavAgent agent, long allowed) {
+    public void begin(NavSectionSource source, int level, NavAgent agent, long allowed, long makeUntil, int makeTo) {
         this.source = source;
         this.hierarchy = source.hierarchy();
         this.level = level;
+        this.makeUntil = makeUntil;
+        this.makeTo = makeTo;
         beginQuestion(agent, allowed);
+    }
+
+    /** The cell of {@code k}, made on the spot if this question makes that level's ({@link #begin}). */
+    @Nullable
+    private NavRegionCell cellOf(int k, int x, int y, int z) {
+        return k > makeTo ? hierarchy.glance(k, x, y, z) : hierarchy.obtain(k, x, y, z, source, scratch, makeUntil);
     }
 
     /**
@@ -38,6 +51,17 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
      * at a level whose cells are missing some can show nothing out of reach near them. 1 when not even the second.
      */
     public static int levelOf(NavRegionHierarchy hierarchy, NavSection section, boolean complete) {
+        return levelOf(hierarchy, section, complete, NavRegionHierarchy.TOP, null, null, Long.MIN_VALUE);
+    }
+
+    /**
+     * {@link #levelOf(NavRegionHierarchy, NavSection, boolean)}, a cell not made up to {@code makeTo} made on the spot
+     * from {@code source} with {@code scratch} until {@code makeUntil} ({@link NavRegionHierarchy#obtain}) — or, with no
+     * source, asked for; one over {@code makeTo} gone by only if it is made.
+     */
+    public static int levelOf(NavRegionHierarchy hierarchy, NavSection section, boolean complete, int makeTo,
+                              @Nullable NavSectionSource source, @Nullable NavRegionHierarchy.Scratch scratch,
+                              long makeUntil) {
         Object below = section;
         int x = section.x();
         int y = section.y();
@@ -48,8 +72,10 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             x >>= 1;
             y >>= 1;
             z >>= 1;
-            NavRegionCell cell = hierarchy.cell(k, x, y, z);
-            if (cell == null || cell.child(index) != below || complete && !cell.isComplete()) {
+            NavRegionCell cell = k > makeTo ? hierarchy.peek(k, x, y, z) : source == null ? hierarchy.cell(k, x, y, z)
+                    : hierarchy.obtain(k, x, y, z, source, scratch, makeUntil);
+            if (cell == null || cell == NavRegionCell.PENDING || cell.child(index) != below
+                    || complete && !cell.isComplete()) {
                 break;
             }
             reached = k;
@@ -134,8 +160,8 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             x >>= 1;
             y >>= 1;
             z >>= 1;
-            cell = hierarchy.cell(k, x, y, z);
-            if (cell == null || cell.child(index) != below) {
+            cell = cellOf(k, x, y, z);
+            if (cell == null || cell == NavRegionCell.PENDING || cell.child(index) != below) {
                 return null;
             }
             group = cell.up(index, group);
@@ -165,8 +191,8 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
         int x = cell.x() + NavRegions.dx(d);
         int y = cell.y() + NavRegions.dy(d);
         int z = cell.z() + NavRegions.dz(d);
-        // ⚠️ up to date, waiting to be made again, or nothing — from one reading (review round 2)
-        NavRegionCell there = hierarchy.lookup(level, x, y, z);
+        // ⚠️ up to date — made now if need be — waiting to be made, or nothing: from one reading (review round 2)
+        NavRegionCell there = cellOf(level, x, y, z);
         if (there == null && NavRegionCell.outsideWorld(source, level, y)) {
             // above the world or below it: nothing there, and known to be so, as a section there is
             return NavRegionCell.empty(level, x, y, z);

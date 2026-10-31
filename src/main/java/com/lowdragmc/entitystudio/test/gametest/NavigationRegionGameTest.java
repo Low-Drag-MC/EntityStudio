@@ -231,8 +231,9 @@ public final class NavigationRegionGameTest {
      * a few dozen regions: the first level shows it alone — review H2; and so is one of block-high bumps, grouped for the
      * default body jumping them — doc 50 §5.16), but a few groups a cell at level 2 and up, the default body walking both
      * areas. On the floor of the world, as GameTests stand: the cells under it are outside the world. A body
-     * that cannot swim is shown it cannot get there without a node expanded; a bridge built across is seen once the
-     * hierarchy is made again over it, and taken away, the same.
+     * that cannot swim, asking a second time — the first asks for the coarser levels, made where searches ask — is shown
+     * it cannot get there without a node expanded; a bridge built across is seen once the hierarchy is made again over
+     * it, and taken away, the same.
      */
     @GameTest(template = "nav_maze", batch = COARSE_BATCH, timeoutTicks = 1600)
     @PrefixGameTestTemplate(false)
@@ -247,6 +248,7 @@ public final class NavigationRegionGameTest {
         // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the default
         // 4096 nodes, with the region graph or without: given them, the levels must let the search look
         NavQueryFilter more = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
+        int[] asked = {0};
         helper.startSequence()
                 .thenExecute(() -> {
                     for (int x = 0; x < 127; x++) {
@@ -265,6 +267,24 @@ public final class NavigationRegionGameTest {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> {
+                    // the coarser levels are made where searches ask for them (doc 50 §5.16): the first question asks,
+                    // and is answered without them
+                    NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
+                    NavPathfinder.TestResult first = system.testPath(across.withFilter(more), NavPathfindingMode.REGULAR);
+                    helper.assertTrue(!first.exists(), "asked first: " + first);
+                })
+                // asked again as each lot it asked for is made, until a coarse level answers
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isHierarchySettled(), "making what it asked for");
+                    NavPathfinder.TestResult again = system.testPath(query(NON_SWIMMER, shore, island)
+                            .withAllowPartialPaths(false), NavPathfindingMode.REGULAR);
+                    asked[0]++;
+                    helper.assertTrue(again.visited() == 0, "asked " + asked[0] + " times: " + again);
+                })
+                .thenExecute(() -> {
+                    EntityStudio.LOGGER.info("[es] nav regions: the island shown out of reach by a coarse level after {}"
+                            + " questions", asked[0] + 1);
+                    helper.assertTrue(asked[0] <= 4, "within a few questions: " + (asked[0] + 1));
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
                     NavPathfinder.TestResult tested = system.testPath(across, NavPathfindingMode.REGULAR);
                     helper.assertTrue(!tested.exists() && tested.visited() == 0,

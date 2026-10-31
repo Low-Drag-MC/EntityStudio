@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.SplittableRandom;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -288,7 +292,7 @@ class NavRegionHierarchyTest {
         assertEquals(0, coarse.visited(), "shown at once");
         // and at the second level, whose cells' groups step down into one wholly below the floor
         NavCoarseSearch two = new NavCoarseSearch();
-        two.begin(world, 2, NON_SWIMMER, allowed(NON_SWIMMER));
+        two.begin(world, 2, NON_SWIMMER, allowed(NON_SWIMMER), Long.MIN_VALUE, 2);
         NavSection start = world.section(0, -2, 1);
         NavSection goal = world.section(1, -2, 1);
         assertTrue(two.from(start, start.find(0, 4, 11), 0.5, -28.0, 27.5));
@@ -313,7 +317,7 @@ class NavRegionHierarchyTest {
     void aQuestionWhoseCellIsMadeAgainBetweenItsEndsIsNotAsked() {
         NavTestWorld world = river(new NavTestWorld().ground()).remakeHierarchy();
         NavCoarseSearch three = new NavCoarseSearch();
-        three.begin(world, 3, NON_SWIMMER, allowed(NON_SWIMMER));
+        three.begin(world, 3, NON_SWIMMER, allowed(NON_SWIMMER), Long.MIN_VALUE, 3);
         NavSection start = world.section(0, 0, 0);
         assertTrue(three.from(start, start.find(2, 1, 1), 2.5, 1.0, 1.5), "read: the third level's cell over x 0..63");
         // a section under that cell and under no cell the goal's chain goes through built again, the cell made again:
@@ -430,10 +434,154 @@ class NavRegionHierarchyTest {
     }
 
     @Test
+    void cellsAreMadeWhereSearchesAskAndLetGoOfWhenNobodyDoes() {
+        // flat ground, every section told to a hierarchy nobody has asked anything of: nothing to make (doc 50 §5.16)
+        NavTestWorld world = new NavTestWorld().ground();
+        NavRegionHierarchy hierarchy = new NavRegionHierarchy();
+        world.hierarchy = hierarchy;
+        world.tellHierarchyAll();
+        assertFalse(hierarchy.hasDirty(), "nothing asked for, nothing to make");
+        assertEquals(0, hierarchy.stats()[0]);
+        // asked for: none yet — and marked, made in the next go
+        assertNull(hierarchy.cell(2, 0, 0, 0));
+        assertTrue(hierarchy.hasDirty());
+        hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        assertNotNull(hierarchy.cell(2, 0, 0, 0), "made where asked");
+        assertEquals(1, hierarchy.stats()[0], "and nowhere else");
+        // a cell a level up: made with every cell under it it is made of
+        assertNull(hierarchy.cell(3, 0, 0, 0));
+        hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        NavRegionCell three = hierarchy.cell(3, 0, 0, 0);
+        assertNotNull(three);
+        assertTrue(three.isComplete(), "its children all made: " + hierarchy.stats()[0] + " cells");
+        // kept while asked for, or a cell over it is: a change under it is made again
+        for (int t = 0; t < NavRegionHierarchy.KEEP_TICKS / 2; t++) {
+            hierarchy.tick();
+        }
+        hierarchy.changed(1, 0, 1);
+        assertTrue(hierarchy.hasDirty(), "kept, under the cell asked for: made again");
+        hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        // nobody asks for a while: let go of, and a change under it is not made again
+        for (int t = 0; t <= NavRegionHierarchy.KEEP_TICKS; t++) {
+            hierarchy.tick();
+        }
+        hierarchy.changed(1, 0, 1);
+        assertFalse(hierarchy.hasDirty(), "not kept: let go of");
+        hierarchy.evict(world);
+        assertEquals(0, hierarchy.stats()[0], "nothing made is held");
+        assertSame(NavRegionCell.PENDING, hierarchy.lookup(2, 0, 0, 0), "sections still built under it: not made");
+        // a place nothing is built under any more is forgotten, as one nothing was ever built under
+        hierarchy.changed(world.maxSx + 6, 0, 0);
+        hierarchy.evict(world);
+        assertNull(hierarchy.lookup(2, (world.maxSx + 6) >> 1, 0, 0));
+        // a long way's level asked for along it: every cell of it the line crosses
+        hierarchy.wantAlong(3, -8.5, 1.0, 0.5, 40.5, 1.0, 0.5);
+        hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        assertNotNull(hierarchy.cell(3, -1, 0, 0));
+        assertNotNull(hierarchy.cell(3, 0, 0, 0));
+    }
+
+    @Test
+    void aCellIsNeverMadeWithHolesWhereItsChildrenWereNotMadeInTime() {
+        // asked for on the spot with too little time for all it is made of: not made, and every cell under it marked.
+        // Something under it changes before the next rebuild: it is made again whole — its children not made never taken
+        // for ground nobody built, a cell with holes handed out as new and never made again (review)
+        NavTestWorld world = new NavTestWorld().ground();
+        NavRegionHierarchy hierarchy = new NavRegionHierarchy();
+        world.hierarchy = hierarchy;
+        world.tellHierarchyAll();
+        // slow enough that the time is out once the first child's sections are read
+        NavSectionSource slow = (sx, sy, sz) -> {
+            try {
+                Thread.sleep(3);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return world.section(sx, sy, sz);
+        };
+        NavRegionCell got = hierarchy.obtain(3, 0, 0, 0, slow, new NavRegionHierarchy.Scratch(),
+                System.nanoTime() + 10_000_000L);
+        assertSame(NavRegionCell.PENDING, got, "not all made in time");
+        hierarchy.changed(0, 0, 0);
+        for (int go = 0; hierarchy.hasDirty(); go++) {
+            assertTrue(go < 10);
+            hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        }
+        NavRegionCell three = hierarchy.cell(3, 0, 0, 0);
+        assertNotNull(three);
+        assertTrue(three.isComplete(), "made whole");
+        // the sections under a place of it dropped — nothing built there any more, as the level's navigation tells it:
+        // let go of once nobody asks, and the place forgotten, as one nothing was ever built under
+        for (int t = 0; t <= NavRegionHierarchy.KEEP_TICKS; t++) {
+            hierarchy.tick();
+        }
+        world.maxSx = 1;
+        for (int sy = 0; sy <= 1; sy++) {
+            for (int sz = 0; sz <= 1; sz++) {
+                hierarchy.changed(2, sy, sz);
+                hierarchy.changed(3, sy, sz);
+            }
+        }
+        hierarchy.evict(world);
+        assertNull(hierarchy.lookup(2, 1, 0, 0), "forgotten");
+        assertSame(NavRegionCell.PENDING, hierarchy.lookup(2, 0, 0, 0), "built under, not made: waiting");
+    }
+
+    @Test
+    void aHierarchyMadeWhereSearchesAskAnswersAsOneMadeWhole() {
+        // the corridor tests' hills, long ways and short: searched with a hierarchy nobody has asked anything of, cells
+        // made on the spot as the searches meet them — the same ways found as with every cell made first; and made only
+        // by rebuilds after (none on the spot), never a way there is shown out of reach while they are not all made
+        List<int[]> columns = new ArrayList<>();
+        NavTestWorld world = NavCorridorTest.hills(1, columns);
+        SplittableRandom random = new SplittableRandom(5);
+        List<NavPathQuery> queries = new ArrayList<>();
+        while (queries.size() < 40) {
+            int[] from = columns.get(random.nextInt(columns.size()));
+            int[] to = columns.get(random.nextInt(columns.size()));
+            if (Math.hypot(from[0] - to[0], from[1] - to[1]) >= 24) {
+                queries.add(NavPathQuery.of(WALKER, from[0] + 0.5, from[2], from[1] + 0.5, to[0] + 0.5, to[2],
+                        to[1] + 0.5));
+            }
+        }
+        world.remakeHierarchy();
+        List<NavPathfinder.Result> whole = new ArrayList<>();
+        for (NavPathQuery query : queries) {
+            whole.add(new NavPathfinder().find(world, query));
+        }
+        world.hierarchy = new NavRegionHierarchy();
+        world.tellHierarchyAll();
+        NavPathfinder onTheSpot = new NavPathfinder();
+        onTheSpot.setCoarseMaking(1_000_000_000L);
+        for (int q = 0; q < queries.size(); q++) {
+            NavPathfinder.Result made = onTheSpot.find(world, queries.get(q));
+            assertEquals(whole.get(q).status(), made.status(), "way " + q);
+            assertTrue(made.path() == null ? whole.get(q).path() == null
+                    : NavRegionsTest.samePoints(whole.get(q).path(), made.path()), "the same way, " + q);
+        }
+        assertTrue(world.hierarchy.stats()[0] > 0, "made as asked");
+        world.hierarchy = new NavRegionHierarchy();
+        world.tellHierarchyAll();
+        NavPathfinder waiting = new NavPathfinder();
+        waiting.setCoarseMaking(0);
+        for (int round = 0; round < 3; round++) {
+            for (int q = 0; q < queries.size(); q++) {
+                NavPathfinder.Result result = waiting.find(world, queries.get(q));
+                if (whole.get(q).status() == NavPathfinder.Status.SUCCESS) {
+                    assertEquals(0, result.uses() & NavPathfinder.USED_PROVEN_UNREACHABLE, "way " + q + ", round "
+                            + round + ": shown out of reach");
+                }
+            }
+            world.hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        }
+    }
+
+    @Test
     void aRebuildCutShortGoesOnWhereItLeftOff() {
         NavTestWorld world = river(new NavTestWorld().ground());
         world.hierarchy = new NavRegionHierarchy();
         world.tellHierarchyAll();
+        world.hierarchy.wantAll();
         int passes = 0;
         while (!world.hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MIN_VALUE)) {
             passes++;
@@ -449,6 +597,7 @@ class NavRegionHierarchyTest {
         NavTestWorld world = river(new NavTestWorld().ground());
         world.hierarchy = new NavRegionHierarchy();
         world.tellHierarchyAll();
+        world.hierarchy.wantAll();
         int[] reads = {0};
         NavSectionSource failing = (sx, sy, sz) -> {
             // a few cells made first: the third of them cannot be
