@@ -203,6 +203,15 @@ public final class NavBench {
         return running != null;
     }
 
+    /**
+     * Whether the bench is there at all — its walker, its hooks, its command: in a development run, or a server started
+     * to run it ({@code -Dentitystudio.navBench}); never in a game as it ships, where its command could fill a world
+     * with thousands of bodies (review).
+     */
+    public static boolean enabled() {
+        return !net.neoforged.fml.loading.FMLEnvironment.production || System.getProperty("entitystudio.navBench") != null;
+    }
+
     // ---- the server's ticks, timed from outside everything that runs in them ----
 
     static void tickStarted() {
@@ -243,7 +252,9 @@ public final class NavBench {
         if (plan.force) {
             steps.add(new Force());
         }
-        if (level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
+        // ⚠️ only on the bench's own server (a forced plan is its autorun's): run in someone's superflat world, it would
+        // build mazes and villages over whatever they built there (review)
+        if (plan.force && level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
             steps.add(new Furnish());
         }
         for (int count : plan.counts) {
@@ -344,7 +355,7 @@ public final class NavBench {
 
     /**
      * <b>A superflat world furnished</b> ({@link NavBenchFurnish}) over the area, a plot or two a tick — once: the world
-     * keeps it, and a file in its directory says how far round it was done.
+     * keeps it, and a file in its directory says round where and how far it was done.
      */
     private final class Furnish implements Step {
         private final Path marker = level.getServer().getWorldPath(LevelResource.ROOT)
@@ -360,7 +371,9 @@ public final class NavBench {
         public boolean tick(long lastTickNanos) {
             if (furnish == null) {
                 try {
-                    if (Files.exists(marker) && Integer.parseInt(Files.readString(marker).trim()) >= radius) {
+                    String[] done = Files.exists(marker) ? Files.readString(marker).trim().split(" ") : new String[0];
+                    if (done.length == 3 && Integer.parseInt(done[0]) == centerX && Integer.parseInt(done[1]) == centerZ
+                            && Integer.parseInt(done[2]) >= radius) {
                         write(String.format(Locale.ROOT, "%nsuperflat, furnished already%n"));
                         return true;
                     }
@@ -382,7 +395,7 @@ public final class NavBench {
             write(String.format(Locale.ROOT, "%nsuperflat furnished: %d plots %d a side — %d mazes, %d villages, %d lakes,"
                     + " %d hills, %d woods, %d ruins%n", done, NavBenchFurnish.PLOT, c[0], c[1], c[2], c[3], c[4], c[5]));
             try {
-                Files.writeString(marker, Integer.toString(radius));
+                Files.writeString(marker, centerX + " " + centerZ + " " + radius);
             } catch (IOException e) {
                 EntityStudio.LOGGER.warn("[es] nav bench could not write {}: {}", marker, e.toString());
             }

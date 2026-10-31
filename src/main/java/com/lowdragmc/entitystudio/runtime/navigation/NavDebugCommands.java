@@ -35,6 +35,14 @@ public final class NavDebugCommands {
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
+        LiteralArgumentBuilder<CommandSourceStack> nav = navCommands();
+        if (com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench.enabled()) {
+            nav.then(com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands.create());
+        }
+        return nav;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> navCommands() {
         return Commands.literal("nav")
                 .then(Commands.literal("show")
                         .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS, 0))
@@ -66,8 +74,7 @@ public final class NavDebugCommands {
                             context.getSource().sendSuccess(() -> Component.literal(
                                     "every tracked section of this level will be built again"), false);
                             return 1;
-                        }))
-                .then(com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands.create());
+                        }));
     }
 
     private static int show(CommandSourceStack source, int radius, int regions)

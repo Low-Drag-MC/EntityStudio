@@ -248,7 +248,7 @@ public final class NavigationRegionGameTest {
         // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the default
         // 4096 nodes, with the region graph or without: given them, the levels must let the search look
         NavQueryFilter more = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
-        int[] asked = {0};
+        int[] asked = {0, 0};
         helper.startSequence()
                 .thenExecute(() -> {
                     for (int x = 0; x < 127; x++) {
@@ -281,17 +281,25 @@ public final class NavigationRegionGameTest {
                     asked[0]++;
                     helper.assertTrue(again.visited() == 0, "asked " + asked[0] + " times: " + again);
                 })
+                // and the hierarchical test, going out from the shore through cells the proof never asked for: asked as
+                // its cells are made, until a coarse level answers
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isHierarchySettled(), "making what it asked for");
+                    NavPathfinder.TestResult hierarchical = system.testPath(query(NON_SWIMMER, shore, island)
+                            .withAllowPartialPaths(false), NavPathfindingMode.HIERARCHICAL);
+                    asked[1]++;
+                    helper.assertTrue(!hierarchical.exists() && hierarchical.visited() <= 32, "the hierarchical test,"
+                            + " asked " + asked[1] + " times: " + hierarchical);
+                })
                 .thenExecute(() -> {
                     EntityStudio.LOGGER.info("[es] nav regions: the island shown out of reach by a coarse level after {}"
-                            + " questions", asked[0] + 1);
-                    helper.assertTrue(asked[0] <= 4, "within a few questions: " + (asked[0] + 1));
+                            + " questions, and to the hierarchical test after {}", asked[0] + 1, asked[1]);
+                    helper.assertTrue(asked[0] <= 4 && asked[1] <= 4, "within a few questions: " + (asked[0] + 1)
+                            + ", " + asked[1]);
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
                     NavPathfinder.TestResult tested = system.testPath(across, NavPathfindingMode.REGULAR);
                     helper.assertTrue(!tested.exists() && tested.visited() == 0,
                             "a body that cannot swim: out of reach, shown by a coarser level at once — " + tested);
-                    NavPathfinder.TestResult hierarchical = system.testPath(across, NavPathfindingMode.HIERARCHICAL);
-                    helper.assertTrue(!hierarchical.exists() && hierarchical.visited() <= 32,
-                            "and the hierarchical test agrees, by a coarse level's few groups — " + hierarchical);
                     // what that saves: the same question, with the region graph and without (reported, not asserted)
                     long[] nanos = new long[2];
                     for (int graph = 0; graph < 2; graph++) {

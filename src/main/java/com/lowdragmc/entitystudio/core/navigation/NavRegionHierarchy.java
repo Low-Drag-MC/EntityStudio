@@ -174,28 +174,32 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * <b>A long way's level asked for along it</b>: the cells of {@code level} the straight line from one end to the other
-     * crosses — a search at that level would otherwise find the cells it goes into not made one by one, a way's search at
-     * a time. Any thread.
+     * <b>A long way's level asked for along it</b>: the cells of {@code level} over the line from one end to the other,
+     * every one of each column between the two ends' heights and one more each way — the way climbs and falls anywhere
+     * between them, not along the straight line (review). A search at that level would otherwise find the cells it goes
+     * into not made one by one, a way's search at a time. Any thread.
      */
     public void wantAlong(int level, double x0, double y0, double z0, double x1, double y1, double z1) {
         int shift = level + 3;
         double width = 1 << shift;
-        int steps = (int) Math.ceil(Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0)))
-                / (width / 2)) + 1;
+        int steps = (int) Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) / (width / 2)) + 1;
+        int lowY = ((int) Math.floor(Math.min(y0, y1)) >> shift) - 1;
+        int highY = ((int) Math.floor(Math.max(y0, y1)) >> shift) + 1;
         long last = Long.MIN_VALUE;
         for (int s = 0; s <= steps; s++) {
             double t = (double) s / steps;
             int x = (int) Math.floor(x0 + (x1 - x0) * t) >> shift;
-            int y = (int) Math.floor(y0 + (y1 - y0) * t) >> shift;
             int z = (int) Math.floor(z0 + (z1 - z0) * t) >> shift;
-            long key = NavSection.key(x, y, z);
-            if (key != last) {
-                last = key;
+            long column = NavSection.key(x, 0, z);
+            if (column == last) {
+                continue;
+            }
+            last = column;
+            for (int y = lowY; y <= highY; y++) {
                 if (made(level, x, y, z) == null) {
                     want(level, x, y, z);
                 } else {
-                    touch(levels[level].get(key));
+                    touch(levels[level].get(NavSection.key(x, y, z)));
                 }
             }
         }
@@ -307,9 +311,9 @@ public final class NavRegionHierarchy {
         return null;
     }
 
-    /** {@link #cell}, for making the cell over it. */
+    /** {@link #cell}, neither asked for nor kept by asking — for making the cell over it, or a view. */
     @Nullable
-    private NavRegionCell made(int level, int x, int y, int z) {
+    NavRegionCell made(int level, int x, int y, int z) {
         Slot slot = levels[level].get(NavSection.key(x, y, z));
         NavRegionCell cell = slot == null ? null : slot.cell;
         return cell != null && cell.stamp() >= slot.changed ? cell : null;
@@ -607,6 +611,12 @@ public final class NavRegionHierarchy {
             return null;
         }
         long begin = System.nanoTime();
+        if (begin >= until) {
+            // its children took the time: making it — the dearest part, its edges worked out down to sections — is
+            // left to a rebuild (review)
+            want(level, x, y, z);
+            return NavRegionCell.PENDING;
+        }
         NavRegionCell made = scratch.make(level, x, y, z, stamp, children, unknown);
         if (made == null) {
             return NavRegionCell.PENDING;
@@ -617,7 +627,10 @@ public final class NavRegionHierarchy {
         touch(slot);
         remakeNanos.addAndGet(System.nanoTime() - begin);
         remade.incrementAndGet();
-        return made.stamp() >= slot.changed ? made : NavRegionCell.PENDING;
+        // ⚠️ the cell the place holds, whichever was made: a rebuild's newer one may have won, and a cell over this one
+        // made of the one that lost would never be carried up through (review)
+        NavRegionCell held = slot.cell;
+        return held != null && held.stamp() >= slot.changed ? held : NavRegionCell.PENDING;
     }
 
     /** {@link #lookup}, not made nor asked for if it is not: a level a question goes by only where it is made. */

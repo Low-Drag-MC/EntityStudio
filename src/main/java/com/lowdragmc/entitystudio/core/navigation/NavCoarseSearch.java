@@ -105,7 +105,9 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             x >>= 1;
             y >>= 1;
             z >>= 1;
-            cell = hierarchy.cell(k, x, y, z);
+            // what is made, read only — neither asked for nor kept: a view asking would keep cells made that nobody
+            // searches by (review)
+            cell = hierarchy.made(k, x, y, z);
             if (cell == null || cell.child(index) != below) {
                 return null;
             }
