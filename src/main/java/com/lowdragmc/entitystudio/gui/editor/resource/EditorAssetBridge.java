@@ -175,6 +175,8 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.MATERIAL, MaterialResource.INSTANCE, EditorAssetBridge::materialPreview);
         AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.PHYSICS_ASSET, PhysicsAssetResource.INSTANCE, ref -> Icons.MODEL);
+        AssetPickers.register(ESAssetKinds.PHYSICAL_MATERIAL, PhysicalMaterialResource.INSTANCE, ref -> Icons.MATERIAL);
         AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE, ref -> Icons.NODE);
         // ⚠️ and its own row on top: a blueprint may be one registered in Java, which has no file
         // in the library to browse to — see BlueprintRefConfigurator

@@ -540,4 +540,158 @@ class PhysicsAssetGeneratorTest {
         PhysicsShape cube = PhysicsShape.box(0.5f, 0.5f, 0.5f);
         assertFalse(ShapeOverlap.overlaps(cube, origin, turned, new Matrix4f().translation(1.2f, 1.2f, 0)));
     }
+
+    @Test
+    void aBodyAddedBetweenTwoJoinedBodiesTakesTheChildEndOfTheirJoint() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.01f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        assertNotNull(asset.constraintBetween("braid_4", "braid_2"), "deleting joined braid_4 on to braid_2");
+
+        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+
+        PhysicsBody body = added.body("braid_3");
+        assertNotNull(body);
+        assertFalse(body.shapes.isEmpty());
+        assertEquals(Provenance.BONE, body.provenance.source, "the author's choice of bone, not the whole asset's pass");
+        PhysicsConstraint above = added.constraintBetween("braid_3", "braid_2");
+        assertNotNull(above, "joined to the body above");
+        assertAtRest(skeleton, above);
+        PhysicsConstraint below = added.constraintBetween("braid_4", "braid_3");
+        assertNotNull(below, "the joint that ran past it now ends on it");
+        assertNull(added.constraintBetween("braid_4", "braid_2"));
+        assertAtRest(skeleton, below);
+        assertEquals(Provenance.BONE, below.provenance.source);
+        assertEquals(List.of("head", "braid_1", "braid_2", "braid_3", "braid_4", "braid_5"),
+                added.bodies.stream().map(b -> b.bone).toList(), "in the rig's order");
+        assertNotSame(asset, added);
+        assertNull(asset.body("braid_3"), "what it was given is left alone");
+    }
+
+    @Test
+    void generatingABodyAgainReplacesItsShapesEvenTheOnesEditedByHand() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.01f;
+        PhysicsAsset fresh = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        PhysicsAsset edited = fresh.copy();
+        PhysicsBody braid = edited.body("braid_2");
+        braid.shapes.getFirst().radius *= 3;
+        braid.provenance.override(Provenance.SHAPES);
+
+        PhysicsAsset again = PhysicsAssetGenerator.generateBones(edited, model.skeleton(), model.meshes(), settings,
+                List.of("braid_2"));
+
+        assertEquals(fresh.body("braid_2").shapes, again.body("braid_2").shapes, "fitted as the generator fits it");
+        assertFalse(again.body("braid_2").provenance.isOverridden(Provenance.SHAPES), "the generator's again");
+        assertEquals(fresh.constraints.size(), again.constraints.size(), "no joint made for a body that had one");
+    }
+
+    @Test
+    void aBodyAskedForByNameStaysWhenGeneratingEverythingAgainWouldMakeNoneThere() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings coarse = new GeneratorSettings();
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), coarse);
+        String bare = null;
+        for (int i = 5; i >= 1 && bare == null; i--) {
+            bare = asset.body("braid_" + i) == null ? "braid_" + i : null;
+        }
+        assertNotNull(bare, "at UE's 20 cm a segment merges into its parent");
+
+        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), coarse, List.of(bare));
+        assertNotNull(added.body(bare), "asked for by name, however small");
+        assertNotNull(added.constraint(bare));
+
+        PhysicsAsset again = PhysicsAssetGenerator.regenerate(added, skeleton, model.meshes(), coarse);
+        PhysicsBody kept = again.body(bare);
+        assertNotNull(kept, "generating everything again refits it but does not take it away");
+        assertEquals(Provenance.BONE, kept.provenance.source);
+        assertEquals(added.body(bare).shapes, kept.shapes);
+        PhysicsConstraint joint = again.constraint(bare);
+        assertNotNull(joint, "nor its joint");
+        assertAtRest(skeleton, joint);
+    }
+
+    @Test
+    void aBodyDeletedAndGeneratedAgainTakesBackTheJointItsChildWasMovedOffIt() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.01f;
+        PhysicsAsset fresh = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
+        PhysicsAsset asset = fresh.copy();
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        PhysicsConstraint mended = asset.constraintBetween("braid_4", "braid_2");
+        assertNotNull(mended);
+        assertEquals(Provenance.ASSET, mended.provenance.source, "still the generator's joint, moved");
+
+        PhysicsAsset again = PhysicsAssetGenerator.regenerate(asset, skeleton, model.meshes(), settings);
+        assertNotNull(again.body("braid_3"), "the generator makes it again");
+        assertNull(again.constraintBetween("braid_4", "braid_2"), "no fork: braid_4 hangs from one body");
+        assertNotNull(again.constraintBetween("braid_4", "braid_3"));
+        assertNotNull(again.constraintBetween("braid_3", "braid_2"));
+        assertEquals(fresh.constraints.size(), again.constraints.size());
+        for (PhysicsConstraint constraint : again.constraints) {
+            assertAtRest(skeleton, constraint);
+        }
+    }
+
+    @Test
+    void aBoneWithNothingOfItsOwnToFitGetsNoBodyAndKeepsTheShapesOfOneItHas() {
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings settings = new GeneratorSettings();
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
+        PhysicsAsset none = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
+        assertNull(none.body("root"), "the bare root has no vertices of its own (UE makes no body)");
+        assertEquals(asset.constraints.size(), none.constraints.size());
+
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.addShape(asset, "root", PhysicsShape.Kind.SPHERE, true);
+        List<PhysicsShape> shapes = List.of(asset.body("root").shapes.getFirst().copy());
+        PhysicsAsset kept = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("root"));
+        assertEquals(shapes, kept.body("root").shapes, "nothing to fit: the shapes it had stay (UE)");
+    }
+
+    @Test
+    void aBodyAddedWithNoBodyAboveHangsFromTheHubAsTheWholeAssetsDo() {
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings settings = new GeneratorSettings();
+        PhysicsAsset fresh = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
+        PhysicsAsset asset = fresh.copy();
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "head");
+        assertNull(asset.constraint("head"));
+
+        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("head"));
+        PhysicsConstraint neck = added.constraint("head");
+        assertNotNull(neck, "the head's bone has the bare root above it: it hangs from the torso, the hub");
+        assertEquals("body", neck.parentBone);
+        assertEquals(fresh.constraint("head").profile, neck.profile, "the humanoid's neck, as generating everything makes it");
+        assertAtRest(skeleton, neck);
+    }
+
+    @Test
+    void aBodyAddedAboveABodyWithNoJointJoinsIt() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        Skeleton skeleton = model.skeleton();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.01f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, model.meshes(), settings);
+        // braid_4 as a body put on by hand is: no joint (UE's Add Shape makes none)
+        asset.constraints.removeIf(constraint -> constraint.childBone.equals("braid_4"));
+        com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        assertNull(asset.constraint("braid_4"));
+
+        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+        PhysicsConstraint below = added.constraintBetween("braid_4", "braid_3");
+        assertNotNull(below, "UE's MakeNewBody: the body below whose nearest body above it now is gets joined to it");
+        assertEquals(Provenance.BONE, below.provenance.source);
+        assertAtRest(skeleton, below);
+        assertNotNull(added.constraintBetween("braid_3", "braid_2"));
+        assertNull(added.constraintBetween("braid_5", "braid_3"), "braid_5's nearest body above is braid_4");
+    }
 }

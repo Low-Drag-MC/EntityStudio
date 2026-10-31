@@ -96,8 +96,10 @@ public class ESPrefabProject implements IProject {
         List<Resource<?>> shown = new ArrayList<>(List.of(
                 SourceModelResource.INSTANCE,
                 SkeletonResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE,
                 MeshResource.INSTANCE,
                 MaterialResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource.INSTANCE,
                 ClipResource.INSTANCE,
                 BlendSpaceResource.INSTANCE,
                 MontageResource.INSTANCE,

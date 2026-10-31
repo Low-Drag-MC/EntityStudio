@@ -221,4 +221,39 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType xrayLines() {
         return XRAY_LINES;
     }
+
+    /**
+     * A physics body in the physics asset editor: coloured triangles, shaded before they are sent (a body looks the same
+     * under any scene light), blended, writing no depth — the editor sorts its bodies far to near instead — and with back
+     * faces culled, which leaves one layer a shape because every physics shape is convex.
+     */
+    private static final RenderType PHYSICS_FILL = physicsFillType("es_physics_fill", null);
+
+    /** Where something already drawn is in front: only the part of a body that is inside the mesh, for its faint x-ray. */
+    private static final RenderStateShard.LayeringStateShard DEPTH_GREATER =
+            new RenderStateShard.LayeringStateShard("es_depth_greater",
+                    () -> RenderSystem.depthFunc(GL11C.GL_GREATER),
+                    () -> RenderSystem.depthFunc(GL11C.GL_LEQUAL));
+
+    private static final RenderType PHYSICS_FILL_BEHIND = physicsFillType("es_physics_fill_behind", DEPTH_GREATER);
+
+    private static RenderType physicsFillType(String name,
+                                              @org.jetbrains.annotations.Nullable RenderStateShard.LayeringStateShard layering) {
+        var state = RenderType.CompositeState.builder()
+                .setShaderState(POSITION_COLOR_SHADER)
+                .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                .setDepthTestState(LEQUAL_DEPTH_TEST)
+                .setCullState(CULL)
+                .setWriteMaskState(COLOR_WRITE);
+        if (layering != null) {
+            state.setLayeringState(layering);
+        }
+        return create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 1 << 18, false, false,
+                state.createCompositeState(false));
+    }
+
+    /** @param inFront what the scene's depth leaves in view, or only what is behind it */
+    public static RenderType physicsFill(boolean inFront) {
+        return inFront ? PHYSICS_FILL : PHYSICS_FILL_BEHIND;
+    }
 }

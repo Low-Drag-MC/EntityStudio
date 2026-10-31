@@ -15,6 +15,11 @@ public final class Provenance {
 
     /** The whole-asset generator */
     public static final String ASSET = "asset";
+    /**
+     * Fitted by the generator because this bone was asked for by name (the editor's Add Bodies): generating the whole asset
+     * again refits it when it would make it too, and never takes it away, whatever it would make.
+     */
+    public static final String BONE = "bone";
 
     /** What the whole-asset generator makes, by which a hand edit is marked: a body's shapes */
     public static final String SHAPES = "shapes";
@@ -27,7 +32,7 @@ public final class Provenance {
     /** A constraint's swing 2 motion and limit */
     public static final String SWING2 = "swing2";
 
-    /** What made it — {@link #ASSET}, a chain's {@code chain:<id>}; null for one made by hand. */
+    /** What made it — {@link #ASSET}, {@link #BONE}, a chain's {@code chain:<id>}; null for one made by hand. */
     @Nullable
     public String source;
     private final Set<String> overrides = new TreeSet<>();

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -22,17 +24,31 @@ public final class PhysicsShape {
         CONVEX
     }
 
+    /** The smallest a shape's size may go — UE's MinPrimSize, half a centimetre */
+    public static final double MIN_SIZE = 0.005;
+
+    @Configurable(name = "es.physics.shape.name", tips = "es.physics.shape.name.tips")
     public String name = "";
     public Kind kind = Kind.BOX;
+    @Configurable(name = "es.physics.shape.center", tips = "es.physics.shape.center.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f center = new Vector3f();
     public final Quaternionf rotation = new Quaternionf();
+    @Configurable(name = "es.physics.shape.half_extents", tips = "es.physics.shape.half_extents.tips")
+    @ConfigNumber(range = {MIN_SIZE, 16}, wheel = 0.01)
     public final Vector3f halfExtents = new Vector3f(0.1f);
+    @Configurable(name = "es.physics.shape.radius", tips = "es.physics.shape.radius.tips")
+    @ConfigNumber(range = {MIN_SIZE, 16}, wheel = 0.01)
     public float radius = 0.1f;
+    @Configurable(name = "es.physics.shape.half_height", tips = "es.physics.shape.half_height.tips")
+    @ConfigNumber(range = {0, 16}, wheel = 0.01)
     public float halfHeight = 0.1f;
     /** {@link Kind#CONVEX}: the hull's corners {@code [x, y, z, ...]} and its outward triangles, in the shape's own frame */
     public float[] convexPoints = NONE;
     public int[] convexTriangles = NO_TRIANGLES;
+    @Configurable(name = "es.physics.shape.contribute_to_mass", tips = "es.physics.shape.contribute_to_mass.tips")
     public boolean contributeToMass = true;
+    @Configurable(name = "es.physics.shape.collision_enabled", tips = "es.physics.shape.collision_enabled.tips")
     public boolean collisionEnabled = true;
 
     private static final float[] NONE = new float[0];

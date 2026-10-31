@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ public final class PhysicsAsset {
     public final List<String> constraintProfiles = new ArrayList<>();
     public final List<String> physicalAnimationProfiles = new ArrayList<>();
     /** UE's: a dedicated server never loads it */
+    @Configurable(name = "es.physics.asset.not_for_dedicated_server", tips = "es.physics.asset.not_for_dedicated_server.tips")
     public boolean notForDedicatedServer;
 
     @Nullable

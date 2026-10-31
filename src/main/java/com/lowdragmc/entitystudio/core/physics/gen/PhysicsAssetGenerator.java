@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
@@ -79,11 +80,13 @@ public final class PhysicsAssetGenerator {
             if (old == null) {
                 result.bodies.add(made);
                 added.add(made.bone);
-            } else if (Provenance.ASSET.equals(old.provenance.source) && !old.provenance.isOverridden(Provenance.SHAPES)) {
+            } else if ((Provenance.ASSET.equals(old.provenance.source) || Provenance.BONE.equals(old.provenance.source))
+                    && !old.provenance.isOverridden(Provenance.SHAPES)) {
                 old.shapes.clear();
                 made.shapes.forEach(shape -> old.shapes.add(shape.copy()));
             }
         }
+        // a body asked for by name (BONE) stays whether or not this pass would make one
         result.bodies.removeIf(old -> Provenance.ASSET.equals(old.provenance.source) && fresh.body(old.bone) == null
                 && old.provenance.overrides().isEmpty());
 
@@ -143,6 +146,141 @@ public final class PhysicsAssetGenerator {
         result.pairRules.removeIf(rule -> result.body(rule.boneA()) == null || result.body(rule.boneB()) == null);
         sortBySkeleton(result, skeleton);
         return result;
+    }
+
+    /**
+     * UE's {@code CreateCollisionsFromBones} — the editor's Add Bodies and Re-generate Bodies: bodies fitted on exactly these
+     * bones, however small, in the rig's order. A bone with no body gets one, kept out of collision with the rest as generated
+     * bodies start, and joined when the settings make joints ({@link #join}). A bone with a body has its shapes fitted again
+     * — asked for by name, so even shapes edited by hand: that is what generating it again means. A bone with nothing of its
+     * own to fit to is left as it was: no new body, an existing body's shapes kept (UE).
+     *
+     * <p>What it fits is the author's choice of bone ({@link Provenance#BONE}): generating the whole asset again refits it
+     * but never takes it away, though that pass would make no body there (it is smaller than the smallest).
+     */
+    public static PhysicsAsset generateBones(PhysicsAsset existing, Skeleton skeleton, List<Mesh> meshes,
+                                             GeneratorSettings settings, java.util.Collection<String> bones) {
+        SkinnedGeometry g = new SkinnedGeometry(skeleton, meshes);
+        PhysicsAsset result = existing.copy();
+        int n = skeleton.jointCount();
+        BitSet bodies = new BitSet();
+        for (PhysicsBody body : result.bodies) {
+            int joint = skeleton.indexOf(body.bone);
+            if (joint >= 0) {
+                bodies.set(joint);
+            }
+        }
+        // the rig's order: a parent is fitted and joined before what hangs from it
+        java.util.TreeSet<Integer> asked = new java.util.TreeSet<>();
+        for (String bone : bones) {
+            int joint = skeleton.indexOf(bone);
+            if (joint >= 0) {
+                asked.add(joint);
+            }
+        }
+        BitSet stops = (BitSet) bodies.clone();
+        asked.forEach(stops::set);
+        int[] own = new int[n];
+        for (int j = 0; j < n; j++) {
+            own[j] = j;
+        }
+        BitSet made = new BitSet();
+        for (int joint : asked) {
+            Fitted fit = fit(g, settings, joint, stops, own);
+            if (fit == null || !fit.fromPoints) {
+                continue;
+            }
+            String bone = skeleton.joint(joint).name();
+            PhysicsBody body = result.body(bone);
+            if (body == null) {
+                body = PhysicsAssetEdits.bodyFor(result, bone, settings.disableCollisionsByDefault);
+                made.set(joint);
+            }
+            if (!Provenance.ASSET.equals(body.provenance.source)) {
+                body.provenance.source = Provenance.BONE;
+            }
+            body.shapes.clear();
+            body.shapes.addAll(fit.shapes);
+            body.provenance.revert(Provenance.SHAPES);
+            bodies.set(joint);
+        }
+        if (settings.createConstraints && !made.isEmpty()) {
+            HumanoidRig rig = settings.angularLimits == GeneratorSettings.AngularLimits.HUMANOID ? HumanoidRig.recognise(skeleton) : null;
+            int hub = hub(skeleton, bodies, ownSizes(g, settings.vertexWeighting), rig);
+            Spine spine = Spine.of(rig, bodies, hub);
+            for (int joint = made.nextSetBit(0); joint >= 0; joint = made.nextSetBit(joint + 1)) {
+                join(result, skeleton, g, settings, rig, spine, joint, bodies, hub);
+            }
+        }
+        sortBySkeleton(result, skeleton);
+        return result;
+    }
+
+    /**
+     * A new body's joints, UE's {@code MakeNewBody}: a joint that ran past it — from a body below to one above — now ends on
+     * it; a body below with no joint whose nearest body above is now this one gets one; and it is joined to the nearest body
+     * above, or, with none, to the hub the top-level bodies hang from (as generating the whole asset does). What this makes
+     * or moves is the author's ({@link Provenance#BONE}): generating everything again leaves it be.
+     */
+    private static void join(PhysicsAsset asset, Skeleton skeleton, SkinnedGeometry g, GeneratorSettings settings,
+                             @Nullable HumanoidRig rig, Spine spine, int joint, BitSet bodies, int hub) {
+        String bone = skeleton.joint(joint).name();
+        for (PhysicsConstraint constraint : asset.constraints) {
+            int child = skeleton.indexOf(constraint.childBone), parent = skeleton.indexOf(constraint.parentBone);
+            if (child >= 0 && parent >= 0 && isBelow(skeleton, child, joint) && isBelow(skeleton, joint, parent)) {
+                // the joint stays where it is on the child; the parent frame is now the new body's
+                Matrix4f scratch = new Matrix4f();
+                Matrix4f childBind = skeleton.bindComponentTransform(child, new Matrix4f(), scratch);
+                Matrix4f newParent = skeleton.bindComponentTransform(joint, new Matrix4f(), scratch);
+                Matrix4f at = childBind.translate(constraint.childPosition).rotate(constraint.childRotation);
+                Matrix4f inParent = newParent.invertAffine().mul(at);
+                inParent.getTranslation(constraint.parentPosition);
+                constraint.parentRotation.set(inParent.getUnnormalizedRotation(new Quaternionf()).normalize());
+                constraint.parentBone = bone;
+                constraint.provenance.source = Provenance.BONE;
+            }
+        }
+        for (int below = bodies.nextSetBit(0); below >= 0; below = bodies.nextSetBit(below + 1)) {
+            if (below != joint && isBelow(skeleton, below, joint) && bodyAbove(skeleton, bodies, below) == joint
+                    && !hasParentJoint(asset, skeleton.joint(below).name())) {
+                addJoint(asset, skeleton, g, settings, rig, spine, below, joint);
+            }
+        }
+        int parent = bodyAbove(skeleton, bodies, joint);
+        if (parent < 0 && hub >= 0 && hub != joint) {
+            parent = hub;
+        }
+        if (parent >= 0 && !hasParentJoint(asset, bone) && asset.constraintBetween(bone, skeleton.joint(parent).name()) == null) {
+            addJoint(asset, skeleton, g, settings, rig, spine, joint, parent);
+        }
+    }
+
+    private static void addJoint(PhysicsAsset asset, Skeleton skeleton, SkinnedGeometry g, GeneratorSettings settings,
+                                 @Nullable HumanoidRig rig, Spine spine, int child, int parent) {
+        Matrix4f modelFromBone = g.boneFromModel[child].invertAffine(new Matrix4f());
+        PhysicsConstraint made = constraint(skeleton, child, parent, asset.body(skeleton.joint(child).name()).shapes,
+                modelFromBone, rig, spine.joints, spine.neck, settings);
+        made.provenance.source = Provenance.BONE;
+        asset.constraints.add(made);
+    }
+
+    private static boolean hasParentJoint(PhysicsAsset asset, String bone) {
+        for (PhysicsConstraint constraint : asset.constraints) {
+            if (constraint.childBone.equals(bone)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code joint} is strictly under {@code above} in the rig. */
+    private static boolean isBelow(Skeleton skeleton, int joint, int above) {
+        for (int j = skeleton.joint(joint).parent(); j >= 0; j = skeleton.joint(j).parent()) {
+            if (j == above) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void copyAngles(ConstraintProfile from, ConstraintProfile to, Provenance provenance) {
@@ -243,17 +381,7 @@ public final class PhysicsAssetGenerator {
             HumanoidRig rig = settings.angularLimits == GeneratorSettings.AngularLimits.HUMANOID
                     ? HumanoidRig.recognise(skeleton) : null;
             int hub = hub(skeleton, made, merged, rig);
-            int spineJoints = 0;
-            boolean hasNeck = false;
-            if (rig != null) {
-                for (int j = made.nextSetBit(0); j >= 0; j = made.nextSetBit(j + 1)) {
-                    HumanoidRig.Slot slot = rig.slot(j);
-                    if (slot != null && slot.part() == HumanoidRig.Part.SPINE && j != hub) {
-                        spineJoints++;
-                    }
-                    hasNeck |= slot != null && slot.part() == HumanoidRig.Part.NECK;
-                }
-            }
+            Spine spine = Spine.of(rig, made, hub);
             for (int j = made.nextSetBit(0); j >= 0; j = made.nextSetBit(j + 1)) {
                 int parent = bodyAbove(skeleton, made, j);
                 if (parent < 0) {
@@ -262,8 +390,8 @@ public final class PhysicsAssetGenerator {
                     }
                     parent = hub;
                 }
-                asset.constraints.add(constraint(skeleton, j, parent, fitted.get(j), modelFromBone[j], rig, spineJoints,
-                        hasNeck, settings));
+                asset.constraints.add(constraint(skeleton, j, parent, fitted.get(j), modelFromBone[j], rig, spine.joints,
+                        spine.neck, settings));
             }
         }
 
@@ -310,6 +438,25 @@ public final class PhysicsAssetGenerator {
     }
 
     private record Fitted(List<PhysicsShape> shapes, boolean fromPoints) {
+    }
+
+    /** How a humanoid's spine range is shared out: the spine joints with bodies (the hub not one of them), and a neck or not */
+    private record Spine(int joints, boolean neck) {
+
+        static Spine of(@Nullable HumanoidRig rig, BitSet bodies, int hub) {
+            int joints = 0;
+            boolean neck = false;
+            if (rig != null) {
+                for (int j = bodies.nextSetBit(0); j >= 0; j = bodies.nextSetBit(j + 1)) {
+                    HumanoidRig.Slot slot = rig.slot(j);
+                    if (slot != null && slot.part() == HumanoidRig.Part.SPINE && j != hub) {
+                        joints++;
+                    }
+                    neck |= slot != null && slot.part() == HumanoidRig.Part.NECK;
+                }
+            }
+            return new Spine(joints, neck);
+        }
     }
 
     /** A body's shapes in its bone's space; null when there is nothing to fit a hull to (UE then makes no body). */

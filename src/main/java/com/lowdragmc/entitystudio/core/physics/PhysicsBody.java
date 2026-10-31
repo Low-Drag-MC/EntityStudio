@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -25,41 +27,70 @@ public final class PhysicsBody {
     }
 
     public String bone = "";
+    @Configurable(name = "es.physics.body.physics_type", tips = "es.physics.body.physics_type.tips")
     public PhysicsType physicsType = PhysicsType.DEFAULT;
     /** UE's collision response: off, it collides with nothing */
+    @Configurable(name = "es.physics.body.collision_enabled", tips = "es.physics.body.collision_enabled.tips")
     public boolean collisionEnabled = true;
     public final List<PhysicsShape> shapes = new ArrayList<>();
+    @Configurable(name = "es.physics.body.consider_for_bounds", tips = "es.physics.body.consider_for_bounds.tips")
     public boolean considerForBounds = true;
     /** The {@code es_physical_material} its surface and density come from; null for the default */
     @Nullable
     public String physicalMaterial;
 
     /** Otherwise UE's (volume × density)^0.75 × {@link #massScale} */
+    @Configurable(name = "es.physics.body.override_mass", tips = "es.physics.body.override_mass.tips")
     public boolean overrideMass;
+    @Configurable(name = "es.physics.body.mass", tips = "es.physics.body.mass.tips")
+    @ConfigNumber(range = {0.001, 100000}, wheel = 0.5)
     public float massKg = 100;
+    @Configurable(name = "es.physics.body.mass_scale", tips = "es.physics.body.mass_scale.tips")
+    @ConfigNumber(range = {0.001, 100}, wheel = 0.05)
     public float massScale = 1;
     /** Bone space, blocks */
+    @Configurable(name = "es.physics.body.com_nudge", tips = "es.physics.body.com_nudge.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f centerOfMassNudge = new Vector3f();
+    @Configurable(name = "es.physics.body.inertia_scale", tips = "es.physics.body.inertia_scale.tips")
+    @ConfigNumber(range = {0.001, 100}, wheel = 0.05)
     public final Vector3f inertiaScale = new Vector3f(1, 1, 1);
 
+    @Configurable(name = "es.physics.body.linear_damping", tips = "es.physics.body.linear_damping.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.01)
     public float linearDamping = 0.01f;
+    @Configurable(name = "es.physics.body.angular_damping", tips = "es.physics.body.angular_damping.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.01)
     public float angularDamping;
+    @Configurable(name = "es.physics.body.enable_gravity", tips = "es.physics.body.enable_gravity.tips")
     public boolean enableGravity = true;
     /** Beyond UE: a fraction of gravity */
+    @Configurable(name = "es.physics.body.gravity_scale", tips = "es.physics.body.gravity_scale.tips")
+    @ConfigNumber(range = {-10, 10}, wheel = 0.05)
     public float gravityScale = 1;
     /** Beyond UE (VRChat PhysBones): 0 to 1, how much gravity fades near the animated pose — a styled fringe keeps its shape */
+    @Configurable(name = "es.physics.body.gravity_falloff", tips = "es.physics.body.gravity_falloff.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float gravityFalloff;
     /** Swept so it does not pass through thin things when fast */
+    @Configurable(name = "es.physics.body.use_ccd", tips = "es.physics.body.use_ccd.tips")
     public boolean useCcd;
 
     /** Beyond UE (PhysBones): what of the world it hits */
+    @Configurable(name = "es.physics.body.collide_blocks", tips = "es.physics.body.collide_blocks.tips")
     public boolean collideBlocks = true;
+    @Configurable(name = "es.physics.body.collide_rigid_bodies", tips = "es.physics.body.collide_rigid_bodies.tips")
     public boolean collideRigidBodies = true;
+    @Configurable(name = "es.physics.body.collide_entities", tips = "es.physics.body.collide_entities.tips")
     public boolean collideEntities = true;
 
+    @Configurable(name = "es.physics.body.sleep_family", tips = "es.physics.body.sleep_family.tips")
     public SleepFamily sleepFamily = SleepFamily.NORMAL;
+    @Configurable(name = "es.physics.body.sleep_threshold_multiplier", tips = "es.physics.body.sleep_threshold_multiplier.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.1)
     public float sleepThresholdMultiplier = 1;
     /** Ignores scale in the animation (breathing) */
+    @Configurable(name = "es.physics.body.skip_scale_from_animation", tips = "es.physics.body.skip_scale_from_animation.tips")
     public boolean skipScaleFromAnimation;
 
     /** By physical animation profile; a body in none is not pulled */

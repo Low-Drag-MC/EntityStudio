@@ -66,6 +66,17 @@ public final class EditorPrefs {
         save();
     }
 
+    /** A setting made of several values, as it was saved; empty when there is none. */
+    public static CompoundTag compound(String key) {
+        CompoundTag tag = tag();
+        return tag.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND) ? tag.getCompound(key).copy() : new CompoundTag();
+    }
+
+    public static void setCompound(String key, CompoundTag value) {
+        tag().put(key, value.copy());
+        save();
+    }
+
     /** Every setting as it is now, copied — what a UI test takes before it changes some, to put them back after. */
     public static CompoundTag snapshot() {
         return tag().copy();

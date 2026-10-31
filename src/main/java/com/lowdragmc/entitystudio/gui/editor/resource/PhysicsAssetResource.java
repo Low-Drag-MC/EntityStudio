@@ -1,0 +1,50 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
+import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+
+/**
+ * <b>Physics assets</b> (doc 56 §17.2) — rigid bodies on a skeleton's bones and the joints between them, as a library
+ * resource: {@code +} makes an empty one, a double-click opens the physics asset editor ({@link PhysicsAssetContainer}).
+ */
+public class PhysicsAssetResource extends Resource<PhysicsAsset> {
+
+    public static final PhysicsAssetResource INSTANCE = new PhysicsAssetResource();
+
+    protected PhysicsAssetResource() {
+    }
+
+    @Override
+    public IGuiTexture getIcon() {
+        return Icons.MODEL;
+    }
+
+    @Override
+    public String getName() {
+        return PhysicsAssetCodec.TYPE;
+    }
+
+    @Override
+    public ResourceProviderContainer<PhysicsAsset> createResourceProviderContainer(IResourceProvider<PhysicsAsset> provider) {
+        return new PhysicsAssetContainer(provider);
+    }
+
+    @Override
+    public Tag serializeResource(PhysicsAsset value, HolderLookup.Provider provider) {
+        return PhysicsAssetCodec.write(value);
+    }
+
+    @Override
+    public PhysicsAsset deserializeResource(Tag nbt, HolderLookup.Provider provider) {
+        return PhysicsAssetCodec.read(nbt instanceof CompoundTag tag ? tag : null);
+    }
+}

@@ -1,0 +1,298 @@
+package com.lowdragmc.entitystudio.gui.editor.physics;
+
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * <b>A physics asset's bodies in the editor viewport</b>: see-through solids lit so their shape reads, each body in a
+ * colour of its own (doc 56 §17.6), the selection and the shape under the cursor standing out.
+ *
+ * <ul>
+ *   <li>Shaded here rather than by the scene's lights — facing the eye is bright, the silhouette more opaque and a touch
+ *       lighter, like glass — so a body looks the same in every preview, whatever its light.</li>
+ *   <li>Far to near, back faces culled: every shape is convex, so that is one layer a shape blended in order.</li>
+ *   <li>What the mesh hides is drawn again, faintly, behind it ({@link PhysicsViewOptions#xray}): the bodies are inside the
+ *       model, and an editor for them that showed only what pokes out would have to hide the model to be used.</li>
+ * </ul>
+ */
+final class PhysicsBodyDrawer {
+
+    /** UE's selection orange, a little warmer */
+    static final int SELECTION = 0xFFB040;
+    private static final int HOVER_EDGE = 0xFFFFFF;
+
+    private static final float FILL_ALPHA = 0.36f;
+    private static final float HOVER_ALPHA = 0.48f;
+    private static final float BODY_SELECTED_ALPHA = 0.46f;
+    private static final float SHAPE_SELECTED_ALPHA = 0.6f;
+    /**
+     * What is behind the mesh, as a share of what is in front of it. ⚠️ Not faint: a fitted body is almost all inside its
+     * mesh, and at a third of the strength the first editor showed a model with nothing on it.
+     */
+    private static final float BEHIND = 0.65f;
+    /** Every body's outline, drawn over everything at this strength: a shape's edge is what tells two bodies apart */
+    private static final float OUTLINE_ALPHA = 0.45f;
+
+    private final PhysicsAssetEditorState state;
+    /**
+     * Per shape object, with a copy of what it was built from: ⚠️ a drag changes a shape in place and the version only on
+     * release, so a mesh kept by version alone stayed where the drag began. Emptied on a version change, which drops shapes
+     * that are gone.
+     */
+    private final Map<PhysicsShape, Cached> meshes = new IdentityHashMap<>();
+    private int meshesVersion = -1;
+
+    private record Cached(PhysicsShape builtFrom, ShapeTessellation mesh) {
+    }
+
+    private ShapeTessellation mesh(PhysicsShape shape) {
+        Cached cached = meshes.get(shape);
+        if (cached == null || !cached.builtFrom.equals(shape)) {
+            cached = new Cached(shape.copy(), ShapeTessellation.of(shape));
+            meshes.put(shape, cached);
+        }
+        return cached.mesh;
+    }
+
+    PhysicsBodyDrawer(PhysicsAssetEditorState state) {
+        this.state = state;
+    }
+
+    private record Piece(PhysicsBody body, int index, ShapeTessellation mesh, Matrix4f world, Matrix3f normals,
+                         float distance, int rgb, float alpha, boolean selected, boolean bodySelected, boolean hovered) {
+    }
+
+    /**
+     * @param boneWorld a bone's matrix in the scene, or null where the previewed model has no such bone
+     * @param hidden    bodies not to draw, by bone
+     */
+    void draw(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden) {
+        PhysicsViewOptions.Bodies mode = PhysicsViewOptions.bodies();
+        if (mode == PhysicsViewOptions.Bodies.HIDDEN) {
+            return;
+        }
+        List<Piece> pieces = pieces(boneWorld, eye, hidden);
+        if (pieces.isEmpty()) {
+            return;
+        }
+        boolean xray = PhysicsViewOptions.xray();
+        if (mode.solid()) {
+            if (xray) {
+                fill(buffers.getBuffer(ESRenderTypes.physicsFill(false)), pieces, eye, BEHIND);
+            }
+            fill(buffers.getBuffer(ESRenderTypes.physicsFill(true)), pieces, eye, 1);
+        }
+        // outlines through the mesh too, unless the author turned that off
+        VertexConsumer lines = buffers.getBuffer(xray ? ESRenderTypes.xrayLines() : RenderType.lines());
+        for (Piece piece : pieces) {
+            if (piece.selected) {
+                continue;
+            }
+            if (piece.hovered) {
+                edges(lines, piece, HOVER_EDGE, 0.9f);
+            } else if (piece.bodySelected) {
+                edges(lines, piece, SELECTION, 0.7f);
+            } else {
+                edges(lines, piece, mix(piece.rgb, 0xFFFFFF, 0.25f), mode.wire() ? 0.9f : OUTLINE_ALPHA);
+            }
+        }
+        // the selection last, heavier, over everything: it is what the author is working on
+        VertexConsumer selected = buffers.getBuffer(ESRenderTypes.gizmoLines());
+        for (Piece piece : pieces) {
+            if (piece.selected) {
+                edges(selected, piece, SELECTION, 1);
+            }
+        }
+    }
+
+    private List<Piece> pieces(Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden) {
+        PhysicsAsset asset = state.asset();
+        if (meshesVersion != state.document.version()) {
+            meshes.clear();
+            meshesVersion = state.document.version();
+        }
+        Set<String> selectedBodies = state.selectedBodies();
+        PhysicsSelection.Shape hovered = state.hovered();
+        PhysicsViewOptions.ColorBy colorBy = PhysicsViewOptions.colorBy();
+        float heaviest = colorBy == PhysicsViewOptions.ColorBy.MASS ? heaviest(asset) : 0;
+        List<Piece> pieces = new ArrayList<>();
+        Vector3f center = new Vector3f();
+        for (PhysicsBody body : asset.bodies) {
+            if (hidden.contains(body.bone)) {
+                continue;
+            }
+            Matrix4f world = boneWorld.apply(body.bone);
+            if (world == null) {
+                continue;
+            }
+            Matrix3f normals = world.normal(new Matrix3f());
+            int rgb = color(asset, body, colorBy, heaviest);
+            boolean bodySelected = selectedBodies.contains(body.bone);
+            for (int i = 0; i < body.shapes.size(); i++) {
+                PhysicsShape shape = body.shapes.get(i);
+                ShapeTessellation mesh = mesh(shape);
+                PhysicsSelection.Shape key = new PhysicsSelection.Shape(body.bone, i);
+                boolean selected = state.isSelected(key);
+                boolean isHovered = key.equals(hovered);
+                float alpha = selected ? SHAPE_SELECTED_ALPHA : bodySelected ? BODY_SELECTED_ALPHA
+                        : isHovered ? HOVER_ALPHA : FILL_ALPHA;
+                int tint = selected ? mix(rgb, SELECTION, 0.55f) : bodySelected ? mix(rgb, SELECTION, 0.25f) : rgb;
+                world.transformPosition(shape.center, center);
+                pieces.add(new Piece(body, i, mesh, world, normals, center.distanceSquared(eye), tint, alpha, selected,
+                        bodySelected, isHovered));
+            }
+        }
+        pieces.sort(Comparator.comparingDouble(Piece::distance).reversed());
+        return pieces;
+    }
+
+    private static void fill(VertexConsumer out, List<Piece> pieces, Vector3f eye, float alphaScale) {
+        Vector3f p = new Vector3f(), n = new Vector3f(), view = new Vector3f();
+        for (Piece piece : pieces) {
+            float[] positions = piece.mesh.positions, normals = piece.mesh.normals;
+            float r = (piece.rgb >> 16 & 0xFF) / 255f, g = (piece.rgb >> 8 & 0xFF) / 255f, b = (piece.rgb & 0xFF) / 255f;
+            for (int i = 0; i < positions.length; i += 3) {
+                piece.world.transformPosition(positions[i], positions[i + 1], positions[i + 2], p);
+                piece.normals.transform(normals[i], normals[i + 1], normals[i + 2], n).normalize();
+                view.set(eye).sub(p).normalize();
+                float facing = Math.max(0, n.dot(view));
+                float light = 0.45f + 0.45f * facing + 0.12f * Math.max(0, n.y);
+                float rim = (1 - facing) * (1 - facing);
+                float alpha = piece.alpha * alphaScale * (0.6f + 0.4f * rim);
+                out.addVertex(p.x, p.y, p.z).setColor(channel(r * light + 0.2f * rim), channel(g * light + 0.2f * rim),
+                        channel(b * light + 0.2f * rim), channel(alpha));
+            }
+        }
+    }
+
+    private static void edges(VertexConsumer out, Piece piece, int rgb, float alpha) {
+        float[] edges = piece.mesh.edges;
+        Vector3f a = new Vector3f(), b = new Vector3f(), dir = new Vector3f();
+        int r = rgb >> 16 & 0xFF, g = rgb >> 8 & 0xFF, bl = rgb & 0xFF, al = channel(alpha);
+        for (int i = 0; i + 5 < edges.length; i += 6) {
+            piece.world.transformPosition(edges[i], edges[i + 1], edges[i + 2], a);
+            piece.world.transformPosition(edges[i + 3], edges[i + 4], edges[i + 5], b);
+            b.sub(a, dir);
+            if (dir.lengthSquared() < 1e-12f) {
+                continue;
+            }
+            dir.normalize();
+            out.addVertex(a.x, a.y, a.z).setColor(r, g, bl, al).setNormal(dir.x, dir.y, dir.z);
+            out.addVertex(b.x, b.y, b.z).setColor(r, g, bl, al).setNormal(dir.x, dir.y, dir.z);
+        }
+    }
+
+    // ------------------------------------------------------------------ colours
+
+    /** A body's colour under the chosen scheme, {@code 0xRRGGBB}. */
+    static int color(PhysicsAsset asset, PhysicsBody body, PhysicsViewOptions.ColorBy colorBy, float heaviest) {
+        return switch (colorBy) {
+            case BODY -> bodyColor(body.bone);
+            case PHYSICS_TYPE -> switch (body.physicsType) {
+                case DEFAULT -> 0x9FB4D0;
+                case KINEMATIC -> 0x4FA8FF;
+                case SIMULATED -> 0xFF9F43;
+            };
+            case COLLISION_GROUP -> {
+                CollisionGroup group = asset.groupOf(body.bone);
+                yield group == null ? 0xA0A0A0 : group.color & 0xFFFFFF;
+            }
+            case MASS -> {
+                // log scale: a 2 kg hand and a 30 kg torso are both readable, not one pale and one red
+                float t = heaviest <= 0 ? 0 : (float) (Math.log1p(PhysicsMasses.of(body)) / Math.log1p(heaviest));
+                yield mix(0x5AC8FA, 0xFF453A, Math.max(0, Math.min(1, t)));
+            }
+        };
+    }
+
+    /**
+     * A soft colour of the bone's own, from its name: the same body keeps its colour however the asset is edited, and
+     * neighbours rarely share one. Hue spread by the golden ratio; light and not too saturated, to sit over a model.
+     */
+    static int bodyColor(String bone) {
+        int hash = bone.hashCode() * 0x9E3779B9;
+        float hue = ((hash >>> 8) & 0xFFFF) / 65536f;
+        return hsv(hue, 0.5f, 1f);
+    }
+
+    private static float heaviest(PhysicsAsset asset) {
+        float heaviest = 0;
+        for (PhysicsBody body : asset.bodies) {
+            heaviest = Math.max(heaviest, PhysicsMasses.of(body));
+        }
+        return heaviest;
+    }
+
+    static int hsv(float hue, float saturation, float value) {
+        float h = (hue - (float) Math.floor(hue)) * 6;
+        int sector = (int) h;
+        float f = h - sector;
+        float p = value * (1 - saturation), q = value * (1 - saturation * f), t = value * (1 - saturation * (1 - f));
+        float r, g, b;
+        switch (sector) {
+            case 0 -> { r = value; g = t; b = p; }
+            case 1 -> { r = q; g = value; b = p; }
+            case 2 -> { r = p; g = value; b = t; }
+            case 3 -> { r = p; g = q; b = value; }
+            case 4 -> { r = t; g = p; b = value; }
+            default -> { r = value; g = p; b = q; }
+        }
+        return channel(r) << 16 | channel(g) << 8 | channel(b);
+    }
+
+    static int mix(int from, int to, float t) {
+        int r = Math.round((from >> 16 & 0xFF) + ((to >> 16 & 0xFF) - (from >> 16 & 0xFF)) * t);
+        int g = Math.round((from >> 8 & 0xFF) + ((to >> 8 & 0xFF) - (from >> 8 & 0xFF)) * t);
+        int b = Math.round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
+        return r << 16 | g << 8 | b;
+    }
+
+    private static int channel(float value) {
+        return Math.round(Math.max(0, Math.min(1, value)) * 255);
+    }
+
+    /** The shape a ray from the eye meets first, or null — what a click or the cursor is on. */
+    @Nullable
+    PhysicsSelection.Shape pick(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden) {
+        if (PhysicsViewOptions.bodies() == PhysicsViewOptions.Bodies.HIDDEN) {
+            return null;
+        }
+        PhysicsSelection.Shape best = null;
+        float nearest = Float.POSITIVE_INFINITY;
+        for (PhysicsBody body : state.asset().bodies) {
+            if (hidden.contains(body.bone)) {
+                continue;
+            }
+            Matrix4f world = boneWorld.apply(body.bone);
+            if (world == null) {
+                continue;
+            }
+            for (int i = 0; i < body.shapes.size(); i++) {
+                float t = ShapeRay.hit(body.shapes.get(i), world, origin, direction);
+                if (!Float.isNaN(t) && t < nearest) {
+                    nearest = t;
+                    best = new PhysicsSelection.Shape(body.bone, i);
+                }
+            }
+        }
+        return best;
+    }
+}
