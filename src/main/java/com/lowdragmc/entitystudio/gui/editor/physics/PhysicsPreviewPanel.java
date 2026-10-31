@@ -46,7 +46,8 @@ import java.util.function.Consumer;
 
 /**
  * The physics asset editor's viewport: the preview model standing in its bind pose (the skeleton editor's subject), the
- * bodies over it ({@link PhysicsBodyDrawer}), a click picking the shape under it exactly ({@link ShapeRay}), the transform
+ * bodies over it ({@link PhysicsBodyDrawer}) and the joints ({@link PhysicsConstraintDrawer}), a click picking a joint's
+ * marker or else the shape under it exactly ({@link ShapeRay}), the transform
  * gizmo on the selected shapes ({@link ShapeHandle}) and handles on one selected shape's sides ({@link SizeHandles}). Every
  * drag is one undo step ({@link GizmoDragBracket}).
  *
@@ -60,8 +61,13 @@ public class PhysicsPreviewPanel extends UIElement {
     private final AnimPreviewPanel preview;
     private final AnimationBlueprint previewBlueprint;
     private final PhysicsBodyDrawer drawer;
+    private final PhysicsConstraintDrawer constraintDrawer;
     private final ShapeHandle handle;
+    private final ConstraintHandle constraintHandle;
     private final SizeHandles sizeHandles;
+    private final LimitHandles limitHandles;
+    @Nullable
+    private LimitHandles.Handle hoveredLimit;
     /** Bodies the author has hidden, by bone — this tab's, not the asset's (UE keeps them per asset in its render settings) */
     private final Set<String> hidden = new HashSet<>();
     /** The tree the mesh was hidden on, so showing it again reaches the same objects */
@@ -80,13 +86,18 @@ public class PhysicsPreviewPanel extends UIElement {
     private Consumer<float[]> onContextMenu = at -> {
     };
     private boolean resized;
+    private boolean limited;
 
     public PhysicsPreviewPanel(PhysicsAssetEditorState state) {
         this.state = state;
         this.drawer = new PhysicsBodyDrawer(state);
+        this.constraintDrawer = new PhysicsConstraintDrawer(state);
         this.handle = new ShapeHandle(state, this::boneWorld);
+        this.constraintHandle = new ConstraintHandle(state, this::boneWorld);
         this.sizeHandles = new SizeHandles(state, this::boneWorld);
         this.sizeHandles.setViewHalfHeight(this::viewHalfHeight);
+        this.limitHandles = new LimitHandles(state, this::boneWorld);
+        this.limitHandles.setViewHalfHeight(this::viewHalfHeight);
         addClass("es-physics-preview");
         Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         this.previewBlueprint = new AnimationBlueprint(new AnimGraph(true));
@@ -111,19 +122,32 @@ public class PhysicsPreviewPanel extends UIElement {
                 @Override
                 public void began() {
                     handle.begin();
+                    constraintHandle.begin();
                     resized = false;
+                    limited = false;
                     beginEdit.run();
                 }
 
                 @Override
                 public void ended() {
-                    boolean handles = resized;
+                    String name = limited ? "es.physics.edit.limit" : resized ? "es.physics.edit.resize" : "es.physics.edit.transform";
                     handle.end();
+                    constraintHandle.end();
                     sizeHandles.end();
-                    commitEdit.accept(Component.translatable(handles ? "es.physics.edit.resize" : "es.physics.edit.transform"));
+                    limitHandles.end();
+                    commitEdit.accept(Component.translatable(name));
                 }
             });
             watchRightClick(sceneEditor);
+            // ⚠️ a handle under the cursor takes the press before the transform gizmo: the scene asks the gizmo first, and its
+            // arrows and ring cross a joint's limit dots — the dot drawn hot, the press moving the joint. After the bracket's
+            // own capture listener, so the drag is still one undo step.
+            sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                Ray ray = e.button == 0 && e.target == sceneEditor.scene ? sceneEditor.getMouseRay().orElse(null) : null;
+                if (ray != null && grabHandle(ray)) {
+                    e.stopPropagation();
+                }
+            }, true);
         }
         addChild(preview);
         addEventListener(UIEvents.TICK, e -> tick());
@@ -159,30 +183,44 @@ public class PhysicsPreviewPanel extends UIElement {
         followGizmo();
     }
 
-    /** The gizmo on the selected shapes while there are some and the asset can be written; off otherwise. */
+    /**
+     * The gizmo on the selected shapes while there are some, else on the selected joints' frames, while the asset can be
+     * written; off otherwise. A joint is not scaled (UE): on one the gizmo moves rather than resizes.
+     */
     private void followGizmo() {
         SceneEditor sceneEditor = sceneEditor();
         if (sceneEditor == null) {
             return;
         }
         TransformGizmo gizmo = sceneEditor.getTransformGizmo();
-        boolean wanted = state.writable && handle.hasTarget();
-        if (wanted && gizmo.getTargetTransform() != handle) {
-            sceneEditor.setTransformGizmoTarget(handle);
-            sceneEditor.setTransformGizmoMode(gizmoMode);
-        } else if (!wanted && gizmo.getTargetTransform() == handle) {
+        Object target = !state.writable ? null : handle.hasTarget() ? handle : constraintHandle.hasTarget() ? constraintHandle : null;
+        Object current = gizmo.getTargetTransform();
+        boolean ours = current == handle || current == constraintHandle;
+        if (target != null && current != target) {
+            sceneEditor.setTransformGizmoTarget((com.lowdragmc.lowdraglib2.math.ITransform) target);
+            sceneEditor.setTransformGizmoMode(modeFor(target));
+        } else if (target == null && ours) {
             sceneEditor.setTransformGizmoTarget(null);
-        } else if (wanted && gizmo.getMode() != TransformGizmo.Mode.NONE) {
-            gizmoMode = gizmo.getMode();
+        } else if (target != null && gizmo.getMode() != TransformGizmo.Mode.NONE) {
+            if (target == constraintHandle && gizmo.getMode() == TransformGizmo.Mode.SCALE) {
+                sceneEditor.setTransformGizmoMode(TransformGizmo.Mode.TRANSLATE);
+            } else {
+                gizmoMode = gizmo.getMode();
+            }
         }
+    }
+
+    private TransformGizmo.Mode modeFor(Object target) {
+        return target == constraintHandle && gizmoMode == TransformGizmo.Mode.SCALE ? TransformGizmo.Mode.TRANSLATE : gizmoMode;
     }
 
     /** W, E and R (UE's): move, turn, resize. */
     public void setGizmoMode(TransformGizmo.Mode mode) {
         gizmoMode = mode;
         SceneEditor sceneEditor = sceneEditor();
-        if (sceneEditor != null && sceneEditor.getTransformGizmo().getTargetTransform() == handle) {
-            sceneEditor.setTransformGizmoMode(mode);
+        Object current = sceneEditor == null ? null : sceneEditor.getTransformGizmo().getTargetTransform();
+        if (current == handle || current == constraintHandle) {
+            sceneEditor.setTransformGizmoMode(modeFor(current));
         }
     }
 
@@ -190,6 +228,21 @@ public class PhysicsPreviewPanel extends UIElement {
     public boolean isCameraMoving() {
         SceneEditor sceneEditor = sceneEditor();
         return sceneEditor != null && sceneEditor.isCameraMoving();
+    }
+
+    /** A size handle or a limit dot under the ray starts its drag. */
+    private boolean grabHandle(Ray ray) {
+        SizeHandles.Handle grabbed = sizeHandles.hit(ray.startPos(), direction(ray));
+        if (grabbed != null) {
+            sizeHandles.begin(grabbed, ray.startPos(), direction(ray));
+            return true;
+        }
+        LimitHandles.Handle limit = limitHandles.hit(ray.startPos(), direction(ray));
+        if (limit != null) {
+            limitHandles.begin(limit);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -214,9 +267,9 @@ public class PhysicsPreviewPanel extends UIElement {
             Vector3f now = new Vector3f(renderer.getLookAt()).sub(renderer.getEyePos()).normalize().add(renderer.getEyePos());
             if (now.distance(before) < 1e-4f) {
                 Ray ray = sceneEditor.getMouseRay().orElse(null);
-                PhysicsSelection.Shape shape = ray == null ? null : drawer.pick(this::boneWorld, ray.startPos(), direction(ray), hidden);
-                if (shape != null && !state.isSelected(shape)) {
-                    state.select(shape);
+                PhysicsSelection under = ray == null ? null : pickAt(ray);
+                if (under != null && !state.isSelected(under)) {
+                    state.select(under);
                 }
                 onContextMenu.accept(new float[]{e.x, e.y});
             }
@@ -235,6 +288,23 @@ public class PhysicsPreviewPanel extends UIElement {
             colors.add(new PreviewOptionsMenu.Option("es.physics.show.color." + colorBy.name().toLowerCase(Locale.ROOT),
                     () -> PhysicsViewOptions.colorBy() == colorBy, on -> PhysicsViewOptions.setColorBy(colorBy)));
         }
+        List<PreviewOptionsMenu.Option> constraints = new ArrayList<>();
+        for (PhysicsViewOptions.Constraints mode : PhysicsViewOptions.Constraints.values()) {
+            constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints." + mode.name().toLowerCase(Locale.ROOT),
+                    () -> PhysicsViewOptions.constraints() == mode, on -> PhysicsViewOptions.setConstraints(mode)));
+        }
+        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.selected_only",
+                PhysicsViewOptions::constraintsSelectedOnly, PhysicsViewOptions::setConstraintsSelectedOnly));
+        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.as_points",
+                PhysicsViewOptions::constraintsAsPoints, PhysicsViewOptions::setConstraintsAsPoints));
+        constraints.add(new PreviewOptionsMenu.Option("es.physics.show.constraints.violated",
+                PhysicsViewOptions::violatedLimits, PhysicsViewOptions::setViolatedLimits));
+        List<PreviewOptionsMenu.Option> scales = new ArrayList<>();
+        for (float scale : PhysicsViewOptions.CONSTRAINT_SCALES) {
+            String key = "es.physics.show.constraint_scale." + (scale < 1 ? "half" : Integer.toString((int) scale));
+            scales.add(new PreviewOptionsMenu.Option(key, () -> PhysicsViewOptions.constraintScale() == scale,
+                    on -> PhysicsViewOptions.setConstraintScale(scale)));
+        }
         List<PreviewOptionsMenu.Option> mesh = List.of(
                 new PreviewOptionsMenu.Option("es.physics.show.mesh", PhysicsViewOptions::meshShown,
                         PhysicsViewOptions::setMeshShown),
@@ -247,6 +317,8 @@ public class PhysicsPreviewPanel extends UIElement {
                         PhysicsViewOptions::setCounts));
         return List.of(new PreviewOptionsMenu.Group("es.physics.show.bodies", bodies),
                 new PreviewOptionsMenu.Group("es.physics.show.color", colors),
+                new PreviewOptionsMenu.Group("es.physics.show.constraints", constraints),
+                new PreviewOptionsMenu.Group("es.physics.show.constraint_scale", scales),
                 new PreviewOptionsMenu.Group("es.physics.show.model", mesh));
     }
 
@@ -313,6 +385,15 @@ public class PhysicsPreviewPanel extends UIElement {
         return hidden;
     }
 
+    public LimitHandles limitHandles() {
+        return limitHandles;
+    }
+
+    @Nullable
+    public LimitHandles.Handle hoveredLimit() {
+        return hoveredLimit;
+    }
+
     public SizeHandles sizeHandles() {
         return sizeHandles;
     }
@@ -332,7 +413,7 @@ public class PhysicsPreviewPanel extends UIElement {
         }
     }
 
-    /** Frames the selected bodies, or the whole model with nothing selected — UE's F. */
+    /** Frames the selected bodies and joints, or the whole model with nothing selected — UE's F. */
     public void focusSelection() {
         SceneEditor sceneEditor = sceneEditor();
         ESObject root = previewRoot();
@@ -340,12 +421,26 @@ public class PhysicsPreviewPanel extends UIElement {
             return;
         }
         Set<String> bones = state.selectedBodies();
-        if (bones.isEmpty()) {
+        List<String> joints = state.selectedConstraints();
+        if (bones.isEmpty() && joints.isEmpty()) {
             PreviewCamera.frame(sceneEditor.scene, root);
             return;
         }
         Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE), p = new Vector3f();
         boolean any = false;
+        // a joint as UE frames it: its position, with room for its drawing
+        for (String name : joints) {
+            var constraint = state.asset().constraint(name);
+            PhysicsConstraintDrawer.Frames frames = constraint == null ? null
+                    : PhysicsConstraintDrawer.frames(constraint, this::boneWorld);
+            if (frames != null) {
+                Vector3f joint = frames.joint();
+                float reach = PhysicsConstraintDrawer.size(true) * 2;
+                min.min(new Vector3f(joint).sub(reach, reach, reach));
+                max.max(new Vector3f(joint).add(reach, reach, reach));
+                any = true;
+            }
+        }
         for (String bone : bones) {
             PhysicsBody body = state.asset().body(bone);
             Matrix4f world = boneWorld(bone);
@@ -372,8 +467,12 @@ public class PhysicsPreviewPanel extends UIElement {
 
     // ------------------------------------------------------------------ what is written over the viewport
 
-    /** The numbers a drag is changing: the size a handle pulls, and the body's mass. */
+    /** The numbers a drag is changing: the size a handle pulls and the body's mass, or the limit a joint's dot sets. */
     private List<String> readout() {
+        List<String> joint = jointReadout();
+        if (!joint.isEmpty()) {
+            return joint;
+        }
         SizeHandles.Handle dragging = sizeHandles.dragging();
         SceneEditor sceneEditor = sceneEditor();
         boolean scaling = sceneEditor != null && sceneEditor.getTransformGizmo().isDragging()
@@ -398,6 +497,38 @@ public class PhysicsPreviewPanel extends UIElement {
         }
         lines.add(Component.translatable("es.physics.readout.mass", PhysicsMasses.format(PhysicsMasses.of(body))).getString());
         return lines;
+    }
+
+    /**
+     * A joint's: the limit its dot is setting while one is dragged, and while the gizmo is on joints UE's hint of which frame
+     * a drag moves ({@code PhysicsAssetEditorEditMode.cpp:725-735}).
+     */
+    private List<String> jointReadout() {
+        LimitHandles.Handle dragging = limitHandles.dragging();
+        if (dragging != null) {
+            var constraint = state.asset().constraint(dragging.constraint());
+            if (constraint == null) {
+                return List.of();
+            }
+            var p = state.shownProfile(constraint);
+            return List.of(switch (dragging.kind()) {
+                case SWING1 -> Component.translatable("es.physics.readout.swing1", fmt(p.swing1Limit)).getString();
+                case SWING2 -> Component.translatable("es.physics.readout.swing2", fmt(p.swing2Limit)).getString();
+                case TWIST_LOWER, TWIST_UPPER -> Component.translatable("es.physics.readout.twist", fmt(p.lowerTwistLimit),
+                        fmt(p.upperTwistLimit)).getString();
+            });
+        }
+        SceneEditor sceneEditor = sceneEditor();
+        if (sceneEditor != null && sceneEditor.getTransformGizmo().getTargetTransform() == constraintHandle
+                && sceneEditor.getTransformGizmo().getMode() != TransformGizmo.Mode.NONE) {
+            return List.of(Component.translatable("es.physics.readout.joint_moves."
+                    + constraintHandle.moves().name().toLowerCase(Locale.ROOT)).getString());
+        }
+        return List.of();
+    }
+
+    private static String fmt(float degrees) {
+        return String.format(Locale.ROOT, "%.0f°", degrees);
     }
 
     /** UE's viewport counts: bodies, shapes by kind, joints, pairs that collide. */
@@ -443,28 +574,45 @@ public class PhysicsPreviewPanel extends UIElement {
         if (sizeHandles.isDragging() && !isMouseDown(0)) {
             sizeHandles.end();
         }
+        if (limitHandles.isDragging() && !isMouseDown(0)) {
+            limitHandles.end();
+        }
         // ⚠️ A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame before's,
         // so a drag driven by the events alone lags a frame, and one that stops moving never catches up
-        if (sizeHandles.isDragging()) {
+        if (sizeHandles.isDragging() || limitHandles.isDragging()) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
-            if (ray != null) {
+            if (ray != null && sizeHandles.isDragging()) {
                 sizeHandles.drag(ray.startPos(), direction(ray), UIElement.isAltDown());
                 resized = true;
+            } else if (ray != null) {
+                limitHandles.drag(ray.startPos(), direction(ray), UIElement.isAltDown());
+                limited = true;
             }
         }
         // what is under the cursor, worked out where the frame is drawn so it keeps up with the mouse
         PhysicsSelection.Shape hovered = null;
+        String hoveredJoint = null;
         hoveredHandle = null;
-        if (sceneEditor.scene.isHover() && !sceneEditor.getTransformGizmo().isDragging() && !sizeHandles.isDragging()) {
+        hoveredLimit = null;
+        if (sceneEditor.scene.isHover() && !sceneEditor.getTransformGizmo().isDragging() && !sizeHandles.isDragging()
+                && !limitHandles.isDragging()) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
             if (ray != null) {
                 hoveredHandle = sizeHandles.hit(ray.startPos(), direction(ray));
-                hovered = hoveredHandle != null ? null : drawer.pick(this::boneWorld, ray.startPos(), direction(ray), hidden);
+                hoveredLimit = hoveredHandle != null ? null : limitHandles.hit(ray.startPos(), direction(ray));
+                boolean onHandle = hoveredHandle != null || hoveredLimit != null;
+                hoveredJoint = onHandle ? null : constraintDrawer.pick(this::boneWorld, ray.startPos(), direction(ray),
+                        hidden, this::jointReach);
+                hovered = onHandle || hoveredJoint != null ? null
+                        : drawer.pick(this::boneWorld, ray.startPos(), direction(ray), hidden);
             }
         }
         state.setHovered(hovered);
+        state.setHoveredConstraint(hoveredJoint);
         drawer.draw(buffers, this::boneWorld, eye, hidden);
+        constraintDrawer.draw(buffers, this::boneWorld, hidden);
         drawHandles(buffers);
+        drawLimitHandles(buffers);
         if (PhysicsViewOptions.centerOfMass()) {
             drawCentersOfMass(buffers);
         }
@@ -488,6 +636,25 @@ public class PhysicsPreviewPanel extends UIElement {
             boolean hot = each.equals(hoveredHandle) || each.equals(sizeHandles.dragging());
             int color = hot ? 0xFFFFFFFF : 0xFF000000 | PhysicsBodyDrawer.SELECTION;
             diamond(lines, at, sizeHandles.size(at) * (hot ? 1.3f : 1f), color);
+        }
+    }
+
+    /** The joint's limit dots, in the colour of what each turns — swing or twist — bright when under the cursor or held. */
+    private void drawLimitHandles(MultiBufferSource buffers) {
+        List<LimitHandles.Handle> handles = limitHandles.handles();
+        if (handles.isEmpty()) {
+            return;
+        }
+        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.gizmoLines());
+        for (LimitHandles.Handle each : handles) {
+            Vector3f at = limitHandles.worldPoint(each);
+            if (at == null) {
+                continue;
+            }
+            boolean hot = each.equals(hoveredLimit) || each.equals(limitHandles.dragging());
+            int rgb = each.kind() == LimitHandles.Kind.SWING1 || each.kind() == LimitHandles.Kind.SWING2
+                    ? PhysicsConstraintDrawer.SWING : PhysicsConstraintDrawer.TWIST;
+            diamond(lines, at, limitHandles.size(at) * (hot ? 1.3f : 1f), 0xFF000000 | (hot ? 0xFFFFFF : rgb));
         }
     }
 
@@ -531,6 +698,21 @@ public class PhysicsPreviewPanel extends UIElement {
         return new Vector3f(ray.endPos()).sub(ray.startPos());
     }
 
+    /** How near a joint's marker a click counts, in blocks at the joint: a little more than a size handle on screen. */
+    private float jointReach(Vector3f at) {
+        return 1.4f * sizeHandles.size(at);
+    }
+
+    /** What a click at the ray would pick: a joint's marker first — it is drawn over the bodies — then the shape under it. */
+    @Nullable
+    private PhysicsSelection pickAt(Ray ray) {
+        String joint = constraintDrawer.pick(this::boneWorld, ray.startPos(), direction(ray), hidden, this::jointReach);
+        if (joint != null) {
+            return new PhysicsSelection.Constraint(joint);
+        }
+        return drawer.pick(this::boneWorld, ray.startPos(), direction(ray), hidden);
+    }
+
     private void addPicker() {
         SceneEditor sceneEditor = sceneEditor();
         if (sceneEditor != null) {
@@ -552,21 +734,18 @@ public class PhysicsPreviewPanel extends UIElement {
         @Override
         public boolean onMouseClick(Ray mouseRay) {
             pressedOnNothing = null;
-            SizeHandles.Handle grabbed = sizeHandles.hit(mouseRay.startPos(), direction(mouseRay));
-            if (grabbed != null) {
-                sizeHandles.begin(grabbed, mouseRay.startPos(), direction(mouseRay));
+            if (grabHandle(mouseRay)) {
                 return true;
             }
-            PhysicsSelection.Shape shape = drawer.pick(PhysicsPreviewPanel.this::boneWorld, mouseRay.startPos(),
-                    direction(mouseRay), hidden);
-            if (shape == null) {
+            PhysicsSelection picked = pickAt(mouseRay);
+            if (picked == null) {
                 pressedOnNothing = direction(mouseRay).normalize();
                 return false;
             }
             if (UIElement.isCtrlDown() || UIElement.isShiftDown()) {
-                state.toggle(shape);
+                state.toggle(picked);
             } else {
-                state.select(shape);
+                state.select(picked);
             }
             return true;
         }

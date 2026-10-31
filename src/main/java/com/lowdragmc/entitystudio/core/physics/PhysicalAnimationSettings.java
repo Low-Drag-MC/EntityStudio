@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
 import java.util.Objects;
 
 /**
@@ -9,13 +12,18 @@ import java.util.Objects;
 public final class PhysicalAnimationSettings {
 
     /** Pull the orientation only, relative to the parent body (UE's local simulation); otherwise also the position, in the world */
+    @Configurable(name = "es.physics.animation.local", tips = "es.physics.animation.local.tips")
     public boolean local = true;
     public final SpringSetting orientation = new SpringSetting();
     /** World mode only */
     public final SpringSetting position = new SpringSetting();
     /** N; 0 for no limit */
+    @Configurable(name = "es.physics.animation.max_linear_force", tips = "es.physics.animation.max_linear_force.tips")
+    @ConfigNumber(range = {0, 10000000}, wheel = 1)
     public float maxLinearForce;
     /** N·m; 0 for no limit */
+    @Configurable(name = "es.physics.animation.max_angular_force", tips = "es.physics.animation.max_angular_force.tips")
+    @ConfigNumber(range = {0, 10000000}, wheel = 1)
     public float maxAngularForce;
 
     public PhysicalAnimationSettings set(PhysicalAnimationSettings other) {

@@ -47,7 +47,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -89,6 +91,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
     private final List<PhysicsConstraint> jointSources = new ArrayList<>();
+    /**
+     * By joint, the settings it runs on now. ⚠️ Not {@code source.profile(profile)}: a joint the named profile does not have
+     * keeps what it had (UE's {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}), which may be another
+     * profile's, and a joint is looked up by its source here, not asked of the asset again.
+     */
+    private final Map<PhysicsConstraint, ConstraintProfile> applied = new IdentityHashMap<>();
     @Nullable
     private final BodyPairTable pairs;
     @Nullable
@@ -149,6 +157,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             toJoint(chosen, def.settings);
             this.joints.add(world.createJoint(def));
             jointSources.add(source);
+            applied.put(source, chosen);
         }
 
         pairs = bodies.isEmpty() ? null : new BodyPairTable(bodies.toArray(Body[]::new));
@@ -397,16 +406,30 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 p.angularBreakable ? p.angularBreakThreshold : Float.MAX_VALUE);
     }
 
-    /** Swaps every joint to a named profile (UE's {@code SetConstraintProfile}); a constraint in none keeps its own. */
+    /** {@link #setProfile(String, boolean)} as gameplay calls it: a joint the profile does not have keeps what it runs on now. */
     public void setProfile(@Nullable String name) {
+        setProfile(name, false);
+    }
+
+    /**
+     * Swaps every joint to a named profile, or to its default for null — UE's {@code SetConstraintProfileForAll}. A joint
+     * the profile does not have keeps what it runs on now, or with {@code defaultIfNotFound} goes back to its default (UE's
+     * editor preview passes true).
+     */
+    public void setProfile(@Nullable String name, boolean defaultIfNotFound) {
         profile = name;
         ConstraintJointSettings settings = new ConstraintJointSettings();
         for (int i = 0; i < joints.size(); i++) {
             ConstraintJoint joint = joints.get(i);
-            if (joint == null || !joint.isValid()) {
+            PhysicsConstraint source = jointSources.get(i);
+            ConstraintProfile chosen = name == null ? source.profile : source.profiles.get(name);
+            if (chosen == null && defaultIfNotFound) {
+                chosen = source.profile;
+            }
+            if (joint == null || !joint.isValid() || chosen == null) {
                 continue;
             }
-            ConstraintProfile chosen = jointSources.get(i).profile(name);
+            applied.put(source, chosen);
             toJoint(chosen, settings);
             joint.setSettings(settings);
             joint.setCollideConnected(!chosen.disableCollision);
@@ -423,7 +446,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         for (int i = 0; i < bodies.size(); i++) {
             for (int j = i + 1; j < bodies.size(); j++) {
-                pairs.setCollides(i, j, asset.collides(bodySources.get(i).bone, bodySources.get(j).bone, profile));
+                pairs.setCollides(i, j, asset.collidesUnder(bodySources.get(i).bone, bodySources.get(j).bone, this::appliedTo));
             }
         }
         pairs.apply();
@@ -475,7 +498,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             if (joint == null) {
                 continue;
             }
-            ConstraintProfile chosen = jointSources.get(i).profile(profile);
+            ConstraintProfile chosen = appliedTo(jointSources.get(i));
             // the anchors put together: right for a joint locked in place, which is what a ragdoll's are
             boolean locked = chosen.linearXMotion == JointMotion.LOCKED && chosen.linearYMotion == JointMotion.LOCKED
                     && chosen.linearZMotion == JointMotion.LOCKED;
@@ -535,6 +558,17 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     public PhysicsConstraint jointSource(int index) {
         return jointSources.get(index);
+    }
+
+    /** The settings a joint runs on now — its default, or the profile last applied that it has. */
+    public ConstraintProfile appliedProfile(int index) {
+        return appliedTo(jointSources.get(index));
+    }
+
+    /** A joint's settings as they run, for any constraint of the asset; one not built (a bone off the rig) as named. */
+    private ConstraintProfile appliedTo(PhysicsConstraint source) {
+        ConstraintProfile running = applied.get(source);
+        return running != null ? running : source.profile(profile);
     }
 
     /** The joints still whole, for reading them all at once (their angles, how far off). */

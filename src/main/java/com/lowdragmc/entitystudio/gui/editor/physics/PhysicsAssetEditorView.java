@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
@@ -46,8 +47,8 @@ import java.util.function.Predicate;
  * ┌────────────┬─────────────────────────┬────────────┐
  * │ Skeleton   │   viewport: the model   │  Details   │
  * │ bones,     │   and its bodies        ├────────────┤
- * │ bodies,    │                         │  Tools     │
- * │ shapes     │                         │            │
+ * │ bodies,    │                         │  Tools |   │
+ * │ shapes     │                         │  Profiles  │
  * └────────────┴─────────────────────────┴────────────┘
  * </pre>
  *
@@ -68,6 +69,7 @@ public class PhysicsAssetEditorView extends View {
     private final PhysicsTreePanel tree;
     private final PhysicsDetailsPanel details;
     private final PhysicsToolsPanel tools;
+    private final PhysicsProfilesPanel profiles;
     private final Button saveButton = new Button();
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -96,6 +98,7 @@ public class PhysicsAssetEditorView extends View {
         details = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
                 .setCommands(commands);
         tools = new PhysicsToolsPanel(state, preview).setEdits(this::edit);
+        profiles = new PhysicsProfilesPanel(state, commands);
 
         addChild(buildToolbar());
 
@@ -119,7 +122,13 @@ public class PhysicsAssetEditorView extends View {
         dock(treeWindow, pane("es.physics.pane.skeleton", Icons.MODEL, tree));
         dock(previewWindow, pane("es.physics.pane.preview", Icons.MESH, preview));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
-        dock(toolsWindow, pane("es.physics.pane.tools", Icons.WIDGET_SETTING, tools));
+        View toolsPane = pane("es.physics.pane.tools", Icons.WIDGET_SETTING, tools);
+        dock(toolsWindow, toolsPane);
+        // UE's: Profiles a tab beside Tools, Tools in front
+        dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
+        if (toolsWindow.getViewContainer() != null) {
+            toolsWindow.getViewContainer().selectView(toolsPane);
+        }
         addChild(rootWindow);
 
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
@@ -155,11 +164,18 @@ public class PhysicsAssetEditorView extends View {
         if (CommandEvents.COPY.equals(event.command) && state.selectedBodies().size() == 1) {
             return commands::copyProperties;
         }
+        if (CommandEvents.COPY.equals(event.command) && state.selectedBodies().isEmpty()
+                && state.selectedConstraints().size() == 1) {
+            return commands::copyConstraint;
+        }
         if (!state.writable) {
             return null;
         }
         if (CommandEvents.PASTE.equals(event.command) && !state.selectedBodies().isEmpty()) {
             return commands::pasteProperties;
+        }
+        if (CommandEvents.PASTE.equals(event.command) && !state.selectedConstraints().isEmpty()) {
+            return commands::pasteConstraint;
         }
         if (CommandEvents.DUPLICATE.equals(event.command) && !state.selectedShapes().isEmpty()) {
             return commands::duplicateSelectedShapes;
@@ -226,9 +242,12 @@ public class PhysicsAssetEditorView extends View {
 
     /**
      * UE's keys: Ctrl+S saves, F frames, Esc lets go; W / E / R move, turn, resize; Ctrl+1 / 2 / 3 add a sphere, capsule,
-     * box; Delete deletes; Ctrl+J / K select the simulated / kinematic bodies; H, Shift+H, Ctrl+H hide and show the
-     * selected; G isolates them, Shift+G shows all, Ctrl+G hides all. A text field being typed in gets its keys first, and
-     * the camera's W / E keep theirs while it flies.
+     * box; Delete deletes; Ctrl+J / K select the simulated / kinematic bodies, Ctrl+Shift+A every constraint, Ctrl+T turns a
+     * selection of constraints into their child bodies and back; Ctrl+Y joins the selected bodies to the last; on joints
+     * Ctrl+P snaps, Alt+P resets, Q turns the axes round, 1 / 2 / 3 lock or limit swing 1 / swing 2 / twist and 4 limits one
+     * at a time; [ / ] turn collision on / off between the selected bodies, with Ctrl between them and every body; H,
+     * Shift+H, Ctrl+H hide and show the selected; G isolates them, Shift+G shows all, Ctrl+G hides all. A text field being
+     * typed in gets its keys first, and the camera's W / E keep theirs while it flies.
      */
     private void onKeyDown(UIEvent event) {
         boolean ctrl = event.isCtrlDown(), shift = event.isShiftDown();
@@ -252,6 +271,30 @@ public class PhysicsAssetEditorView extends View {
             commands.selectBodiesOfType(PhysicsType.SIMULATED);
         } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_K) {
             commands.selectBodiesOfType(PhysicsType.KINEMATIC);
+        } else if (ctrl && shift && event.keyCode == GLFW.GLFW_KEY_A) {
+            // plain Ctrl+A arrives as the editor's Select All command
+            commands.selectAllConstraints();
+        } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_T) {
+            commands.toggleSelectionType();
+        } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_Y && state.writable && state.selectedBodies().size() >= 2) {
+            // UE's CanExecute: with fewer bodies the chord stays Redo
+            commands.makeConstraints();
+        } else if (event.keyCode == GLFW.GLFW_KEY_P && (ctrl || event.isAltDown()) && state.writable) {
+            if (ctrl) {
+                commands.snap(ConstraintEdits.SNAP_ALL);
+            } else {
+                commands.reset();
+            }
+        } else if (!ctrl && !shift && event.keyCode == GLFW.GLFW_KEY_Q && !state.selectedConstraints().isEmpty()) {
+            commands.cycleOrientation();
+        } else if (!ctrl && !shift && event.keyCode >= GLFW.GLFW_KEY_1 && event.keyCode <= GLFW.GLFW_KEY_3
+                && !state.selectedConstraints().isEmpty()) {
+            commands.toggleLock(ConstraintEdits.Angle.values()[event.keyCode - GLFW.GLFW_KEY_1]);
+        } else if (!ctrl && !shift && event.keyCode == GLFW.GLFW_KEY_4 && !state.selectedConstraints().isEmpty()) {
+            commands.cycleActive();
+        } else if ((event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET || event.keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET)
+                && !state.selectedBodies().isEmpty() && state.writable) {
+            commands.setCollision(event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET, ctrl);
         } else if (event.keyCode == GLFW.GLFW_KEY_H) {
             if (ctrl) {
                 commands.hideSelected();
@@ -305,6 +348,10 @@ public class PhysicsAssetEditorView extends View {
 
     public PhysicsToolsPanel tools() {
         return tools;
+    }
+
+    public PhysicsProfilesPanel profiles() {
+        return profiles;
     }
 
     /** Unsaved when it differs from what was saved — an edit undone back to it is not one. */

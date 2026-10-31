@@ -17,4 +17,8 @@ public sealed interface PhysicsSelection {
     /** One shape of the body on a bone, by its place in the body's list */
     record Shape(String bone, int index) implements PhysicsSelection {
     }
+
+    /** A constraint, by its joint name (UE's {@code JointName}: the child bone's, or {@code UserConstraint_N}) */
+    record Constraint(String name) implements PhysicsSelection {
+    }
 }

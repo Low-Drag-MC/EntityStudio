@@ -256,4 +256,21 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType physicsFill(boolean inFront) {
         return inFront ? PHYSICS_FILL : PHYSICS_FILL_BEHIND;
     }
+
+    /**
+     * See-through coloured triangles over everything, both faces — a joint's limit cone and twist fan, which sit at the joint
+     * inside the mesh and are flat or open, so neither the depth test nor culling may take them.
+     */
+    private static final RenderType OVERLAY_FILL = create("es_overlay_fill", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.TRIANGLES, 1 << 16, false, false, RenderType.CompositeState.builder()
+                    .setShaderState(POSITION_COLOR_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(NO_DEPTH_TEST)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
+    public static RenderType overlayFill() {
+        return OVERLAY_FILL;
+    }
 }

@@ -224,6 +224,92 @@ public final class PhysicsAssetEdits {
         return out;
     }
 
+    // ---- collision ---------------------------------------------------------------------------------------------------
+
+    /**
+     * UE's Enable / Disable Collision ({@code [} / {@code ]}, {@code SetCollisionBetween}): the selected bodies pair by
+     * pair, or with {@code withAll} each of them with every other body of the asset — a pair rule each, which says it
+     * outright over their groups.
+     */
+    public static void setCollision(PhysicsAsset asset, Collection<String> bones, boolean collide, boolean withAll) {
+        List<String> picked = new ArrayList<>(bones);
+        for (int i = 0; i < picked.size(); i++) {
+            if (withAll) {
+                for (PhysicsBody other : asset.bodies) {
+                    if (!other.bone.equals(picked.get(i))) {
+                        asset.setPairRule(picked.get(i), other.bone, collide);
+                    }
+                }
+            } else {
+                for (int j = i + 1; j < picked.size(); j++) {
+                    asset.setPairRule(picked.get(i), picked.get(j), collide);
+                }
+            }
+        }
+    }
+
+    /** Colours a new group takes in turn, far enough apart to tell groups apart at a glance */
+    private static final int[] GROUP_COLORS = {0x5B8DEF, 0xEF5B8D, 0x5BCF7A, 0xEFC75B, 0xA36BEF, 0x4FD0E8, 0xEF8D5B};
+
+    /**
+     * A new collision group of these bodies (doc 56 §17.2, beyond UE): taken out of the group each was in — a body is in
+     * one at most — the group's members not colliding with each other, as a group starts.
+     */
+    public static CollisionGroup newGroup(PhysicsAsset asset, Collection<String> bones) {
+        List<String> taken = new ArrayList<>();
+        asset.collisionGroups.forEach(group -> taken.add(group.name));
+        CollisionGroup group = new CollisionGroup();
+        group.name = ProfileEdits.unique(taken, "Group");
+        group.color = GROUP_COLORS[asset.collisionGroups.size() % GROUP_COLORS.length];
+        asset.collisionGroups.add(group);
+        moveToGroup(asset, bones, group.name);
+        return group;
+    }
+
+    /** These bodies into the named group, out of any other; null takes them out of every group. */
+    public static void moveToGroup(PhysicsAsset asset, Collection<String> bones, @Nullable String name) {
+        for (CollisionGroup group : asset.collisionGroups) {
+            group.bones.removeAll(bones);
+        }
+        CollisionGroup into = group(asset, name);
+        if (into != null) {
+            for (String bone : bones) {
+                if (asset.body(bone) != null && !into.bones.contains(bone)) {
+                    into.bones.add(bone);
+                }
+            }
+        }
+    }
+
+    /** The group goes; its bodies are in none after. */
+    public static void deleteGroup(PhysicsAsset asset, String name) {
+        asset.collisionGroups.removeIf(group -> group.name.equals(name));
+    }
+
+    /** Every body of {@code from} into {@code into}, and {@code from} gone. */
+    public static void mergeGroup(PhysicsAsset asset, String from, String into) {
+        CollisionGroup source = group(asset, from), target = group(asset, into);
+        if (source == null || target == null || source == target) {
+            return;
+        }
+        for (String bone : source.bones) {
+            if (!target.bones.contains(bone)) {
+                target.bones.add(bone);
+            }
+        }
+        asset.collisionGroups.remove(source);
+    }
+
+    @Nullable
+    public static CollisionGroup group(PhysicsAsset asset, @Nullable String name) {
+        for (CollisionGroup group : asset.collisionGroups) {
+            if (group.name.equals(name)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
     /** A body's shapes were edited by hand: generating again leaves them as they are now (doc 56 §17.2). */
     public static void shapesEdited(PhysicsBody body) {
         if (body.provenance.isGenerated()) {

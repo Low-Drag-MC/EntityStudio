@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -29,7 +32,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * <b>The skeleton tree</b> of the physics asset editor — UE's: bones, the body on a bone, its shapes. Every bone shows (a
+ * <b>The skeleton tree</b> of the physics asset editor — UE's: bones, the body on a bone, its shapes and the joint it hangs
+ * by (UE hides joints until its filter shows them; here they show — a Minecraft rig has few). Every bone shows (a
  * Minecraft rig has few, and a bone without a body is where one is added), dimmed when it has none; a filter leaves only the
  * bones with bodies. Selecting here selects in the viewport and the Details pane, and the other way round.
  */
@@ -248,6 +252,8 @@ public class PhysicsTreePanel extends UIElement {
             case PhysicsSelection.Bone bone -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.BONE, bone.bone(), 0);
             case PhysicsSelection.Body body -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.BODY, body.bone(), 0);
             case PhysicsSelection.Shape shape -> new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.SHAPE, shape.bone(), shape.index());
+            case PhysicsSelection.Constraint constraint ->
+                    new PhysicsTreeNode.Key(PhysicsTreeNode.Kind.CONSTRAINT, constraint.name(), 0);
         };
     }
 
@@ -273,6 +279,7 @@ public class PhysicsTreePanel extends UIElement {
             case BONE -> new PhysicsSelection.Bone(node.bone());
             case BODY -> new PhysicsSelection.Body(node.bone());
             case SHAPE -> new PhysicsSelection.Shape(node.bone(), node.getKey().index());
+            case CONSTRAINT -> new PhysicsSelection.Constraint(node.bone());
             default -> null;
         };
     }
@@ -301,7 +308,8 @@ public class PhysicsTreePanel extends UIElement {
             }
             case BODY -> {
                 row.addChild(swatch(key.bone()));
-                row.addChild(label(Component.literal(key.bone()), () -> TEXT));
+                // UE dims a body the physical animation profile being edited does not have
+                row.addChild(label(Component.literal(key.bone()), () -> inAnimationProfile(key.bone()) ? TEXT : TEXT_DIM));
                 row.addChild(boundLabel(() -> bodySummary(key.bone()), TEXT_DIM));
                 row.setId("es_physics_body_" + key.bone());
             }
@@ -309,6 +317,18 @@ public class PhysicsTreePanel extends UIElement {
                 row.addChild(boundLabel(() -> shapeName(key.bone(), key.index()), TEXT).layout(l -> l.flexShrink(0)));
                 row.addChild(boundLabel(() -> shapeSize(key.bone(), key.index()), TEXT_DIM));
                 row.setId("es_physics_shape_" + key.bone() + "_" + key.index());
+            }
+            case CONSTRAINT -> {
+                // UE's row: "[ parent -> child ] Constraint" — which way the joint hangs, not its name
+                row.addChild(dot(0xFF000000 | PhysicsConstraintDrawer.SWING));
+                // and a joint the constraint profile being edited does not have
+                Label name = boundLabel(() -> constraintName(key.bone()), TEXT);
+                name.layout(l -> l.flexShrink(0));
+                followColor(name, () -> inConstraintProfile(key.bone()) ? TEXT : TEXT_DIM);
+                row.addChild(name);
+                row.addChild(boundLabel(() -> constraintSummary(key.bone()), TEXT_DIM));
+                row.style(style -> style.tooltips(Component.translatable("es.physics.tree.constraint.tips", key.bone())));
+                row.setId("es_physics_constraint_" + key.bone());
             }
             case MISSING -> {
                 row.addChild(label(Component.translatable("es.physics.tree.missing", node.missing().size()), () -> WARNING));
@@ -320,18 +340,64 @@ public class PhysicsTreePanel extends UIElement {
         return row;
     }
 
+    private Component constraintName(String name) {
+        PhysicsConstraint constraint = state.asset().constraint(name);
+        return constraint == null ? Component.empty()
+                : Component.translatable("es.physics.tree.constraint", constraint.parentBone, constraint.childBone);
+    }
+
+    /** How far it turns: the two swings and the twist, as the cone and the fan in the viewport show them. */
+    private Component constraintSummary(String name) {
+        PhysicsConstraint constraint = state.asset().constraint(name);
+        if (constraint == null) {
+            return Component.empty();
+        }
+        ConstraintProfile p = state.shownProfile(constraint);
+        Component swing1 = angle(p.swing1Motion, p.swing1Limit), swing2 = angle(p.swing2Motion, p.swing2Limit);
+        Component swing = p.swing1Motion == p.swing2Motion && (p.swing1Motion != JointMotion.LIMITED
+                || p.swing1Limit == p.swing2Limit) ? swing1
+                : Component.translatable("es.physics.tree.constraint.two", swing1, swing2);
+        Component twist = switch (p.twistMotion) {
+            case LIMITED -> Component.literal(String.format(Locale.ROOT, "%.0f°…%.0f°", p.lowerTwistLimit, p.upperTwistLimit));
+            default -> angle(p.twistMotion, 0);
+        };
+        return Component.translatable("es.physics.tree.constraint.summary", swing, twist);
+    }
+
+    private static Component angle(JointMotion motion, float degrees) {
+        return switch (motion) {
+            case FREE -> Component.translatable("es.physics.constraint.free");
+            case LOCKED -> Component.translatable("es.physics.constraint.locked");
+            case LIMITED -> Component.literal(String.format(Locale.ROOT, "%.0f°", degrees));
+        };
+    }
+
+    private static UIElement dot(int argb) {
+        UIElement dot = new UIElement();
+        dot.layout(l -> l.width(5).height(5).flexShrink(0));
+        dot.style(style -> style.backgroundTexture(new ColorRectTexture(argb)));
+        return dot;
+    }
+
     private static String boneTips(boolean hasBody) {
         return hasBody ? "es.physics.tree.bone.tips" : "es.physics.tree.bone.empty.tips";
     }
 
-    /** A row's text in a colour that follows the asset — a bone brightens when a body is put on it; set only on a change. */
+    /** A row's text in a colour that follows the asset — a bone brightens when a body is put on it. */
     private static Label label(Component text, Supplier<Integer> color) {
         Label label = new Label();
         label.setValue(text);
-        int[] shown = {color.get()};
         // as wide as its text, so what follows it on the row starts after it
-        label.textStyle(style -> style.textColor(shown[0]).adaptiveWidth(true));
+        label.textStyle(style -> style.adaptiveWidth(true));
         label.layout(l -> l.flexShrink(0));
+        followColor(label, color);
+        return label;
+    }
+
+    /** The label's colour kept to {@code color}, set only on a change. */
+    private static void followColor(Label label, Supplier<Integer> color) {
+        int[] shown = {color.get()};
+        label.textStyle(style -> style.textColor(shown[0]));
         label.addEventListener(UIEvents.TICK, e -> {
             int now = color.get();
             if (now != shown[0]) {
@@ -339,7 +405,18 @@ public class PhysicsTreePanel extends UIElement {
                 label.textStyle(style -> style.textColor(now));
             }
         });
-        return label;
+    }
+
+    private boolean inAnimationProfile(String bone) {
+        String current = state.animationProfile();
+        PhysicsBody body = state.asset().body(bone);
+        return current == null || body == null || body.physicalAnimation.containsKey(current);
+    }
+
+    private boolean inConstraintProfile(String name) {
+        String current = state.constraintProfile();
+        PhysicsConstraint constraint = state.asset().constraint(name);
+        return current == null || constraint == null || constraint.profiles.containsKey(current);
     }
 
     /** Text that follows the asset, after the row's name: the rest of the row, cut off rather than spilling past it. */

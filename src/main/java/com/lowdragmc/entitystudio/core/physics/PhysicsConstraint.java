@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -22,8 +24,12 @@ public final class PhysicsConstraint {
     public String name = "";
     public String childBone = "";
     public String parentBone = "";
+    @Configurable(name = "es.physics.constraint.child_position", tips = "es.physics.constraint.child_position.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f childPosition = new Vector3f();
     public final Quaternionf childRotation = new Quaternionf();
+    @Configurable(name = "es.physics.constraint.parent_position", tips = "es.physics.constraint.parent_position.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f parentPosition = new Vector3f();
     public final Quaternionf parentRotation = new Quaternionf();
     /** What it does when no named profile is applied */

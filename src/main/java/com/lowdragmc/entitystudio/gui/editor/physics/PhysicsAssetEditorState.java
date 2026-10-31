@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.ProfileEdits;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -28,6 +31,13 @@ public final class PhysicsAssetEditorState {
     private int selectionVersion;
     @Nullable
     private PhysicsSelection.Shape hovered;
+    @Nullable
+    private String hoveredConstraint;
+    /** The profiles being edited — UE's {@code CurrentConstraintProfileName} and its physical animation one; null for none */
+    @Nullable
+    private String constraintProfile;
+    @Nullable
+    private String animationProfile;
 
     private final List<Runnable> listeners = new ArrayList<>();
     private final List<Runnable> reloadListeners = new ArrayList<>();
@@ -140,6 +150,17 @@ public final class PhysicsAssetEditorState {
         return shapes;
     }
 
+    /** The selected constraints' names, in selection order. */
+    public List<String> selectedConstraints() {
+        List<String> names = new ArrayList<>();
+        for (PhysicsSelection item : selection) {
+            if (item instanceof PhysicsSelection.Constraint constraint) {
+                names.add(constraint.name());
+            }
+        }
+        return names;
+    }
+
     /** Selected bones that have no body yet — what Add Bodies works on. */
     public List<String> selectedBonesWithoutBody() {
         List<String> bones = new ArrayList<>();
@@ -161,9 +182,21 @@ public final class PhysicsAssetEditorState {
                 PhysicsBody body = asset.body(shape.bone());
                 yield body == null || shape.index() >= body.shapes.size();
             }
+            case PhysicsSelection.Constraint constraint -> asset.constraint(constraint.name()) == null;
         });
         if (hovered != null && !hovered.equals(validShape(hovered))) {
             hovered = null;
+        }
+        if (hoveredConstraint != null && asset.constraint(hoveredConstraint) == null) {
+            hoveredConstraint = null;
+        }
+        if (constraintProfile != null && !asset.constraintProfiles.contains(constraintProfile)) {
+            constraintProfile = null;
+            removed = true;
+        }
+        if (animationProfile != null && !asset.physicalAnimationProfiles.contains(animationProfile)) {
+            animationProfile = null;
+            removed = true;
         }
         if (removed) {
             selectionVersion++;
@@ -187,5 +220,53 @@ public final class PhysicsAssetEditorState {
         if (!Objects.equals(shape, hovered)) {
             hovered = shape;
         }
+    }
+
+    // ------------------------------------------------------------------ profiles
+
+    @Nullable
+    public String constraintProfile() {
+        return constraintProfile;
+    }
+
+    /** The constraint profile edited from now on; the panes follow, as the selection's version moves. */
+    public void setConstraintProfile(@Nullable String name) {
+        if (!Objects.equals(name, constraintProfile)) {
+            constraintProfile = name;
+            selectionChanged();
+        }
+    }
+
+    @Nullable
+    public String animationProfile() {
+        return animationProfile;
+    }
+
+    public void setAnimationProfile(@Nullable String name) {
+        if (!Objects.equals(name, animationProfile)) {
+            animationProfile = name;
+            selectionChanged();
+        }
+    }
+
+    /** A joint's settings as the editor shows them now: the current profile's, else its default (UE). */
+    public ConstraintProfile shownProfile(PhysicsConstraint constraint) {
+        return ProfileEdits.shown(constraint, constraintProfile);
+    }
+
+    /** A joint's settings the editor may change now; null while a profile it is not in is being edited (UE greys them). */
+    @Nullable
+    public ConstraintProfile editableProfile(PhysicsConstraint constraint) {
+        return ProfileEdits.editable(constraint, constraintProfile);
+    }
+
+    /** The constraint whose joint the cursor is on, by name, or null */
+    @Nullable
+    public String hoveredConstraint() {
+        return hoveredConstraint;
+    }
+
+    public void setHoveredConstraint(@Nullable String name) {
+        hoveredConstraint = name;
     }
 }

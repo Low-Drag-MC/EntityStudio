@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
+import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Overlaps;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
@@ -32,6 +34,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+
+import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
@@ -214,7 +218,90 @@ public final class PhysicsAssetGameTest {
         });
     }
 
+    /**
+     * <b>Profiles swapped on a running braid</b> (doc 56 §17.12, 2c-3; the 2a low fixed): a joint the named profile does not
+     * have keeps what it runs on — another profile's — and a pair a running joint keeps apart stays apart: UE's
+     * {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}; with true, it goes back to its default. Read off
+     * the joints MineBox3D runs (their limits and whether their two bodies collide); the instance's pair table has no reader,
+     * so what it was handed is checked on the rules it is made from, not read back.
+     */
+    @GameTest(template = "empty", batch = "es_braid_profiles")
+    @PrefixGameTestTemplate(false)
+    public static void aJointNotInTheProfileSwappedToKeepsWhatItRunsOn(GameTestHelper helper) {
+        LevelPhysics physics = physics(helper);
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.05f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        asset.constraintProfiles.addAll(List.of("Stiff", "Loose"));
+        for (PhysicsConstraint constraint : asset.constraints) {
+            ConstraintProfile stiff = constraint.profile.copy();
+            stiff.swing1Limit = 5;
+            // unlike the generated default, which keeps each pair apart: which of the two a joint runs on shows
+            stiff.disableCollision = false;
+            constraint.profiles.put("Stiff", stiff);
+        }
+        PhysicsConstraint first = asset.constraint("braid_1");
+        assertTrue(helper, "the braid's first link has a joint", first != null);
+        ConstraintProfile loose = first.profile.copy();
+        loose.swing1Limit = 80;
+        // the loose link no longer keeps itself off the head: what the profile runs, the pair table follows
+        loose.disableCollision = false;
+        first.profiles.put("Loose", loose);
+        asset.setPairRule("braid_1", "head", true);
+
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
+                new Matrix4d().translation(at.x, at.y, at.z), new PhysicsAssetInstance.Settings());
+        try {
+            int firstJoint = -1;
+            for (int i = 0; i < braid.jointCount(); i++) {
+                if (braid.jointSource(i) == first) {
+                    firstJoint = i;
+                }
+            }
+            assertTrue(helper, "braid_1's joint is built", firstJoint >= 0);
+            assertTrue(helper, "a generated joint keeps its pair apart", first.profile.disableCollision);
+            braid.setProfile("Stiff");
+            for (int i = 0; i < braid.jointCount(); i++) {
+                assertRuns(helper, braid, i, 5, true);
+            }
+            braid.setProfile("Loose");
+            for (int i = 0; i < braid.jointCount(); i++) {
+                assertRuns(helper, braid, i, i == firstJoint ? 80 : 5, true);
+            }
+            int last = firstJoint;
+            assertTrue(helper, "the loose link's joint lets it touch the head",
+                    asset.collidesUnder("braid_1", "head", c -> braid.appliedProfile(last)));
+            // UE's editor preview asks for the default where the profile has none
+            braid.setProfile("Loose", true);
+            for (int i = 0; i < braid.jointCount(); i++) {
+                PhysicsConstraint source = braid.jointSource(i);
+                assertRuns(helper, braid, i, i == firstJoint ? 80 : source.profile.swing1Limit, i == firstJoint);
+            }
+            braid.setProfile(null);
+            for (int i = 0; i < braid.jointCount(); i++) {
+                assertRuns(helper, braid, i, braid.jointSource(i).profile.swing1Limit, false);
+            }
+        } finally {
+            braid.close();
+            physics.close();
+        }
+        helper.succeed();
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------------------
+
+    /** What MineBox3D's joint {@code index} runs on: its swing 1 limit, and whether its two bodies collide. */
+    private static void assertRuns(GameTestHelper helper, PhysicsAssetInstance braid, int index, float swing1Degrees,
+                                   boolean collides) {
+        ConstraintJoint joint = braid.joint(index);
+        float limit = joint.settings(new ConstraintJointSettings()).swing1Limit;
+        String name = braid.jointSource(index).name;
+        assertTrue(helper, name + " runs swing 1 at " + Math.toDegrees(limit) + "°, not " + swing1Degrees,
+                Math.abs(limit - Math.toRadians(swing1Degrees)) < 1e-4);
+        assertTrue(helper, name + "'s bodies collide: " + joint.collideConnected(), joint.collideConnected() == collides);
+    }
 
     private static ModelPose bindPose(PhysicsTestModels.Model model) {
         LocalPose local = new LocalPose(model.skeleton().jointCount());

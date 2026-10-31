@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
 import java.util.Objects;
 
 /**
@@ -14,14 +17,23 @@ public final class SpringSetting {
         PHYSICAL
     }
 
+    @Configurable(name = "es.physics.spring.mode", tips = "es.physics.spring.mode.tips")
     public Mode mode = Mode.FREQUENCY;
     /** Hz */
+    @Configurable(name = "es.physics.spring.frequency", tips = "es.physics.spring.frequency.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.1)
     public float frequency;
     /** 1 stops without swinging past; less swings, more is sluggish */
+    @Configurable(name = "es.physics.spring.damping_ratio", tips = "es.physics.spring.damping_ratio.tips")
+    @ConfigNumber(range = {0, 10}, wheel = 0.05)
     public float dampingRatio = 1;
     /** N/m, or N·m/rad for an angle */
+    @Configurable(name = "es.physics.spring.stiffness", tips = "es.physics.spring.stiffness.tips")
+    @ConfigNumber(range = {0, 10000000}, wheel = 1)
     public float stiffness;
     /** N·s/m, or N·m·s/rad */
+    @Configurable(name = "es.physics.spring.damping", tips = "es.physics.spring.damping.tips")
+    @ConfigNumber(range = {0, 1000000}, wheel = 0.1)
     public float damping;
 
     public SpringSetting() {

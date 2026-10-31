@@ -196,6 +196,79 @@ class PhysicsAssetEditsTest {
         assertEquals("braid_2", PhysicsAssetEdits.bodyAbove(asset, model.skeleton(), "braid_3"));
     }
 
+    @Test
+    void addBodiesHangsABodysOwnJointFromTheNewBodyAndLeavesAJointMadeByHand() {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        Skeleton skeleton = model.skeleton();
+        PhysicsAsset asset = braidAsset(model);
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "braid_3");
+        assertEquals("braid_2", asset.constraint("braid_4").parentBone, "mended past the gap");
+        PhysicsConstraint byHand = ConstraintEdits.make(asset, skeleton, "braid_5", "braid_2");
+        assertNotNull(byHand);
+
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.01f;
+        PhysicsAsset added = PhysicsAssetGenerator.generateBones(asset, skeleton, model.meshes(), settings, List.of("braid_3"));
+        assertEquals("braid_3", added.constraint("braid_4").parentBone, "UE's MakeNewBody: the body's own joint ends on it");
+        assertEquals("braid_2", added.constraint(byHand.name).parentBone, "the hand-made joint as it was made");
+        assertNull(added.constraint(byHand.name).provenance.source);
+    }
+
+    @Test
+    void collisionTurnedOnOrOffSaysItPairByPairOverGroupsButNotOverAJoint() {
+        PhysicsAsset asset = braidAsset(PhysicsTestModels.braid());
+        assertFalse(asset.collides("braid_1", "braid_3", null), "generated bodies start apart: one group, no self collision");
+
+        PhysicsAssetEdits.setCollision(asset, List.of("braid_1", "braid_3", "head"), true, false);
+        assertTrue(asset.collides("braid_1", "braid_3", null), "[ : the pair collides over its group");
+        assertTrue(asset.collides("braid_3", "head", null));
+        assertFalse(asset.collides("braid_1", "head", null), "a joint keeps its two apart whatever the pair says (UE)");
+        assertFalse(asset.collides("braid_1", "braid_4", null), "a pair not both selected is as it was");
+
+        PhysicsAssetEdits.setCollision(asset, List.of("braid_3"), true, true);
+        for (PhysicsBody body : asset.bodies) {
+            boolean joined = asset.constraintBetween("braid_3", body.bone) != null;
+            assertEquals(!body.bone.equals("braid_3") && !joined, asset.collides("braid_3", body.bone, null),
+                    "Ctrl+[ : braid_3 with " + body.bone);
+        }
+        PhysicsAssetEdits.setCollision(asset, List.of("braid_3", "head"), false, false);
+        assertFalse(asset.collides("braid_3", "head", null), "] : the pair apart again");
+        assertEquals(1, asset.pairRules.stream().filter(rule -> rule.is("braid_3", "head")).count(),
+                "one rule a pair, the last said");
+    }
+
+    @Test
+    void aBodyIsInOneCollisionGroupAtMostAndGroupsMergeAndGo() {
+        PhysicsAsset asset = new PhysicsAsset();
+        for (String bone : List.of("a", "b", "c", "d")) {
+            PhysicsAssetEdits.addShape(asset, bone, PhysicsShape.Kind.SPHERE, false);
+        }
+        CollisionGroup skirt = PhysicsAssetEdits.newGroup(asset, List.of("a", "b"));
+        CollisionGroup legs = PhysicsAssetEdits.newGroup(asset, List.of("b", "c", "nobody"));
+        assertEquals("Group", skirt.name);
+        assertEquals("Group_1", legs.name);
+        assertNotEquals(skirt.color, legs.color, "colours taken in turn");
+        assertEquals(List.of("a"), skirt.bones, "b moved out: one group at most");
+        assertEquals(List.of("b", "c"), legs.bones, "a bone with no body is not taken in");
+        assertFalse(asset.collides("b", "c", null), "a new group's members miss each other");
+        assertTrue(asset.collides("a", "b", null), "bodies of different groups collide");
+        assertTrue(asset.collides("c", "d", null), "and a body in none");
+
+        legs.selfCollide = true;
+        assertTrue(asset.collides("b", "c", null));
+        PhysicsAssetEdits.moveToGroup(asset, List.of("c"), null);
+        assertNull(asset.groupOf("c"), "none takes it out");
+        PhysicsAssetEdits.moveToGroup(asset, List.of("d"), skirt.name);
+        assertEquals(List.of("a", "d"), skirt.bones);
+
+        PhysicsAssetEdits.mergeGroup(asset, skirt.name, legs.name);
+        assertEquals(List.of("b", "a", "d"), legs.bones);
+        assertNull(PhysicsAssetEdits.group(asset, "Group"), "the merged group is gone");
+        PhysicsAssetEdits.deleteGroup(asset, legs.name);
+        assertTrue(asset.collisionGroups.isEmpty());
+        assertNull(asset.groupOf("a"), "its bodies in none after");
+    }
+
     private static Vector3f jointOnChild(Skeleton skeleton, PhysicsConstraint constraint) {
         Matrix4f bind = skeleton.bindComponentTransform(skeleton.indexOf(constraint.childBone), new Matrix4f(), new Matrix4f());
         return bind.transformPosition(new Vector3f(constraint.childPosition));

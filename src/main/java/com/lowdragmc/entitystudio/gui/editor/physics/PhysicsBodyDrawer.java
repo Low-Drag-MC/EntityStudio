@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -15,6 +16,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,12 @@ final class PhysicsBodyDrawer {
     /** UE's selection orange, a little warmer */
     static final int SELECTION = 0xFFB040;
     private static final int HOVER_EDGE = 0xFFFFFF;
+    /** A selected constraint's two bodies, UE's: the child orange, the parent teal */
+    static final int CONSTRAINT_CHILD = 0xFFA600;
+    static final int CONSTRAINT_PARENT = 0x009696;
+    /** With a body selected, every other body: UE's colliding-with-selected orange, or its no-collision grey */
+    static final int COLLIDES = 0xFF8C00;
+    static final int NO_COLLISION = 0x808080;
 
     private static final float FILL_ALPHA = 0.36f;
     private static final float HOVER_ALPHA = 0.48f;
@@ -76,8 +84,10 @@ final class PhysicsBodyDrawer {
         this.state = state;
     }
 
+    /** @param role a selected constraint's end this body is — its colour — or -1 */
     private record Piece(PhysicsBody body, int index, ShapeTessellation mesh, Matrix4f world, Matrix3f normals,
-                         float distance, int rgb, float alpha, boolean selected, boolean bodySelected, boolean hovered) {
+                         float distance, int rgb, float alpha, boolean selected, boolean bodySelected, boolean hovered,
+                         int role) {
     }
 
     /**
@@ -108,6 +118,8 @@ final class PhysicsBodyDrawer {
             }
             if (piece.hovered) {
                 edges(lines, piece, HOVER_EDGE, 0.9f);
+            } else if (piece.role >= 0) {
+                edges(lines, piece, piece.role, 0.9f);
             } else if (piece.bodySelected) {
                 edges(lines, piece, SELECTION, 0.7f);
             } else {
@@ -133,6 +145,15 @@ final class PhysicsBodyDrawer {
         PhysicsSelection.Shape hovered = state.hovered();
         PhysicsViewOptions.ColorBy colorBy = PhysicsViewOptions.colorBy();
         float heaviest = colorBy == PhysicsViewOptions.ColorBy.MASS ? heaviest(asset) : 0;
+        Map<String, Integer> roles = new HashMap<>();
+        for (String name : state.selectedConstraints()) {
+            PhysicsConstraint constraint = asset.constraint(name);
+            if (constraint != null) {
+                roles.put(constraint.parentBone, CONSTRAINT_PARENT);
+                roles.put(constraint.childBone, CONSTRAINT_CHILD);
+            }
+        }
+        PhysicsBody against = primaryBody(asset);
         List<Piece> pieces = new ArrayList<>();
         Vector3f center = new Vector3f();
         for (PhysicsBody body : asset.bodies) {
@@ -144,24 +165,44 @@ final class PhysicsBodyDrawer {
                 continue;
             }
             Matrix3f normals = world.normal(new Matrix3f());
-            int rgb = color(asset, body, colorBy, heaviest);
             boolean bodySelected = selectedBodies.contains(body.bone);
+            int role = roles.getOrDefault(body.bone, -1);
+            int rgb = color(asset, body, colorBy, heaviest);
+            if (against != null && !bodySelected && role < 0) {
+                rgb = mix(rgb, collides(asset, against, body) ? COLLIDES : NO_COLLISION, 0.7f);
+            }
             for (int i = 0; i < body.shapes.size(); i++) {
                 PhysicsShape shape = body.shapes.get(i);
                 ShapeTessellation mesh = mesh(shape);
                 PhysicsSelection.Shape key = new PhysicsSelection.Shape(body.bone, i);
                 boolean selected = state.isSelected(key);
                 boolean isHovered = key.equals(hovered);
-                float alpha = selected ? SHAPE_SELECTED_ALPHA : bodySelected ? BODY_SELECTED_ALPHA
+                float alpha = selected ? SHAPE_SELECTED_ALPHA : bodySelected || role >= 0 ? BODY_SELECTED_ALPHA
                         : isHovered ? HOVER_ALPHA : FILL_ALPHA;
-                int tint = selected ? mix(rgb, SELECTION, 0.55f) : bodySelected ? mix(rgb, SELECTION, 0.25f) : rgb;
+                int tint = selected ? mix(rgb, SELECTION, 0.55f) : bodySelected ? mix(rgb, SELECTION, 0.25f)
+                        : role >= 0 ? mix(rgb, role, 0.6f) : rgb;
                 world.transformPosition(shape.center, center);
                 pieces.add(new Piece(body, i, mesh, world, normals, center.distanceSquared(eye), tint, alpha, selected,
-                        bodySelected, isHovered));
+                        bodySelected, isHovered, role));
             }
         }
         pieces.sort(Comparator.comparingDouble(Piece::distance).reversed());
         return pieces;
+    }
+
+    /** The body the others are coloured against: the last selected, itself or through a shape (UE's selected body) */
+    @Nullable
+    private PhysicsBody primaryBody(PhysicsAsset asset) {
+        return switch (state.primary()) {
+            case PhysicsSelection.Body body -> asset.body(body.bone());
+            case PhysicsSelection.Shape shape -> asset.body(shape.bone());
+            case null, default -> null;
+        };
+    }
+
+    /** UE's {@code UpdateNoCollisionBodies}: a body with collision off collides with nothing; otherwise as the pair would. */
+    private boolean collides(PhysicsAsset asset, PhysicsBody a, PhysicsBody b) {
+        return a.collisionEnabled && b.collisionEnabled && asset.collidesUnder(a.bone, b.bone, state::shownProfile);
     }
 
     private static void fill(VertexConsumer out, List<Piece> pieces, Vector3f eye, float alphaScale) {

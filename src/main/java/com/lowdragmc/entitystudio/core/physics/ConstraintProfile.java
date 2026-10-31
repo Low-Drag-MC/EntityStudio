@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -14,22 +16,39 @@ import java.util.Objects;
  */
 public final class ConstraintProfile {
 
+    @Configurable(name = "es.physics.constraint.linear_x_motion", tips = "es.physics.constraint.linear_motion.tips")
     public JointMotion linearXMotion = JointMotion.LOCKED;
+    @Configurable(name = "es.physics.constraint.linear_y_motion", tips = "es.physics.constraint.linear_motion.tips")
     public JointMotion linearYMotion = JointMotion.LOCKED;
+    @Configurable(name = "es.physics.constraint.linear_z_motion", tips = "es.physics.constraint.linear_motion.tips")
     public JointMotion linearZMotion = JointMotion.LOCKED;
     /** How far frame B's anchor may move along the limited axes together: a band, a circle or a sphere; blocks */
+    @Configurable(name = "es.physics.constraint.linear_limit", tips = "es.physics.constraint.linear_limit.tips")
+    @ConfigNumber(range = {0, 16}, wheel = 0.01)
     public float linearLimit;
     public final LimitSettings linearLimitSettings = new LimitSettings();
 
+    @Configurable(name = "es.physics.constraint.twist_motion", tips = "es.physics.constraint.twist_motion.tips")
     public JointMotion twistMotion = JointMotion.FREE;
+    @Configurable(name = "es.physics.constraint.swing1_motion", tips = "es.physics.constraint.swing1_motion.tips")
     public JointMotion swing1Motion = JointMotion.FREE;
+    @Configurable(name = "es.physics.constraint.swing2_motion", tips = "es.physics.constraint.swing2_motion.tips")
     public JointMotion swing2Motion = JointMotion.FREE;
     /** Degrees, lower to upper (UE's is ±one value) */
+    @Configurable(name = "es.physics.constraint.lower_twist_limit", tips = "es.physics.constraint.twist_limit.tips")
+    @ConfigNumber(range = {-180, 180}, wheel = 1)
     public float lowerTwistLimit = -45;
+    @Configurable(name = "es.physics.constraint.upper_twist_limit", tips = "es.physics.constraint.twist_limit.tips")
+    @ConfigNumber(range = {-180, 180}, wheel = 1)
     public float upperTwistLimit = 45;
     /** Degrees, either way */
+    @Configurable(name = "es.physics.constraint.swing1_limit", tips = "es.physics.constraint.swing1_limit.tips")
+    @ConfigNumber(range = {0, 180}, wheel = 1)
     public float swing1Limit = 45;
+    @Configurable(name = "es.physics.constraint.swing2_limit", tips = "es.physics.constraint.swing2_limit.tips")
+    @ConfigNumber(range = {0, 180}, wheel = 1)
     public float swing2Limit = 45;
+    @Configurable(name = "es.physics.constraint.swing_shape", tips = "es.physics.constraint.swing_shape.tips")
     public SwingShape swingShape = SwingShape.ELLIPSE;
     public final LimitSettings twistLimitSettings = new LimitSettings();
     public final LimitSettings swingLimitSettings = new LimitSettings();
@@ -39,10 +58,15 @@ public final class ConstraintProfile {
     public final DriveSettings linearDriveY = new DriveSettings();
     public final DriveSettings linearDriveZ = new DriveSettings();
     /** Where the linear drives pull frame B's anchor, in frame A; blocks */
+    @Configurable(name = "es.physics.constraint.linear_position_target", tips = "es.physics.constraint.linear_position_target.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f linearPositionTarget = new Vector3f();
     /** Blocks per second, in frame A */
+    @Configurable(name = "es.physics.constraint.linear_velocity_target", tips = "es.physics.constraint.linear_velocity_target.tips")
+    @ConfigNumber(range = {-100, 100}, wheel = 0.1)
     public final Vector3f linearVelocityTarget = new Vector3f();
 
+    @Configurable(name = "es.physics.constraint.angular_drive_mode", tips = "es.physics.constraint.angular_drive_mode.tips")
     public AngularDriveMode angularDriveMode = AngularDriveMode.SLERP;
     public final DriveSettings slerpDrive = new DriveSettings();
     public final DriveSettings twistDrive = new DriveSettings();
@@ -50,25 +74,41 @@ public final class ConstraintProfile {
     /** Frame B relative to frame A that the angular drive pulls toward */
     public final Quaternionf orientationTarget = new Quaternionf();
     /** Degrees per second: x the twist's, y swing 2's, z swing 1's — a vector in frame A for slerp */
+    @Configurable(name = "es.physics.constraint.angular_velocity_target", tips = "es.physics.constraint.angular_velocity_target.tips")
+    @ConfigNumber(range = {-3600, 3600}, wheel = 1)
     public final Vector3f angularVelocityTarget = new Vector3f();
 
     /** The two bodies do not collide with each other */
+    @Configurable(name = "es.physics.constraint.disable_collision", tips = "es.physics.constraint.disable_collision.tips")
     public boolean disableCollision;
     /** The child does not move the parent (UE's parent dominates) */
+    @Configurable(name = "es.physics.constraint.parent_dominates", tips = "es.physics.constraint.parent_dominates.tips")
     public boolean parentDominates;
     /** Steadier joints between very different bodies, at the cost of exactness (UE's mass conditioning) */
+    @Configurable(name = "es.physics.constraint.mass_conditioning", tips = "es.physics.constraint.mass_conditioning.tips")
     public boolean massConditioning = true;
     /** Snaps the child back when it drifts past the tolerances (UE's projection: teleport) */
+    @Configurable(name = "es.physics.constraint.projection", tips = "es.physics.constraint.projection.tips")
     public boolean projection = true;
     /** Blocks (UE 5 cm) */
+    @Configurable(name = "es.physics.constraint.projection_linear_tolerance", tips = "es.physics.constraint.projection_linear_tolerance.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float projectionLinearTolerance = 0.05f;
     /** Degrees */
+    @Configurable(name = "es.physics.constraint.projection_angular_tolerance", tips = "es.physics.constraint.projection_angular_tolerance.tips")
+    @ConfigNumber(range = {0, 180}, wheel = 1)
     public float projectionAngularTolerance = 180;
+    @Configurable(name = "es.physics.constraint.linear_breakable", tips = "es.physics.constraint.linear_breakable.tips")
     public boolean linearBreakable;
     /** N (UE 300 in its units) */
+    @Configurable(name = "es.physics.constraint.linear_break_threshold", tips = "es.physics.constraint.linear_break_threshold.tips")
+    @ConfigNumber(range = {0, 1000000}, wheel = 0.5)
     public float linearBreakThreshold = 3;
+    @Configurable(name = "es.physics.constraint.angular_breakable", tips = "es.physics.constraint.angular_breakable.tips")
     public boolean angularBreakable;
     /** N·m (UE 500 in its units) */
+    @Configurable(name = "es.physics.constraint.angular_break_threshold", tips = "es.physics.constraint.angular_break_threshold.tips")
+    @ConfigNumber(range = {0, 1000000}, wheel = 0.01)
     public float angularBreakThreshold = 0.05f;
 
     public ConstraintProfile set(ConstraintProfile o) {

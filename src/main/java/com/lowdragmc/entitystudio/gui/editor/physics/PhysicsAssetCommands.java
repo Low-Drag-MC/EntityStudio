@@ -1,10 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
+import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
+import com.lowdragmc.entitystudio.core.physics.ProfileEdits;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -21,20 +26,24 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * <b>What the physics asset editor can be told to do</b> — UE's commands with UE's keys: shapes added (Ctrl+1/2/3),
  * duplicated (Ctrl+D) and deleted (Delete), bodies deleted with their joints mended, physics types for bodies and all below,
  * selecting all / simulated / kinematic bodies (Ctrl+A/J/K), hiding, showing and isolating (H, G), a body's properties
- * copied and pasted (Ctrl+C/V). One place for the keys, the menus and a test to reach them by.
+ * copied and pasted (Ctrl+C/V), joints made and edited (Ctrl+Y, Ctrl+P, Q, 1–4), collision between bodies ([ / ]), the
+ * Profiles tab's commands. One place for the keys, the menus, the panes and a test to reach them by.
  */
 public final class PhysicsAssetCommands {
 
     /** What a copied body is marked with on the clipboard, so a paste knows it is one */
     private static final String CLIPBOARD_MARK = "es_physics_body";
     private static final String SHAPES_MARK = "es_physics_shapes";
+    private static final String CONSTRAINT_MARK = "es_physics_constraint";
 
     private final PhysicsAssetEditorState state;
     private final PhysicsPreviewPanel preview;
@@ -55,7 +64,7 @@ public final class PhysicsAssetCommands {
         return preview.previewedSkeleton();
     }
 
-    /** Every bone the selection names: bones, bodies, and the bodies of selected shapes. */
+    /** Every bone the selection names: bones, bodies, and the bodies of selected shapes — not a constraint's ends. */
     private Set<String> selectedBones() {
         Set<String> bones = new LinkedHashSet<>();
         for (PhysicsSelection item : state.selection()) {
@@ -63,6 +72,8 @@ public final class PhysicsAssetCommands {
                 case PhysicsSelection.Bone bone -> bones.add(bone.bone());
                 case PhysicsSelection.Body body -> bones.add(body.bone());
                 case PhysicsSelection.Shape shape -> bones.add(shape.bone());
+                case PhysicsSelection.Constraint constraint -> {
+                }
             }
         }
         return bones;
@@ -119,10 +130,13 @@ public final class PhysicsAssetCommands {
                 bodies.add(body.bone());
             }
         }
-        if (shapes.isEmpty() && bodies.isEmpty()) {
+        // UE's Delete takes whatever is selected, joints included
+        Set<String> joints = new LinkedHashSet<>(state.selectedConstraints());
+        if (shapes.isEmpty() && bodies.isEmpty() && joints.isEmpty()) {
             return;
         }
         edit("es.physics.edit.delete", () -> {
+            ConstraintEdits.delete(state.asset(), joints);
             shapes.forEach((bone, indices) -> PhysicsAssetEdits.deleteShapes(state.asset(), rig(), bone, indices));
             for (String bone : bodies) {
                 PhysicsAssetEdits.deleteBody(state.asset(), rig(), bone);
@@ -241,6 +255,164 @@ public final class PhysicsAssetCommands {
         return true;
     }
 
+    // ------------------------------------------------------------------ constraints
+
+    /**
+     * UE's Constrain Selected Bodies (Ctrl+Y, {@code PhysicsAssetEditor.cpp:3456-3473}): every selected body is joined to the
+     * one selected last, a new joint each; the new joints are selected.
+     */
+    public boolean makeConstraints() {
+        List<String> bodies = new ArrayList<>(state.selectedBodies());
+        if (bodies.size() < 2) {
+            return false;
+        }
+        String parent = bodies.removeLast();
+        return constrainTo(parent, bodies);
+    }
+
+    /** UE's Create New Constraint With…: the selected bodies joined to {@code parent}. */
+    public boolean constrainTo(String parent, List<String> children) {
+        if (!state.writable || state.asset().body(parent) == null) {
+            return false;
+        }
+        List<PhysicsSelection> made = new ArrayList<>();
+        edit("es.physics.edit.add_constraint", () -> {
+            for (String child : children) {
+                if (state.asset().body(child) == null) {
+                    continue;
+                }
+                PhysicsConstraint constraint = ConstraintEdits.make(state.asset(), rig(), child, parent);
+                if (constraint != null) {
+                    made.add(new PhysicsSelection.Constraint(constraint.name));
+                }
+            }
+        });
+        if (!made.isEmpty()) {
+            state.select(made);
+        }
+        return !made.isEmpty();
+    }
+
+    private List<PhysicsConstraint> selectedConstraints() {
+        List<PhysicsConstraint> out = new ArrayList<>();
+        for (String name : state.selectedConstraints()) {
+            PhysicsConstraint constraint = state.asset().constraint(name);
+            if (constraint != null) {
+                out.add(constraint);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Runs {@code change} on every selected joint as one step; nothing when none is selected or the asset is read-only. What
+     * it changes of a generated joint is then the author's ({@link ConstraintEdits#edited}).
+     */
+    private boolean onConstraints(String nameKey, Consumer<PhysicsConstraint> change) {
+        if (!state.writable || selectedConstraints().isEmpty()) {
+            return false;
+        }
+        edit(nameKey, () -> {
+            for (PhysicsConstraint constraint : selectedConstraints()) {
+                PhysicsConstraint before = constraint.copy();
+                change.accept(constraint);
+                ConstraintEdits.edited(constraint, before);
+            }
+        });
+        return true;
+    }
+
+    /** UE's Snap (Ctrl+P, and its four parts on the menu): the frames put back on the child bone. */
+    public boolean snap(Set<ConstraintEdits.Snap> parts) {
+        Skeleton rig = rig();
+        return rig != null && onConstraints("es.physics.edit.snap", c -> ConstraintEdits.snap(c, rig, parts));
+    }
+
+    /** UE's Reset (Alt+P): the child frame onto the parent frame. */
+    public boolean reset() {
+        Skeleton rig = rig();
+        return rig != null && onConstraints("es.physics.edit.reset", c -> ConstraintEdits.reset(c, rig));
+    }
+
+    /** UE's Q: the joint's axes moved round. */
+    public boolean cycleOrientation() {
+        Skeleton rig = rig();
+        return rig != null && onConstraints("es.physics.edit.cycle_orientation", c -> ConstraintEdits.cycleOrientation(c, rig));
+    }
+
+    /** UE's 1 / 2 / 3: an angle locked or limited. */
+    public boolean toggleLock(ConstraintEdits.Angle angle) {
+        return onSettings("es.physics.edit.lock", p -> ConstraintEdits.toggleLock(p, angle));
+    }
+
+    /** UE's 4: one angle limited at a time, the next each press. */
+    public boolean cycleActive() {
+        return onSettings("es.physics.edit.cycle_active", ConstraintEdits::cycleActive);
+    }
+
+    /** UE's To Ball and Socket / Hinge / Prismatic / Skeletal, and ours. */
+    public boolean applyPreset(ConstraintEdits.Preset preset) {
+        return onSettings("es.physics.edit.preset", p -> ConstraintEdits.apply(p, preset));
+    }
+
+    /**
+     * Runs {@code change} on the settings the editor edits now for every selected joint — the current profile's; a joint not
+     * in that profile is left alone (UE's properties are read-only then).
+     */
+    private boolean onSettings(String nameKey, Consumer<ConstraintProfile> change) {
+        return onConstraints(nameKey, c -> {
+            ConstraintProfile settings = state.editableProfile(c);
+            if (settings != null) {
+                change.accept(settings);
+            }
+        });
+    }
+
+    /** UE's Copy Properties for a joint: the one selected, onto the clipboard — its settings as it shows them now (UE's buffer). */
+    public boolean copyConstraint() {
+        List<PhysicsConstraint> constraints = selectedConstraints();
+        if (constraints.size() != 1) {
+            return false;
+        }
+        PhysicsConstraint copied = constraints.getFirst().copy();
+        copied.profile.set(state.shownProfile(constraints.getFirst()));
+        copied.profiles.clear();
+        PhysicsAsset carrier = new PhysicsAsset();
+        carrier.constraints.add(copied);
+        CompoundTag tag = PhysicsAssetCodec.write(carrier);
+        tag.putBoolean(CONSTRAINT_MARK, true);
+        Minecraft.getInstance().keyboardHandler.setClipboard(tag.toString());
+        return true;
+    }
+
+    /**
+     * UE's Paste Properties onto every selected joint: what the copied one did, into the settings being edited — each keeps
+     * where it is, what it joins and its other profiles; one not in the profile being edited is left alone.
+     */
+    public boolean pasteConstraint() {
+        PhysicsConstraint copied = clipboardConstraint();
+        return copied != null && onSettings("es.physics.edit.paste_properties",
+                p -> ConstraintEdits.copySettings(copied.profile, p));
+    }
+
+    boolean clipboardHasConstraint() {
+        return clipboardConstraint() != null;
+    }
+
+    @Nullable
+    private static PhysicsConstraint clipboardConstraint() {
+        try {
+            CompoundTag tag = TagParser.parseTag(Minecraft.getInstance().keyboardHandler.getClipboard());
+            if (!tag.getBoolean(CONSTRAINT_MARK)) {
+                return null;
+            }
+            PhysicsAsset carrier = PhysicsAssetCodec.read(tag);
+            return carrier.constraints.isEmpty() ? null : carrier.constraints.getFirst();
+        } catch (Exception notOurs) {
+            return null;
+        }
+    }
+
     /** What the clipboard holds under a mark of ours — the first body of the asset it carries — or null. */
     @Nullable
     private static PhysicsBody clipboard(String mark) {
@@ -256,6 +428,258 @@ public final class PhysicsAssetCommands {
         }
     }
 
+    // ------------------------------------------------------------------ collision
+
+    /**
+     * UE's Enable / Disable Collision ({@code [} / {@code ]}) between the selected bodies, two by two, and Enable / Disable
+     * Collision All (Ctrl+{@code [} / Ctrl+{@code ]}) between each of them and every other body.
+     */
+    public boolean setCollision(boolean collide, boolean withAll) {
+        Set<String> bones = state.selectedBodies();
+        if (!state.writable || bones.isEmpty() || !withAll && bones.size() < 2) {
+            return false;
+        }
+        edit(collide ? "es.physics.edit.enable_collision" : "es.physics.edit.disable_collision",
+                () -> PhysicsAssetEdits.setCollision(state.asset(), bones, collide, withAll));
+        return true;
+    }
+
+    /** A new collision group of the selected bodies (beyond UE). */
+    public boolean newCollisionGroup() {
+        Set<String> bones = state.selectedBodies();
+        if (!state.writable || bones.isEmpty()) {
+            return false;
+        }
+        edit("es.physics.edit.collision_group", () -> PhysicsAssetEdits.newGroup(state.asset(), bones));
+        return true;
+    }
+
+    /** The selected bodies into the named group, out of any other; null takes them out of every group. */
+    public boolean moveToCollisionGroup(@Nullable String name) {
+        Set<String> bones = state.selectedBodies();
+        if (!state.writable || bones.isEmpty()) {
+            return false;
+        }
+        edit("es.physics.edit.collision_group", () -> PhysicsAssetEdits.moveToGroup(state.asset(), bones, name));
+        return true;
+    }
+
+    // ------------------------------------------------------------------ profiles
+
+    /**
+     * UE's current constraint profile — the one Details, the viewport and the commands edit; null for none. A view setting,
+     * no undo step (UE keeps it transient).
+     */
+    public void setConstraintProfile(@Nullable String name) {
+        state.setConstraintProfile(name == null || state.asset().constraintProfiles.contains(name) ? name : null);
+    }
+
+    /** UE's New: a profile named {@code New} (then {@code New_1}…) with no joint in it, edited from now on. */
+    public boolean newConstraintProfile() {
+        if (!state.writable) {
+            return false;
+        }
+        // ⚠️ the current one is set inside the step: the step's end drops a current profile the asset does not have
+        edit("es.physics.edit.new_profile", () -> state.setConstraintProfile(ProfileEdits.newConstraintProfile(state.asset())));
+        return true;
+    }
+
+    /** UE's Duplicate: the current profile under a new name, its joints with it, and the copy edited from now on. */
+    public boolean duplicateConstraintProfile() {
+        String current = state.constraintProfile();
+        if (!state.writable || current == null) {
+            return false;
+        }
+        edit("es.physics.edit.duplicate_profile",
+                () -> state.setConstraintProfile(ProfileEdits.duplicateConstraintProfile(state.asset(), current)));
+        return true;
+    }
+
+    /** UE's Rename; a name another constraint profile has is refused. */
+    public boolean renameConstraintProfile(String to) {
+        String current = state.constraintProfile();
+        String wanted = to.trim();
+        if (!state.writable || current == null || wanted.isEmpty() || state.asset().constraintProfiles.contains(wanted)) {
+            return false;
+        }
+        edit("es.physics.edit.rename_profile", () -> {
+            if (ProfileEdits.renameConstraintProfile(state.asset(), current, wanted)) {
+                state.setConstraintProfile(wanted);
+            }
+        });
+        return true;
+    }
+
+    /** UE's Delete: the current profile gone from every joint, and none edited after. */
+    public boolean deleteConstraintProfile() {
+        String current = state.constraintProfile();
+        if (!state.writable || current == null) {
+            return false;
+        }
+        edit("es.physics.edit.delete_profile", () -> {
+            ProfileEdits.deleteConstraintProfile(state.asset(), current);
+            state.setConstraintProfile(null);
+        });
+        return true;
+    }
+
+    /** UE's {@code CanAddConstraintToCurrentConstraintProfile}: a profile is current and a selected joint is not in it. */
+    public boolean canAssignConstraints() {
+        String current = state.constraintProfile();
+        return state.writable && current != null
+                && selectedConstraints().stream().anyMatch(c -> !c.profiles.containsKey(current));
+    }
+
+    /** UE's Assign: the selected joints into the current profile, each with the settings it shows now. */
+    public boolean assignConstraints() {
+        if (!canAssignConstraints()) {
+            return false;
+        }
+        String current = state.constraintProfile();
+        edit("es.physics.edit.assign_profile", () -> ProfileEdits.assign(selectedConstraints(), current));
+        return true;
+    }
+
+    public boolean canUnassignConstraints() {
+        String current = state.constraintProfile();
+        return state.writable && current != null
+                && selectedConstraints().stream().anyMatch(c -> c.profiles.containsKey(current));
+    }
+
+    /** UE's Unassign: the selected joints out of the current profile, what they had in it gone. */
+    public boolean unassignConstraints() {
+        if (!canUnassignConstraints()) {
+            return false;
+        }
+        String current = state.constraintProfile();
+        edit("es.physics.edit.unassign_profile", () -> ProfileEdits.unassign(selectedConstraints(), current));
+        return true;
+    }
+
+    /** UE's Select All for a constraint profile: the joints in the current one. */
+    public boolean selectConstraintsInProfile() {
+        String current = state.constraintProfile();
+        if (current == null) {
+            return false;
+        }
+        List<PhysicsSelection> picked = new ArrayList<>();
+        for (PhysicsConstraint constraint : state.asset().constraints) {
+            if (constraint.profiles.containsKey(current)) {
+                picked.add(new PhysicsSelection.Constraint(constraint.name));
+            }
+        }
+        state.select(picked);
+        return true;
+    }
+
+    /** UE's current physical animation profile; null for none. A view setting, no undo step. */
+    public void setAnimationProfile(@Nullable String name) {
+        state.setAnimationProfile(name == null || state.asset().physicalAnimationProfiles.contains(name) ? name : null);
+    }
+
+    public boolean newAnimationProfile() {
+        if (!state.writable) {
+            return false;
+        }
+        edit("es.physics.edit.new_profile", () -> state.setAnimationProfile(ProfileEdits.newAnimationProfile(state.asset())));
+        return true;
+    }
+
+    public boolean duplicateAnimationProfile() {
+        String current = state.animationProfile();
+        if (!state.writable || current == null) {
+            return false;
+        }
+        edit("es.physics.edit.duplicate_profile",
+                () -> state.setAnimationProfile(ProfileEdits.duplicateAnimationProfile(state.asset(), current)));
+        return true;
+    }
+
+    public boolean renameAnimationProfile(String to) {
+        String current = state.animationProfile();
+        String wanted = to.trim();
+        if (!state.writable || current == null || wanted.isEmpty() || state.asset().physicalAnimationProfiles.contains(wanted)) {
+            return false;
+        }
+        edit("es.physics.edit.rename_profile", () -> {
+            if (ProfileEdits.renameAnimationProfile(state.asset(), current, wanted)) {
+                state.setAnimationProfile(wanted);
+            }
+        });
+        return true;
+    }
+
+    public boolean deleteAnimationProfile() {
+        String current = state.animationProfile();
+        if (!state.writable || current == null) {
+            return false;
+        }
+        edit("es.physics.edit.delete_profile", () -> {
+            ProfileEdits.deleteAnimationProfile(state.asset(), current);
+            state.setAnimationProfile(null);
+        });
+        return true;
+    }
+
+    /** The selected bodies, themselves or through a shape (UE's {@code UniqueSelectionReferencingBodies}). */
+    private List<PhysicsBody> selectedBodyList() {
+        List<PhysicsBody> out = new ArrayList<>();
+        for (String bone : state.selectedBodies()) {
+            PhysicsBody body = state.asset().body(bone);
+            if (body != null) {
+                out.add(body);
+            }
+        }
+        return out;
+    }
+
+    public boolean canAssignBodies() {
+        String current = state.animationProfile();
+        return state.writable && current != null
+                && selectedBodyList().stream().anyMatch(b -> !b.physicalAnimation.containsKey(current));
+    }
+
+    /** UE's Assign for bodies: a pull of their own in the current profile, starting at nothing. */
+    public boolean assignBodies() {
+        if (!canAssignBodies()) {
+            return false;
+        }
+        String current = state.animationProfile();
+        edit("es.physics.edit.assign_profile", () -> ProfileEdits.assignBodies(selectedBodyList(), current));
+        return true;
+    }
+
+    public boolean canUnassignBodies() {
+        String current = state.animationProfile();
+        return state.writable && current != null
+                && selectedBodyList().stream().anyMatch(b -> b.physicalAnimation.containsKey(current));
+    }
+
+    public boolean unassignBodies() {
+        if (!canUnassignBodies()) {
+            return false;
+        }
+        String current = state.animationProfile();
+        edit("es.physics.edit.unassign_profile", () -> ProfileEdits.unassignBodies(selectedBodyList(), current));
+        return true;
+    }
+
+    /** UE's Select All Bodies: the bodies in the current physical animation profile. */
+    public boolean selectBodiesInProfile() {
+        String current = state.animationProfile();
+        if (current == null) {
+            return false;
+        }
+        List<PhysicsSelection> picked = new ArrayList<>();
+        for (PhysicsBody body : state.asset().bodies) {
+            if (body.physicalAnimation.containsKey(current)) {
+                picked.add(new PhysicsSelection.Body(body.bone));
+            }
+        }
+        state.select(picked);
+        return true;
+    }
+
     // ------------------------------------------------------------------ selection and visibility
 
     public void selectAllBodies() {
@@ -264,6 +688,42 @@ public final class PhysicsAssetCommands {
             all.add(new PhysicsSelection.Body(body.bone));
         }
         state.select(all);
+    }
+
+    /** UE's Select All Constraints (Ctrl+Shift+A). */
+    public void selectAllConstraints() {
+        List<PhysicsSelection> all = new ArrayList<>();
+        for (PhysicsConstraint constraint : state.asset().constraints) {
+            all.add(new PhysicsSelection.Constraint(constraint.name));
+        }
+        state.select(all);
+    }
+
+    /**
+     * UE's Toggle Selection Type (Ctrl+T, {@code PhysicsAssetEditorSharedData.cpp:1273-1323}): selected constraints become
+     * their child bodies, selected bodies the constraints they hang by.
+     */
+    public void toggleSelectionType() {
+        List<String> joints = state.selectedConstraints();
+        List<PhysicsSelection> next = new ArrayList<>();
+        if (!joints.isEmpty()) {
+            for (String name : joints) {
+                PhysicsConstraint constraint = state.asset().constraint(name);
+                PhysicsSelection body = constraint == null || state.asset().body(constraint.childBone) == null ? null
+                        : new PhysicsSelection.Body(constraint.childBone);
+                if (body != null && !next.contains(body)) {
+                    next.add(body);
+                }
+            }
+        } else {
+            Set<String> bodies = state.selectedBodies();
+            for (PhysicsConstraint constraint : state.asset().constraints) {
+                if (bodies.contains(constraint.childBone)) {
+                    next.add(new PhysicsSelection.Constraint(constraint.name));
+                }
+            }
+        }
+        state.select(next);
     }
 
     /** UE's Select Simulated / Kinematic Bodies. */
@@ -364,12 +824,39 @@ public final class PhysicsAssetCommands {
             menu.leaf(Icons.COPY, "es.physics.menu.copy_properties", this::copyProperties);
             menu.leaf(Icons.PASTE, "es.physics.menu.paste_properties", this::pasteProperties);
             menu.leaf(Icons.DELETE, "es.physics.menu.delete_below", this::deleteBodiesBelow);
+            // UE's Create New Constraint With…: the bodies to hang the selected ones from
+            Set<String> selected = state.selectedBodies();
+            menu.branch("es.physics.menu.constrain_to", sub -> {
+                for (PhysicsBody body : state.asset().bodies) {
+                    if (!selected.contains(body.bone)) {
+                        sub.leaf(Component.literal(body.bone), () -> constrainTo(body.bone, new ArrayList<>(selected)));
+                    }
+                }
+            });
+            if (selected.size() >= 2) {
+                menu.leaf("es.physics.menu.constrain_selected", this::makeConstraints);
+            }
+            collisionMenu(menu, selected);
+            if (canAssignBodies()) {
+                menu.leaf(Component.translatable("es.physics.menu.assign_profile", state.animationProfile()), this::assignBodies);
+            }
+            if (canUnassignBodies()) {
+                menu.leaf(Component.translatable("es.physics.menu.unassign_profile", state.animationProfile()),
+                        this::unassignBodies);
+            }
+        }
+        if (!state.selectedConstraints().isEmpty()) {
+            constraintMenu(menu, writable);
         }
         menu.crossLine();
         menu.branch("es.physics.menu.select", sub -> {
             sub.leaf("es.physics.menu.select_all", this::selectAllBodies);
             sub.leaf("es.physics.menu.select_simulated", () -> selectBodiesOfType(PhysicsType.SIMULATED));
             sub.leaf("es.physics.menu.select_kinematic", () -> selectBodiesOfType(PhysicsType.KINEMATIC));
+            sub.leaf("es.physics.menu.select_constraints", this::selectAllConstraints);
+            if (bodies || !state.selectedConstraints().isEmpty()) {
+                sub.leaf("es.physics.menu.toggle_selection_type", this::toggleSelectionType);
+            }
             sub.leaf("es.physics.menu.select_none", state::clearSelection);
         });
         menu.branch("es.physics.menu.visibility", sub -> {
@@ -382,5 +869,76 @@ public final class PhysicsAssetCommands {
             sub.leaf("es.physics.menu.hide_all", this::hideAll);
         });
         return menu;
+    }
+
+    /**
+     * UE's Collision menu for bodies: collision on or off between them, or with every body; and our collision groups — a new
+     * one of them, into one, out of all.
+     */
+    private void collisionMenu(TreeBuilder.Menu menu, Set<String> selected) {
+        menu.branch("es.physics.menu.collision", sub -> {
+            if (selected.size() >= 2) {
+                sub.leaf("es.physics.menu.enable_collision", () -> setCollision(true, false));
+            }
+            sub.leaf("es.physics.menu.enable_collision_all", () -> setCollision(true, true));
+            if (selected.size() >= 2) {
+                sub.leaf("es.physics.menu.disable_collision", () -> setCollision(false, false));
+            }
+            sub.leaf("es.physics.menu.disable_collision_all", () -> setCollision(false, true));
+            sub.crossLine();
+            sub.leaf("es.physics.menu.new_collision_group", this::newCollisionGroup);
+            for (CollisionGroup group : state.asset().collisionGroups) {
+                String name = group.name;
+                sub.leaf(Component.translatable("es.physics.menu.move_to_group", name), () -> moveToCollisionGroup(name));
+            }
+            if (selected.stream().anyMatch(bone -> state.asset().groupOf(bone) != null)) {
+                sub.leaf("es.physics.menu.leave_groups", () -> moveToCollisionGroup(null));
+            }
+        });
+    }
+
+    /** UE's constraint menu: snap and reset, the presets, the locks, the axes, copy and paste, delete, the profile. */
+    private void constraintMenu(TreeBuilder.Menu menu, boolean writable) {
+        menu.crossLine();
+        if (writable) {
+            menu.branch("es.physics.menu.snap", sub -> {
+                sub.leaf("es.physics.menu.snap_all", () -> snap(ConstraintEdits.SNAP_ALL));
+                sub.crossLine();
+                for (ConstraintEdits.Snap part : ConstraintEdits.Snap.values()) {
+                    sub.leaf("es.physics.menu.snap." + part.name().toLowerCase(Locale.ROOT), () -> snap(Set.of(part)));
+                }
+            });
+            menu.leaf("es.physics.menu.reset", this::reset);
+            menu.branch("es.physics.menu.preset", sub -> {
+                for (ConstraintEdits.Preset preset : ConstraintEdits.Preset.values()) {
+                    sub.leaf("es.physics.menu.preset." + preset.name().toLowerCase(Locale.ROOT), () -> applyPreset(preset));
+                }
+            });
+            menu.branch("es.physics.menu.angles", sub -> {
+                for (ConstraintEdits.Angle angle : ConstraintEdits.Angle.values()) {
+                    sub.leaf("es.physics.menu.lock." + angle.name().toLowerCase(Locale.ROOT), () -> toggleLock(angle));
+                }
+                sub.leaf("es.physics.menu.cycle_active", this::cycleActive);
+                sub.leaf("es.physics.menu.cycle_orientation", this::cycleOrientation);
+            });
+        }
+        if (state.selectedConstraints().size() == 1) {
+            menu.leaf(Icons.COPY, "es.physics.menu.copy_properties", this::copyConstraint);
+        }
+        if (writable && clipboardHasConstraint()) {
+            menu.leaf(Icons.PASTE, "es.physics.menu.paste_properties", this::pasteConstraint);
+        }
+        if (canAssignConstraints()) {
+            menu.leaf(Component.translatable("es.physics.menu.assign_profile", state.constraintProfile()),
+                    this::assignConstraints);
+        }
+        if (canUnassignConstraints()) {
+            menu.leaf(Component.translatable("es.physics.menu.unassign_profile", state.constraintProfile()),
+                    this::unassignConstraints);
+        }
+        // one Delete for the whole selection: the bodies' entry already takes the joints with them
+        if (writable && state.selectedBodies().isEmpty()) {
+            menu.leaf(Icons.DELETE, "es.physics.menu.delete", this::deleteSelection);
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import lombok.EqualsAndHashCode;
@@ -30,10 +31,13 @@ public final class PhysicsTreeNode implements ITreeNode<PhysicsTreeNode.Key, Voi
         BONE,
         BODY,
         SHAPE,
+        /** A joint, under its child's body (UE's tree); its key's name is the joint's */
+        CONSTRAINT,
         /** The group of bodies on bones the preview model does not have */
         MISSING
     }
 
+    /** @param bone the bone, or for a {@link Kind#CONSTRAINT} the joint's name */
     public record Key(Kind kind, String bone, int index) {
     }
 
@@ -123,13 +127,18 @@ public final class PhysicsTreeNode implements ITreeNode<PhysicsTreeNode.Key, Voi
                 for (int i = 0; body != null && i < body.shapes.size(); i++) {
                     children.add(child(Kind.SHAPE, key.bone(), i));
                 }
+                for (PhysicsConstraint constraint : asset.constraints) {
+                    if (constraint.childBone.equals(key.bone())) {
+                        children.add(child(Kind.CONSTRAINT, constraint.name, 0));
+                    }
+                }
             }
             case MISSING -> {
                 for (String bone : missing()) {
                     children.add(child(Kind.BODY, bone, 0));
                 }
             }
-            case SHAPE -> {
+            case SHAPE, CONSTRAINT -> {
             }
         }
         return children;

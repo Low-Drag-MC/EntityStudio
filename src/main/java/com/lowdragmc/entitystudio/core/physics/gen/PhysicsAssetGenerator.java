@@ -22,9 +22,12 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -90,17 +93,26 @@ public final class PhysicsAssetGenerator {
         result.bodies.removeIf(old -> Provenance.ASSET.equals(old.provenance.source) && fresh.body(old.bone) == null
                 && old.provenance.overrides().isEmpty());
 
+        // the generator's joints this pass makes again, by name — or, renamed by hand, by the bodies they join
+        Set<PhysicsConstraint> remade = Collections.newSetFromMap(new IdentityHashMap<>());
         for (PhysicsConstraint made : fresh.constraints) {
             PhysicsConstraint old = result.constraint(made.name);
             if (old == null) {
-                if (result.constraintBetween(made.childBone, made.parentBone) == null) {
+                PhysicsConstraint between = result.constraintBetween(made.childBone, made.parentBone);
+                if (between == null) {
                     result.constraints.add(made);
+                    remade.add(made);
+                    continue;
                 }
-                continue;
+                if (fresh.constraint(between.name) != null) {
+                    continue;
+                }
+                old = between;
             }
             if (!Provenance.ASSET.equals(old.provenance.source)) {
                 continue;
             }
+            remade.add(old);
             boolean moved = !old.parentBone.equals(made.parentBone) || !old.childBone.equals(made.childBone);
             old.childBone = made.childBone;
             old.parentBone = made.parentBone;
@@ -114,7 +126,7 @@ public final class PhysicsAssetGenerator {
         }
         // a joint the generator no longer makes goes with its child, unless that child is a body kept for its edits
         result.constraints.removeIf(old -> result.body(old.childBone) == null || result.body(old.parentBone) == null
-                || Provenance.ASSET.equals(old.provenance.source) && fresh.constraint(old.name) == null
+                || Provenance.ASSET.equals(old.provenance.source) && !remade.contains(old)
                 && old.provenance.overrides().isEmpty() && fresh.body(old.childBone) != null);
 
         for (CollisionGroup group : result.collisionGroups) {
@@ -217,17 +229,19 @@ public final class PhysicsAssetGenerator {
     }
 
     /**
-     * A new body's joints, UE's {@code MakeNewBody}: a joint that ran past it — from a body below to one above — now ends on
-     * it; a body below with no joint whose nearest body above is now this one gets one; and it is joined to the nearest body
-     * above, or, with none, to the hub the top-level bodies hang from (as generating the whole asset does). What this makes
-     * or moves is the author's ({@link Provenance#BONE}): generating everything again leaves it be.
+     * A new body's joints, UE's {@code MakeNewBody}: a body's own joint (named after it) that ran past it — from a body below
+     * to one above — now ends on it; a body below with no joint whose nearest body above is now this one gets one; and it is
+     * joined to the nearest body above, or, with none, to the hub the top-level bodies hang from (as generating the whole
+     * asset does). What this makes or moves is the author's ({@link Provenance#BONE}): generating everything again leaves it
+     * be. A joint made by hand between other bodies (Ctrl+Y) is not a body's own and stays as it was made (UE).
      */
     private static void join(PhysicsAsset asset, Skeleton skeleton, SkinnedGeometry g, GeneratorSettings settings,
                              @Nullable HumanoidRig rig, Spine spine, int joint, BitSet bodies, int hub) {
         String bone = skeleton.joint(joint).name();
         for (PhysicsConstraint constraint : asset.constraints) {
             int child = skeleton.indexOf(constraint.childBone), parent = skeleton.indexOf(constraint.parentBone);
-            if (child >= 0 && parent >= 0 && isBelow(skeleton, child, joint) && isBelow(skeleton, joint, parent)) {
+            if (constraint.name.equals(constraint.childBone) && child >= 0 && parent >= 0
+                    && isBelow(skeleton, child, joint) && isBelow(skeleton, joint, parent)) {
                 // the joint stays where it is on the child; the parent frame is now the new body's
                 Matrix4f scratch = new Matrix4f();
                 Matrix4f childBind = skeleton.bindComponentTransform(child, new Matrix4f(), scratch);

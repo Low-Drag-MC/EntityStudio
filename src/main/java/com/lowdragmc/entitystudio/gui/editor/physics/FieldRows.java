@@ -32,8 +32,16 @@ final class FieldRows {
     private FieldRows() {
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     static <T> Configurator row(Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits) {
+        return row(type, fieldName, targets, edits, "");
+    }
+
+    /**
+     * @param idSuffix tells apart rows of the same field that sit in one pane for different objects — a constraint's swing
+     *                 limit's spring and its twist limit's; appended to the row's id as {@code _<suffix>}
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static <T> Configurator row(Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits, String idSuffix) {
         Field field = field(type, fieldName);
         Configurable configurable = field.getAnnotation(Configurable.class);
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
@@ -50,7 +58,8 @@ final class FieldRows {
                     }
                 }), configurable.forceUpdate(), field, now.isEmpty() ? null : now.getLast());
         row.setTips(configurable.tips());
-        row.setId("es_physics_" + type.getSimpleName().toLowerCase(java.util.Locale.ROOT) + "_" + fieldName);
+        row.setId("es_physics_" + type.getSimpleName().toLowerCase(java.util.Locale.ROOT) + "_" + fieldName
+                + (idSuffix.isEmpty() ? "" : "_" + idSuffix));
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 

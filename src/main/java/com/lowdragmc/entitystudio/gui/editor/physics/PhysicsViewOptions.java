@@ -32,6 +32,22 @@ public final class PhysicsViewOptions {
         MASS
     }
 
+    /** UE's constraint drawing modes; a selected constraint always shows its limits */
+    public enum Constraints {
+        HIDDEN,
+        /** Only where each joint is: its two frames */
+        POSITIONS,
+        LIMITS
+    }
+
+    /** UE's Constraint Scale: how big the joints are drawn, against UE's own 4 cm and 10 cm */
+    public static final float[] CONSTRAINT_SCALES = {0.5f, 1, 2, 4};
+
+    private static final String CONSTRAINTS = "physics.constraints";
+    private static final String CONSTRAINTS_SELECTED_ONLY = "physics.constraints.selected_only";
+    private static final String CONSTRAINTS_AS_POINTS = "physics.constraints.as_points";
+    private static final String VIOLATED_LIMITS = "physics.constraints.violated";
+    private static final String CONSTRAINT_SCALE = "physics.constraints.scale";
     private static final String BODIES = "physics.bodies";
     private static final String MESH = "physics.mesh";
     private static final String XRAY = "physics.xray";
@@ -100,6 +116,50 @@ public final class PhysicsViewOptions {
 
     public static void setCounts(boolean on) {
         EditorPrefs.setFlag(COUNTS, on);
+    }
+
+    /** UE's edit-mode default: every joint with its limits */
+    public static Constraints constraints() {
+        return pick(Constraints.values(), EditorPrefs.number(CONSTRAINTS, Constraints.LIMITS.ordinal()));
+    }
+
+    public static void setConstraints(Constraints mode) {
+        EditorPrefs.setNumber(CONSTRAINTS, mode.ordinal());
+    }
+
+    public static boolean constraintsSelectedOnly() {
+        return EditorPrefs.flag(CONSTRAINTS_SELECTED_ONLY, false);
+    }
+
+    public static void setConstraintsSelectedOnly(boolean on) {
+        EditorPrefs.setFlag(CONSTRAINTS_SELECTED_ONLY, on);
+    }
+
+    /** UE's Draw Constraints As Points: an unselected joint a dot at each of its frames */
+    public static boolean constraintsAsPoints() {
+        return EditorPrefs.flag(CONSTRAINTS_AS_POINTS, false);
+    }
+
+    public static void setConstraintsAsPoints(boolean on) {
+        EditorPrefs.setFlag(CONSTRAINTS_AS_POINTS, on);
+    }
+
+    /** UE's Draw Violated Limits: a joint past a limit marks it */
+    public static boolean violatedLimits() {
+        return EditorPrefs.flag(VIOLATED_LIMITS, true);
+    }
+
+    public static void setViolatedLimits(boolean on) {
+        EditorPrefs.setFlag(VIOLATED_LIMITS, on);
+    }
+
+    public static float constraintScale() {
+        float stored = EditorPrefs.number(CONSTRAINT_SCALE, 1);
+        return stored > 0 ? stored : 1;
+    }
+
+    public static void setConstraintScale(float scale) {
+        EditorPrefs.setNumber(CONSTRAINT_SCALE, scale);
     }
 
     private static <E> E pick(E[] values, float stored) {

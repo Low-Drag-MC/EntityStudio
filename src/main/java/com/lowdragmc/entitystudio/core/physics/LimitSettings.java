@@ -1,14 +1,20 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
 import java.util.Objects;
 
 /** How a constraint's limit gives when reached — UE's {@code FConstraintBaseParams}. Hard by default (doc 56 §17.2). */
 public final class LimitSettings {
 
     /** Pushed back by {@link #spring} once passed, rather than stopped there. */
+    @Configurable(name = "es.physics.limit.soft", tips = "es.physics.limit.soft.tips")
     public boolean soft;
     public final SpringSetting spring = new SpringSetting(4, 1);
     /** How much of its speed a hard limit gives back when hit: 0 stops it, 1 bounces it back as fast. */
+    @Configurable(name = "es.physics.limit.restitution", tips = "es.physics.limit.restitution.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float restitution;
 
     public LimitSettings set(LimitSettings other) {

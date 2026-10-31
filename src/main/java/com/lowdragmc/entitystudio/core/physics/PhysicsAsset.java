@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * <b>A physics asset</b> ({@code es_physics_asset}, doc 56 §17.2) — UE's {@code UPhysicsAsset}: rigid bodies on a
@@ -91,11 +92,16 @@ public final class PhysicsAsset {
      * {@code bDisableCollision}), then as their pair rule says, then as their group says, otherwise yes.
      */
     public boolean collides(String boneA, String boneB, @Nullable String constraintProfile) {
+        return collidesUnder(boneA, boneB, constraint -> constraint.profile(constraintProfile));
+    }
+
+    /** As above, each joint read under the settings {@code running} says it has — a running ragdoll's, profile by joint. */
+    public boolean collidesUnder(String boneA, String boneB, Function<PhysicsConstraint, ConstraintProfile> running) {
         if (boneA.equals(boneB)) {
             return false;
         }
         for (PhysicsConstraint constraint : constraints) {
-            if (constraint.joins(boneA, boneB) && constraint.profile(constraintProfile).disableCollision) {
+            if (constraint.joins(boneA, boneB) && running.apply(constraint).disableCollision) {
                 return false;
             }
         }
