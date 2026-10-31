@@ -3,13 +3,16 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.SplittableRandom;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,6 +27,7 @@ class NavRegionHierarchyTest {
 
     private static final long STONE = NavTestWorld.STONE;
     private static final long WATER = NavTestWorld.WATER;
+    private static final long LADDER = NavTestWorld.LADDER;
     /**
      * A rail at the feet: ground of its own area, a region apart at the first level from the ground round it, which
      * keeps to one area — and joined with it at the coarser ones, the default body walking both.
@@ -525,6 +529,70 @@ class NavRegionHierarchyTest {
         hierarchy.evict(world);
         assertNull(hierarchy.lookup(2, 1, 0, 0), "forgotten");
         assertSame(NavRegionCell.PENDING, hierarchy.lookup(2, 0, 0, 0), "built under, not made: waiting");
+    }
+
+    @Test
+    void aCellASearchMadeIsNotMadeAgainUnderTheCellMadeOfIt() {
+        // one search out of time marks a cell; another makes it on the spot, and the cell over it of it. The rebuild
+        // that comes for the mark must leave it: made again in its place, the cell over it — still up to date — would
+        // hold a child that is not there, and never be usable until something under it changed (review)
+        NavTestWorld world = new NavTestWorld().ground();
+        NavRegionHierarchy hierarchy = new NavRegionHierarchy();
+        world.hierarchy = hierarchy;
+        world.tellHierarchyAll();
+        NavRegionHierarchy.Scratch scratch = new NavRegionHierarchy.Scratch();
+        assertSame(NavRegionCell.PENDING, hierarchy.obtain(2, 0, 0, 0, world, scratch, Long.MIN_VALUE));
+        NavRegionCell three = hierarchy.obtain(3, 0, 0, 0, world, scratch, Long.MAX_VALUE);
+        assertNotNull(three);
+        assertNotSame(NavRegionCell.PENDING, three);
+        NavRegionCell two = hierarchy.cell(2, 0, 0, 0);
+        assertNotNull(two);
+        hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        assertSame(two, hierarchy.cell(2, 0, 0, 0), "the cell made since it was marked kept");
+        assertTrue(NavCoarseSearch.levelOf(hierarchy, world.section(0, 0, 0), true) >= 3,
+                "and the cell over it usable");
+    }
+
+    @Test
+    void aLakeAndALadderAreEachOneGroupALevelUp() {
+        // deep water across four sections, and a ladder hung over nothing up across two: many regions at the first
+        // level — water and rungs are not walked — one group each at level 2, swum and climbed (doc 50 §5.16.6)
+        NavTestWorld world = new NavTestWorld().ground().fill(2, -1, 2, 29, 0, 29, WATER)
+                .fill(2, -2, 2, 29, -2, 29, STONE).fill(35, 1, 4, 35, 24, 4, STONE).fill(34, 1, 4, 34, 22, 4, LADDER)
+                .remakeHierarchy();
+        Set<Long> regions = new HashSet<>();
+        Set<Integer> groups = new HashSet<>();
+        for (int x = 2; x <= 29; x++) {
+            for (int z = 2; z <= 29; z++) {
+                NavSection section = world.section(x >> 4, 0, z >> 4);
+                int cell = section.find(x & 15, 0, z & 15);
+                assertTrue(cell >= 0, "the lake's surface at " + x + " " + z);
+                regions.add(section.key() * 1024 + section.regions().region(cell));
+                groups.add(groupOf(world, section, x, 0, z));
+            }
+        }
+        assertTrue(regions.size() >= 4, "the lake a region a quarter at least: " + regions.size());
+        assertEquals(1, groups.size(), "and one group");
+        assertEquals(groupOf(world, world.section(2, 0, 0), 34, 5, 4), groupOf(world, world.section(2, 1, 0), 34, 20, 4),
+                "one ladder across two sections, one group");
+    }
+
+    @Test
+    void aBodyThatCannotClimbIsShownOutOfReachATowerOnlyALadderGoesUp() {
+        // rungs joined a level up, and land with them only by climbing: one that cannot climb is shown the top out of
+        // reach, one that can is not
+        NavTestWorld world = new NavTestWorld().ground().fill(20, 1, 4, 27, 20, 11, STONE)
+                .fill(19, 1, 7, 19, 20, 7, LADDER).remakeHierarchy();
+        NavAgent noClimber = WALKER.without(NavCapabilities.CLIMB);
+        NavPathQuery up = query(noClimber, 2.5, 1.0, 2.5, 23.5, 21.0, 7.5);
+        assertFalse(truth(world, up));
+        NavPathfinder.TestResult shown = new NavPathfinder().test(world, up, NavPathfindingMode.REGULAR);
+        assertFalse(shown.exists());
+        assertEquals(0, shown.visited(), "shown at once");
+        NavPathQuery climbed = query(WALKER, 2.5, 1.0, 2.5, 23.5, 21.0, 7.5);
+        assertTrue(truth(world, climbed));
+        assertTrue(new NavPathfinder().test(world, climbed, NavPathfindingMode.REGULAR).exists());
+        assertTrue(new NavPathfinder().test(world, climbed, NavPathfindingMode.HIERARCHICAL).exists());
     }
 
     @Test

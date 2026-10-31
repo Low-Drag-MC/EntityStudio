@@ -510,7 +510,7 @@ public final class NavigationMazeGameTest {
     @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void buildsTheGroundAheadOfABodyGoingFar(GameTestHelper helper) {
-        aheadOfAFarGoal(helper, true, new int[]{8, 64}, new int[]{120, 64},
+        aheadOfAFarGoal(helper, true, false, new int[]{8, 64}, new int[]{120, 64},
                 new int[][]{{56, 64}, {72, 64}, {88, 64}});
     }
 
@@ -519,43 +519,76 @@ public final class NavigationMazeGameTest {
      * both the others there, or a path cannot go on from one to the next — a step across a corner needs the cells
      * either side of it — and the ground built ahead is no use past the first (review).
      */
-    @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = EXPLORE_TIMEOUT)
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead_across", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void buildsTheGroundAheadOfABodyGoingFarAcross(GameTestHelper helper) {
-        aheadOfAFarGoal(helper, true, new int[]{8, 8}, new int[]{120, 120},
+        aheadOfAFarGoal(helper, true, false, new int[]{8, 8}, new int[]{120, 120},
                 new int[][]{{56, 56}, {72, 72}, {88, 88}});
+    }
+
+    /**
+     * The same asked for again every tick, as a behaviour that chases may: each ask starts its half-second looks again,
+     * so they never come — the ground ahead is asked for as each path is taken too (review).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead_asked", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void buildsTheGroundAheadOfABodyAskedForAgainEveryTick(GameTestHelper helper) {
+        aheadOfAFarGoal(helper, true, true, new int[]{8, 64}, new int[]{120, 64},
+                new int[][]{{56, 64}, {72, 64}, {88, 64}});
     }
 
     @GameTest(template = "nav_maze", batch = "navigation_not_built_ahead", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void withoutBuildingAheadOnlyTheGroundRoundTheBodyIsBuilt(GameTestHelper helper) {
-        aheadOfAFarGoal(helper, false, new int[]{8, 64}, new int[]{120, 64},
+        aheadOfAFarGoal(helper, false, false, new int[]{8, 64}, new int[]{120, 64},
                 new int[][]{{56, 64}, {72, 64}, {88, 64}});
     }
 
     @BeforeBatch(batch = "navigation_not_built_ahead")
     public static void stopBuildingAhead(ServerLevel level) {
+        buildAheadWas = buildAhead().get();
         buildAhead().set(false);
     }
 
     @AfterBatch(batch = "navigation_not_built_ahead")
     public static void buildAheadAgain(ServerLevel level) {
-        buildAhead().set(true);
+        buildAhead().set(buildAheadWas);
+        Mazer.discardAll();
     }
+
+    private static boolean buildAheadWas = true;
 
     private static ModConfigSpec.BooleanValue buildAhead() {
         return (ModConfigSpec.BooleanValue) ESServerConfig.SPEC.getValues().get("navigation.buildAhead");
+    }
+
+    @AfterBatch(batch = "navigation_build_ahead")
+    public static void discardAheadWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_build_ahead_across")
+    public static void discardAheadAcrossWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_build_ahead_asked")
+    public static void discardAheadAskedWalker(ServerLevel level) {
+        Mazer.discardAll();
     }
 
     /**
      * {@code onTheWay}: places on the way, nearest the walker first; the last 32 short of the goal on each axis it
      * differs on — two sections off the goal's own wherever the structure falls, so out of the ones never built ahead.
      */
-    private static void aheadOfAFarGoal(GameTestHelper helper, boolean ahead, int[] start, int[] goal,
+    private static void aheadOfAFarGoal(GameTestHelper helper, boolean ahead, boolean asks, int[] start, int[] goal,
                                         int[][] onTheWay) {
         NavMaze field = NavMaze.field(42, 2);
         build(helper, field, false);
-        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        Mazer walker = asks ? Mazer.asking(helper, field, start, EXPLORE_TIMEOUT)
+                : Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        PathFollowingGameTest.ChasesEveryTick chaser = asks ? ESEntityRuntime.find(walker.body,
+                PathFollowingGameTest.ChasesEveryTick.class) : null;
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
         Vec3 goalAt = walker.goalAt(goal);
         Vec3[] waysAt = Arrays.stream(onTheWay).map(walker::goalAt).toArray(Vec3[]::new);
@@ -588,11 +621,20 @@ public final class NavigationMazeGameTest {
                     assertGoalGroundNotBuilt(helper, walker, goalAt);
                     helper.assertFalse(builtAt(system, wayAt), "the premise: the ground on the way not built yet");
                     walker.go(goal);
+                    if (chaser != null) {
+                        chaser.location = goalAt;
+                    }
                     walker.allow(exploreTicks(walker, goal));
                 })
-                .thenWaitUntil(walker::assertEnded)
+                .thenWaitUntil(asks ? walker::assertGotThere : walker::assertEnded)
                 .thenExecute(() -> {
-                    walker.assertArrived(goal);
+                    if (chaser != null) {
+                        chaser.location = null;
+                        helper.assertTrue(walker.results.stream().anyMatch(PathFollowingResult::isSuccess),
+                                "got there, asked " + chaser.asked + " times: " + walker.where());
+                    } else {
+                        walker.assertArrived(goal);
+                    }
                     // the farthest a path taken went on from where it set off, ending by the last place on the way
                     double reached = 0;
                     for (Mazer.Taken taken : walker.taken) {
@@ -603,9 +645,9 @@ public final class NavigationMazeGameTest {
                             reached = Math.max(reached, from.distanceTo(end));
                         }
                     }
-                    EntityStudio.LOGGER.info("[es] nav maze: {} to {}, the ground {} blocks on built {} blocks short of"
+                    EntityStudio.LOGGER.info("[es] nav maze: {}{} to {}, the ground {} blocks on built {} blocks short of"
                                     + " it; a path went {} blocks on; {} path(s) taken", ahead ? "built ahead"
-                                    : "not built ahead", Arrays.toString(goal),
+                                    : "not built ahead", asks ? ", asked every tick" : "", Arrays.toString(goal),
                             String.format(Locale.ROOT, "%.0f", walker.goalAt(start).distanceTo(wayAt)),
                             String.format(Locale.ROOT, "%.1f", farWhenBuilt[0]),
                             String.format(Locale.ROOT, "%.1f", reached), walker.taken.size());
@@ -634,7 +676,7 @@ public final class NavigationMazeGameTest {
      * section apart, in a column a corner on from the last: the two columns beside each corner are built with it, or a
      * path cannot step from one of its sections to the next (review: on a slant, a way joined at corners only).
      */
-    @GameTest(template = "nav_maze", batch = "navigation_build_ahead", timeoutTicks = 400)
+    @GameTest(template = "nav_maze", batch = "navigation_build_ahead_corner", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void buildsTheGroundAheadAcrossACornerWithBothColumnsBesideIt(GameTestHelper helper) {
         NavMaze field = NavMaze.field(42, 2);
@@ -653,8 +695,12 @@ public final class NavigationMazeGameTest {
         Vec3 diagonal = new Vec3((sx << 4) + 24, y, (sz << 4) + 24);
         Vec3[] beside = {new Vec3((sx << 4) + 24, y, (sz << 4) + 8), new Vec3((sx << 4) + 8, y, (sz << 4) + 24)};
         helper.startSequence()
-                .thenExecute(() -> system.buildAlong(owner, end, new Vec3(ex + 60, y, ez + 60), 32,
-                        helper.getLevel().getGameTime() + 400))
+                .thenExecute(() -> {
+                    helper.assertFalse(builtAt(system, diagonal) || builtAt(system, beside[0])
+                            || builtAt(system, beside[1]), "the premise: none of it built yet");
+                    system.buildAlong(owner, end, new Vec3(ex + 60, y, ez + 60), 32,
+                            helper.getLevel().getGameTime() + 400);
+                })
                 .thenWaitUntil(() -> {
                     helper.assertTrue(builtAt(system, diagonal), "the column a corner on built");
                     helper.assertTrue(builtAt(system, beside[0]) && builtAt(system, beside[1]),

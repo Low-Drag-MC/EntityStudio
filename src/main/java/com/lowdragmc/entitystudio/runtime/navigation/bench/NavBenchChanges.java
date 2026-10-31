@@ -150,7 +150,6 @@ final class NavBenchChanges {
         return untracked;
     }
 
-    /** Everything changed put back as it was. */
     void restore() {
         for (Map.Entry<BlockPos, BlockState> entry : before.entrySet()) {
             boolean fluid = !level.getBlockState(entry.getKey()).getFluidState().isEmpty();

@@ -224,7 +224,6 @@ public final class NavRegionCell {
         return reach[group];
     }
 
-    /** What group {@code group} is: land, water or rungs ({@link NavRegionBuilder#nature}). */
     int nature(int group) {
         return nature[group];
     }

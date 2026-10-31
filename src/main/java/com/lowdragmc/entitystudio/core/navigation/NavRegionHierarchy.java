@@ -210,7 +210,7 @@ public final class NavRegionHierarchy {
         for (int level = 2; level <= TOP; level++) {
             for (var entry : levels[level].entrySet()) {
                 entry.getValue().asked = ticks;
-                dirty[level].add(entry.getKey());
+                dirty[level].add(entry.getKey().longValue());
             }
         }
     }
@@ -222,19 +222,26 @@ public final class NavRegionHierarchy {
      */
     public void evict(NavSectionSource source) {
         synchronized (this) {
+            // ⚠️ from the top down: a child let go of first, its parent touched by a search before the scan came to it
+            // would be kept pointing at a child made again as another — and never be usable (review)
+            for (int level = TOP; level >= 2; level--) {
+                for (var entry : levels[level].entrySet()) {
+                    long key = entry.getKey();
+                    if (!dirty[level].contains(key) && !kept(level, NavSection.keyX(key), NavSection.keyY(key),
+                            NavSection.keyZ(key))) {
+                        entry.getValue().cell = null;
+                    }
+                }
+            }
             for (int level = 2; level <= TOP; level++) {
                 for (var it = levels[level].entrySet().iterator(); it.hasNext(); ) {
                     var entry = it.next();
                     long key = entry.getKey();
-                    Slot slot = entry.getValue();
                     int x = NavSection.keyX(key);
                     int y = NavSection.keyY(key);
                     int z = NavSection.keyZ(key);
-                    if (dirty[level].contains(key) || kept(level, x, y, z)) {
-                        continue;
-                    }
-                    slot.cell = null;
-                    if (!anythingUnder(source, level, x, y, z)) {
+                    if (entry.getValue().cell == null && !dirty[level].contains(key) && !kept(level, x, y, z)
+                            && !anythingUnder(source, level, x, y, z)) {
                         it.remove();
                     }
                 }
@@ -247,6 +254,9 @@ public final class NavRegionHierarchy {
             int cx = 2 * x + (i & 1);
             int cy = 2 * y + (i >> 1 & 1);
             int cz = 2 * z + (i >> 2 & 1);
+            if (NavRegionCell.outsideWorld(source, level - 1, cy)) {
+                continue;
+            }
             if (level == 2 ? source.section(cx, cy, cz) != null
                     : levels[level - 1].containsKey(NavSection.key(cx, cy, cz))) {
                 return true;
@@ -470,7 +480,8 @@ public final class NavRegionHierarchy {
 
     private void remake(int level, long key, long stamp, NavSectionSource source, Scratch scratch) {
         Slot slot = levels[level].get(key);
-        if (slot == null) {
+        if (slot == null || made(level, NavSection.keyX(key), NavSection.keyY(key), NavSection.keyZ(key)) != null) {
+            // made by a search since it was marked: one made again would take its place under a parent made of it
             return;
         }
         int x = NavSection.keyX(key);
@@ -534,14 +545,15 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * Puts {@code made} in {@code slot} — unless a cell made since is there: one made on a search's thread
-     * ({@link #obtain}) and one made by a rebuild may cross, and the older must not take the newer's place. Null, a cell
-     * that could not be made, empties it.
+     * Puts {@code made} in {@code slot} — unless the cell there is up to date, or newer: one made on a search's thread
+     * ({@link #obtain}) and one made by a rebuild may cross, and the older must not take the newer's place, nor a second
+     * take the place of a first a parent may have been made of. Null, a cell that could not be made, empties it.
      */
     private static void store(Slot slot, @Nullable NavRegionCell made) {
         synchronized (slot) {
             NavRegionCell there = slot.cell;
-            if (made == null || there == null || there.stamp() <= made.stamp()) {
+            if (made == null || there == null
+                    || there.stamp() < slot.changed && there.stamp() <= made.stamp()) {
                 slot.cell = made;
             }
         }
@@ -591,7 +603,6 @@ public final class NavRegionHierarchy {
             } else {
                 NavRegionCell under = obtain(level - 1, cx, cy, cz, source, scratch, until);
                 if (under == NavRegionCell.PENDING) {
-                    // a child not made in time: nor is this, now
                     want(level, x, y, z);
                     return NavRegionCell.PENDING;
                 }
@@ -627,8 +638,8 @@ public final class NavRegionHierarchy {
         touch(slot);
         remakeNanos.addAndGet(System.nanoTime() - begin);
         remade.incrementAndGet();
-        // ⚠️ the cell the place holds, whichever was made: a rebuild's newer one may have won, and a cell over this one
-        // made of the one that lost would never be carried up through (review)
+        // ⚠️ the cell the place holds, whichever was made: one there first and up to date stays, and a cell over this one
+        // made of the one that did not would never be carried up through (review)
         NavRegionCell held = slot.cell;
         return held != null && held.stamp() >= slot.changed ? held : NavRegionCell.PENDING;
     }
@@ -840,7 +851,6 @@ public final class NavRegionHierarchy {
             for (int n = 0; n < total; n++) {
                 parent[n] = n;
             }
-            // how the default body crosses from the children's groups into others: within a child, and between two
             for (LongOpenHashSet pairs : crossed) {
                 pairs.clear();
             }

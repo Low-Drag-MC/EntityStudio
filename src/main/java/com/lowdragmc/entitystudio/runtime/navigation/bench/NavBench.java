@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -106,7 +107,6 @@ public final class NavBench {
     public record Plan(int[] counts, List<Run> runs, int settleSeconds, int baselineSeconds, boolean force,
                        Band[] longBands, int longPairs) {
 
-        /** Every band, the region graph on and off, at each count. */
         public static Plan matrix(int[] counts, int warmupSeconds, int measureSeconds, boolean force) {
             return matrix(counts, Band.values(), warmupSeconds, measureSeconds, force);
         }
@@ -147,7 +147,6 @@ public final class NavBench {
             return new Plan(counts, runs, 120, 5, force, new Band[0], 0);
         }
 
-        /** One count, one band, the region graph on and off. */
         public static Plan one(int count, Band band, int warmupSeconds, int measureSeconds) {
             return new Plan(new int[]{count}, List.of(new Run(band, true, warmupSeconds, measureSeconds),
                     new Run(band, false, warmupSeconds, measureSeconds)), 120, 5, false, new Band[0], 0);
@@ -382,6 +381,15 @@ public final class NavBench {
         public boolean tick(long lastTickNanos) {
             if (began == 0L) {
                 began = System.nanoTime();
+                // forced chunks stay in the save: a run over a smaller square would carry a larger one's, its server's
+                // ticks not to be compared (review)
+                for (long chunk : level.getForcedChunks().toLongArray()) {
+                    int x = ChunkPos.getX(chunk);
+                    int z = ChunkPos.getZ(chunk);
+                    if (x < minX || x > maxX || z < minZ || z > maxZ) {
+                        level.setChunkForced(x, z, false);
+                    }
+                }
             }
             ticks++;
             int width = maxX - minX + 1;
@@ -1153,7 +1161,6 @@ public final class NavBench {
         return target(body.getX(), body.getZ(), band);
     }
 
-    /** Feet height on open ground 4–12 blocks off a walker picked at random, on each axis; null when there is none. */
     @Nullable
     private BlockPos probeSpot() {
         if (crowd.isEmpty()) {
@@ -1166,7 +1173,6 @@ public final class NavBench {
         return y == Integer.MIN_VALUE ? null : new BlockPos(x, y, z);
     }
 
-    /** {@code count} places for {@link NavBenchChanges}' sites by the crowd, 24 blocks apart at least. */
     private List<BlockPos> siteSpots(int count) {
         List<BlockPos> spots = new ArrayList<>();
         for (int attempt = 0; attempt < count * 8 && spots.size() < count; attempt++) {
@@ -1323,7 +1329,6 @@ public final class NavBench {
         return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
-    @SuppressWarnings("unchecked")
     private static void regionGraph(boolean on) {
         flag("navigation.useRegionGraph", on);
     }
@@ -1359,7 +1364,6 @@ public final class NavBench {
         return values.length == 0 ? 0 : Arrays.stream(values).average().orElse(0);
     }
 
-    /** Doubles, for a median. */
     private static final class DoubleList {
         private double[] values = new double[64];
         private int size;

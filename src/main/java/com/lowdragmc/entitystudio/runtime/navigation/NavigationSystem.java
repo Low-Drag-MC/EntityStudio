@@ -857,7 +857,6 @@ public final class NavigationSystem {
 
     /** How long one task making the hierarchy's cells may run before it leaves the rest to the next: a few ticks' worth. */
     private static final long REMAKE_NANOS = 20_000_000L;
-    /** How often the hierarchy lets go of what nobody asked for ({@link NavRegionHierarchy#evict}), ticks. */
     private static final int EVICT_PERIOD_TICKS = 100;
     private int evictCountdown = EVICT_PERIOD_TICKS;
 
@@ -941,12 +940,10 @@ public final class NavigationSystem {
                 counts[2], counts[3], coarseCounts[0], coarseCounts[1], coarseCounts[2]);
     }
 
-    /** Navigation's own server-thread time since the level loaded, nanoseconds — without the listeners it called. */
     public long tickNanosTotal() {
         return tickNanosTotal;
     }
 
-    /** The published builds' time on workers since the level loaded, nanoseconds. */
     public long buildNanosTotal() {
         return buildNanosTotal;
     }

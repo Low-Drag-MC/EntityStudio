@@ -106,10 +106,8 @@ public final class NavPathfinder {
      *
      * @param explored what the search went through, when the query asked ({@link NavPathQuery#recordExplored}); null
      *                 otherwise, and for a search that never started
-     */
-    /**
-     * @param uses what the search went by on its way to this answer, {@code USED_*} bits — none: cell by cell through built
-     *             ground alone
+     * @param uses     what the search went by on its way to this answer, {@code USED_*} bits — none: cell by cell through
+     *                 built ground alone
      */
     public record Result(Status status, NavPath path, boolean metUnknown, @Nullable NavSearchTrace explored, int uses) {
 
@@ -151,7 +149,6 @@ public final class NavPathfinder {
     public static final int USED_UNBUILT = 1 << 5;
     /** A corridor gone through short of the goal, and searched again without it. */
     public static final int USED_AGAIN = 1 << 6;
-    /** How many {@code USED_*} bits there are. */
     public static final int USES = 7;
 
     /** What the search running has gone by so far — see {@link Result#uses}. */
@@ -376,8 +373,9 @@ public final class NavPathfinder {
      * {@code ARecastNavMesh::TestHierarchicalPath} does from its clusters: some way through the regions within
      * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
      * regular test — Unreal's fallback; ours also falls back with the region graph turned off, for a body it does not
-     * cover or the sections' regions are not grouped for ({@link NavRegionBuilder#groupedFor}), with an end on no cell, and where the cells near enough the goal cannot all be listed (an accept radius
-     * past {@link #PROVING_ACCEPT}, or ground not built within it). It goes by the coarsest level made over both ends —
+     * cover or the sections' regions are not grouped for ({@link NavRegionBuilder#groupedFor}), with an end on no cell,
+     * and where the cells near enough the goal cannot all be listed (an accept radius past {@link #PROVING_ACCEPT}, or
+     * ground not built within it). It goes by the coarsest level made over both ends —
      * for a body that walks wherever the default one does ({@link NavRegionHierarchy#walksAsReference}); any other goes
      * by the sections' own regions, as Unreal's clusters are its own agent type's. A coarse level that finds no way after
      * passing a cell not made again yet leaves the question to the sections' regions too, which may show one there.

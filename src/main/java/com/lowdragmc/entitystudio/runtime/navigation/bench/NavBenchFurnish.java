@@ -336,7 +336,6 @@ final class NavBenchFurnish {
                 }
             }
         }
-        // bushes between
         for (int i = 0; i < 10; i++) {
             set(x0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN), base + 1, z0 + MARGIN + random.nextInt(PLOT - 2 * MARGIN),
                     leaves);

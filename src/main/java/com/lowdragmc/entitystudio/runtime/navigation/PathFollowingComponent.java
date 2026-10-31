@@ -839,7 +839,7 @@ public class PathFollowingComponent extends ESComponent {
                 observeCountdown = OBSERVE_TICKS;
                 observe();
                 keepGroundSeen();
-                buildAhead(host);
+                buildAhead();
             }
             awaitGround();
         } else {
@@ -1045,21 +1045,21 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
-     * <b>The ground ahead built before the body gets there</b> (doc 50 §5.14), every half second while it moves and builds
-     * ground round itself at all: following a path that ends where ground nobody has built begins, the sections on from
-     * its end toward the goal, nearest first, {@link #ROUTE_REACH} blocks at most ({@link NavigationSystem#buildAlong}) —
-     * the next search goes through ground there is, and the region graph and its levels see a long way whole, rather than
-     * a guess across flat ground that the ground built on the way overturns. With them, and for the rest of the move once
-     * there were any, the ground the path followed was found through, which may be the last way on's. Past its time, or
-     * once the move ends, let go of.
-     *
-     * <p>Not the goal's own ground, nor any round it (§5.14 had a little round the goal too): a goal next to ground not
-     * built is what has a search go on through it when built ground does not get there (§5.8), and a goal past a long
-     * wall whose gap is off the way was stood at the foot of the wall for.
+     * <b>The ground ahead built before the body gets there</b> (doc 50 §5.14): while it follows a path that ends where
+     * ground nobody has built begins, the sections on from its end toward the goal ({@link NavigationSystem#buildAlong});
+     * with them, and for the rest of the move once there were any, the ground the path it follows was found through,
+     * which may be the last way on's. Asked for again every half second at most, from its looks and as each path is
+     * taken — a move asked for again every tick never has its looks (review).
      */
-    private void buildAhead(Entity host) {
+    private void buildAhead() {
         if (!(level() instanceof ServerLevel server) || generationRadius <= 0f
-                || !ESServerConfig.navigationBuildAhead()) {
+                || !ESServerConfig.navigationBuildAhead() || request == null) {
+            stopBuildingAhead();
+            return;
+        }
+        Entity actor = request.goalActor();
+        if (actor != null && actor.level() != server) {
+            // gone through a portal: where it was last seen is no place in this level
             stopBuildingAhead();
             return;
         }
@@ -1067,18 +1067,16 @@ public class PathFollowingComponent extends ESComponent {
         if (routeIn != null && routeIn != system) {
             stopBuildingAhead();
         }
+        long now = server.getGameTime();
         NavPath path = follower.path();
-        if (path == null || !path.isFrontier() && routeIn == null) {
+        PathFollower.Goal goal = follower.goal();
+        if (path == null || goal == null || !path.isFrontier() && routeIn == null
+                || routeIn == system && now - routeAt < OBSERVE_TICKS) {
             return;
         }
         routeIn = system;
-        system.buildAlong(this, path, goalPosition(host), ROUTE_REACH, server.getGameTime() + ROUTE_KEPT_TICKS);
-    }
-
-    /** Where the move goes — its goal body's feet as last seen, or its place; the body's own when there is no move. */
-    private Vec3 goalPosition(Entity host) {
-        PathFollower.Goal goal = follower.goal();
-        return goal == null ? host.position() : new Vec3(goal.x(), goal.y(), goal.z());
+        routeAt = now;
+        system.buildAlong(this, path, new Vec3(goal.x(), goal.y(), goal.z()), ROUTE_REACH, now + ROUTE_KEPT_TICKS);
     }
 
     private void stopBuildingAhead() {
@@ -1088,12 +1086,12 @@ public class PathFollowingComponent extends ESComponent {
         routeIn = null;
     }
 
-    /** How far on from the end of a frontier path the ground is built ahead of the body, blocks. */
     private static final double ROUTE_REACH = 256.0;
-    /** How long ground built ahead is kept without being asked for again, ticks: ten of the half seconds it is. */
+    /** Ten of the half seconds it is asked for again in. */
     private static final long ROUTE_KEPT_TICKS = 100;
     @Nullable
     private NavigationSystem routeIn;
+    private long routeAt;
 
     /**
      * The section not built yet {@code path} goes on into, when it is a frontier path — its only dependency built at
@@ -1216,6 +1214,7 @@ public class PathFollowingComponent extends ESComponent {
                     endHold();
                     takePath(path);
                     keepGroundSeen();
+                    buildAhead();
                 } else if (built(askedAwaiting) || built(frontierKey(path))) {
                     // an answer that gets no further, worked out before the ground it waited for was built: judged, it
                     // would end the move on the very tick that ground came — asked again, on the ground there is now

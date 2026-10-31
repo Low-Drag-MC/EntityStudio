@@ -150,7 +150,7 @@ class NavRegionsTest {
         world.fill(2, 0, 2, 4, 0, 4, WATER).fill(2, -1, 2, 4, -1, 4, STONE);   // a pond, its surface at y = 0
         world.fill(8, 1, 0, 8, 3, 15, STONE).set(8, 1, 7, door(3, false, true)).set(8, 2, 7, door(3, false, true)
                 | NavBlockInfo.UPPER);
-        world.set(12, 1, 12, LADDER).set(12, 2, 12, LADDER).fill(13, 1, 12, 13, 2, 12, STONE);
+        world.fill(12, 1, 12, 12, 4, 12, LADDER).fill(13, 1, 12, 13, 4, 12, STONE);
         world.set(14, 1, 2, LAVA);
         world.set(1, 2, 12, TOP_SLAB);   // a slab overhead: a block and a half of room under it
         world.set(4, 3, 12, NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
@@ -160,7 +160,8 @@ class NavRegionsTest {
         assertNotEquals(ground, regionAt(world, 3, 0, 3), "the pond's surface");
         assertEquals(regionAt(world, 2, 0, 2), regionAt(world, 4, 0, 4), "one pond, one region");
         assertNotEquals(regionAt(world, 9, 1, 7), regionAt(world, 8, 1, 7), "the doorway");
-        assertNotEquals(regionAt(world, 12, 1, 12), regionAt(world, 12, 2, 12), "every rung its own");
+        assertNotEquals(regionAt(world, 12, 1, 12), regionAt(world, 12, 2, 12), "the rung on the floor");
+        assertEquals(regionAt(world, 12, 2, 12), regionAt(world, 12, 4, 12), "and the rungs over nothing one ladder");
         assertNotEquals(regionAt(world, 13, 1, 2), regionAt(world, 14, 1, 2), "the lava");
         assertNotEquals(regionAt(world, 0, 1, 12), regionAt(world, 1, 1, 12), "under the slab, a block and a half of"
                 + " room");

@@ -158,14 +158,8 @@ public final class NavRegionLinks {
                 + NavSection.arrayBytes(labels.length, 8);
     }
 
-    /** How many edges it holds. */
     int edges() {
         return edges.length;
-    }
-
-    /** How many labels its table holds. */
-    int labels() {
-        return labels.length / 3;
     }
 
     // ---- labels ----
@@ -380,7 +374,6 @@ public final class NavRegionLinks {
         /** Open-addressed over a label's three numbers: its place in the table and one, or 0 for none. */
         private int[] slots = new int[128];
 
-        /** Where label ({@code need}, {@code all}, {@code any}) is in the table, put there if it was not. */
         private int intern(long need, long all, long any) {
             int mask = slots.length - 1;
             int h = (int) HashCommon.mix(need * 31 + all * 961 + any) & mask;

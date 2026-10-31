@@ -294,7 +294,8 @@ public final class NavigationRegionGameTest {
                 .thenExecute(() -> {
                     EntityStudio.LOGGER.info("[es] nav regions: the island shown out of reach by a coarse level after {}"
                             + " questions, and to the hierarchical test after {}", asked[0] + 1, asked[1]);
-                    helper.assertTrue(asked[0] <= 4 && asked[1] <= 4, "within a few questions: " + (asked[0] + 1)
+                    // a go a level a question, about: not a cell a question (measured 3 and 1)
+                    helper.assertTrue(asked[0] <= 6 && asked[1] <= 6, "within a few questions: " + (asked[0] + 1)
                             + ", " + asked[1]);
                     NavPathQuery across = query(NON_SWIMMER, shore, island).withAllowPartialPaths(false);
                     NavPathfinder.TestResult tested = system.testPath(across, NavPathfindingMode.REGULAR);

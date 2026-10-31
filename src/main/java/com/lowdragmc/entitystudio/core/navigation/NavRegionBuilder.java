@@ -344,7 +344,6 @@ public final class NavRegionBuilder {
         if (kind != GROUND) {
             return false;
         }
-        // jumped up from the lower one, dropped down to it
         if (top && rise <= GROUPED_RISE) {
             return true;
         }

@@ -29,7 +29,6 @@ public class EntityStudio {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
-                    // the navigation bench — its body, built in code, and its hooks: in development only (NavBench)
                     if (com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench.enabled()) {
                         com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchWalker.register();
                         com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchHooks.register();
