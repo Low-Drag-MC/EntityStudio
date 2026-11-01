@@ -185,6 +185,41 @@ class NavVolumeSearchTest {
         return -1;
     }
 
+    /**
+     * High over the known sections, nothing built: with every chunk's sky known to start at section 4, the air there is
+     * flown straight across — the sky of each chunk crossed a dependency of the path, at the version it was read; with
+     * no sky known it is nobody's to fly.
+     */
+    @Test
+    void theSkyIsFlownWithoutBeingBuilt() {
+        NavTestWorld world = new NavTestWorld().ground();
+        assertEquals(NavPathfinder.Status.START_UNKNOWN, find(world, FLYER, 8.5, 70, 8.5, 200.5, 70, 8.5).status(),
+                "no sky known: the start is in nobody's air");
+
+        world.skyFromSy = 4;
+        world.skyVersion = 7;
+        NavPathfinder.Result flown = find(world, FLYER, 8.5, 70, 8.5, 200.5, 70, 8.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, flown.status());
+        NavPath path = flown.path();
+        assertNotNull(path);
+        assertEquals(2, path.size(), "one straight flight");
+        for (int cx = 0; cx <= 200 >> 4; cx++) {
+            int at = indexOf(path, NavSection.skyKey(cx, 0));
+            assertTrue(at >= 0, "chunk " + cx + "'s sky read");
+            assertEquals(7, path.sectionVersion(at));
+        }
+        assertEquals(-1, indexOf(path, NavSection.key(5, 4, 0)), "the section itself never in it: nobody built it");
+    }
+
+    /** A row of fences on the floor: over them, the block their tops stick up into is as blocked as their own. */
+    @Test
+    void theBlockOverAFenceIsBlockedToo() {
+        NavTestWorld world = new NavTestWorld().ground().fill(12, 1, 0, 12, 1, 15, NavTestWorld.FENCE);
+        NavVolume volume = world.section(0, 0, 0).volume();
+        assertTrue(volume.blocked(12, 1, 5) && volume.blocked(12, 2, 5), "the fence, and the block over it");
+        assertFalse(volume.blocked(12, 3, 5) || volume.blocked(11, 2, 5), "and nothing more");
+    }
+
     @Test
     void aPlaceIsProjectedIntoTheAirAndARaycastStopsAtAWall() {
         NavTestWorld world = walled(STONE, 2);

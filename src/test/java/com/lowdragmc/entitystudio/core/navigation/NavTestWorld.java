@@ -38,6 +38,9 @@ final class NavTestWorld implements NavSectionSource {
     long version;
     /** The coarser levels of the region graph over these sections, when a test keeps some ({@link #remakeHierarchy}). */
     NavRegionHierarchy hierarchy;
+    /** The section height every chunk's sky starts at ({@link #sky}); unset, no chunk's is known. */
+    int skyFromSy = Integer.MAX_VALUE;
+    long skyVersion = 1;
 
     @Override
     public NavRegionHierarchy hierarchy() {
@@ -52,6 +55,11 @@ final class NavTestWorld implements NavSectionSource {
     @Override
     public int maxSectionY() {
         return worldMaxSy;
+    }
+
+    @Override
+    public long sky(int sx, int sy, int sz) {
+        return sy >= skyFromSy ? skyVersion : -1L;
     }
 
     /** Every known section, as the level's navigation tells the hierarchy each it publishes. */

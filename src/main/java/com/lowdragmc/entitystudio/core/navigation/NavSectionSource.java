@@ -36,4 +36,14 @@ public interface NavSectionSource {
     default int maxSectionY() {
         return Integer.MAX_VALUE;
     }
+
+    /**
+     * For a section {@link #section} has nothing of: when all of it is over its chunk's highest block — air, known
+     * without being built (doc 59 §5.6) — the version that chunk's sky is at ({@link NavSection#skyKey}); −1 otherwise,
+     * or when nobody knows the chunk. Only the search through the air asks: on the ground, a section not built is ground
+     * nobody knows.
+     */
+    default long sky(int sx, int sy, int sz) {
+        return -1L;
+    }
 }

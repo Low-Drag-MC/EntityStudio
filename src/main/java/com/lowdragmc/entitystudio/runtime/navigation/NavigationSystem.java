@@ -151,7 +151,25 @@ public final class NavigationSystem {
         public int maxSectionY() {
             return maxSection - 1;
         }
+
+        @Override
+        public long sky(int sx, int sy, int sz) {
+            Sky sky = skies.get(ChunkPos.asLong(sx, sz));
+            return sky != null && sy << 4 >= sky.floor() ? sky.version() : -1L;
+        }
     };
+    /**
+     * Per accessible chunk, where its sky starts — a block over the top of its highest block that stops a body, for
+     * what does not stop one and still is in the way (fire, a cobweb, a berry bush) — and the clock when it last rose
+     * (doc 59 §5.6). Read by searches on any thread.
+     */
+    private final ConcurrentHashMap<Long, Sky> skies = new ConcurrentHashMap<>();
+    /** Accessible chunks whose sky could not be worked out when they became so. Server thread. */
+    private final LongOpenHashSet skiesOwed = new LongOpenHashSet();
+
+    private record Sky(int floor, long version) {
+    }
+
     /** The level unloaded: nothing more is asked or answered. */
     private volatile boolean closed;
     private final Long2ObjectOpenHashMap<Entry> entries = new Long2ObjectOpenHashMap<>();
@@ -326,7 +344,11 @@ public final class NavigationSystem {
         Long2DoubleOpenHashMap sections = new Long2DoubleOpenHashMap();
         sections.defaultReturnValue(Double.MAX_VALUE);
         for (int i = 0; i < path.sectionCount(); i++) {
-            sections.put(path.sectionKey(i), Double.MAX_VALUE);
+            long key = path.sectionKey(i);
+            int sy = NavSection.keyY(key);
+            if (sy >= minSection && sy < maxSection) {
+                sections.put(key, Double.MAX_VALUE);
+            }
         }
         if (path.isFrontier() && path.size() > 0) {
             int end = path.size() - 1;
@@ -536,6 +558,13 @@ public final class NavigationSystem {
         for (int i = 0; i < path.sectionCount(); i++) {
             long key = path.sectionKey(i);
             int sy = NavSection.keyY(key);
+            if (sy == NavSection.SKY_Y) {
+                Sky sky = skies.get(ChunkPos.asLong(NavSection.keyX(key), NavSection.keyZ(key)));
+                if (sky == null || sky.version() != path.sectionVersion(i)) {
+                    return false;
+                }
+                continue;
+            }
             if (sy < minSection || sy >= maxSection) {
                 // read past the world's top or floor (searchSection): never built, never changed
                 continue;
@@ -591,10 +620,26 @@ public final class NavigationSystem {
             system.changedElsewhere.add(pos.asLong());
             return;
         }
+        if (!same && NavVolume.blocks(after)) {
+            system.raiseSky(pos.getX(), pos.getY(), pos.getZ());
+        }
         if (system.entries.isEmpty() || same && !system.nextToDynamic(pos.getX(), pos.getY(), pos.getZ())) {
             return;
         }
         system.changedAt(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Something in the way now at ({@code x}, {@code y}, {@code z}): its chunk's sky starts over it if it did not
+     * already — and every path that flew through the air there is found again. Its sky never comes down while the
+     * chunk stays loaded: taking a block away leaves air called unknown, which is only less said than is so.
+     */
+    private void raiseSky(int x, int y, int z) {
+        long key = ChunkPos.asLong(x >> 4, z >> 4);
+        Sky sky = skies.get(key);
+        if (sky != null && y + 2 > sky.floor()) {
+            skies.put(key, new Sky(y + 2, ++clock));
+        }
     }
 
     /**
@@ -655,6 +700,10 @@ public final class NavigationSystem {
         if (!accessibleChunks.add(ChunkPos.asLong(cx, cz))) {
             return;
         }
+        if (!knowSky(cx, cz)) {
+            // ⚠️ told before the chunk map shows it: getChunkNow answers null until then
+            skiesOwed.add(ChunkPos.asLong(cx, cz));
+        }
         // its neighbours' cells along the shared edge read it as unknown until now
         touchColumns(cx, cz);
         // and its own sections that something wants — worked out here, not by redoing the whole range
@@ -681,10 +730,28 @@ public final class NavigationSystem {
         }
     }
 
+    /** Where chunk ({@code cx}, {@code cz})'s sky starts, worked out from its heightmap — false while it is not to be had. */
+    private boolean knowSky(int cx, int cz) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+        if (chunk == null) {
+            return false;
+        }
+        int top = level.getMinBuildHeight() - 1;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                top = Math.max(top, chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+            }
+        }
+        skies.put(ChunkPos.asLong(cx, cz), new Sky(top + 2, ++clock));
+        return true;
+    }
+
     private void chunkInaccessible(int cx, int cz) {
         if (!accessibleChunks.remove(ChunkPos.asLong(cx, cz))) {
             return;
         }
+        skies.remove(ChunkPos.asLong(cx, cz));
+        skiesOwed.remove(ChunkPos.asLong(cx, cz));
         for (int sy = level.getMinSection(); sy < level.getMaxSection(); sy++) {
             long key = NavSection.key(cx, sy, cz);
             Entry entry = entries.remove(key);
@@ -875,7 +942,17 @@ public final class NavigationSystem {
         callbackNanos = 0;
         Long elsewhere;
         while ((elsewhere = changedElsewhere.poll()) != null) {
-            changedAt(BlockPos.getX(elsewhere), BlockPos.getY(elsewhere), BlockPos.getZ(elsewhere));
+            int x = BlockPos.getX(elsewhere);
+            int y = BlockPos.getY(elsewhere);
+            int z = BlockPos.getZ(elsewhere);
+            LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk != null && NavVolume.blocks(NavBlockTable.info(chunk.getBlockState(new BlockPos(x, y, z))))) {
+                raiseSky(x, y, z);
+            }
+            changedAt(x, y, z);
+        }
+        if (!skiesOwed.isEmpty()) {
+            skiesOwed.removeIf(chunk -> knowSky(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)));
         }
         NavBlockTable table = NavBlockTable.current();
         if (table == null) {

@@ -13,8 +13,11 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -33,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -261,6 +265,63 @@ public final class FlyingNavigationGameTest {
             helper.assertTrue(path != null && system.isUpToDate(path), "still up to date: " + describe(path));
             helper.assertTrue(flyer.paths == 1, "one path all the way: " + flyer.paths);
         });
+    }
+
+    /**
+     * High over everything, to a place 120 blocks off — far past where navigation is built round it: the sky there is
+     * known air, so the way is one straight flight from the start, whole. A block put on that line far ahead, in a chunk
+     * nobody built, raises that chunk's sky: the path goes stale, and a new one goes round it.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 700)
+    @PrefixGameTestTemplate(false)
+    public static void fliesFarThroughTheSkyNobodyBuilt(GameTestHelper helper) {
+        int high = 80;
+        Flyer flyer = Flyer.at(helper, 4, high, 16, 0.6f);
+        Vec3 goal = helper.absoluteVec(new Vec3(124.5, high, 16.5));
+        BlockPos ahead = helper.absolutePos(new BlockPos(96, high, 16));
+        List<ChunkPos> forced = new ArrayList<>();
+        for (int x = helper.absolutePos(BlockPos.ZERO).getX() >> 4; x <= (int) goal.x >> 4; x++) {
+            ChunkPos chunk = new ChunkPos(x, ahead.getZ() >> 4);
+            if (helper.getLevel().setChunkForced(chunk.x, chunk.z, true)) {
+                forced.add(chunk);
+            }
+        }
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        helper.startSequence()
+                .thenWaitUntil(() -> flyer.ready(helper))
+                .thenWaitUntil(() -> {
+                    // the chunks forced along the way loaded, and navigation told of each — a few ticks after
+                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
+                    NavPathfinder.Result probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(),
+                            flyer.body.getY(), flyer.body.getZ(), goal.x, goal.y, goal.z));
+                    helper.assertTrue(probe.status() == NavPathfinder.Status.SUCCESS, "the sky ahead not known yet");
+                })
+                .thenExecute(() -> helper.assertTrue(system.section(ahead.getX() >> 4, ahead.getY() >> 4,
+                        ahead.getZ() >> 4) == null, "nobody built the air far ahead"))
+                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null, "a path"))
+                .thenExecute(() -> {
+                    NavPath path = flyer.firstPath;
+                    helper.assertTrue(!path.isPartial() && path.size() == 2, "whole and straight: " + describe(path));
+                    helper.assertTrue(system.isUpToDate(path), "and up to date");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(flyer.body.getX() > ahead.getX() - 40, "on its way"))
+                .thenExecute(() -> {
+                    helper.getLevel().setBlockAndUpdate(ahead, STONE);
+                    helper.assertFalse(system.isUpToDate(flyer.firstPath), "stale, the sky there risen");
+                })
+                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
+                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenExecute(() -> {
+                    helper.getLevel().removeBlock(ahead, false);
+                    for (ChunkPos chunk : forced) {
+                        helper.getLevel().setChunkForced(chunk.x, chunk.z, false);
+                    }
+                    flyer.body.discard();
+                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst());
+                    helper.assertTrue(flyer.paths >= 2, "a new way found round the block: " + flyer.paths);
+                })
+                .thenSucceed();
     }
 
     /** A wall from side to side and from the floor up, the goal behind it: flown over its top. */

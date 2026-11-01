@@ -560,9 +560,16 @@ public final class NavVolumeSearch {
         NavSection section = sections.get(key);
         if (section == null && !sections.containsKey(key)) {
             section = source.section(sx, sy, sz);
+            long sky = section == null ? source.sky(sx, sy, sz) : -1L;
+            if (sky >= 0L) {
+                // over its chunk's highest block: air, though nobody built it — gone stale when that sky rises
+                section = NavSection.empty(sx, sy, sz, 0, 0, NavVolume.AIR);
+                read.put(NavSection.skyKey(sx, sz), sky);
+            } else {
+                read.put(key, section == null ? NavPath.UNBUILT : section.version());
+                metUnknown |= section == null;
+            }
             sections.put(key, section);
-            read.put(key, section == null ? NavPath.UNBUILT : section.version());
-            metUnknown |= section == null;
         }
         return section;
     }

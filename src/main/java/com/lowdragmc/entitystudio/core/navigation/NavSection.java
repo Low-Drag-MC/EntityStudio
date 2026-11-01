@@ -204,6 +204,16 @@ public final class NavSection {
         return (16L + (long) length * size + 7) & ~7L;
     }
 
+    /**
+     * The y a chunk's sky goes by among a path's sections (doc 59 §5.6): {@link #skyKey} is the air over the chunk's
+     * highest block, at the version that sky last rose — no section is ever there.
+     */
+    public static final int SKY_Y = 0x7FFFF;
+
+    public static long skyKey(int cx, int cz) {
+        return key(cx, SKY_Y, cz);
+    }
+
     /** Minecraft's {@code SectionPos.asLong}. */
     public static long key(int x, int y, int z) {
         return ((long) x & 0x3FFFFFL) << 42 | ((long) y & 0xFFFFFL) | ((long) z & 0x3FFFFFL) << 20;
