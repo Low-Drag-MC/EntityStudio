@@ -1,16 +1,20 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.core.navigation.NavVolume;
+import com.lowdragmc.entitystudio.core.navigation.NavVolumeRegions;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import it.unimi.dsi.fastutil.chars.CharArrayList;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
@@ -98,6 +102,11 @@ public final class NavDebug {
          * sent with each cell's region or group at that level then.
          */
         int regions;
+        /**
+         * Whether the cells shown are the air's (doc 59 §9.5): the blocks a body that flies can be in that are next to
+         * one it cannot, coloured by their piece of the section's air.
+         */
+        boolean air;
         /** Whether the paths, and the search looked at, are shown. */
         boolean paths;
         /**
@@ -195,6 +204,27 @@ public final class NavDebug {
         Viewer was = VIEWERS.get(player.getUUID());
         configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths,
                 Mth.clamp(regions, 0, NavRegionHierarchy.TOP));
+        air(player, false);
+    }
+
+    /**
+     * Shows {@code player} the air around them instead of the ground (doc 59 §9.5): within {@code radius}, the blocks a
+     * body that flies can be in next to ones it cannot, a square under each, coloured by their piece of the section.
+     */
+    public static void showAir(ServerPlayer player, int radius) {
+        Viewer was = VIEWERS.get(player.getUUID());
+        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths, 1);
+        air(player, true);
+    }
+
+    private static void air(ServerPlayer player, boolean air) {
+        Viewer viewer = VIEWERS.get(player.getUUID());
+        if (viewer != null && viewer.air != air) {
+            viewer.air = air;
+            for (Long2ObjectMap.Entry<NavSection> sent : viewer.sent.long2ObjectEntrySet()) {
+                sent.setValue(RESEND);
+            }
+        }
     }
 
     /** The level of the region graph {@code player} is shown the cells coloured by; 0 for none. */
@@ -364,6 +394,37 @@ public final class NavDebug {
         }
     }
 
+    /**
+     * {@code section}'s air as cells to draw: each block a body that flies can be in with one beside it in the section it
+     * cannot, a square at its floor, its region its piece.
+     */
+    private static NavDebugPayloads.SectionCells airCells(NavSection section) {
+        NavVolume volume = section.volume();
+        NavVolumeRegions pieces = section.volumeRegions(false);
+        LongArrayList cells = new LongArrayList();
+        CharArrayList regions = new CharArrayList();
+        if (!volume.allOpen(false) && pieces.count() > 0) {
+            for (int i = 0; i < 4096; i++) {
+                int lx = i & 15;
+                int lz = i >> 4 & 15;
+                int ly = i >> 8;
+                int piece = pieces.region(lx, ly, lz);
+                if (piece < 0 || !(closed(pieces, lx - 1, ly, lz) || closed(pieces, lx + 1, ly, lz)
+                        || closed(pieces, lx, ly - 1, lz) || closed(pieces, lx, ly + 1, lz)
+                        || closed(pieces, lx, ly, lz - 1) || closed(pieces, lx, ly, lz + 1))) {
+                    continue;
+                }
+                cells.add(NavCell.of(i, 0, 16, 0, 0, 0, 0, 0L));
+                regions.add((char) piece);
+            }
+        }
+        return new NavDebugPayloads.SectionCells(section.key(), cells.toLongArray(), regions.toCharArray());
+    }
+
+    private static boolean closed(NavVolumeRegions pieces, int lx, int ly, int lz) {
+        return lx >= 0 && lx < 16 && ly >= 0 && ly < 16 && lz >= 0 && lz < 16 && pieces.region(lx, ly, lz) < 0;
+    }
+
     private static void sendCells(ServerPlayer player, Viewer viewer, ServerLevel level) {
         NavigationSystem system = NavigationSystem.of(level);
         int radius = viewer.cells;
@@ -424,6 +485,10 @@ public final class NavDebug {
             }
             viewer.sent.put(each.getLongKey(), section);
             viewer.sentStamp.put(each.getLongKey(), stamp[0]);
+            if (viewer.air) {
+                batch.add(airCells(section));
+                continue;
+            }
             long[] cells = new long[section.size()];
             boolean byRegion = viewer.regions == 1 || groups != null;
             char[] regions = new char[byRegion ? cells.length : 0];

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.navigation.bench;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -29,6 +31,9 @@ public final class NavBenchWalker {
     /** What the walker's prefab is named by — the only reference its source answers. */
     public static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
             "nav_bench_walker");
+    /** The one that flies: its mover starts in flight, its nav mover finds its ways through the air (doc 59). */
+    public static final ResourceLocation FLYER = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
+            "nav_bench_flyer");
     /** What a bench body is tagged with, so one left behind by a bench that stopped half way can be found. */
     public static final String TAG = "es_nav_bench";
     private static final String MOUNT = "body";
@@ -39,28 +44,34 @@ public final class NavBenchWalker {
     /** From common setup, both sides. */
     public static void register() {
         ESAssets.registerSource(AssetSource.of(ESAssetKinds.PREFAB,
-                ref -> PREFAB.toString().equals(ref) ? build() : null));
+                ref -> PREFAB.toString().equals(ref) ? build(false) : FLYER.toString().equals(ref) ? build(true) : null));
     }
 
-    private static ESObject build() {
-        ESObject root = new ESObject("NavBenchWalker");
-        root.addComponent(new CharacterMovementComponent());
+    private static ESObject build(boolean flies) {
+        ESObject root = new ESObject(flies ? "NavBenchFlyer" : "NavBenchWalker");
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        if (flies) {
+            mover.setStartingMovementMode(MovementModes.FLYING);
+        }
+        root.addComponent(mover);
         root.addComponent(new AIControllerComponent());
         root.addComponent(new PathFollowingComponent());
-        root.addComponent(new NavMoverComponent());
+        NavMoverComponent nav = new NavMoverComponent();
+        nav.setCapability(NavCapabilities.FLY, flies);
+        root.addComponent(nav);
         return root;
     }
 
-    /** A body standing at the column's ground, or null when the level would not add it. */
+    /** A body at {@code (x, y, z)} — a walker, or one that flies — or null when the level would not add it. */
     @Nullable
-    public static StudioLivingEntity spawn(ServerLevel level, double x, double y, double z) {
+    public static StudioLivingEntity spawn(ServerLevel level, double x, double y, double z, boolean flies) {
         StudioLivingEntity body = ESEntities.STUDIO_LIVING.get().create(level);
         if (body == null) {
             return null;
         }
         body.moveTo(x, y, z, level.random.nextFloat() * 360f, 0f);
         body.addTag(TAG);
-        IESEntity.of(body).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, flies ? FLYER : PREFAB, ESMountFlags.CONTROL_ONLY));
         return level.addFreshEntity(body) ? body : null;
     }
 

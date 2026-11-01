@@ -327,9 +327,10 @@ public final class FlyingNavigationGameTest {
     /**
      * Down to a pad on the ground at the far corner of a big field, 160 blocks off — the air over the field known sky,
      * the ground there built by nobody yet: the first way stops where nobody built, a frontier; built on as it flies, it
-     * gets there all the same.
+     * gets there all the same. A batch of its own, as every test on the big field: laid out with small ones, its field
+     * ran into another's.
      */
-    @GameTest(template = "nav_maze", batch = BATCH, timeoutTicks = 1200)
+    @GameTest(template = "nav_maze", batch = "navigation_flying_far", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void fliesFarDownToGroundNobodyBuiltYet(GameTestHelper helper) {
         fill(helper, 118, 1, 118, 123, 1, 123, STONE);

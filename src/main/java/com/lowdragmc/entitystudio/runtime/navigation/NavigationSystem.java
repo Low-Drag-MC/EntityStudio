@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
 import com.lowdragmc.entitystudio.core.navigation.NavVolume;
+import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
@@ -1164,7 +1165,7 @@ public final class NavigationSystem {
         }
         if (query.agent().flies()) {
             // through the air, cut down to its straight runs already (doc 59 §5.3)
-            return NavWorkers.volumeSearch().find(searchSource, query);
+            return volumeSearcher().find(searchSource, query);
         }
         NavPathfinder.Result raw = searcher().find(searchSource, query);
         if (raw.path() == null) {
@@ -1187,7 +1188,7 @@ public final class NavigationSystem {
         if (closed) {
             return false;
         }
-        return query.agent().flies() ? NavWorkers.volumeSearch().test(searchSource, query)
+        return query.agent().flies() ? volumeSearcher().test(searchSource, query)
                 : searcher().testPath(searchSource, query);
     }
 
@@ -1206,9 +1207,16 @@ public final class NavigationSystem {
             return new NavPathfinder.TestResult(false, 0);
         }
         if (query.agent().flies()) {
-            return new NavPathfinder.TestResult(NavWorkers.volumeSearch().test(searchSource, query), 0);
+            return new NavPathfinder.TestResult(volumeSearcher().test(searchSource, query), 0);
         }
         return searcher().test(searchSource, query, mode);
+    }
+
+    /** This thread's search through the air, by the pieces of space or not as the region graph setting says. */
+    private NavVolumeSearch volumeSearcher() {
+        NavVolumeSearch search = NavWorkers.volumeSearch();
+        search.setPieces(regionGraph());
+        return search;
     }
 
     /** This thread's search, asking the region graph first or not as the server says (doc 50 §5.12). */

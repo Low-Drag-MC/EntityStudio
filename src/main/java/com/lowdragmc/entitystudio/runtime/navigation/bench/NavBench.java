@@ -162,6 +162,14 @@ public final class NavBench {
     }
 
     private static final double ACCEPT = 2.0;
+    /**
+     * The crowd flies ({@code -Dentitystudio.navBench.fly}, doc 59): started in the air over its ground, sent to places on
+     * the ground and in the air.
+     */
+    static final boolean FLIES = Boolean.getBoolean("entitystudio.navBench.fly");
+    /** How high over the ground a flyer starts, and the most a place it is sent to is up. */
+    private static final int FLY_LIFT = 12;
+    private static final int FLY_UP_TO = 40;
     /** Walkers made a tick, at most: the level adds them, and each starts building navigation round itself. */
     private static final int SPAWNS_PER_TICK = 100;
 
@@ -513,7 +521,8 @@ public final class NavBench {
                         if (y == Integer.MIN_VALUE) {
                             continue;
                         }
-                        StudioLivingEntity body = NavBenchWalker.spawn(level, x + 0.5, y, z + 0.5);
+                        StudioLivingEntity body = NavBenchWalker.spawn(level, x + 0.5, FLIES ? y + FLY_LIFT : y,
+                                z + 0.5, FLIES);
                         if (body != null) {
                             crowd.add(new Walker(body));
                             made++;
@@ -1117,9 +1126,10 @@ public final class NavBench {
             return ai != null && following != null;
         }
 
-        /** Free to be sent on — on the ground: one sent on in the air has no ground to search from. */
+        /** Free to be sent on — on the ground, a walker: one sent on in the air has no ground to search from. */
         boolean idle() {
-            return ready() && !moving && body.isAlive() && body.onGround() && level.getGameTime() >= restUntil;
+            return ready() && !moving && body.isAlive() && (FLIES || body.onGround())
+                    && level.getGameTime() >= restUntil;
         }
 
         boolean send(Vec3 to, long nowTick) {
@@ -1197,7 +1207,9 @@ public final class NavBench {
                 if (Math.abs(x - centerX) <= radius && Math.abs(z - centerZ) <= radius) {
                     int y = ground(x, z);
                     if (y != Integer.MIN_VALUE) {
-                        return new Vec3(x + 0.5, y, z + 0.5);
+                        // a flyer: half its places on the ground, half up in the air over it
+                        int up = FLIES && random.nextBoolean() ? 2 + random.nextInt(FLY_UP_TO - 1) : 0;
+                        return new Vec3(x + 0.5, y + up, z + 0.5);
                     }
                     break;
                 }
@@ -1244,10 +1256,10 @@ public final class NavBench {
     // ---- the report ----
 
     private void header() {
-        write(String.format(Locale.ROOT, "%n## nav bench %s%n%narea: %d blocks round (%d, %d) in %s, seed %d; %d"
-                        + " worker thread(s); counts %s; %d runs a count%n", now(), radius, centerX, centerZ,
-                level.dimension().location(), level.getSeed(), NavWorkers.threads(), Arrays.toString(plan.counts),
-                plan.runs.size()));
+        write(String.format(Locale.ROOT, "%n## nav bench %s%s%n%narea: %d blocks round (%d, %d) in %s, seed %d; %d"
+                        + " worker thread(s); counts %s; %d runs a count%n", now(), FLIES ? " (flying)" : "", radius,
+                centerX, centerZ, level.dimension().location(), level.getSeed(), NavWorkers.threads(),
+                Arrays.toString(plan.counts), plan.runs.size()));
     }
 
     private void write(String text) {

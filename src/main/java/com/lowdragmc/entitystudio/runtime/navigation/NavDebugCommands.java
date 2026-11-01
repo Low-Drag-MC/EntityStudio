@@ -49,6 +49,9 @@ public final class NavDebugCommands {
                         .then(Commands.argument("radius", IntegerArgumentType.integer(8, NavDebug.MAX_RADIUS))
                                 .executes(context -> show(context.getSource(),
                                         IntegerArgumentType.getInteger(context, "radius"), 0))
+                                .then(Commands.literal("air")
+                                        .executes(context -> showAir(context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "radius"))))
                                 .then(Commands.literal("regions")
                                         .executes(context -> show(context.getSource(),
                                                 IntegerArgumentType.getInteger(context, "radius"), 1))
@@ -89,6 +92,19 @@ public final class NavDebugCommands {
                 + (regions == 1 ? ", coloured by region," : regions > 1 ? ", coloured by the groups of region level "
                 + regions + " (cells " + (16 << (regions - 1)) + " blocks a side)," : "")
                 + " — and building it there while you look, since nothing else may be asking for it"), false);
+        return 1;
+    }
+
+    private static int showAir(CommandSourceStack source, int radius)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (!NavDebug.mayView(player)) {
+            source.sendFailure(Component.literal("showing navigation needs a singleplayer world or operator permission"));
+            return 0;
+        }
+        NavDebug.showAir(player, radius);
+        source.sendSuccess(() -> Component.literal("showing the air within " + radius + " blocks where it meets what a"
+                + " body that flies cannot be in, coloured by its pieces"), false);
         return 1;
     }
 

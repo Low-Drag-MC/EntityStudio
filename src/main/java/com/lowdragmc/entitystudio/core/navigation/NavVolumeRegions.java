@@ -136,6 +136,9 @@ public final class NavVolumeRegions {
         if (count == 0 || neighbour.count == 0) {
             return EMPTY;
         }
+        if (volume.allOpen(inWater) && neighbour.volume.allOpen(neighbour.inWater)) {
+            return ONE_TO_ONE;
+        }
         if (faces != null) {
             Face kept = faces.get(face);
             if (kept != null && kept.neighbour == neighbour) {
@@ -150,6 +153,8 @@ public final class NavVolumeRegions {
     }
 
     private static final int[] EMPTY = new int[0];
+    /** All open both sides: the one piece into the one piece. */
+    private static final int[] ONE_TO_ONE = {0};
 
     private int[] work(int face, NavVolumeRegions neighbour) {
         IntArrayList pairs = new IntArrayList(2);

@@ -70,8 +70,15 @@ public final class NavVolumeSearch {
     private float[] heapF = new float[1024];
     private int heapSize;
 
+    /** Whether a far way goes by the pieces of space first (doc 59 §9.5) — the region graph's switch on the ground. */
+    private boolean byPieces = true;
+
     public NavVolumeSearch() {
         index.defaultReturnValue(-1);
+    }
+
+    public void setPieces(boolean byPieces) {
+        this.byPieces = byPieces;
     }
 
     private void begin(NavSectionSource source, NavAgent agent) {
@@ -145,7 +152,7 @@ public final class NavVolumeSearch {
                     NavPathfinder.Status.SUCCESS);
         }
         int budget = Math.max(1, query.filter().maxSearchNodes());
-        if (apart(start, goal) > 1) {
+        if (byPieces && apart(start, goal) > 1) {
             NavPathfinder.Result routed = route(query, wantPath, start, goal, perBlock, budget);
             if (routed != null) {
                 return routed;
@@ -243,8 +250,8 @@ public final class NavVolumeSearch {
 
     /** How many pieces a side of the proof that a goal cannot be reached may look at. */
     private static final int PROOF_BUDGET = 256;
-    /** How many pieces the way through the pieces may look at. */
-    private static final int ROUTE_BUDGET = 4096;
+    /** How many pieces the way through the pieces may look at: 2000 blocks of open sky is 125. */
+    private static final int ROUTE_BUDGET = 2048;
     /** How many anchors ahead the cutting down of a long trail looks for one it can see. */
     private static final int LOOK_AHEAD = 64;
 
@@ -281,24 +288,36 @@ public final class NavVolumeSearch {
         }
         LongArrayList trail = new LongArrayList();
         long at = start;
+        // one budget for all the stretches: one not found ends the way there, as near as it came
+        int spent = expanded;
+        boolean got = true;
         for (int i = 0; i + 1 < way.length; i++) {
             long[] door = doorway(way[i], way[i + 1], at, end);
             if (door == null) {
-                return null;
+                if (i == 0) {
+                    return null;
+                }
+                got = false;
+                break;
             }
-            if (!stretch(at, door[0], budget, perBlock, query.costLimit(), trail)) {
-                return null;
+            got = stretch(at, door[0], budget - (expanded - spent), perBlock, query.costLimit(), trail);
+            if (!got) {
+                break;
             }
             at = door[1];
         }
-        if (!stretch(at, end, budget, perBlock, query.costLimit(), trail)) {
-            return null;
+        if (got) {
+            got = stretch(at, end, budget - (expanded - spent), perBlock, query.costLimit(), trail);
         }
+        boolean partial = !whole || !got;
         if (!whole) {
             unknownOnFirst(way[way.length - 1], goal);
         }
-        return done(path(trail.toLongArray(), perBlock, !whole, expanded),
-                whole ? NavPathfinder.Status.SUCCESS : NavPathfinder.Status.PARTIAL);
+        if (partial && !query.allowPartialPaths()) {
+            return done(null, NavPathfinder.Status.FAIL);
+        }
+        return done(path(trail.toLongArray(), perBlock, partial, expanded),
+                partial ? NavPathfinder.Status.PARTIAL : NavPathfinder.Status.SUCCESS);
     }
 
     /**
@@ -329,7 +348,10 @@ public final class NavVolumeSearch {
         }
     }
 
-    /** {@code trail} on to {@code to} from {@code from}: straight when it can be, else by A*. False when not found. */
+    /**
+     * {@code trail} on to {@code to} from {@code from}: straight when it can be, else by A* opening at most {@code budget}
+     * anchors. Not found, on to the nearest it came, and false.
+     */
     private boolean stretch(long from, long to, int budget, double perBlock, float costLimit, LongArrayList trail) {
         if (from == to || clear(from, to)) {
             if (trail.isEmpty() || trail.getLong(trail.size() - 1) != from) {
@@ -340,15 +362,18 @@ public final class NavVolumeSearch {
             }
             return true;
         }
-        int reached = astar(from, to, budget, perBlock, costLimit, null, 0);
-        if (reached < 0) {
+        if (budget <= 0) {
+            if (trail.isEmpty()) {
+                trail.add(from);
+            }
             return false;
         }
-        long[] leg = trail(reached);
+        int reached = astar(from, to, budget, perBlock, costLimit, null, 0);
+        long[] leg = trail(reached >= 0 ? reached : best);
         for (int i = trail.isEmpty() || trail.getLong(trail.size() - 1) != leg[0] ? 0 : 1; i < leg.length; i++) {
             trail.add(leg[i]);
         }
-        return true;
+        return reached >= 0;
     }
 
     // pieces as nodes: (section, piece), found again by the section's key
@@ -493,25 +518,21 @@ public final class NavVolumeSearch {
      */
     @Nullable
     private int[] through(int from, int to) {
-        double gx = sectionCentre(NavSection.keyX(pieceSection[to]));
-        double gy = sectionCentre(NavSection.keyY(pieceSection[to]));
-        double gz = sectionCentre(NavSection.keyZ(pieceSection[to]));
-        it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap parentOf = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
-        it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap cost = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
-        it.unimi.dsi.fastutil.ints.IntOpenHashSet done = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
-        java.util.PriorityQueue<double[]> open = new java.util.PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
-        cost.put(from, 0);
-        parentOf.put(from, -1);
-        open.add(new double[]{distanceTo(from, gx, gy, gz), from});
+        long goalKey = pieceSection[to];
+        pieceOpened = 0;
+        pieceHeapSize = 0;
+        reachPiece(from, 0, -1);
+        pushPiece(from, steps(from, goalKey));
         int bestNode = from;
-        double bestH = distanceTo(from, gx, gy, gz);
+        int bestH = steps(from, goalKey);
         int looked = 0;
         int reached = -1;
-        while (!open.isEmpty()) {
-            int n = (int) open.poll()[1];
-            if (!done.add(n)) {
+        while (pieceHeapSize > 0) {
+            int n = popPiece();
+            if (pieceClosed[n]) {
                 continue;
             }
+            pieceClosed[n] = true;
             if (n == to) {
                 reached = n;
                 break;
@@ -519,7 +540,7 @@ public final class NavVolumeSearch {
             if (++looked > ROUTE_BUDGET) {
                 break;
             }
-            double h = distanceTo(n, gx, gy, gz);
+            int h = steps(n, goalKey);
             if (h < bestH) {
                 bestH = h;
                 bestNode = n;
@@ -527,42 +548,116 @@ public final class NavVolumeSearch {
             if (around(n, aroundScratch) > 0) {
                 metUnknown = true;
             }
+            int cost = pieceCost[n] + 1;
             for (int k = 0; k < aroundScratch.size(); k += 2) {
                 int next = aroundScratch.getInt(k);
-                double c = cost.get(n) + 16.0;
-                if (done.contains(next) || cost.containsKey(next) && cost.get(next) <= c) {
+                if (next >= pieceOpened) {
+                    reachPiece(next, cost, n);
+                } else if (pieceClosed[next] || pieceCost[next] <= cost) {
                     continue;
+                } else {
+                    pieceCost[next] = cost;
+                    pieceParent[next] = n;
                 }
-                cost.put(next, c);
-                parentOf.put(next, n);
-                open.add(new double[]{c + distanceTo(next, gx, gy, gz), next});
+                pushPiece(next, cost + steps(next, goalKey));
             }
         }
         int last = reached >= 0 ? reached : bestNode;
         if (last == from && reached < 0) {
             return null;
         }
-        IntArrayList way = new IntArrayList();
-        for (int n = last; n >= 0; n = parentOf.get(n)) {
-            way.add(n);
+        int length = 0;
+        for (int n = last; n >= 0; n = pieceParent[n]) {
+            length++;
         }
-        int[] ordered = new int[way.size()];
-        for (int i = 0; i < ordered.length; i++) {
-            ordered[i] = way.getInt(way.size() - 1 - i);
+        int[] ordered = new int[length];
+        for (int n = last, i = length - 1; n >= 0; n = pieceParent[n], i--) {
+            ordered[i] = n;
         }
         return ordered;
     }
 
-    private static double sectionCentre(int s) {
-        return (s << 4) + 8.0;
+    /** The fewest face-to-face steps between node {@code n}'s section and section {@code key}: never more than taken. */
+    private int steps(int n, long key) {
+        long at = pieceSection[n];
+        return Math.abs(NavSection.keyX(at) - NavSection.keyX(key)) + Math.abs(NavSection.keyY(at) - NavSection.keyY(key))
+                + Math.abs(NavSection.keyZ(at) - NavSection.keyZ(key));
     }
 
-    private double distanceTo(int n, double x, double y, double z) {
-        long key = pieceSection[n];
-        double dx = sectionCentre(NavSection.keyX(key)) - x;
-        double dy = sectionCentre(NavSection.keyY(key)) - y;
-        double dz = sectionCentre(NavSection.keyZ(key)) - z;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    // the way through the pieces' own nodes: dense by node id, the ids handed out as nodes are met
+
+    private int[] pieceCost = new int[256];
+    private int[] pieceParent = new int[256];
+    private boolean[] pieceClosed = new boolean[256];
+    /** How many nodes, from 0, {@link #through} has costs for: every node met is opened in id order. */
+    private int pieceOpened;
+    private int[] pieceHeap = new int[256];
+    private int[] pieceHeapF = new int[256];
+    private int pieceHeapSize;
+
+    private void reachPiece(int n, int cost, int from) {
+        while (pieceOpened <= n) {
+            if (pieceOpened == pieceCost.length) {
+                int grown = pieceOpened * 2;
+                pieceCost = Arrays.copyOf(pieceCost, grown);
+                pieceParent = Arrays.copyOf(pieceParent, grown);
+                pieceClosed = Arrays.copyOf(pieceClosed, grown);
+            }
+            pieceCost[pieceOpened] = Integer.MAX_VALUE;
+            pieceParent[pieceOpened] = -1;
+            pieceClosed[pieceOpened] = false;
+            pieceOpened++;
+        }
+        pieceCost[n] = cost;
+        pieceParent[n] = from;
+    }
+
+    private void pushPiece(int n, int f) {
+        if (pieceHeapSize == pieceHeap.length) {
+            pieceHeap = Arrays.copyOf(pieceHeap, pieceHeapSize * 2);
+            pieceHeapF = Arrays.copyOf(pieceHeapF, pieceHeapSize * 2);
+        }
+        int i = pieceHeapSize++;
+        while (i > 0) {
+            int up = (i - 1) >>> 1;
+            if (pieceHeapF[up] <= f) {
+                break;
+            }
+            pieceHeap[i] = pieceHeap[up];
+            pieceHeapF[i] = pieceHeapF[up];
+            i = up;
+        }
+        pieceHeap[i] = n;
+        pieceHeapF[i] = f;
+    }
+
+    private int popPiece() {
+        int top = pieceHeap[0];
+        int last = pieceHeap[--pieceHeapSize];
+        int lastF = pieceHeapF[pieceHeapSize];
+        int i = 0;
+        while (true) {
+            int child = 2 * i + 1;
+            if (child >= pieceHeapSize) {
+                break;
+            }
+            if (child + 1 < pieceHeapSize && pieceHeapF[child + 1] < pieceHeapF[child]) {
+                child++;
+            }
+            if (pieceHeapF[child] >= lastF) {
+                break;
+            }
+            pieceHeap[i] = pieceHeap[child];
+            pieceHeapF[i] = pieceHeapF[child];
+            i = child;
+        }
+        pieceHeap[i] = last;
+        pieceHeapF[i] = lastF;
+        return top;
+    }
+
+    private static double sectionCentre(int s) {
+        return (s << 4) + 8.0;
     }
 
     /**

@@ -331,6 +331,21 @@ public class NavDebugScenario implements UIScenario {
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes a third time", sc -> !NavDebug.isViewing(sc.player()));
 
+        // ---- the air: where a body that flies meets what it cannot be in, by the pieces (doc 59 §10.3) ----
+        EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " air");
+        s.timeoutMs(20_000).waitUntil("the air over the platform's floor has come, each block its piece",
+                        ctx -> NavDebugView.showingRegions() == 1 && airOverTheFloor(ctx) >= 2 * HALF + 1)
+                .check("the air's squares, not the ground's: a block of room each, in one piece over the open floor",
+                        ctx -> {
+                            ctx.log("air over the floor: " + airOverTheFloor(ctx) + " blocks");
+                            return airOverTheFloor(ctx) > 0;
+                        })
+                .settleMs(500).step("let them draw", ctx -> {
+                })
+                .screenshot("06_air");
+        EsUiTest.esCommand(s, "nav hide");
+        s.timeoutMs(10_000).waitUntilServer("and it goes", sc -> !NavDebug.isViewing(sc.player()));
+
         s.teardownServer("hide, take the walker and the platform away, give the game mode and the view back", sc -> {
             NavDebug.hide(sc.player());
             Entity walker = walker(sc);
@@ -425,6 +440,37 @@ public class NavDebugScenario implements UIScenario {
                 int z = bz + NavCell.z(cell);
                 if (y == floorY && Math.abs(x - platform.centre().getX()) <= HALF
                         && Math.abs(z - platform.centre().getZ()) <= HALF && NavCell.floor(cell) == 0) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * How many of the blocks just over the platform's floor the client holds as air — a block of room, with its piece —
+     * by the squares {@code /es nav show … air} sends: a block's room exactly, where a ground cell has its headroom.
+     */
+    private static int airOverTheFloor(TestContext ctx) {
+        Platform platform = ctx.get(PLATFORM);
+        if (platform == null) {
+            return 0;
+        }
+        int floorY = platform.centre().getY() + 1;
+        int count = 0;
+        for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
+            long key = section.getLongKey();
+            long[] cells = section.getValue();
+            char[] regions = NavDebugView.regions(key);
+            if (regions == null || regions.length != cells.length) {
+                continue;
+            }
+            for (long cell : cells) {
+                int x = (NavSection.keyX(key) << 4) + NavCell.x(cell);
+                int y = (NavSection.keyY(key) << 4) + NavCell.y(cell);
+                int z = (NavSection.keyZ(key) << 4) + NavCell.z(cell);
+                if (y == floorY && NavCell.headroom(cell) == 16 && Math.abs(x - platform.centre().getX()) <= HALF
+                        && Math.abs(z - platform.centre().getZ()) <= HALF) {
                     count++;
                 }
             }
