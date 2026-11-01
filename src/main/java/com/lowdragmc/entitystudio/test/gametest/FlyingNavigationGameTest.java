@@ -324,6 +324,38 @@ public final class FlyingNavigationGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * Down to a pad on the ground at the far corner of a big field, 160 blocks off — the air over the field known sky,
+     * the ground there built by nobody yet: the first way stops where nobody built, a frontier; built on as it flies, it
+     * gets there all the same.
+     */
+    @GameTest(template = "nav_maze", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void fliesFarDownToGroundNobodyBuiltYet(GameTestHelper helper) {
+        fill(helper, 118, 1, 118, 123, 1, 123, STONE);
+        Flyer flyer = Flyer.at(helper, 4, 10, 4, 0.6f);
+        Vec3 goal = helper.absoluteVec(new Vec3(120.5, 2, 120.5));
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        BlockPos pad = helper.absolutePos(new BlockPos(120, 2, 120));
+        helper.startSequence()
+                .thenWaitUntil(() -> flyer.ready(helper))
+                .thenExecute(() -> helper.assertTrue(system.section(pad.getX() >> 4, pad.getY() >> 4,
+                        pad.getZ() >> 4) == null, "nobody built the ground at the pad"))
+                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null, "a path"))
+                .thenExecute(() -> helper.assertTrue(flyer.firstPath.isFrontier(),
+                        "stopping where nobody built: " + describe(flyer.firstPath)))
+                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
+                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenExecute(() -> {
+                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst()
+                            + " at " + flyer.body.position());
+                    helper.assertTrue(flyer.body.position().distanceTo(goal) < 1.0, "on the pad: "
+                            + flyer.body.position());
+                })
+                .thenSucceed();
+    }
+
     /** A wall from side to side and from the floor up, the goal behind it: flown over its top. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)

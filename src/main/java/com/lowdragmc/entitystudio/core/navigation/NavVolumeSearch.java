@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.Long2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
@@ -84,12 +86,18 @@ public final class NavVolumeSearch {
         nodes = 0;
         index.clear();
         heapSize = 0;
+        expanded = 0;
+        graph.clear();
+        pieceIds.clear();
+        pieces = 0;
     }
 
     private void end() {
         source = null;
         worn.clear();
         sections.clear();
+        graph.clear();
+        pieceIds.clear();
     }
 
     // ---- the search ----
@@ -137,13 +145,48 @@ public final class NavVolumeSearch {
                     NavPathfinder.Status.SUCCESS);
         }
         int budget = Math.max(1, query.filter().maxSearchNodes());
-        float costLimit = query.costLimit();
-        double acceptRadius = query.acceptRadius();
-        int s = add(start, 0f, -1);
-        push(s, (float) (heuristic(start, goal) * perBlock));
-        int best = s;
-        double bestH = heuristic(start, goal);
-        int expanded = 0;
+        if (apart(start, goal) > 1) {
+            NavPathfinder.Result routed = route(query, wantPath, start, goal, perBlock, budget);
+            if (routed != null) {
+                return routed;
+            }
+        }
+        int reached = astar(start, goal, budget, perBlock, query.costLimit(), query, query.acceptRadius());
+        if (reached >= 0) {
+            return done(wantPath ? path(trail(reached), perBlock, false, expanded) : null,
+                    NavPathfinder.Status.SUCCESS);
+        }
+        if (!query.allowPartialPaths() || !wantPath) {
+            return done(null, NavPathfinder.Status.FAIL);
+        }
+        return done(path(trail(best), perBlock, true, expanded), NavPathfinder.Status.PARTIAL);
+    }
+
+    /** How many sections apart two anchors are, the most along any axis. */
+    private static int apart(long a, long b) {
+        return Math.max(Math.abs((keyX(a) >> 4) - (keyX(b) >> 4)), Math.max(Math.abs((keyY(a) >> 4) - (keyY(b) >> 4)),
+                Math.abs((keyZ(a) >> 4) - (keyZ(b) >> 4))));
+    }
+
+    /** The nearest node to the goal {@link #astar} came to, and how many it opened. */
+    private int best;
+    private int expanded;
+
+    /**
+     * <b>A* over anchors</b> from {@code from} to {@code to}, 26 ways round, never across a corner it does not clear:
+     * the node reached — at {@code to}, or within the query's accept radius of its goal when {@code near} is given — or
+     * −1, {@link #best} then the nearest it came.
+     */
+    private int astar(long from, long to, int budget, double perBlock, float costLimit, @Nullable NavPathQuery near,
+                      double acceptRadius) {
+        nodes = 0;
+        index.clear();
+        heapSize = 0;
+        int s = add(from, 0f, -1);
+        push(s, (float) (heuristic(from, to) * perBlock));
+        best = s;
+        double bestH = heuristic(from, to);
+        int opened = 0;
         int reached = -1;
         while (heapSize > 0) {
             int n = pop();
@@ -152,14 +195,14 @@ public final class NavVolumeSearch {
             }
             closed[n] = true;
             long at = nodeKey[n];
-            if (at == goal || near(at, query, acceptRadius)) {
+            if (at == to || near != null && near(at, near, acceptRadius)) {
                 reached = n;
                 break;
             }
-            if (++expanded > budget) {
+            if (++opened > budget) {
                 break;
             }
-            double toGoal = heuristic(at, goal);
+            double toGoal = heuristic(at, to);
             if (toGoal < bestH) {
                 bestH = toGoal;
                 best = n;
@@ -189,17 +232,416 @@ public final class NavVolumeSearch {
                     g[t] = cost;
                     parent[t] = n;
                 }
-                push(t, (float) (cost + heuristic(key, goal) * perBlock));
+                push(t, (float) (cost + heuristic(key, to) * perBlock));
             }
         }
-        if (reached >= 0) {
-            return done(wantPath ? path(trail(reached), perBlock, false, expanded) : null,
-                    NavPathfinder.Status.SUCCESS);
+        expanded += Math.min(opened, budget);
+        return reached;
+    }
+
+    // ---- far: by the sections' pieces first (doc 59 §9.5) ----
+
+    /** How many pieces a side of the proof that a goal cannot be reached may look at. */
+    private static final int PROOF_BUDGET = 256;
+    /** How many pieces the way through the pieces may look at. */
+    private static final int ROUTE_BUDGET = 4096;
+    /** How many anchors ahead the cutting down of a long trail looks for one it can see. */
+    private static final int LOOK_AHEAD = 64;
+
+    /**
+     * <b>A way between sections apart</b>: by the pieces of space first. Shut in where nothing is unknown — the goal's
+     * side or the start's — the goal cannot be reached, and no anchor is opened to find that out. Else the way through
+     * the pieces, then the doorway into each next section on it, then each stretch between doorways searched on its own —
+     * a few sections' search at a time, however far. Null when the pieces do not decide it (the goal in no piece, a
+     * doorway too small for the body, a stretch not found): the search over anchors then does it all.
+     */
+    @Nullable
+    private NavPathfinder.Result route(NavPathQuery query, boolean wantPath, long start, long goal, double perBlock,
+                                       int budget) {
+        int from = piece(start);
+        int to = piece(goal);
+        if (from < 0 || to < 0) {
+            return null;
         }
-        if (!query.allowPartialPaths() || !wantPath) {
-            return done(null, NavPathfinder.Status.FAIL);
+        if (shutIn(to, from) || shutIn(from, to)) {
+            if (!query.allowPartialPaths() || !wantPath) {
+                return done(null, NavPathfinder.Status.FAIL);
+            }
+        } else if (!wantPath) {
+            return null;
         }
-        return done(path(trail(best), perBlock, true, expanded), NavPathfinder.Status.PARTIAL);
+        int[] way = through(from, to);
+        if (way == null) {
+            return null;
+        }
+        boolean whole = way[way.length - 1] == to;
+        long end = whole ? goal : nearestIn(way[way.length - 1], goal);
+        if (end == Long.MIN_VALUE) {
+            return null;
+        }
+        LongArrayList trail = new LongArrayList();
+        long at = start;
+        for (int i = 0; i + 1 < way.length; i++) {
+            long[] door = doorway(way[i], way[i + 1], at, end);
+            if (door == null) {
+                return null;
+            }
+            if (!stretch(at, door[0], budget, perBlock, query.costLimit(), trail)) {
+                return null;
+            }
+            at = door[1];
+        }
+        if (!stretch(at, end, budget, perBlock, query.costLimit(), trail)) {
+            return null;
+        }
+        if (!whole) {
+            unknownOnFirst(way[way.length - 1], goal);
+        }
+        return done(path(trail.toLongArray(), perBlock, !whole, expanded),
+                whole ? NavPathfinder.Status.SUCCESS : NavPathfinder.Status.PARTIAL);
+    }
+
+    /**
+     * Of the sections nobody built beside node {@code n}'s, the one nearest {@code goal} made the path's first unknown:
+     * where a body at its end waits for the way on ({@code PathFollowingComponent.frontierKey}).
+     */
+    private void unknownOnFirst(int n, long goal) {
+        long key = pieceSection[n];
+        long nearest = Long.MIN_VALUE;
+        double nearestD = Double.MAX_VALUE;
+        for (int[] face : FACE) {
+            int nx = NavSection.keyX(key) + face[0];
+            int ny = NavSection.keyY(key) + face[1];
+            int nz = NavSection.keyZ(key) + face[2];
+            if (graphSection(nx, ny, nz) != null) {
+                continue;
+            }
+            double d = squared(sectionCentre(nx) - keyX(goal), sectionCentre(ny) - keyY(goal),
+                    sectionCentre(nz) - keyZ(goal));
+            if (d < nearestD) {
+                nearestD = d;
+                nearest = NavSection.key(nx, ny, nz);
+            }
+        }
+        if (nearest != Long.MIN_VALUE) {
+            read.putAndMoveToFirst(nearest, NavPath.UNBUILT);
+            metUnknown = true;
+        }
+    }
+
+    /** {@code trail} on to {@code to} from {@code from}: straight when it can be, else by A*. False when not found. */
+    private boolean stretch(long from, long to, int budget, double perBlock, float costLimit, LongArrayList trail) {
+        if (from == to || clear(from, to)) {
+            if (trail.isEmpty() || trail.getLong(trail.size() - 1) != from) {
+                trail.add(from);
+            }
+            if (to != from) {
+                trail.add(to);
+            }
+            return true;
+        }
+        int reached = astar(from, to, budget, perBlock, costLimit, null, 0);
+        if (reached < 0) {
+            return false;
+        }
+        long[] leg = trail(reached);
+        for (int i = trail.isEmpty() || trail.getLong(trail.size() - 1) != leg[0] ? 0 : 1; i < leg.length; i++) {
+            trail.add(leg[i]);
+        }
+        return true;
+    }
+
+    // pieces as nodes: (section, piece), found again by the section's key
+
+    private final Long2ObjectOpenHashMap<NavSection> graph = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<int[]> pieceIds = new Long2ObjectOpenHashMap<>();
+    private long[] pieceSection = new long[256];
+    private int[] pieceRegion = new int[256];
+    private int pieces;
+
+    /**
+     * A section as the pieces see it — read without being recorded: a path depends on the sections its own anchors are
+     * in, not on every one looked at for a way round. Unknown ones met are recorded, the way on being through them.
+     */
+    @Nullable
+    private NavSection graphSection(int sx, int sy, int sz) {
+        long key = NavSection.key(sx, sy, sz);
+        NavSection section = sections.get(key);
+        if (section != null || sections.containsKey(key)) {
+            return section;
+        }
+        section = graph.get(key);
+        if (section != null || graph.containsKey(key)) {
+            return section;
+        }
+        section = source.section(sx, sy, sz);
+        if (section == null && source.sky(sx, sy, sz) >= 0L) {
+            section = NavSection.empty(sx, sy, sz, 0, 0, NavVolume.AIR);
+        }
+        graph.put(key, section);
+        return section;
+    }
+
+    /** The node of the piece anchor {@code at}'s block is in, −1 for none. */
+    private int piece(long at) {
+        int x = keyX(at);
+        int y = keyY(at);
+        int z = keyZ(at);
+        NavSection section = graphSection(x >> 4, y >> 4, z >> 4);
+        if (section == null) {
+            return -1;
+        }
+        int region = section.volumeRegions(inWater).region(x & 15, y & 15, z & 15);
+        return region < 0 ? -1 : node(NavSection.key(x >> 4, y >> 4, z >> 4), section, region);
+    }
+
+    private int node(long sectionKey, NavSection section, int region) {
+        int[] ids = pieceIds.get(sectionKey);
+        if (ids == null) {
+            ids = new int[section.volumeRegions(inWater).count()];
+            Arrays.fill(ids, -1);
+            pieceIds.put(sectionKey, ids);
+        }
+        if (ids[region] < 0) {
+            if (pieces == pieceSection.length) {
+                pieceSection = Arrays.copyOf(pieceSection, pieces * 2);
+                pieceRegion = Arrays.copyOf(pieceRegion, pieces * 2);
+            }
+            pieceSection[pieces] = sectionKey;
+            pieceRegion[pieces] = region;
+            ids[region] = pieces++;
+        }
+        return ids[region];
+    }
+
+    private static final int[][] FACE = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+
+    /**
+     * The pieces next to node {@code n} into {@code out}, by the face crossed ({@code out[2k]} the node,
+     * {@code out[2k + 1]} the face); an unknown section beside it recorded and counted in {@link #unknownMet}.
+     */
+    private int around(int n, IntArrayList out) {
+        out.clear();
+        long key = pieceSection[n];
+        int sx = NavSection.keyX(key);
+        int sy = NavSection.keyY(key);
+        int sz = NavSection.keyZ(key);
+        NavSection section = graphSection(sx, sy, sz);
+        NavVolumeRegions mine = section.volumeRegions(inWater);
+        int unknown = 0;
+        for (int face = 0; face < 6; face++) {
+            int nx = sx + FACE[face][0];
+            int ny = sy + FACE[face][1];
+            int nz = sz + FACE[face][2];
+            NavSection next = graphSection(nx, ny, nz);
+            if (next == null) {
+                unknown++;
+                long nextKey = NavSection.key(nx, ny, nz);
+                if (!read.containsKey(nextKey)) {
+                    read.put(nextKey, NavPath.UNBUILT);
+                }
+                continue;
+            }
+            NavVolumeRegions theirs = next.volumeRegions(inWater);
+            long nextKey = NavSection.key(nx, ny, nz);
+            for (int pair : mine.across(face, theirs)) {
+                if (pair >>> 16 == pieceRegion[n]) {
+                    out.add(node(nextKey, next, pair & 0xFFFF));
+                    out.add(face);
+                }
+            }
+        }
+        return unknown;
+    }
+
+    private final IntArrayList aroundScratch = new IntArrayList();
+
+    /**
+     * Whether node {@code from} is shut in — every piece it reaches looked at, none unknown beside them, and node
+     * {@code other} not among them: whatever is in {@code other}'s piece cannot be got to from here, nor here from it.
+     */
+    private boolean shutIn(int from, int other) {
+        IntArrayList queue = new IntArrayList();
+        it.unimi.dsi.fastutil.ints.IntOpenHashSet seen = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+        queue.add(from);
+        seen.add(from);
+        for (int head = 0; head < queue.size(); head++) {
+            if (head >= PROOF_BUDGET) {
+                return false;
+            }
+            int n = queue.getInt(head);
+            if (around(n, aroundScratch) > 0) {
+                metUnknown = true;
+                return false;
+            }
+            for (int k = 0; k < aroundScratch.size(); k += 2) {
+                int next = aroundScratch.getInt(k);
+                if (next == other) {
+                    return false;
+                }
+                if (seen.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * <b>The way through the pieces</b> from node {@code from} to node {@code to} — A* over pieces, a section's width a
+     * step — or, not getting there, to the piece it came nearest the goal in. Null when it went nowhere.
+     */
+    @Nullable
+    private int[] through(int from, int to) {
+        double gx = sectionCentre(NavSection.keyX(pieceSection[to]));
+        double gy = sectionCentre(NavSection.keyY(pieceSection[to]));
+        double gz = sectionCentre(NavSection.keyZ(pieceSection[to]));
+        it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap parentOf = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+        it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap cost = new it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap();
+        it.unimi.dsi.fastutil.ints.IntOpenHashSet done = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+        java.util.PriorityQueue<double[]> open = new java.util.PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        cost.put(from, 0);
+        parentOf.put(from, -1);
+        open.add(new double[]{distanceTo(from, gx, gy, gz), from});
+        int bestNode = from;
+        double bestH = distanceTo(from, gx, gy, gz);
+        int looked = 0;
+        int reached = -1;
+        while (!open.isEmpty()) {
+            int n = (int) open.poll()[1];
+            if (!done.add(n)) {
+                continue;
+            }
+            if (n == to) {
+                reached = n;
+                break;
+            }
+            if (++looked > ROUTE_BUDGET) {
+                break;
+            }
+            double h = distanceTo(n, gx, gy, gz);
+            if (h < bestH) {
+                bestH = h;
+                bestNode = n;
+            }
+            if (around(n, aroundScratch) > 0) {
+                metUnknown = true;
+            }
+            for (int k = 0; k < aroundScratch.size(); k += 2) {
+                int next = aroundScratch.getInt(k);
+                double c = cost.get(n) + 16.0;
+                if (done.contains(next) || cost.containsKey(next) && cost.get(next) <= c) {
+                    continue;
+                }
+                cost.put(next, c);
+                parentOf.put(next, n);
+                open.add(new double[]{c + distanceTo(next, gx, gy, gz), next});
+            }
+        }
+        int last = reached >= 0 ? reached : bestNode;
+        if (last == from && reached < 0) {
+            return null;
+        }
+        IntArrayList way = new IntArrayList();
+        for (int n = last; n >= 0; n = parentOf.get(n)) {
+            way.add(n);
+        }
+        int[] ordered = new int[way.size()];
+        for (int i = 0; i < ordered.length; i++) {
+            ordered[i] = way.getInt(way.size() - 1 - i);
+        }
+        return ordered;
+    }
+
+    private static double sectionCentre(int s) {
+        return (s << 4) + 8.0;
+    }
+
+    private double distanceTo(int n, double x, double y, double z) {
+        long key = pieceSection[n];
+        double dx = sectionCentre(NavSection.keyX(key)) - x;
+        double dy = sectionCentre(NavSection.keyY(key)) - y;
+        double dz = sectionCentre(NavSection.keyZ(key)) - z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * <b>The doorway from node {@code a}'s piece into node {@code b}'s</b>: the pair of free anchors either side of
+     * their shared face, each in its piece, that makes the shortest way from {@code coming} on to {@code going} — or null
+     * when the body fits through nowhere.
+     */
+    @Nullable
+    private long[] doorway(int a, int b, long coming, long going) {
+        long ka = pieceSection[a];
+        long kb = pieceSection[b];
+        int dx = NavSection.keyX(kb) - NavSection.keyX(ka);
+        int dy = NavSection.keyY(kb) - NavSection.keyY(ka);
+        int dz = NavSection.keyZ(kb) - NavSection.keyZ(ka);
+        int ox = NavSection.keyX(ka) << 4;
+        int oy = NavSection.keyY(ka) << 4;
+        int oz = NavSection.keyZ(ka) << 4;
+        NavVolumeRegions here = graphSection(NavSection.keyX(ka), NavSection.keyY(ka), NavSection.keyZ(ka))
+                .volumeRegions(inWater);
+        NavVolumeRegions there = graphSection(NavSection.keyX(kb), NavSection.keyY(kb), NavSection.keyZ(kb))
+                .volumeRegions(inWater);
+        long bestA = Long.MIN_VALUE;
+        long bestB = Long.MIN_VALUE;
+        double bestD = Double.MAX_VALUE;
+        for (int u = 0; u < 16; u++) {
+            for (int v = 0; v < 16; v++) {
+                int lx = dx != 0 ? (dx > 0 ? 15 : 0) : u;
+                int ly = dy != 0 ? (dy > 0 ? 15 : 0) : (dx != 0 ? u : v);
+                int lz = dz != 0 ? (dz > 0 ? 15 : 0) : v;
+                if (here.region(lx, ly, lz) != pieceRegion[a]
+                        || there.region((lx + dx) & 15, (ly + dy) & 15, (lz + dz) & 15) != pieceRegion[b]) {
+                    continue;
+                }
+                int x = ox + lx;
+                int y = oy + ly;
+                int z = oz + lz;
+                if (!free(x, y, z) || !free(x + dx, y + dy, z + dz)) {
+                    continue;
+                }
+                double d = Math.sqrt(squared(x - keyX(coming), y - keyY(coming), z - keyZ(coming)))
+                        + Math.sqrt(squared(x + dx - keyX(going), y + dy - keyY(going), z + dz - keyZ(going)));
+                if (d < bestD) {
+                    bestD = d;
+                    bestA = key(x, y, z);
+                    bestB = key(x + dx, y + dy, z + dz);
+                }
+            }
+        }
+        return bestA == Long.MIN_VALUE ? null : new long[]{bestA, bestB};
+    }
+
+    private static double squared(double x, double y, double z) {
+        return x * x + y * y + z * z;
+    }
+
+    /** The free anchor in node {@code n}'s piece nearest {@code goal}, or {@link Long#MIN_VALUE}. */
+    private long nearestIn(int n, long goal) {
+        long key = pieceSection[n];
+        int ox = NavSection.keyX(key) << 4;
+        int oy = NavSection.keyY(key) << 4;
+        int oz = NavSection.keyZ(key) << 4;
+        NavVolumeRegions regions = graphSection(NavSection.keyX(key), NavSection.keyY(key), NavSection.keyZ(key))
+                .volumeRegions(inWater);
+        long best = Long.MIN_VALUE;
+        double bestD = Double.MAX_VALUE;
+        for (int i = 0; i < 4096; i++) {
+            if (regions.region(i) != pieceRegion[n]) {
+                continue;
+            }
+            int x = ox + (i & 15);
+            int y = oy + (i >> 8);
+            int z = oz + (i >> 4 & 15);
+            double d = squared(x - keyX(goal), y - keyY(goal), z - keyZ(goal));
+            if (d < bestD && free(x, y, z)) {
+                bestD = d;
+                best = key(x, y, z);
+            }
+        }
+        return best;
     }
 
     private boolean near(long at, NavPathQuery query, double acceptRadius) {
@@ -240,7 +682,7 @@ public final class NavVolumeSearch {
         kept[count++] = trail[0];
         int from = 0;
         while (from < trail.length - 1) {
-            int to = trail.length - 1;
+            int to = Math.min(trail.length - 1, from + LOOK_AHEAD);
             while (to > from + 1 && !clear(trail[from], trail[to])) {
                 to--;
             }
@@ -269,7 +711,8 @@ public final class NavVolumeSearch {
         for (int i = 0; i < keys.length; i++) {
             versions[i] = read.get(keys[i]);
         }
-        return new NavPath(points, kinds, costs, partial, false, explored, keys, versions);
+        // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes (doc 50 §5.14)
+        return new NavPath(points, kinds, costs, partial, partial && metUnknown, explored, keys, versions);
     }
 
     // ---- other questions ----

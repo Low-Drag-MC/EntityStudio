@@ -49,6 +49,9 @@ public final class NavSection {
     private final NavRegions regions;
     /** Its space for bodies that fly or swim (doc 59). */
     private final NavVolume volume;
+    /** {@link #volumeRegions}, once a search has asked: in the air, and in water. */
+    private volatile NavVolumeRegions airRegions;
+    private volatile NavVolumeRegions waterRegions;
 
     NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
                char[] columns, int[] hazards, byte[] openings, NavRegions regions, NavVolume volume) {
@@ -85,6 +88,23 @@ public final class NavSection {
 
     public NavVolume volume() {
         return volume;
+    }
+
+    /**
+     * Its space of medium {@code inWater} in pieces (doc 59 §9.5) — worked out the first time a search asks, on whatever
+     * thread asks; two asking at once work out the same twice, and either is kept.
+     */
+    public NavVolumeRegions volumeRegions(boolean inWater) {
+        NavVolumeRegions regions = inWater ? waterRegions : airRegions;
+        if (regions == null) {
+            regions = NavVolumeRegions.of(volume, inWater);
+            if (inWater) {
+                waterRegions = regions;
+            } else {
+                airRegions = regions;
+            }
+        }
+        return regions;
     }
 
     /** Its cells grouped into regions — the first level of the region graph (doc 50 §5.12). */
@@ -185,7 +205,13 @@ public final class NavSection {
         if (openings != null) {
             bytes += 16 + openings.length;
         }
-        return bytes + regions.memoryBytes() + volume.heapBytes();
+        return bytes + regions.memoryBytes() + volume.heapBytes() + volumeRegionBytes();
+    }
+
+    private long volumeRegionBytes() {
+        NavVolumeRegions air = airRegions;
+        NavVolumeRegions water = waterRegions;
+        return (air == null ? 0 : air.heapBytes()) + (water == null ? 0 : water.heapBytes());
     }
 
     /**
@@ -195,7 +221,7 @@ public final class NavSection {
     public void addHeap(long[] bytes, long[] counts) {
         bytes[0] += 56 + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
                 + (hazards == null ? 0 : arrayBytes(hazards.length, 4))
-                + (openings == null ? 0 : arrayBytes(openings.length, 1)) + volume.heapBytes();
+                + (openings == null ? 0 : arrayBytes(openings.length, 1)) + volume.heapBytes() + volumeRegionBytes();
         regions.addHeap(bytes, counts);
     }
 

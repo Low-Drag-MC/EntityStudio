@@ -211,6 +211,94 @@ class NavVolumeSearchTest {
         assertEquals(-1, indexOf(path, NavSection.key(5, 4, 0)), "the section itself never in it: nobody built it");
     }
 
+    /**
+     * A layer of stone across a section: its air in two pieces, the one under the layer and the one over it — and only
+     * the one over it goes on into the section above.
+     */
+    @Test
+    void aSectionsAirIsCutIntoThePiecesABodyGetsBetween() {
+        NavTestWorld world = new NavTestWorld().ground().fill(0, 8, 0, 15, 8, 15, STONE);
+        NavVolumeRegions air = world.section(0, 0, 0).volumeRegions(false);
+        assertEquals(2, air.count());
+        int under = air.region(3, 4, 3);
+        int over = air.region(3, 12, 3);
+        assertTrue(under >= 0 && over >= 0 && under != over, "two pieces: " + under + ", " + over);
+        assertEquals(-1, air.region(3, 8, 3), "the layer in neither");
+        assertEquals(-1, air.region(3, 0, 3), "nor the floor");
+        int[] up = air.across(3, world.section(0, 1, 0).volumeRegions(false));
+        assertEquals(1, up.length, "one step up out of it");
+        assertEquals(over, up[0] >>> 16, "from the piece over the layer");
+        assertSame(up, air.across(3, world.section(0, 1, 0).volumeRegions(false)), "and kept");
+        assertEquals(1, world.section(0, 2, 0).volumeRegions(false).count(), "a section all air, one piece");
+        assertEquals(0, world.section(0, 0, 0).volumeRegions(true).count(), "and no water at all");
+    }
+
+    /**
+     * A hollow box of stone sections away, the goal inside it: no way — told at once, with no partial path asked for;
+     * asked for one, the nearest it gets is the box's outside, found by the pieces, not by a search the budget's size.
+     */
+    @Test
+    void aGoalShutInIsNoWayAndTheNearestIsItsOutside() {
+        NavTestWorld world = new NavTestWorld().ground()
+                .fill(40, 20, 40, 46, 26, 46, STONE).fill(41, 21, 41, 45, 25, 45, 0L);
+        NavPathfinder.Result none = new NavVolumeSearch().find(world,
+                NavPathQuery.of(FLYER, 2.5, 5, 2.5, 43.5, 22, 43.5).withAllowPartialPaths(false));
+        assertEquals(NavPathfinder.Status.FAIL, none.status());
+        assertFalse(none.metUnknown(), "nothing unknown about it");
+
+        NavPathfinder.Result near = find(world, FLYER, 2.5, 5, 2.5, 43.5, 22, 43.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, near.status());
+        NavPath path = near.path();
+        assertNotNull(path);
+        assertFlown(world, FLYER, path);
+        int end = path.size() - 1;
+        double off = Math.max(Math.abs(path.x(end) - 43.5), Math.max(Math.abs(path.y(end) - 22.5),
+                Math.abs(path.z(end) - 43.5)));
+        assertTrue(off < 4.5, "against the box: " + path.x(end) + " " + path.y(end) + " " + path.z(end));
+        assertTrue(path.explored() < 1000, "found by the pieces: " + path.explored() + " anchors opened");
+    }
+
+    /**
+     * A wall the whole height and width of the known world but for one hole in a far corner, the goal sections away
+     * behind it: through the hole, by the pieces — far fewer anchors opened than the search alone takes to find it.
+     */
+    @Test
+    void aFarWayGoesByThePiecesThroughTheOneHole() {
+        NavTestWorld world = new NavTestWorld().ground().fill(24, -32, -32, 24, 63, 63, STONE)
+                .fill(24, 50, 56, 24, 51, 57, 0L);
+        NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 50.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status());
+        NavPath path = result.path();
+        assertNotNull(path);
+        assertFlown(world, FLYER, path);
+        boolean throughHole = false;
+        for (int i = 1; i < path.size(); i++) {
+            double ax = path.x(i - 1);
+            double bx = path.x(i);
+            if (ax < 24 && bx > 25 || ax > 25 && bx < 24) {
+                double t = (24.5 - ax) / (bx - ax);
+                double y = path.y(i - 1) + (path.y(i) - path.y(i - 1)) * t;
+                double z = path.z(i - 1) + (path.z(i) - path.z(i - 1)) * t;
+                throughHole = y >= 49.5 && y <= 51.5 && z >= 55.5 && z <= 58.5;
+            }
+        }
+        assertTrue(throughHole, "across the wall by the hole only");
+        assertTrue(path.explored() < 4096, "the stretches between doorways only: " + path.explored());
+    }
+
+    /** A goal past every known section, no sky known: as far as is known, said to be unknown, the edge a dependency. */
+    @Test
+    void aFarWayIntoTheUnknownStopsAtTheEdgeAndSaysSo() {
+        NavTestWorld world = new NavTestWorld().ground();
+        NavPathfinder.Result result = find(world, FLYER, 2.5, 5, 2.5, 120.5, 5, 2.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        assertTrue(result.metUnknown());
+        NavPath path = result.path();
+        assertNotNull(path);
+        assertTrue(path.x(path.size() - 1) > 56, "out to the edge: " + path.x(path.size() - 1));
+        assertTrue(indexOf(path, NavSection.key(4, 0, 0)) >= 0, "the section past it, its building a change");
+    }
+
     /** A row of fences on the floor: over them, the block their tops stick up into is as blocked as their own. */
     @Test
     void theBlockOverAFenceIsBlockedToo() {
