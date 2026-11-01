@@ -86,32 +86,45 @@ public class NavMoverComponent extends InputProducerComponent {
     @ScriptProperty(getter = "maxDropHeight", setter = "setMaxDropHeight")
     private float maxDropHeight = -1f;
 
-    // how it moves as navigation plans it, in blocks and blocks a second — negative for what its mover says
-    // (MovementComponent.movementForNavigation), set for a mover that does not say or a body to be planned otherwise
+    // how it moves as paths are planned — what a way costs, not how fast the body goes, which is its mover's own.
+    // Negative for what its mover says (MovementComponent.movementForNavigation)
 
-    @Configurable(name = "es.nav_mover.walk_speed", tips = "es.nav_mover.walk_speed.tips")
+    /** How fast paths are planned as it walks, blocks a second; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_walk_speed", tips = "es.nav_mover.planned_walk_speed.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
-    private float walkSpeed = -1f;
+    @ScriptProperty(getter = "plannedWalkSpeed", setter = "setPlannedWalkSpeed")
+    private float plannedWalkSpeed = -1f;
 
-    @Configurable(name = "es.nav_mover.jump_height", tips = "es.nav_mover.jump_height.tips")
+    /** How high paths are planned as it jumps, blocks; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_jump_height", tips = "es.nav_mover.planned_jump_height.tips")
     @ConfigNumber(range = {-1f, 16f}, wheel = 0.1f)
-    private float jumpHeight = -1f;
+    @ScriptProperty(getter = "plannedJumpHeight", setter = "setPlannedJumpHeight")
+    private float plannedJumpHeight = -1f;
 
-    @Configurable(name = "es.nav_mover.swim_speed", tips = "es.nav_mover.swim_speed.tips")
+    /** How fast paths are planned as it swims, blocks a second; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_swim_speed", tips = "es.nav_mover.planned_swim_speed.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
-    private float swimSpeed = -1f;
+    @ScriptProperty(getter = "plannedSwimSpeed", setter = "setPlannedSwimSpeed")
+    private float plannedSwimSpeed = -1f;
 
-    @Configurable(name = "es.nav_mover.climb_up_speed", tips = "es.nav_mover.climb_up_speed.tips")
+    /** How fast paths are planned as it climbs a ladder, blocks a second; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_climb_up_speed", tips = "es.nav_mover.planned_climb_up_speed.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
-    private float climbUpSpeed = -1f;
+    @ScriptProperty(getter = "plannedClimbUpSpeed", setter = "setPlannedClimbUpSpeed")
+    private float plannedClimbUpSpeed = -1f;
 
-    @Configurable(name = "es.nav_mover.climb_down_speed", tips = "es.nav_mover.climb_down_speed.tips")
+    /** How fast paths are planned as it climbs down a ladder, blocks a second; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_climb_down_speed",
+            tips = "es.nav_mover.planned_climb_down_speed.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
-    private float climbDownSpeed = -1f;
+    @ScriptProperty(getter = "plannedClimbDownSpeed", setter = "setPlannedClimbDownSpeed")
+    private float plannedClimbDownSpeed = -1f;
 
-    @Configurable(name = "es.nav_mover.fly_speed", tips = "es.nav_mover.fly_speed.tips")
+    /** How fast paths are planned as it flies, blocks a second; negative for what its mover says. */
+    @Configurable(name = "es.nav_mover.planned_fly_speed", tips = "es.nav_mover.planned_fly_speed.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
-    private float flySpeed = -1f;
+    @ScriptProperty(getter = "plannedFlySpeed", setter = "setPlannedFlySpeed")
+    private float plannedFlySpeed = -1f;
 
     private final PathFollower.Body body = new PathFollower.Body();
     /** It asked the mover for something last tick — a move, a look: when it stops asking, it says so once. */
@@ -181,52 +194,52 @@ public class NavMoverComponent extends InputProducerComponent {
         this.maxDropHeight = maxDropHeight;
     }
 
-    public float walkSpeed() {
-        return walkSpeed;
+    public float plannedWalkSpeed() {
+        return plannedWalkSpeed;
     }
 
-    public void setWalkSpeed(float walkSpeed) {
-        this.walkSpeed = walkSpeed;
+    public void setPlannedWalkSpeed(float speed) {
+        this.plannedWalkSpeed = speed;
     }
 
-    public float jumpHeight() {
-        return jumpHeight;
+    public float plannedJumpHeight() {
+        return plannedJumpHeight;
     }
 
-    public void setJumpHeight(float jumpHeight) {
-        this.jumpHeight = jumpHeight;
+    public void setPlannedJumpHeight(float height) {
+        this.plannedJumpHeight = height;
     }
 
-    public float swimSpeed() {
-        return swimSpeed;
+    public float plannedSwimSpeed() {
+        return plannedSwimSpeed;
     }
 
-    public void setSwimSpeed(float swimSpeed) {
-        this.swimSpeed = swimSpeed;
+    public void setPlannedSwimSpeed(float speed) {
+        this.plannedSwimSpeed = speed;
     }
 
-    public float climbUpSpeed() {
-        return climbUpSpeed;
+    public float plannedClimbUpSpeed() {
+        return plannedClimbUpSpeed;
     }
 
-    public void setClimbUpSpeed(float climbUpSpeed) {
-        this.climbUpSpeed = climbUpSpeed;
+    public void setPlannedClimbUpSpeed(float speed) {
+        this.plannedClimbUpSpeed = speed;
     }
 
-    public float climbDownSpeed() {
-        return climbDownSpeed;
+    public float plannedClimbDownSpeed() {
+        return plannedClimbDownSpeed;
     }
 
-    public void setClimbDownSpeed(float climbDownSpeed) {
-        this.climbDownSpeed = climbDownSpeed;
+    public void setPlannedClimbDownSpeed(float speed) {
+        this.plannedClimbDownSpeed = speed;
     }
 
-    public float flySpeed() {
-        return flySpeed;
+    public float plannedFlySpeed() {
+        return plannedFlySpeed;
     }
 
-    public void setFlySpeed(float flySpeed) {
-        this.flySpeed = flySpeed;
+    public void setPlannedFlySpeed(float speed) {
+        this.plannedFlySpeed = speed;
     }
 
     /**
@@ -252,13 +265,13 @@ public class NavMoverComponent extends InputProducerComponent {
      */
     private MovementForNavigation planned(Entity host, MovementForNavigation said) {
         MovementForNavigation planned = new MovementForNavigation(
-                walkSpeed >= 0f ? walkSpeed : said.walkSpeed(),
-                jumpHeight >= 0f ? jumpHeight : said.jumpHeight(),
-                swimSpeed >= 0f ? swimSpeed : said.swimSpeed(),
+                plannedWalkSpeed >= 0f ? plannedWalkSpeed : said.walkSpeed(),
+                plannedJumpHeight >= 0f ? plannedJumpHeight : said.jumpHeight(),
+                plannedSwimSpeed >= 0f ? plannedSwimSpeed : said.swimSpeed(),
                 said.climbOutHeight(),
-                climbUpSpeed >= 0f ? climbUpSpeed : said.climbUpSpeed(),
-                climbDownSpeed >= 0f ? climbDownSpeed : said.climbDownSpeed(),
-                flySpeed >= 0f ? flySpeed : said.flySpeed());
+                plannedClimbUpSpeed >= 0f ? plannedClimbUpSpeed : said.climbUpSpeed(),
+                plannedClimbDownSpeed >= 0f ? plannedClimbDownSpeed : said.climbDownSpeed(),
+                plannedFlySpeed >= 0f ? plannedFlySpeed : said.flySpeed());
         warnUnsaid(host, NavCapabilities.SWIM, planned.swimSpeed());
         warnUnsaid(host, NavCapabilities.CLIMB, planned.climbUpSpeed());
         warnUnsaid(host, NavCapabilities.FLY, planned.flySpeed());

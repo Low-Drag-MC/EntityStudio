@@ -875,10 +875,11 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * The mode a fresh mover begins in — Unreal's {@code StartingMovementMode} ({@code MoverComponent.h:211-213}).
-     * Empty, or a mode its table does not have, for the table's own ({@link ModeTable#startingMode}).
+     * The movement mode a fresh body begins in, and stays in until something changes it — Unreal's Starting Movement
+     * Mode. Empty, or a mode its mover does not have, for the mover's own.
      */
     @Configurable(name = "es.movement.starting_mode", tips = "es.movement.starting_mode.tips")
+    @ScriptProperty(readOnly = true, getter = "startingMovementMode", kind = "movement_mode")
     protected String startingMovementMode = "";
 
     public String startingMovementMode() {

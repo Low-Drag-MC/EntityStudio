@@ -171,9 +171,9 @@ public final class NavAgentsGameTest {
             ESObject root = new ESObject("Set");
             root.addComponent(new CharacterMovementComponent());
             NavMoverComponent nav = new NavMoverComponent();
-            nav.setWalkSpeed(2f);
-            nav.setJumpHeight(0.5f);
-            nav.setFlySpeed(3f);
+            nav.setPlannedWalkSpeed(2f);
+            nav.setPlannedJumpHeight(0.5f);
+            nav.setPlannedFlySpeed(3f);
             root.addComponent(nav);
             return root;
         });

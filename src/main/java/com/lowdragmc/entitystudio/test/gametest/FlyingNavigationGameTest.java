@@ -142,7 +142,7 @@ public final class FlyingNavigationGameTest {
             nav.setCapability(NavCapabilities.SWIM, false);
             nav.setCapability(NavCapabilities.CLIMB, false);
             nav.setCapability(NavCapabilities.FLY, true);
-            nav.setFlySpeed(WyvernMovement.SPEED);
+            nav.setPlannedFlySpeed(WyvernMovement.SPEED);
             root.addComponent(nav);
             return root;
         });
