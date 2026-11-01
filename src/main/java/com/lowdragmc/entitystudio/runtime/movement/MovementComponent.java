@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
+import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
@@ -865,10 +866,32 @@ public abstract class MovementComponent extends ESComponent
             }
         }
         if (state.modeId.isEmpty()) {
-            state.modeId = modes.startingMode();
-            state.modeRequested = false;
+            // entered as Unreal enters it, queued (KinematicActorSimulation.cpp:39): the game's decision, so a body
+            // that starts in flight stays there — flight's own rule takes out only a body that asked to fly
+            state.modeId = startingMode(modes);
+            state.modeRequested = true;
         }
         return modes;
+    }
+
+    /**
+     * The mode a fresh mover begins in — Unreal's {@code StartingMovementMode} ({@code MoverComponent.h:211-213}).
+     * Empty, or a mode its table does not have, for the table's own ({@link ModeTable#startingMode}).
+     */
+    @Configurable(name = "es.movement.starting_mode", tips = "es.movement.starting_mode.tips")
+    protected String startingMovementMode = "";
+
+    public String startingMovementMode() {
+        return startingMovementMode;
+    }
+
+    /** Where this mover begins from now on; a mover that has begun stays where it is. */
+    public void setStartingMovementMode(String id) {
+        this.startingMovementMode = id == null ? "" : id;
+    }
+
+    private String startingMode(ModeTable table) {
+        return table.get(startingMovementMode) != null ? startingMovementMode : table.startingMode();
     }
 
     /**
@@ -1060,9 +1083,9 @@ public abstract class MovementComponent extends ESComponent
     private transient com.lowdragmc.entitystudio.core.movement.ProcessGeneratedMovement
             processGeneratedMovement;
 
-    /** The table's starting mode as it will be once {@code leaving} is gone. */
-    private static String startingModeWithout(ModeTable table, String leaving) {
-        String starting = table.startingMode();
+    /** The starting mode as it will be once {@code leaving} is gone. */
+    private String startingModeWithout(ModeTable table, String leaving) {
+        String starting = startingMode(table);
         if (!starting.equals(leaving)) {
             return starting;
         }
@@ -2796,6 +2819,16 @@ public abstract class MovementComponent extends ESComponent
         }
         var character = settings.characterMovement();
         return character == null ? 0f : character.maxSpeed;
+    }
+
+    /**
+     * <b>What this mover tells navigation it does</b> — Unreal's {@code GetMaxSpeedForNavMovement}, and the rest a
+     * voxel world plans with ({@link MovementForNavigation}). Here only how fast it goes in the mode it is in; a mover
+     * that knows how it walks, jumps, swims, climbs or flies overrides this and says so. Server thread: it may read
+     * the world, as sampling does.
+     */
+    public MovementForNavigation movementForNavigation() {
+        return MovementForNavigation.onlyMoving(maxSpeed());
     }
 
     // ---- intent (Unreal's AddInputVector / ConsumeInputVector) ----

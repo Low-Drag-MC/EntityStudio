@@ -4,8 +4,17 @@ import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import net.minecraft.world.entity.Entity;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
@@ -412,5 +421,84 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     @ScriptCallable(pure = true, threadSafe = true, keywords = {"floor normal", "slope"})
     public Vector3f getGroundNormal() {
         return groundNormal(new Vector3f());
+    }
+
+    // ---- what it tells navigation ----
+
+    /** A tick, in seconds: the falling mode integrates a jump tick by tick. */
+    private static final float TICK = 0.05f;
+    /** A climb's speeds, for a climbing mode that is not a {@link ClimbingMode} to ask. */
+    private static final float CLIMB_UP = 2.4f;
+    private static final float CLIMB_DOWN = 3f;
+
+    /**
+     * From its own settings and modes: the walking speed; the jump its falling mode makes of its jump speed; swimming
+     * and the climb out of water with its swimming mode; a ladder's speeds with its climbing mode; flying with its
+     * flying mode. The authored settings, not what a modifier makes of them this tick.
+     */
+    @Override
+    public MovementForNavigation movementForNavigation() {
+        Entity entity = hostEntity();
+        SharedSettings settings = settings();
+        CharacterMovementSettings character = settings.characterMovement();
+        if (entity == null || character == null) {
+            return super.movementForNavigation();
+        }
+        MoveEnv env = new MoveEnv();
+        MoveEnvSampler.sample(entity, env, settings);
+        float jump = character.jumpUpwardsSpeed <= 0f ? 0f : jumpApex(character.jumpUpwardsSpeed, env.gravity);
+        SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
+        boolean swims = water != null && findMode(character.swimmingMovementMode) != null;
+        float climbUp = 0f;
+        float climbDown = 0f;
+        MovementMode climbing = findMode(MovementModes.CLIMBING);
+        if (climbing instanceof ClimbingMode ladder) {
+            // what a held climb assigns, less the tick of gravity the climb then loses — vanilla's 0.2 a tick less 0.08
+            climbUp = Math.max(0.1f, ladder.climbUpSpeed() - env.gravity * TICK);
+            climbDown = ladder.slideSpeed();
+        } else if (climbing != null) {
+            climbUp = CLIMB_UP;
+            climbDown = CLIMB_DOWN;
+        }
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        float fly = flight != null && findMode(MovementModes.FLYING) != null ? flight.flySpeed : 0f;
+        return new MovementForNavigation(character.maxSpeed, jump, swims ? water.swimSpeed : 0f,
+                swims ? climbOutHeight(water.outOfWaterSpeed, env.gravity) : MovementForNavigation.NO_CLIMB_OUT,
+                climbUp, climbDown, fly);
+    }
+
+    /**
+     * How high a jump at {@code speed} blocks a second rises under {@code gravity}, integrated as {@code FallingMode}
+     * does it: the take-off tick rises by the whole speed, and gravity comes off each tick after. 8.4 under 32 is
+     * 0.42 + 0.34 + … + 0.02 = 1.32 — vanilla's 0.42 a tick, with no air drag. Nothing, for a body nothing pulls down:
+     * a jump of it lands nowhere.
+     */
+    static float jumpApex(float speed, float gravity) {
+        if (gravity <= 0f) {
+            return 0f;
+        }
+        float height = speed * TICK;
+        float velocity = speed;
+        while ((velocity -= gravity * TICK) > 0f) {
+            height += velocity * TICK;
+        }
+        return height;
+    }
+
+    /**
+     * How high over the water's top its climb out lifts its feet ({@code SwimmingMode.climbOut}): up the bank's face
+     * to the top, then on up at {@code outOfWaterSpeed} as the falling mode carries it out, gravity taken off first.
+     * 0.42 at 6 under 32. None for a mover that does not climb out, or a body nothing pulls down.
+     */
+    static float climbOutHeight(float outOfWaterSpeed, float gravity) {
+        if (outOfWaterSpeed <= 0f || gravity <= 0f) {
+            return MovementForNavigation.NO_CLIMB_OUT;
+        }
+        float rise = 0f;
+        float velocity = outOfWaterSpeed;
+        while ((velocity -= gravity * TICK) > 0f) {
+            rise += velocity * TICK;
+        }
+        return rise;
     }
 }

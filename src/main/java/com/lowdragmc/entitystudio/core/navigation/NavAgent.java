@@ -134,9 +134,9 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
                 climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 
-    /** The same agent flying {@code flySpeed} blocks a second, and so flying ({@link NavCapabilities#FLY}). */
-    public NavAgent withFlight(float flySpeed) {
+    /** The same agent flying {@code flySpeed} blocks a second, when it flies ({@link NavCapabilities#FLY}). */
+    public NavAgent withFlySpeed(float flySpeed) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, capabilities | 1 << NavCapabilities.FLY.bit(), flySpeed);
+                climbUpSpeed, climbDownSpeed, capabilities, flySpeed);
     }
 }

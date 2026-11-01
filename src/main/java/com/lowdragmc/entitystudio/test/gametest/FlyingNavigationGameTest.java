@@ -1,11 +1,23 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -16,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -31,9 +44,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Bodies that fly, finding their way through the air</b> (doc 59 V1): a {@code studio_living} whose nav mover can fly
- * — kept in its mover's flying mode, its ways found by the volume search — sent to places in the air, out of a box by
- * its one hole, over a wall, round a wall put up while it flies, and a body too big for the hole kept in.
+ * <b>Bodies that fly, finding their way through the air</b> (doc 59 V1, §9.4): a {@code studio_living} whose mover
+ * starts in flight and whose nav mover can fly — its ways found by the volume search, its moves only asked of its mover
+ * — sent to places in the air, out of a box by its one hole, over a wall, round a wall put up while it flies, and a body
+ * too big for the hole kept in; and a wyvern with a mover of its own, no character's, flown the same way.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FlyingNavigationGameTest {
@@ -44,38 +58,125 @@ public final class FlyingNavigationGameTest {
     private FlyingNavigationGameTest() {
     }
 
-    /** Put in the air with nothing under it, it flies: in its mover's flying mode, and no lower a second on. */
+    /** A character whose mover starts in flight, no navigation on it: in the air, and no lower a second on. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void aBodyThatFliesKeepsToTheAir(GameTestHelper helper) {
-        Flyer flyer = Flyer.at(helper, 16, 12, 16, 0.6f);
+    public static void aBodyStartingInFlightStaysInTheAir(GameTestHelper helper) {
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(16, 12, 16));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Flyer");
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setStartingMovementMode(MovementModes.FLYING);
+            root.addComponent(mover);
+            return root;
+        });
+        MovementComponent mover = ESEntityRuntime.find(body, MovementComponent.class);
         double[] spawnedAt = {0};
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(MovementModes.FLYING.equals(flyer.mover.modeId()),
-                        "in flight, not " + flyer.mover.modeId()))
-                .thenExecute(() -> spawnedAt[0] = flyer.body.getY())
+                .thenWaitUntil(() -> helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()),
+                        "in flight, not " + mover.modeId()))
+                .thenExecute(() -> spawnedAt[0] = body.getY())
                 .thenIdle(20)
-                .thenExecute(() -> helper.assertTrue(flyer.body.getY() > spawnedAt[0] - 0.5,
-                        "no lower: " + spawnedAt[0] + " → " + flyer.body.getY()))
+                .thenExecute(() -> {
+                    helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()), "still in flight: " + mover.modeId());
+                    helper.assertTrue(body.getY() > spawnedAt[0] - 0.01, "no lower: " + spawnedAt[0] + " → "
+                            + body.getY());
+                })
                 .thenSucceed();
     }
 
-    /** Told it no longer flies: let out of the flight it was put in, down, and standing. */
-    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 300)
+    /**
+     * A character in flight asked for a velocity far over its speed and its climb rate, up a slope of one in five: it
+     * flies that slope, slowed whole — not climbing at its full rate while it goes along at its full speed, which is a
+     * slope of more than two in three and off any line a path was planned along.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void toldItNoLongerFliesItComesDown(GameTestHelper helper) {
-        fill(helper, 0, 1, 0, 31, 1, 31, STONE);
-        Flyer flyer = Flyer.at(helper, 16, 8, 16, 0.6f);
+    public static void aVelocityAskedOfAFlyerKeepsItsLine(GameTestHelper helper) {
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(4, 6, 16));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Flyer");
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setStartingMovementMode(MovementModes.FLYING);
+            root.addComponent(mover);
+            return root;
+        });
+        MovementComponent mover = ESEntityRuntime.find(body, MovementComponent.class);
+        Vec3[] from = new Vec3[1];
+        helper.onEachTick(() -> {
+            if (from[0] != null) {
+                mover.setVelocityInput(new org.joml.Vector3f(40f, 8f, 0f));
+            }
+        });
         helper.startSequence()
-                .thenWaitUntil(() -> flyer.ready(helper))
-                .thenIdle(10)
+                .thenWaitUntil(() -> helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()), "in flight"))
+                .thenExecute(() -> from[0] = body.position())
+                .thenIdle(15)
                 .thenExecute(() -> {
-                    helper.assertFalse(flyer.body.onGround(), "up in the air first: " + flyer.body.position());
-                    flyer.nav.setCapability(NavCapabilities.FLY, false);
+                    Vec3 moved = body.position().subtract(from[0]);
+                    helper.assertTrue(moved.x > 3.0, "on its way: " + moved);
+                    helper.assertTrue(Math.abs(moved.y / moved.x - 0.2) < 0.03, "along a slope of one in five: "
+                            + moved);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(flyer.body.onGround(), "down: " + flyer.body.position()))
-                .thenExecute(() -> helper.assertFalse(MovementModes.FLYING.equals(flyer.mover.modeId()),
-                        "out of flight: " + flyer.mover.modeId()))
+                .thenSucceed();
+    }
+
+    /**
+     * A wyvern: a mover of its own with one mode, flying, and nothing of a character's — no flight settings, no mode a
+     * character has. Its nav mover can fly, and it is flown out of the box by the hole all the same: navigation only
+     * asks the mover for a velocity, and reads it by its tags.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aWyvernWithAMoverOfItsOwnFliesOutByTheHole(GameTestHelper helper) {
+        ESComponents.register(WyvernMovement.TYPE, WyvernMovement::new);
+        box(helper);
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(10, 7, 10));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Wyvern");
+            root.addComponent(new WyvernMovement());
+            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.5f));
+            root.addComponent(new AIControllerComponent());
+            root.addComponent(new PathFollowingComponent());
+            NavMoverComponent nav = new NavMoverComponent();
+            nav.setCapability(NavCapabilities.SWIM, false);
+            nav.setCapability(NavCapabilities.CLIMB, false);
+            nav.setCapability(NavCapabilities.FLY, true);
+            nav.setFlySpeed(WyvernMovement.SPEED);
+            root.addComponent(nav);
+            return root;
+        });
+        Flyer wyvern = new Flyer(body);
+        wyvern.watch(helper);
+        Vec3 goal = helper.absoluteVec(new Vec3(25.5, 7, 10.5));
+        wyvern.fliesTo(helper, goal, () -> {
+            helper.assertTrue(wyvern.mover instanceof WyvernMovement, "its own mover: " + wyvern.mover);
+            helper.assertTrue(wyvern.highest >= helper.absolutePos(new BlockPos(0, 11, 0)).getY(),
+                    "up to the hole's height on the way: " + wyvern.highest);
+        });
+    }
+
+    /** A body whose nav mover can fly but whose mover is not flying: said, once, what to do about it. */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aFlyerWhoseMoverIsNotFlyingIsToldOnce(GameTestHelper helper) {
+        fill(helper, 0, 1, 0, 31, 1, 31, STONE);
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(16, 2, 16));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Grounded");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new AIControllerComponent());
+            root.addComponent(new PathFollowingComponent());
+            NavMoverComponent nav = new NavMoverComponent();
+            nav.setCapability(NavCapabilities.FLY, true);
+            root.addComponent(nav);
+            return root;
+        });
+        String key = "nav_mover.not_flying." + body.getType().getDescriptionId();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(WarnOnce.said(key), "told"))
+                .thenExecute(() -> helper.assertFalse(MovementModes.FLYING.equals(
+                        ESEntityRuntime.find(body, MovementComponent.class).modeId()), "and not put in flight"))
                 .thenSucceed();
     }
 
@@ -266,7 +367,6 @@ public final class FlyingNavigationGameTest {
         final AIControllerComponent ai;
         final PathFollowingComponent following;
         final MovementComponent mover;
-        final NavMoverComponent nav;
         final List<PathFollowingResult> results = new ArrayList<>();
         @Nullable
         NavPath firstPath;
@@ -275,12 +375,11 @@ public final class FlyingNavigationGameTest {
         int paths;
         double highest = Double.NEGATIVE_INFINITY;
 
-        private Flyer(StudioLivingEntity body) {
+        Flyer(StudioLivingEntity body) {
             this.body = body;
             this.ai = ESEntityRuntime.find(body, AIControllerComponent.class);
             this.following = ESEntityRuntime.find(body, PathFollowingComponent.class);
             this.mover = ESEntityRuntime.find(body, MovementComponent.class);
-            this.nav = ESEntityRuntime.find(body, NavMoverComponent.class);
             ai.addMoveCompletedListener((id, result) -> results.add(result));
         }
 
@@ -288,11 +387,14 @@ public final class FlyingNavigationGameTest {
             return at(helper, x, y, z, width, width);
         }
 
+        /** A character {@code width} by {@code height}, its mover starting in flight, its nav mover able to fly. */
         static Flyer at(GameTestHelper helper, int x, int y, int z, float width, float height) {
             StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, y, z));
             MoverPrefabs.giveBody(body, () -> {
                 ESObject root = new ESObject("Flyer");
-                root.addComponent(new CharacterMovementComponent());
+                CharacterMovementComponent mover = new CharacterMovementComponent();
+                mover.setStartingMovementMode(MovementModes.FLYING);
+                root.addComponent(mover);
                 root.addComponent(new BodyShapeComponent().set(Stance.STANDING, width, height, height * 0.8f));
                 root.addComponent(new AIControllerComponent());
                 root.addComponent(new PathFollowingComponent());
@@ -302,24 +404,29 @@ public final class FlyingNavigationGameTest {
                 return root;
             });
             Flyer flyer = new Flyer(body);
-            helper.onEachTick(() -> {
-                NavPath path = flyer.following.path();
-                if (path != null && path != flyer.lastPath) {
-                    if (flyer.firstPath == null) {
-                        flyer.firstPath = path;
-                    }
-                    flyer.lastPath = path;
-                    flyer.paths++;
-                }
-                flyer.highest = Math.max(flyer.highest, body.getY());
-            });
+            flyer.watch(helper);
             return flyer;
+        }
+
+        /** Its paths and its highest, kept each tick. */
+        void watch(GameTestHelper helper) {
+            helper.onEachTick(() -> {
+                NavPath path = following.path();
+                if (path != null && path != lastPath) {
+                    if (firstPath == null) {
+                        firstPath = path;
+                    }
+                    lastPath = path;
+                    paths++;
+                }
+                highest = Math.max(highest, body.getY());
+            });
         }
 
         /** In flight, and navigation built round it. */
         void ready(GameTestHelper helper) {
             NavigationSystem system = NavigationSystem.of(helper.getLevel());
-            helper.assertTrue(MovementModes.FLYING.equals(mover.modeId()), "not flying yet");
+            helper.assertTrue(mover.hasGameplayTag(MoverTags.IS_FLYING, true), "not flying yet: " + mover.modeId());
             helper.assertTrue(system.isSettled(), "still building: " + system.stats());
             helper.assertTrue(system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4)
                     != null, "its own section not built");
@@ -342,4 +449,62 @@ public final class FlyingNavigationGameTest {
                     .thenSucceed();
         }
     }
+
+    /**
+     * A wyvern's mover: one mode of its own, flying — the velocity it is asked for, up to its speed, and no gravity —
+     * and none of a character's settings or modes.
+     */
+    public static final class WyvernMovement extends MovementComponent {
+        static final String TYPE = "test_wyvern_movement";
+        static final String FLIGHT = "test:wyvern_flight";
+        static final float SPEED = 8f;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        protected ModeTable buildModes(ModeTable table) {
+            return table.put(WYVERN_FLIGHT).starting(FLIGHT);
+        }
+    }
+
+    private static final MovementMode WYVERN_FLIGHT = new MovementMode() {
+        @Override
+        public String id() {
+            return WyvernMovement.FLIGHT;
+        }
+
+        @Override
+        public GameplayTagContainer gameplayTags() {
+            return GameplayTagContainer.of(MoverTags.IS_FLYING);
+        }
+
+        @Override
+        public float maxSpeed(MoveState state, SharedSettings settings) {
+            return WyvernMovement.SPEED;
+        }
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
+                                 ProposedMove out) {
+            out.velocity.set(input.intent);
+            if (input.moveInputType != MoveInputType.VELOCITY) {
+                out.velocity.mul(WyvernMovement.SPEED);
+            }
+            if (out.velocity.length() > WyvernMovement.SPEED) {
+                out.velocity.normalize(WyvernMovement.SPEED);
+            }
+            out.delta.set(out.velocity).mul(input.dt);
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
+                             ProposedMove proposed, MoveExecutor executor, MoveExecutor.SweepResult sweep) {
+            sweep.reset();
+            executor.sweep(proposed.delta, sweep);
+            state.velocity.set(proposed.velocity);
+        }
+    };
 }

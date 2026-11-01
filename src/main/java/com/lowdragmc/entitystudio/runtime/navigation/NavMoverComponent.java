@@ -4,8 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavCapability;
@@ -18,6 +17,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -50,10 +50,14 @@ import org.joml.Vector3fc;
  *   <li>It jumps and climbs, by the path's kinds of move (neither of Unreal's two does).</li>
  * </ul>
  *
- * <p>What the body can do as navigation sees it is set here — Unreal's {@code NavMovementProperties}: its
- * capabilities (doors and gates, swimming, climbing, walking underwater, and whatever an add-on registers), the deepest
- * drop. Its size, step, jump and speeds are its own ({@link NavAgents}). Defaults as vanilla's ground navigation:
- * passes open doors, opens none.
+ * <p>What the body can do as navigation sees it is set here — Unreal's nav agent's movement capabilities: doors and
+ * gates, swimming, climbing, walking underwater, flying, and whatever an add-on registers. Its size and step are its
+ * body's, its speeds and jump what its mover says ({@link NavAgents}) unless set here, the deepest drop its safe fall's
+ * unless set here. Defaults as vanilla's ground navigation: passes open doors, opens none.
+ *
+ * <p>⚠️ Intent only, as Unreal's: a velocity and two presses into the mover's input, its state read off its tags.
+ * Which mode the body is in is its mover's business — a body that flies is put in flight by its mover (its starting
+ * mode, or a mode queued), never by this (doc 59 §9.4).
  *
  * <p>From a script (doc 50 §5.11), Unreal's nav movement interface: Request Direct Move / Path Move, the speed and state
  * path following reads, Stop Active Movement, Stop Movement Keep Pathing; and what it can do, set and asked.
@@ -82,11 +86,36 @@ public class NavMoverComponent extends InputProducerComponent {
     @ScriptProperty(getter = "maxDropHeight", setter = "setMaxDropHeight")
     private float maxDropHeight = -1f;
 
+    // how it moves as navigation plans it, in blocks and blocks a second — negative for what its mover says
+    // (MovementComponent.movementForNavigation), set for a mover that does not say or a body to be planned otherwise
+
+    @Configurable(name = "es.nav_mover.walk_speed", tips = "es.nav_mover.walk_speed.tips")
+    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    private float walkSpeed = -1f;
+
+    @Configurable(name = "es.nav_mover.jump_height", tips = "es.nav_mover.jump_height.tips")
+    @ConfigNumber(range = {-1f, 16f}, wheel = 0.1f)
+    private float jumpHeight = -1f;
+
+    @Configurable(name = "es.nav_mover.swim_speed", tips = "es.nav_mover.swim_speed.tips")
+    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    private float swimSpeed = -1f;
+
+    @Configurable(name = "es.nav_mover.climb_up_speed", tips = "es.nav_mover.climb_up_speed.tips")
+    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    private float climbUpSpeed = -1f;
+
+    @Configurable(name = "es.nav_mover.climb_down_speed", tips = "es.nav_mover.climb_down_speed.tips")
+    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    private float climbDownSpeed = -1f;
+
+    @Configurable(name = "es.nav_mover.fly_speed", tips = "es.nav_mover.fly_speed.tips")
+    @ConfigNumber(range = {-1f, 64f}, wheel = 0.1f)
+    private float flySpeed = -1f;
+
     private final PathFollower.Body body = new PathFollower.Body();
     /** It asked the mover for something last tick — a move, a look: when it stops asking, it says so once. */
     private boolean held;
-    /** It put the body in flight: a request only another mode ends, so it is the one to end it. */
-    private boolean putInFlight;
     /** A velocity a script asked for this tick, over what path following asks — or none. */
     @Nullable
     private Vector3f requested;
@@ -152,9 +181,57 @@ public class NavMoverComponent extends InputProducerComponent {
         this.maxDropHeight = maxDropHeight;
     }
 
+    public float walkSpeed() {
+        return walkSpeed;
+    }
+
+    public void setWalkSpeed(float walkSpeed) {
+        this.walkSpeed = walkSpeed;
+    }
+
+    public float jumpHeight() {
+        return jumpHeight;
+    }
+
+    public void setJumpHeight(float jumpHeight) {
+        this.jumpHeight = jumpHeight;
+    }
+
+    public float swimSpeed() {
+        return swimSpeed;
+    }
+
+    public void setSwimSpeed(float swimSpeed) {
+        this.swimSpeed = swimSpeed;
+    }
+
+    public float climbUpSpeed() {
+        return climbUpSpeed;
+    }
+
+    public void setClimbUpSpeed(float climbUpSpeed) {
+        this.climbUpSpeed = climbUpSpeed;
+    }
+
+    public float climbDownSpeed() {
+        return climbDownSpeed;
+    }
+
+    public void setClimbDownSpeed(float climbDownSpeed) {
+        this.climbDownSpeed = climbDownSpeed;
+    }
+
+    public float flySpeed() {
+        return flySpeed;
+    }
+
+    public void setFlySpeed(float flySpeed) {
+        this.flySpeed = flySpeed;
+    }
+
     /**
-     * <b>The agent this body is</b>, now: its size, step, jump and speeds from its mover ({@link NavAgents#of}), what
-     * it can do from here. Null without a mover. Server thread.
+     * <b>The agent this body is</b>, now: its size and step from its body, its speeds and jump as its mover says
+     * ({@link NavAgents#of}) or as set here, what it can do as set here. Null without a mover. Server thread.
      */
     @Nullable
     public NavAgent agent() {
@@ -162,11 +239,39 @@ public class NavMoverComponent extends InputProducerComponent {
         if (host == null) {
             return null;
         }
-        NavAgent agent = NavAgents.of(host, capabilities());
+        NavAgent agent = NavAgents.of(host, capabilities(), said -> planned(host, said));
         if (agent != null && maxDropHeight >= 0f) {
             agent = agent.withReach(agent.step16(), agent.jump16(), (int) Math.floor(maxDropHeight * 16f + 1.0E-3f));
         }
         return agent;
+    }
+
+    /**
+     * What its mover says, with what is set here over it. A capability ticked here that its mover says it has no speed
+     * for is still planned for — what the body can do is set here, as Unreal's — at its walking speed, and said once.
+     */
+    private MovementForNavigation planned(Entity host, MovementForNavigation said) {
+        MovementForNavigation planned = new MovementForNavigation(
+                walkSpeed >= 0f ? walkSpeed : said.walkSpeed(),
+                jumpHeight >= 0f ? jumpHeight : said.jumpHeight(),
+                swimSpeed >= 0f ? swimSpeed : said.swimSpeed(),
+                said.climbOutHeight(),
+                climbUpSpeed >= 0f ? climbUpSpeed : said.climbUpSpeed(),
+                climbDownSpeed >= 0f ? climbDownSpeed : said.climbDownSpeed(),
+                flySpeed >= 0f ? flySpeed : said.flySpeed());
+        warnUnsaid(host, NavCapabilities.SWIM, planned.swimSpeed());
+        warnUnsaid(host, NavCapabilities.CLIMB, planned.climbUpSpeed());
+        warnUnsaid(host, NavCapabilities.FLY, planned.flySpeed());
+        return planned;
+    }
+
+    private void warnUnsaid(Entity host, NavCapability capability, float speed) {
+        if (speed <= 0f && capabilities.has(capability)) {
+            String type = host.getType().getDescriptionId();
+            WarnOnce.warn("nav_mover.unsaid." + type + "." + capability.id(), "{}'s nav mover can {}, but its "
+                    + "mover gives no speed for it: planned at its walking speed — set the speed on the nav mover, or "
+                    + "untick it", type, capability.id());
+        }
     }
 
     /** Whether path following may judge the body now — Unreal's {@code CanStopPathFollowing}: not while it falls. */
@@ -380,7 +485,12 @@ public class NavMoverComponent extends InputProducerComponent {
             letGo(out);
             return;
         }
-        keepToTheAir(mover);
+        if (capabilities.has(NavCapabilities.FLY) && !mover.hasGameplayTag(MoverTags.IS_FLYING, true)) {
+            String type = host.getType().getDescriptionId();
+            WarnOnce.warn("nav_mover.not_flying." + type, "{} finds its ways through the air (its nav mover can "
+                    + "fly) but its mover is not flying: give the mover a flying starting mode, or queue its flying "
+                    + "mode", type);
+        }
         MoveEnv env = mover.sampledEnv();
         body.x = host.getX();
         body.y = host.getY();
@@ -402,8 +512,7 @@ public class NavMoverComponent extends InputProducerComponent {
         boolean wrote = false;
         if (command.active) {
             // steering wins over a stop left from before it: a move asked for since is under way
-            float fit = flightFit(mover, env, command);
-            out.moveVelocity((float) (command.vx * fit), (float) (command.vy * fit), (float) (command.vz * fit));
+            out.moveVelocity((float) command.vx, (float) command.vy, (float) command.vz);
             if (command.jump) {
                 out.flag(MoveFlags.JUMP, true);
             }
@@ -433,47 +542,6 @@ public class NavMoverComponent extends InputProducerComponent {
         } else {
             letGo(out);
         }
-    }
-
-    /**
-     * A body that flies keeps to the air (doc 59 §5.4): put in flight as the game's decision, which nothing but another
-     * mode ends. Told it no longer flies, a body this put in flight is let fall, and lands by the falling mode's rules.
-     */
-    private void keepToTheAir(MovementComponent mover) {
-        boolean flying = MovementModes.FLYING.equals(mover.modeId());
-        if (capabilities.has(NavCapabilities.FLY) && mover.findMode(MovementModes.FLYING) != null) {
-            if (!flying) {
-                mover.queueNextMode(MovementModes.FLYING);
-                putInFlight = true;
-            }
-        } else if (putInFlight) {
-            if (flying && mover.findMode(MovementModes.FALLING) != null) {
-                mover.queueNextMode(MovementModes.FALLING);
-            }
-            putInFlight = false;
-        }
-    }
-
-    /**
-     * How much of a flown request to ask for: the flying mode caps the speed along and the climb apart
-     * ({@code FlyingMode.generateMove}), so a request over either would come out bent off the line it was aimed along —
-     * slowed whole instead, to fit both. 1 for a body not flying.
-     */
-    private static float flightFit(MovementComponent mover, MoveEnv env, PathFollower.Command command) {
-        FlightSettings flight = mover.settings().get(FlightSettings.TYPE);
-        if (flight == null || !MovementModes.FLYING.equals(mover.modeId())) {
-            return 1f;
-        }
-        double fit = 1.0;
-        double along = Math.sqrt(command.vx * command.vx + command.vz * command.vz);
-        double alongCap = flight.flySpeed * env.blockSpeedFactor;
-        if (along > alongCap) {
-            fit = alongCap / along;
-        }
-        if (Math.abs(command.vy) * fit > flight.verticalSpeed) {
-            fit = flight.verticalSpeed / Math.abs(command.vy);
-        }
-        return (float) Math.max(0.0, fit);
     }
 
     /**

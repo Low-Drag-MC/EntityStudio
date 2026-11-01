@@ -14,9 +14,10 @@ class NavVolumeSearchTest {
 
     private static final long STONE = NavTestWorld.STONE;
     private static final long WATER = NavTestWorld.WATER;
-    private static final NavAgent FLYER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
-    private static final NavAgent TWO = NavAgent.of(1.9f, 1.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
-    private static final NavAgent THREE = NavAgent.of(2.9f, 2.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, 0).withFlight(6f);
+    private static final int FLIES = NavCapabilities.bits(NavCapabilities.FLY);
+    private static final NavAgent FLYER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
+    private static final NavAgent TWO = NavAgent.of(1.9f, 1.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
+    private static final NavAgent THREE = NavAgent.of(2.9f, 2.9f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, FLIES).withFlySpeed(6f);
 
     private static NavPathfinder.Result find(NavTestWorld world, NavAgent agent, double sx, double sy, double sz,
                                              double gx, double gy, double gz) {

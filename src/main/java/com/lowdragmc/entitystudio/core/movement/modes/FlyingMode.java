@@ -143,12 +143,23 @@ public class FlyingMode implements MovementMode {
         // out.delta is scratch until the last line — see WalkingMode.generateMove. The horizontal
         // target: a direction times the speed, or a velocity capped at it.
         float targetY = 0f;
-        if (input.moveInputType == MoveInputType.VELOCITY) {
-            MovementUtils.directionIntent(out.delta.set(input.intent.x, 0f, input.intent.z),
-                    MoveInputType.VELOCITY, speed, out.delta);
-            // ⚠️ The vertical is the velocity's own, capped at the climb rate, rather than read off
-            // JUMP and DESCEND: a producer that asks for a velocity has said which way is up.
-            targetY = Math.max(-flight.verticalSpeed, Math.min(flight.verticalSpeed, input.intent.y));
+        boolean asked = input.moveInputType == MoveInputType.VELOCITY;
+        if (asked) {
+            // ⚠️ The vertical is the velocity's own rather than read off JUMP and DESCEND: a producer
+            // that asks for a velocity has said which way is up — and which way along, so a velocity
+            // over the speed or the climb rate is slowed whole to fit both, never bent off its line
+            // by capping the two apart (doc 59 §9.4: a path flown up a slope climbed first and left it)
+            float along = (float) Math.sqrt(input.intent.x * input.intent.x + input.intent.z * input.intent.z);
+            float fit = 1f;
+            if (along > speed) {
+                fit = speed / along;
+            }
+            if (Math.abs(input.intent.y) * fit > flight.verticalSpeed) {
+                fit = flight.verticalSpeed / Math.abs(input.intent.y);
+            }
+            float scale = speed > 0f ? fit / speed : 0f;
+            out.delta.set(input.intent.x * scale, 0f, input.intent.z * scale);
+            targetY = input.intent.y * fit;
         } else {
             MovementUtils.clampIntent(input.intent, out.delta);
             // JUMP and DESCEND rather than JUMP and SNEAK, exactly as swimming reads them: a flying
@@ -179,7 +190,8 @@ public class FlyingMode implements MovementMode {
             out.velocity.set(targetX, targetY, targetZ);
         } else {
             float pull = Math.min(1f, flight.drag * input.dt);
-            float verticalPull = Math.min(1f, flight.verticalDrag * input.dt);
+            // a velocity asked for is closed in on along its line: one pull every way, or the quicker one bends it
+            float verticalPull = asked ? pull : Math.min(1f, flight.verticalDrag * input.dt);
             out.velocity.x += (targetX - out.velocity.x) * pull;
             out.velocity.z += (targetZ - out.velocity.z) * pull;
             out.velocity.y += (targetY - out.velocity.y) * verticalPull;

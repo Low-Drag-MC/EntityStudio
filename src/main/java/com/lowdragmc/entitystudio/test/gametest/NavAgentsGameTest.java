@@ -8,9 +8,12 @@ import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavAgents;
+import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -23,9 +26,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * <b>An agent is what its body is</b> (doc 50 §4.10 ③): {@link NavAgents#of} reads the size, the step, the jump, the
- * fall and the speeds from where the body and its mover keep them, and a body that changes one of them changes what
- * navigation plans for it.
+ * <b>An agent is what its body is</b> (doc 50 §4.10 ③, doc 59 §9.4): {@link NavAgents#of} reads the size, the step and
+ * the fall from the body, the speeds and the jump from what its mover says, and a body that changes one of them changes
+ * what navigation plans for it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class NavAgentsGameTest {
@@ -54,8 +57,10 @@ public final class NavAgentsGameTest {
         assertTrue(helper, "its speeds, walking 4.317, swimming 2.2, climbing 2.4 up and 3 down: " + agent,
                 Math.abs(agent.walkSpeed() - 4.317f) < 1.0E-4f && Math.abs(agent.swimSpeed() - 2.2f) < 1.0E-4f
                         && Math.abs(agent.climbUpSpeed() - 2.4f) < 1.0E-4f && Math.abs(agent.climbDownSpeed() - 3f) < 1.0E-4f);
-        assertTrue(helper, "and it swims and climbs, its mover having the modes: " + agent,
-                agent.can(NavCapabilities.SWIM) && agent.can(NavCapabilities.CLIMB));
+        assertTrue(helper, "and it can do what it was told it can, no more and no less: " + agent,
+                agent.capabilities() == humanoid.capabilities());
+        assertTrue(helper, "its flying speed, its mover's flight settings' 10.9: " + agent,
+                Math.abs(agent.flySpeed() - 10.9f) < 1.0E-4f);
 
         // a body whose shape is wide and steps a whole block
         StudioEntity spider = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 1));
@@ -110,9 +115,13 @@ public final class NavAgentsGameTest {
         StudioEntity dry = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         CharacterMovementComponent dryMover = MoverPrefabs.give(dry);
         dryMover.removeMovementMode(MovementModes.SWIMMING);
+        assertTrue(helper, "a mover with no swimming mode says it does not swim: " + dryMover.movementForNavigation(),
+                dryMover.movementForNavigation().swimSpeed() == 0f
+                        && dryMover.movementForNavigation().climbOutHeight() < 0f);
         NavAgent landbound = NavAgents.of(dry, NavAgent.HUMANOID.capabilities());
-        assertTrue(helper, "a mover with no swimming mode does not swim: " + landbound,
-                !landbound.can(NavCapabilities.SWIM) && landbound.can(NavCapabilities.CLIMB));
+        assertTrue(helper, "and still swims when told it can — at its walking speed, never climbing out: " + landbound,
+                landbound.can(NavCapabilities.SWIM) && landbound.swimSpeed() == landbound.walkSpeed()
+                        && landbound.swimExit16() == NavAgent.NO_SWIM_EXIT);
 
         StudioEntity floating = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 2, 1));
         MoverPrefabs.give(floating);
@@ -133,6 +142,49 @@ public final class NavAgentsGameTest {
         dry.discard();
         floating.discard();
         big.discard();
+        helper.succeed();
+    }
+
+    /**
+     * <b>Whatever the mover, it answers for itself</b> (doc 59 §9.4): a mover of its own, no character's, says only how
+     * fast it goes; numbers set on the nav mover win over its mover's, and the rest stay its mover's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAgentMovesAsItsMoverSaysOrAsItsNavMoverIsSet(GameTestHelper helper) {
+        ESComponents.register(FlyingNavigationGameTest.WyvernMovement.TYPE, FlyingNavigationGameTest.WyvernMovement::new);
+        ESGameTestHelpers.buildFloor(helper);
+
+        StudioEntity wyvern = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
+        MoverPrefabs.giveBody(wyvern, () -> {
+            ESObject root = new ESObject("Wyvern");
+            root.addComponent(new FlyingNavigationGameTest.WyvernMovement());
+            return root;
+        });
+        NavAgent own = NavAgents.of(wyvern, 0);
+        assertTrue(helper, "a mover of its own says how fast it goes, its one mode's 8, and nothing more: " + own,
+                own != null && own.walkSpeed() == FlyingNavigationGameTest.WyvernMovement.SPEED && own.jump16() == 0
+                        && own.flySpeed() == 0f && own.swimExit16() == NavAgent.NO_SWIM_EXIT);
+
+        StudioEntity set = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 1));
+        MoverPrefabs.giveBody(set, () -> {
+            ESObject root = new ESObject("Set");
+            root.addComponent(new CharacterMovementComponent());
+            NavMoverComponent nav = new NavMoverComponent();
+            nav.setWalkSpeed(2f);
+            nav.setJumpHeight(0.5f);
+            nav.setFlySpeed(3f);
+            root.addComponent(nav);
+            return root;
+        });
+        NavAgent planned = ESEntityRuntime.find(set, NavMoverComponent.class).agent();
+        assertTrue(helper, "walking 2, jumping 0.5 (planned to 6/16) and flying 3 as set on the nav mover: " + planned,
+                planned != null && planned.walkSpeed() == 2f && planned.jump16() == 6 && planned.flySpeed() == 3f);
+        assertTrue(helper, "and swimming as its mover says, 2.2: " + planned,
+                Math.abs(planned.swimSpeed() - 2.2f) < 1.0E-4f && planned.swimExit16() == NavAgent.SWIM_EXIT);
+
+        wyvern.discard();
+        set.discard();
         helper.succeed();
     }
 }
