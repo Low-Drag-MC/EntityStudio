@@ -83,7 +83,7 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
             NavSection landed = ends.section(e, forwards);
             if (here >= 0 && landed != section && landed.key() == section.key()) {
                 // landed on a section built again since — its cells numbered otherwise than the one read here
-                farUnknown = true;
+                farPending = true;
                 continue;
             }
             if (here < 0 || landed != section || section.regions().region(here) != region) {

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.navigation.bench;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavLink;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
@@ -167,6 +168,8 @@ public final class NavBench {
      * the ground and in the air.
      */
     static final boolean FLIES = Boolean.getBoolean("entitystudio.navBench.fly");
+    /** How many links are put down over the area first ({@code -Dentitystudio.navBench.links}, doc 60); 0 for none. */
+    static final int LINKS = Integer.getInteger("entitystudio.navBench.links", 0);
     /** How high over the ground a flyer starts, and the most a place it is sent to is up. */
     private static final int FLY_LIFT = 12;
     private static final int FLY_UP_TO = 40;
@@ -316,6 +319,9 @@ public final class NavBench {
         if (plan.force && level.getChunkSource().getGenerator() instanceof FlatLevelSource) {
             steps.add(new Furnish());
         }
+        if (LINKS > 0) {
+            steps.add(new Links(LINKS));
+        }
         for (int count : plan.counts) {
             steps.add(new Grow(count, plan.settleSeconds));
             steps.add(new Baseline(plan.baselineSeconds));
@@ -337,6 +343,7 @@ public final class NavBench {
         }
         running = null;
         NavigationSystem.of(level).setQueryRecorder(null);
+        NavigationSystem.of(level).removeLinks(this);
         if (wholeArea != null) {
             NavigationSystem.of(level).removeInvoker(wholeArea);
             wholeArea = null;
@@ -472,6 +479,40 @@ public final class NavBench {
             } catch (IOException e) {
                 EntityStudio.LOGGER.warn("[es] nav bench could not write {}: {}", marker, e.toString());
             }
+            return true;
+        }
+    }
+
+    /**
+     * <b>Links over the area</b> ({@code -Dentitystudio.navBench.links}, doc 60 N6-3): {@code count} simple links both
+     * ways, each between two places on open ground 4 to 24 blocks apart — what every search and every region question
+     * then has to look at wherever it goes. Taken away with the session.
+     */
+    private final class Links implements Step {
+        private final int count;
+
+        Links(int count) {
+            this.count = count;
+        }
+
+        @Override
+        public boolean tick(long lastTickNanos) {
+            List<NavLink> links = new ArrayList<>();
+            for (int tries = 0; links.size() < count && tries < count * 20; tries++) {
+                int x = centerX - radius + random.nextInt(radius * 2);
+                int z = centerZ - radius + random.nextInt(radius * 2);
+                double angle = random.nextDouble() * Math.PI * 2;
+                double length = 4 + random.nextDouble() * 20;
+                int tx = x + (int) Math.round(Math.cos(angle) * length);
+                int tz = z + (int) Math.round(Math.sin(angle) * length);
+                int y = ground(x, z);
+                int ty = ground(tx, tz);
+                if (y != Integer.MIN_VALUE && ty != Integer.MIN_VALUE) {
+                    links.add(NavLink.between(x + 0.5, y, z + 0.5, tx + 0.5, ty, tz + 0.5).build());
+                }
+            }
+            NavigationSystem.of(level).setLinks(NavBench.this, links);
+            write(String.format(Locale.ROOT, "%n%d links over the area, both ways%n", links.size()));
             return true;
         }
     }

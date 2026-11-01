@@ -138,6 +138,8 @@ runs {
         systemProperty 'entitystudio.navBench.churn', (project.findProperty('navBenchChurn') ?: '40').toString()
         // -PnavBenchFly: the crowd flies (doc 59) — started in the air, sent to places on the ground and in the air
         systemProperty 'entitystudio.navBench.fly', project.hasProperty('navBenchFly').toString()
+        // -PnavBenchLinks=N: N links both ways over the area first (doc 60 N6-3)
+        systemProperty 'entitystudio.navBench.links', (project.findProperty('navBenchLinks') ?: '0').toString()
         jvmArgument "-Xmx${(project.findProperty('navBenchXmx') ?: '12G')}"
         // ⚠️ out of memory, the server thread dies and the process hangs there for good: end it instead
         jvmArgument '-XX:+ExitOnOutOfMemoryError'

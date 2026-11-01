@@ -102,13 +102,22 @@ abstract class NavRegionGraphSearch<U> {
     private int[] farRegions = new int[16];
     private int[] farSteps = new int[16];
     private int farCount;
-    /** {@link #farOf} met an end nobody knows: built not yet, not carried up to this level, or not the unit read. */
+    /**
+     * {@link #farOf} met an end on ground nobody has built: no proof goes past it — but no way the cell-by-cell search
+     * takes either, which crosses no link into what it does not know, so a corridor goes on without it.
+     */
     boolean farUnknown;
+    /**
+     * {@link #farOf} met an end on built ground it cannot tell here — not carried up to this level, or on a unit made again
+     * since the question read it: no proof goes past it, and a corridor may be missing a way across it, as past a cell
+     * waiting to be made again ({@link #passedPending}).
+     */
+    boolean farPending;
 
     /**
      * <b>The link steps out of region {@code region} of {@code unit}</b> — or, not {@code forwards}, into it — each told
-     * to {@link #farOut} as the unit and region at its other end; an end that cannot be told, {@link #farUnknown} set.
-     * None at a level that knows no links.
+     * to {@link #farOut} as the unit and region at its other end; an end that cannot be told, {@link #farUnknown} or
+     * {@link #farPending} set. None at a level that knows no links.
      */
     void farOf(U unit, int region, boolean forwards) {
     }
@@ -130,6 +139,7 @@ abstract class NavRegionGraphSearch<U> {
     private void far(U unit, int region, boolean forwards) {
         farCount = 0;
         farUnknown = false;
+        farPending = false;
         if (!links.isEmpty()) {
             farOf(unit, region, forwards);
         }
@@ -517,7 +527,7 @@ abstract class NavRegionGraphSearch<U> {
             }
         }
         far(unit, region, forwards);
-        if (farUnknown) {
+        if (farUnknown || farPending) {
             unknownOn(forwards);
         }
         for (int f = 0; f < farCount && !met; f++) {
@@ -611,7 +621,7 @@ abstract class NavRegionGraphSearch<U> {
                 }
             }
             far(unit, region, true);
-            passedPending |= farUnknown;
+            passedPending |= farPending;
             for (int f = 0; f < farCount; f++) {
                 if (!linkPasses(farSteps[f])) {
                     continue;
@@ -823,8 +833,10 @@ abstract class NavRegionGraphSearch<U> {
             }
         }
         far(unit, region, true);
-        // an end not told: a way across it may be shorter than any found — as a cell waiting to be made again
-        passedPending |= !round && farUnknown;
+        // an end on built ground not told here: a way across it may be shorter than any found — as a cell waiting to be
+        // made again. One on ground nobody built is no way the search takes: gone on without (bench: given up for it, a
+        // coarse corridor wherever links reached past the built ground — far ways' p99 10 → 19 ms)
+        passedPending |= !round && farPending;
         for (int f = 0; f < farCount; f++) {
             if (!linkPasses(farSteps[f])) {
                 continue;

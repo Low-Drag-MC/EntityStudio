@@ -75,27 +75,39 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
     void farOf(NavRegionCell cell, int group, boolean forwards) {
         for (int e : stepsUnder(cell, forwards)) {
             int here = carry(e, forwards);
-            if (here == NavRegionSearch.Ends.UNKNOWN) {
-                farUnknown = true;
+            if (here == NavRegionSearch.Ends.UNKNOWN || here == NOT_CARRIED) {
+                tell(here);
                 continue;
             }
             NavRegionCell up = carried[e * 2 + (forwards ? 0 : 1)];
             if (here >= 0 && up != cell && up.key() == cell.key()) {
                 // carried up through a cell made again since the question read this one: its groups are another's
-                farUnknown = true;
+                farPending = true;
                 continue;
             }
             if (here < 0 || up != cell || here != group) {
                 continue;
             }
             int there = carry(e, !forwards);
-            if (there == NavRegionSearch.Ends.UNKNOWN) {
-                farUnknown = true;
-            } else if (there >= 0) {
+            if (there >= 0) {
                 farOut(carried[e * 2 + (forwards ? 1 : 0)], there, e);
+            } else {
+                tell(there);
             }
         }
     }
+
+    /** An end {@link #carry} could not carry up: ground nobody built, or built ground under no cell of this level made of it. */
+    private void tell(int why) {
+        if (why == NavRegionSearch.Ends.UNKNOWN) {
+            farUnknown = true;
+        } else if (why == NOT_CARRIED) {
+            farPending = true;
+        }
+    }
+
+    /** {@link #carry}: the end's section is built, and under no cell of this level made of that very section. */
+    private static final int NOT_CARRIED = -4;
 
     /** Per question, by cell key: the steps whose end it leaves from may land under the cell, and those coming to it. */
     private final Long2ObjectOpenHashMap<int[]> stepsFrom = new Long2ObjectOpenHashMap<>();
@@ -133,7 +145,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     /**
      * The group at this level that the end of step {@code e} it leaves from, or comes to, lands in — its cell in
-     * {@link #carried}; {@link NavRegionSearch.Ends#UNKNOWN} where it cannot be told: ground not built, or a section not
+     * {@link #carried}; {@link NavRegionSearch.Ends#UNKNOWN} on ground not built, {@link #NOT_CARRIED} on a section not
      * under cells of this level made of it.
      */
     private int carry(int e, boolean from) {
@@ -145,7 +157,7 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
             } else {
                 NavSection section = ends.section(e, from);
                 NavRegionCell up = up(section, section.regions().region(cell));
-                carriedGroup[at] = up == null ? NavRegionSearch.Ends.UNKNOWN : mapped;
+                carriedGroup[at] = up == null ? NOT_CARRIED : mapped;
                 carried[at] = up;
             }
         }
