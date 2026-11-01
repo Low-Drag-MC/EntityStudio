@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavCapability;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilters;
@@ -27,9 +29,12 @@ public final class NavigationPins {
     /** A capability, by id — searched among the registered ones. */
     public static final TypeHandle CAPABILITY = TypeHandleHelpers.customType(String.class, "ES_NAV_CAPABILITY",
             "Navigation Capability");
+    /** A ground area, by id — searched among the registered ones; blank for none (doc 60 §3.1). */
+    public static final TypeHandle AREA = TypeHandleHelpers.customType(String.class, "ES_NAV_AREA",
+            "Navigation Area");
 
     static {
-        for (TypeHandle handle : List.of(FILTER, CAPABILITY)) {
+        for (TypeHandle handle : List.of(FILTER, CAPABILITY, AREA)) {
             TypeHandleHelpers.setCustomColor(handle, 0xFF5FB8A8);
             TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         }
@@ -42,6 +47,10 @@ public final class NavigationPins {
         TypeHandleHelpers.setCustomConfigurable(CAPABILITY, (value, type) -> IConfigurable.create(group ->
                 group.addConfigurator(CollisionFilterPins.search(value,
                         () -> NavCapabilities.all().stream().map(NavCapability::id).toList()))));
+        TypeHandleHelpers.setCustomConfigurable(AREA, (value, type) -> IConfigurable.create(group ->
+                group.addConfigurator(CollisionFilterPins.search(value,
+                        () -> NavAreas.all().stream().filter(area -> !area.isMove()).map(NavArea::id).toList(),
+                        "es.nav_area.none"))));
     }
 
     private NavigationPins() {

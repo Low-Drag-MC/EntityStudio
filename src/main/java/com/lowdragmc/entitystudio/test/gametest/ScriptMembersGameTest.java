@@ -745,6 +745,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.navigation.NavigationPath.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.class,
             // perception (doc 50 §6)
             com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.class,

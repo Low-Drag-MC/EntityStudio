@@ -204,6 +204,15 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.navigation.NavFilterName::id))
                 .build(), 100);
 
+        // An area's name, the same shape: a dropdown of the registered ground areas, a bare string on disk.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.navigation.NavAreaName.class)
+                .codec(com.lowdragmc.entitystudio.core.navigation.NavAreaName.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.navigation.NavAreaName::of,
+                        com.lowdragmc.entitystudio.core.navigation.NavAreaName::id))
+                .build(), 100);
+
         // A query is its text, immutable.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.class)

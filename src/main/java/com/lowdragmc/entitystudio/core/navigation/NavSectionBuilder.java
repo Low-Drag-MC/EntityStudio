@@ -62,6 +62,11 @@ public final class NavSectionBuilder {
     private int opening;
     /** The areas' priorities, by number, as they were when this build began ({@link NavAreas#priorities}). */
     private int[] ranks = NavAreas.priorities();
+    /** The modifiers over the section being built, and its first block. */
+    private NavModifier[] modifiers = NavModifier.NONE;
+    private int originX;
+    private int originY;
+    private int originZ;
     private final NavRegionBuilder regionBuilder = new NavRegionBuilder();
 
     /**
@@ -73,7 +78,20 @@ public final class NavSectionBuilder {
      */
     public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
                             NavBlockSource src) {
+        return build(sx, sy, sz, version, generation, profiles, src, NavModifier.NONE);
+    }
+
+    /**
+     * Builds section ({@code sx}, {@code sy}, {@code sz}) with {@code modifiers} laid over its cells and its volume —
+     * those touching it, in {@link NavModifier#ORDER} (doc 60 §3.1).
+     */
+    public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
+                            NavBlockSource src, NavModifier[] modifiers) {
         ranks = NavAreas.priorities();
+        this.modifiers = modifiers;
+        originX = sx << 4;
+        originY = sy << 4;
+        originZ = sz << 4;
         int count = 0;
         boolean anyHazard = false;
         boolean anyOpening = false;
@@ -99,7 +117,7 @@ public final class NavSectionBuilder {
             }
         }
         columns[256] = (char) count;
-        NavVolume volume = NavVolume.build(src);
+        NavVolume volume = NavVolume.build(src).closedBy(modifiers, originX, originY, originZ);
         if (count == 0) {
             return NavSection.empty(sx, sy, sz, version, generation, volume);
         }
@@ -237,6 +255,17 @@ public final class NavSectionBuilder {
         sawUnknown = false;
         long thinOver = supported && support == feet && floor < STEP_ON_PROBE ? below : 0L;
         int area = area(src, feet, supported ? support : 0L, thinOver, fluid, lx, ly, lz);
+        if (modifiers.length != 0) {
+            // with what the blocks made of it, a hazard overhead included
+            int x = originX + lx;
+            int z = originZ + lz;
+            int floor16 = (originY << 4) + floorAbs;
+            area = NavModifier.apply(modifiers, area, x, floor16, z);
+            if (hazard != 0) {
+                hazard = NavCell.hazard(NavModifier.apply(modifiers, NavCell.hazardArea(hazard), x, floor16, z),
+                        NavCell.hazardHeight(hazard), NavCell.hazardSlow(hazard));
+            }
+        }
         if (sawUnknown) {
             flags |= NavCell.EDGE_UNKNOWN;
         }

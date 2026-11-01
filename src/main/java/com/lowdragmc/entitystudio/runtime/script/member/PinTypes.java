@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
 import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -151,6 +152,11 @@ public final class PinTypes {
                 value -> value instanceof NavFilterName name ? name : NavFilterName.of(value.toString()),
                 value -> ((NavFilterName) value).id()));
         registerZero(NavFilterName.class, () -> NavFilterName.NONE);
+        // an area the same way: the picker of registered ground areas, blank for none
+        register(NavAreaName.class, new PinType(NavigationPins.AREA,
+                value -> value instanceof NavAreaName name ? name : NavAreaName.of(value.toString()),
+                value -> ((NavAreaName) value).id()));
+        registerZero(NavAreaName.class, () -> NavAreaName.NONE);
         registerZero(GameplayTag.class, () -> GameplayTag.NONE);
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);

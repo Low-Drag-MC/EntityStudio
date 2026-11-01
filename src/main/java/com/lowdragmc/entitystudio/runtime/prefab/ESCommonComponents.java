@@ -216,6 +216,11 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Unreal's UNavModifierComponent (doc 60 §3.1): the ground round a body made another area — nobody's, by default
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent::new)
+                .category(ESComponentType.CONTROL));
         // Unreal's UAIPerceptionComponent and UAIPerceptionStimuliSourceComponent (doc 50 §6): what a body perceives,
         // and a body that is not a living one made something perceived. Neither brings the other — every living body is
         // a source of sight already, as Unreal's pawns are

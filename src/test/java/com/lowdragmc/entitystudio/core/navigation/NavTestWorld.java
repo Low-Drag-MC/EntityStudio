@@ -3,6 +3,9 @@ package com.lowdragmc.entitystudio.core.navigation;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * <b>Blocks written by hand, sections built from them by the real builder</b> — the world the search's and
  * the smoother's tests stand in. Sections are built lazily; outside the known range nobody knows.
@@ -41,6 +44,8 @@ final class NavTestWorld implements NavSectionSource {
     /** The section height every chunk's sky starts at ({@link #sky}); unset, no chunk's is known. */
     int skyFromSy = Integer.MAX_VALUE;
     long skyVersion = 1;
+    /** The modifiers laid over the sections built ({@link #modify}). */
+    final List<NavModifier> modifiers = new ArrayList<>();
 
     @Override
     public NavRegionHierarchy hierarchy() {
@@ -132,6 +137,14 @@ final class NavTestWorld implements NavSectionSource {
         return this;
     }
 
+    /** {@code modifier} laid over every section built from now on — all of them built again. */
+    NavTestWorld modify(NavModifier modifier) {
+        modifiers.add(modifier);
+        built.clear();
+        version++;
+        return this;
+    }
+
     NavTestWorld set(int x, int y, int z, long info) {
         blocks.put(pack(x, y, z), info);
         built.clear();
@@ -172,8 +185,14 @@ final class NavTestWorld implements NavSectionSource {
         long key = NavSection.key(sx, sy, sz);
         NavSection section = built.get(key);
         if (section == null) {
+            List<NavModifier> touching = new ArrayList<>();
+            for (NavModifier modifier : modifiers) {
+                if (modifier.touches(sx, sy, sz)) {
+                    touching.add(modifier);
+                }
+            }
             section = builder.build(sx, sy, sz, version, 0, profiles,
-                    (x, y, z) -> info((sx << 4) + x, (sy << 4) + y, (sz << 4) + z));
+                    (x, y, z) -> info((sx << 4) + x, (sy << 4) + y, (sz << 4) + z), NavModifier.sorted(touching));
             built.put(key, section);
         }
         return section;

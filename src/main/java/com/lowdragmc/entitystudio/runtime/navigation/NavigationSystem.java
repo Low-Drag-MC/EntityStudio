@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavCoarseSearch;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
+import com.lowdragmc.entitystudio.core.navigation.NavModifier;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
@@ -47,9 +48,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -157,7 +160,7 @@ public final class NavigationSystem {
         @Override
         public long sky(int sx, int sy, int sz) {
             Sky sky = skies.get(ChunkPos.asLong(sx, sz));
-            return sky != null && sy << 4 >= sky.floor() ? sky.version() : -1L;
+            return sky != null && sy << 4 >= sky.start() ? sky.version() : -1L;
         }
     };
     /**
@@ -169,7 +172,23 @@ public final class NavigationSystem {
     /** Accessible chunks whose sky could not be worked out when they became so. Server thread. */
     private final LongOpenHashSet skiesOwed = new LongOpenHashSet();
 
-    private record Sky(int floor, long version) {
+    /**
+     * @param floor         over the blocks: only ever rises while the chunk is loaded
+     * @param modifierFloor over the blocks the modifiers closing the air cover now, {@link Integer#MIN_VALUE} for none
+     *                      (doc 60 §3.1): worked out again as they come, go and move — a box flown across the world
+     *                      leaves no sky raised behind it
+     */
+    private record Sky(int floor, int modifierFloor, long version) {
+        int start() {
+            return Math.max(floor, modifierFloor);
+        }
+    }
+
+    /** Chunk {@code key}'s sky made {@code floor} and {@code modifierFloor}: a new version only when it rose a section. */
+    private void putSky(long key, Sky sky, int floor, int modifierFloor) {
+        int now = Math.max(floor, modifierFloor);
+        boolean sectionLost = (now + 15) >> 4 > (sky.start() + 15) >> 4;
+        skies.put(key, new Sky(floor, modifierFloor, sectionLost ? ++clock : sky.version()));
     }
 
     /** The level unloaded: nothing more is asked or answered. */
@@ -322,6 +341,125 @@ public final class NavigationSystem {
         NavInvoker made = bodyInvokers.remove(body);
         if (made != null) {
             removeInvoker(made);
+        }
+    }
+
+    // ---- modifiers (doc 60 §3.1) ----
+
+    /** The boxes changing the ground's area, by owner, as each last said. Server thread. */
+    private final Map<Object, NavModifier> modifiers = new IdentityHashMap<>();
+    /**
+     * Owners whose box goes where they go: asked every tick, and owners of their own modifier. A set — every body shape
+     * on the server is one (review L6).
+     */
+    private final Set<NavModifierSource> modifierSources = new LinkedHashSet<>();
+
+    /**
+     * <b>Puts {@code owner}'s modifier in place of the one it had</b> — null takes it away. Unreal's modifier refreshed:
+     * every section the old box or the new one touches is built again, so every path through them is found again; a box
+     * that moved within the same columns, blocks and sixteenths of floor ({@link NavModifier#sameCells}) changes nothing
+     * built, and rebuilds nothing. Kept until taken away, or the level unloads. Server thread.
+     */
+    public void setModifier(Object owner, @Nullable NavModifier modifier) {
+        NavModifier old = modifier == null ? modifiers.remove(owner) : modifiers.put(owner, modifier);
+        if (old == modifier || old != null && old.sameCells(modifier)) {
+            return;
+        }
+        if (old != null) {
+            touchModifier(old);
+        }
+        if (modifier != null) {
+            touchModifier(modifier);
+        }
+        // what flies through the sky takes it for air without building it (doc 59 §5.6): over a box closing the air, no
+        // sky — and back down once it has gone
+        if (old != null && old.closes()) {
+            reworkModifierSkies(old);
+        }
+        if (modifier != null && modifier.closes()) {
+            reworkModifierSkies(modifier);
+        }
+    }
+
+    /** Takes {@code owner}'s modifier away. Server thread. */
+    public void removeModifier(Object owner) {
+        setModifier(owner, null);
+    }
+
+    /** {@code owner}'s modifier, or null. Server thread. */
+    @Nullable
+    public NavModifier modifier(Object owner) {
+        return modifiers.get(owner);
+    }
+
+    /** Has {@code source}'s modifier follow it, from this tick until it is no longer valid or is removed. Server thread. */
+    public void addModifierSource(NavModifierSource source) {
+        if (modifierSources.add(source)) {
+            setModifier(source, source.isValid() ? source.modifier() : null);
+        }
+    }
+
+    /** {@code source}'s modifier taken away, and the source asked no more. Server thread. */
+    public void removeModifierSource(NavModifierSource source) {
+        if (modifierSources.remove(source)) {
+            setModifier(source, null);
+        }
+    }
+
+    private void pollModifiers() {
+        for (Iterator<NavModifierSource> it = modifierSources.iterator(); it.hasNext(); ) {
+            NavModifierSource source = it.next();
+            if (!source.isValid()) {
+                it.remove();
+                setModifier(source, null);
+            } else {
+                setModifier(source, source.modifier());
+            }
+        }
+    }
+
+    /** The modifiers touching section ({@code sx}, {@code sy}, {@code sz}), in {@link NavModifier#ORDER}. */
+    private NavModifier[] modifiersTouching(int sx, int sy, int sz) {
+        if (modifiers.isEmpty()) {
+            return NavModifier.NONE;
+        }
+        List<NavModifier> touching = new ArrayList<>();
+        for (NavModifier modifier : modifiers.values()) {
+            if (modifier.touches(sx, sy, sz)) {
+                touching.add(modifier);
+            }
+        }
+        return NavModifier.sorted(touching);
+    }
+
+    /** Every tracked section {@code modifier} touches, built again. */
+    private void touchModifier(NavModifier modifier) {
+        int sx0 = modifier.lowestX() >> 4;
+        int sx1 = modifier.highestX() >> 4;
+        int sz0 = modifier.lowestZ() >> 4;
+        int sz1 = modifier.highestZ() >> 4;
+        int sy0 = Math.max(minSection, modifier.lowestY() >> 4);
+        int sy1 = Math.min(maxSection - 1, modifier.highestY() >> 4);
+        if (sy0 > sy1) {
+            return;
+        }
+        long sections = (long) (sx1 - sx0 + 1) * (sz1 - sz0 + 1) * (sy1 - sy0 + 1);
+        if (sections > entries.size()) {
+            // a box wider than what is tracked: the tracked ones asked instead
+            for (Entry entry : List.copyOf(entries.values())) {
+                if (modifier.touches(NavSection.keyX(entry.key), NavSection.keyY(entry.key),
+                        NavSection.keyZ(entry.key))) {
+                    stamp(entry);
+                }
+            }
+            return;
+        }
+        for (int sy = sy0; sy <= sy1; sy++) {
+            for (int sz = sz0; sz <= sz1; sz++) {
+                for (int sx = sx0; sx <= sx1; sx++) {
+                    touch(NavSection.key(sx, sy, sz));
+                }
+            }
         }
     }
 
@@ -643,8 +781,32 @@ public final class NavigationSystem {
         if (sky != null && y + 2 > sky.floor()) {
             // a new version only when a section stops being sky: what a path took for air is still air otherwise, and
             // a pillar going up under the sky's first section would make every flight over the chunk stale
-            boolean sectionLost = (y + 2 + 15) >> 4 != (sky.floor() + 15) >> 4;
-            skies.put(key, new Sky(y + 2, sectionLost ? ++clock : sky.version()));
+            putSky(key, sky, y + 2, sky.modifierFloor());
+        }
+    }
+
+    /** Where the closing modifiers over chunk ({@code cx}, {@code cz}) put its sky, {@link Integer#MIN_VALUE} for none. */
+    private int modifierSky(int cx, int cz) {
+        int floor = Integer.MIN_VALUE;
+        for (NavModifier modifier : modifiers.values()) {
+            if (modifier.closes() && modifier.lowestX() >> 4 <= cx && modifier.highestX() >> 4 >= cx
+                    && modifier.lowestZ() >> 4 <= cz && modifier.highestZ() >> 4 >= cz) {
+                floor = Math.max(floor, modifier.highestBlockY() + 2);
+            }
+        }
+        return floor;
+    }
+
+    /** The skies of the chunks {@code modifier} is over, worked out again from the modifiers there now. */
+    private void reworkModifierSkies(NavModifier modifier) {
+        for (int cz = modifier.lowestZ() >> 4; cz <= modifier.highestZ() >> 4; cz++) {
+            for (int cx = modifier.lowestX() >> 4; cx <= modifier.highestX() >> 4; cx++) {
+                long key = ChunkPos.asLong(cx, cz);
+                Sky sky = skies.get(key);
+                if (sky != null) {
+                    putSky(key, sky, sky.floor(), modifierSky(cx, cz));
+                }
+            }
         }
     }
 
@@ -750,7 +912,7 @@ public final class NavigationSystem {
                 top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z));
             }
         }
-        skies.put(ChunkPos.asLong(cx, cz), new Sky(top + 2, ++clock));
+        skies.put(ChunkPos.asLong(cx, cz), new Sky(top + 2, modifierSky(cx, cz), ++clock));
         return true;
     }
 
@@ -962,6 +1124,7 @@ public final class NavigationSystem {
         if (!skiesOwed.isEmpty()) {
             skiesOwed.removeIf(chunk -> knowSky(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)));
         }
+        pollModifiers();
         NavBlockTable table = NavBlockTable.current();
         if (table == null) {
             return;
@@ -1677,14 +1840,15 @@ public final class NavigationSystem {
                     retire(entry);
                     continue;
                 }
+                NavModifier[] over = modifiersTouching(sx, sy, sz);
                 if (NavSnapshot.cannotHoldCells(chunk, sy)) {
                     publish(key, NavSection.empty(sx, sy, sz, entry.version, table.generation(),
-                            NavSnapshot.emptyVolume(chunk, sy)));
+                            NavSnapshot.emptyVolume(chunk, sy).closedBy(over, sx << 4, sy << 4, sz << 4)));
                     empties++;
                     continue;
                 }
                 NavSnapshot snapshot = NavSnapshot.take(sx, sy, sz, entry.version, table.generation(),
-                        table.profiles(), copies);
+                        table.profiles(), over, copies);
                 entry.inFlight = true;
                 inFlight++;
                 Runnable work = () -> build(entry, snapshot);
@@ -1742,6 +1906,8 @@ public final class NavigationSystem {
         finished.clear();
         invokers.clear();
         bodyInvokers.clear();
+        modifiers.clear();
+        modifierSources.clear();
         observedPaths.clear();
         pins.clear();
         accessibleChunks.clear();
@@ -1774,7 +1940,7 @@ public final class NavigationSystem {
         NavSnapshot snapshot = null;
         long start = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            snapshot = NavSnapshot.take(sx, sy, sz, 0, generation, profiles,
+            snapshot = NavSnapshot.take(sx, sy, sz, 0, generation, profiles, modifiersTouching(sx, sy, sz),
                     new NavSnapshot.Copies(level, reader, scratch));
         }
         long copy = (System.nanoTime() - start) / iterations;

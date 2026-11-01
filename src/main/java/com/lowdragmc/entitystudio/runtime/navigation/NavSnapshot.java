@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockSource;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
+import com.lowdragmc.entitystudio.core.navigation.NavModifier;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavVolume;
@@ -55,24 +56,29 @@ final class NavSnapshot implements NavBlockSource {
     /** Per neighbour, its dynamic positions worked out (by index within it), or null when it has none. */
     private final Int2LongOpenHashMap[] dynamic = new Int2LongOpenHashMap[27];
 
-    private NavSnapshot(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles) {
+    /** The modifiers touching the section, in {@link NavModifier#ORDER} — immutable, so carried as they are. */
+    private final NavModifier[] modifiers;
+
+    private NavSnapshot(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
+                        NavModifier[] modifiers) {
         this.sx = sx;
         this.sy = sy;
         this.sz = sz;
         this.version = version;
         this.generation = generation;
         this.profiles = profiles;
+        this.modifiers = modifiers;
     }
 
     /**
      * <b>Copies section ({@code sx}, {@code sy}, {@code sz}) and its neighbours</b>, sharing copies through
      * {@code copies} with every other snapshot taken in the same tick — most of a neighbourhood is
      * somebody else's neighbourhood too. {@code generation} and {@code profiles} are the block table's whose
-     * infos the copies read.
+     * infos the copies read; {@code modifiers} the ones touching the section, in {@link NavModifier#ORDER}.
      */
     static NavSnapshot take(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
-                            Copies copies) {
-        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles);
+                            NavModifier[] modifiers, Copies copies) {
+        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles, modifiers);
         for (int dy = -1; dy <= 1; dy++) {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dx = -1; dx <= 1; dx++) {
@@ -137,10 +143,11 @@ final class NavSnapshot implements NavBlockSource {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
         if (cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
-            return NavSection.empty(sx, sy, sz, version, generation, emptyVolume(containers[centre]));
+            return NavSection.empty(sx, sy, sz, version, generation,
+                    emptyVolume(containers[centre]).closedBy(modifiers, sx << 4, sy << 4, sz << 4));
         }
         window.fill(this);
-        return builder.build(sx, sy, sz, version, generation, profiles, window);
+        return builder.build(sx, sy, sz, version, generation, profiles, window, modifiers);
     }
 
     /**

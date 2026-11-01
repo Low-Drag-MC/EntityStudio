@@ -73,6 +73,23 @@ public final class NavAreas {
     public static final NavArea TRAPDOOR = register(NavArea.builder("entitystudio:trapdoor").priority(10)
             .color(0x00C0A0));
 
+    // ---- what a modifier gives (doc 60 §3.1) ----
+
+    /**
+     * Nobody goes here, whatever a filter says — Unreal's {@code NavArea_Null}, a nav modifier's default; a modifier of
+     * it also closes the blocks it covers to bodies that fly or swim (a block given it by its tag shuts only its own
+     * cells). Above every other ground: a big body with one column in it is in it.
+     */
+    public static final NavArea NULL = register(NavArea.builder("entitystudio:null").cost(Float.POSITIVE_INFINITY)
+            .flags(0).priority(200).color(0x101010));
+    /**
+     * Walkable at a cost nothing else comes near — Unreal's {@code NavArea_Obstacle}, what a dynamic obstacle gives: a
+     * way round is taken whenever there is one. Above every ground whose cost is finite, under those nobody enters by
+     * default — a big body half on lava is on lava.
+     */
+    public static final NavArea OBSTACLE = register(NavArea.builder("entitystudio:obstacle").cost(1_000_000f)
+            .priority(95).color(0x804020));
+
     // ---- moves, on top of the ground's cost, and the two situations a body is in instead of the ground (a doorway,
     // the bottom of deep water); what a body must be able to do for each ----
 

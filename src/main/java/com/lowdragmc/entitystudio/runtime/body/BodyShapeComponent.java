@@ -1,6 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
+import com.lowdragmc.entitystudio.core.navigation.NavModifier;
+import com.lowdragmc.entitystudio.runtime.navigation.NavModifierSource;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -95,6 +103,27 @@ public class BodyShapeComponent extends ESComponent {
     protected com.lowdragmc.entitystudio.core.collision.ProfileName collisionProfile =
             com.lowdragmc.entitystudio.core.collision.ProfileName.of(
                     com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
+
+    /**
+     * <b>Whether navigation takes the body's box for something in the way</b> — Unreal's {@code bDynamicObstacle} on a
+     * shape (doc 60 §3.1): the ground under it becomes the obstacle area, so a path goes round whenever there is a way
+     * round, and it follows the body. Off by default: a body is in nobody's way.
+     */
+    @Configurable(name = "es.body.dynamic_obstacle", tips = "es.body.dynamic_obstacle.tips")
+    protected boolean dynamicObstacle = false;
+
+    /** Whether the obstacle's area is the obstacle area — Unreal's {@code bUseSystemDefaultObstacleAreaClass}. */
+    @Configurable(name = "es.body.use_system_default_obstacle_area", tips = "es.body.use_system_default_obstacle_area.tips")
+    protected boolean useSystemDefaultObstacleArea = true;
+
+    /** The obstacle's area when it is not the obstacle area, blank for none — Unreal's {@code AreaClassOverride}. */
+    @Configurable(name = "es.body.obstacle_area_override", tips = "es.body.obstacle_area_override.tips")
+    protected NavAreaName obstacleAreaOverride = NavAreaName.NONE;
+
+    @Nullable
+    private transient NavModifierSource obstacle;
+    @Nullable
+    private transient NavigationSystem obstacleSystem;
 
     /**
      * The profile this body's box answers queries as — Unreal's {@code GetCollisionProfileName} on the
@@ -376,7 +405,43 @@ public class BodyShapeComponent extends ESComponent {
     public void onEnable() {
         if (host != null) {
             BodyShapes.applyIfChanged(host);
+            if (host.level() instanceof ServerLevel server) {
+                // asked every tick whether it is one, so the switch flipped while it runs is followed too
+                obstacle = NavModifierSource.of(host, this::isActive, this::obstacleModifier);
+                obstacleSystem = NavigationSystem.of(server);
+                obstacleSystem.addModifierSource(obstacle);
+            }
         }
+    }
+
+    public boolean isDynamicObstacle() {
+        return dynamicObstacle;
+    }
+
+    public void setDynamicObstacle(boolean dynamicObstacle) {
+        this.dynamicObstacle = dynamicObstacle;
+    }
+
+    /** The obstacle's area from now on, blank for none — Unreal's {@code SetAreaClassOverride}. */
+    public void setObstacleAreaOverride(NavAreaName area) {
+        this.obstacleAreaOverride = area == null ? NavAreaName.NONE : area;
+        this.useSystemDefaultObstacleArea = false;
+    }
+
+    /** The obstacle's area the obstacle area again — Unreal's {@code SetUseSystemDefaultObstacleAreaClass}. */
+    public void setUseSystemDefaultObstacleArea() {
+        this.useSystemDefaultObstacleArea = true;
+    }
+
+    /** The modifier the body lays as a dynamic obstacle now, or null when it is none. */
+    @Nullable
+    public NavModifier obstacleModifier() {
+        NavArea area = useSystemDefaultObstacleArea ? NavAreas.OBSTACLE : obstacleAreaOverride.resolve();
+        if (!dynamicObstacle || host == null || area == null) {
+            return null;
+        }
+        AABB box = host.getBoundingBox();
+        return new NavModifier(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, area, null, false);
     }
 
     /**
@@ -392,6 +457,11 @@ public class BodyShapeComponent extends ESComponent {
             BodyShapes.applyIfChanged(host);
             BodyShapes.applyStepHeight(host, null);
         }
+        if (obstacle != null && obstacleSystem != null) {
+            obstacleSystem.removeModifierSource(obstacle);
+        }
+        obstacle = null;
+        obstacleSystem = null;
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import java.util.Arrays;
+
 /**
  * <b>A section's space for bodies that fly or swim</b> (doc 59 §5.1): per block, whether a body can be in it at all and
  * whether it is water. Built with the section's cells, from the same copy, and published with them.
@@ -51,6 +53,63 @@ public final class NavVolume {
             }
         }
         return of(blocked, water);
+    }
+
+    /**
+     * <b>This volume with what modifiers close shut</b> (doc 60 §3.1) — the section's, its first block at ({@code ox},
+     * {@code oy}, {@code oz}); {@code modifiers} in {@link NavModifier#ORDER}. A block is closed where the dearest of
+     * the modifiers giving their own area over it gives one nobody may walk; those replacing an area say nothing here,
+     * where there are no areas.
+     */
+    public NavVolume closedBy(NavModifier[] modifiers, int ox, int oy, int oz) {
+        if (this == SOLID) {
+            return this;
+        }
+        int[] last = null;
+        boolean anyCloses = false;
+        for (int m = 0; m < modifiers.length; m++) {
+            NavModifier modifier = modifiers[m];
+            if (modifier.replace() >= 0) {
+                continue;
+            }
+            int x0 = Math.max(modifier.lowestX() - ox, 0);
+            int x1 = Math.min(modifier.highestX() - ox, 15);
+            int z0 = Math.max(modifier.lowestZ() - oz, 0);
+            int z1 = Math.min(modifier.highestZ() - oz, 15);
+            int y0 = Math.max(modifier.lowestBlockY() - oy, 0);
+            int y1 = Math.min(modifier.highestBlockY() - oy, 15);
+            if (x0 > x1 || z0 > z1 || y0 > y1) {
+                continue;
+            }
+            if (last == null) {
+                last = new int[4096];
+                Arrays.fill(last, -1);
+            }
+            anyCloses |= modifier.closes();
+            for (int ly = y0; ly <= y1; ly++) {
+                for (int lz = z0; lz <= z1; lz++) {
+                    for (int lx = x0; lx <= x1; lx++) {
+                        last[ly << 8 | lz << 4 | lx] = m;
+                    }
+                }
+            }
+        }
+        if (!anyCloses) {
+            return this;
+        }
+        long[] closed = new long[LONGS];
+        long[] wet = new long[LONGS];
+        for (int i = 0; i < LONGS; i++) {
+            closed[i] = blocked == null ? (allBlocked ? -1L : 0L) : blocked[i];
+            wet[i] = water == null ? (allWater ? -1L : 0L) : water[i];
+        }
+        for (int i = 0; i < 4096; i++) {
+            if (last[i] >= 0 && modifiers[last[i]].closes()) {
+                closed[i >>> 6] |= 1L << (i & 63);
+                wet[i >>> 6] &= ~(1L << (i & 63));
+            }
+        }
+        return of(closed, wet);
     }
 
     /** The volume of these bits — a shared one when they are all one thing. */

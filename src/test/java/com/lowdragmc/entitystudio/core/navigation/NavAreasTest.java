@@ -39,7 +39,7 @@ class NavAreasTest {
         NavArea[] builtIn = {NavAreas.DEFAULT, NavAreas.WATER, NavAreas.LAVA, NavAreas.DAMAGE_FIRE,
                 NavAreas.DANGER_FIRE, NavAreas.DAMAGE_OTHER, NavAreas.DANGER_OTHER, NavAreas.POWDER_SNOW,
                 NavAreas.STICKY_HONEY, NavAreas.COBWEB, NavAreas.CAUTIOUS, NavAreas.WATER_BORDER, NavAreas.RAIL,
-                NavAreas.TRAPDOOR, NavAreas.JUMP, NavAreas.DROP, NavAreas.CLIMB, NavAreas.SWIM, NavAreas.DOOR,
+                NavAreas.TRAPDOOR, NavAreas.NULL, NavAreas.OBSTACLE, NavAreas.JUMP, NavAreas.DROP, NavAreas.CLIMB, NavAreas.SWIM, NavAreas.DOOR,
                 NavAreas.GATE, NavAreas.DOORWAY, NavAreas.UNDERWATER};
         for (int i = 0; i < builtIn.length; i++) {
             assertEquals(i, builtIn[i].index(), builtIn[i].id());
