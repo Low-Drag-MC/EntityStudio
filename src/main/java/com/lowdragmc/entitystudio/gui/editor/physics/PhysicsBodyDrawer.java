@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -21,6 +20,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
@@ -95,7 +95,7 @@ final class PhysicsBodyDrawer {
      * @param hidden    bodies not to draw, by bone
      */
     void draw(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden) {
-        PhysicsViewOptions.Bodies mode = PhysicsViewOptions.bodies();
+        PhysicsViewOptions.Bodies mode = PhysicsViewOptions.bodies(state.isSimulating());
         if (mode == PhysicsViewOptions.Bodies.HIDDEN) {
             return;
         }
@@ -111,7 +111,7 @@ final class PhysicsBodyDrawer {
             fill(buffers.getBuffer(ESRenderTypes.physicsFill(true)), pieces, eye, 1);
         }
         // outlines through the mesh too, unless the author turned that off
-        VertexConsumer lines = buffers.getBuffer(xray ? ESRenderTypes.xrayLines() : RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.thinLines(!xray));
         for (Piece piece : pieces) {
             if (piece.selected) {
                 continue;
@@ -135,6 +135,24 @@ final class PhysicsBodyDrawer {
         }
     }
 
+    /** One body's outline over everything, whatever the view shows of bodies: what the hand would take. */
+    void drawTarget(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, String bone, int rgb) {
+        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.gizmoLines());
+        for (Piece piece : pieces(boneWorld, eye, Set.of())) {
+            if (piece.body().bone.equals(bone)) {
+                edges(lines, piece, rgb, 1);
+            }
+        }
+    }
+
+    /** Every body's outline, faint and in one colour, where {@code boneWorld} puts it — the animation's target while simulating. */
+    void drawGhost(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden, int rgb) {
+        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.thinLines(false));
+        for (Piece piece : pieces(boneWorld, eye, hidden)) {
+            edges(lines, piece, rgb, 0.55f);
+        }
+    }
+
     private List<Piece> pieces(Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden) {
         PhysicsAsset asset = state.asset();
         if (meshesVersion != state.document.version()) {
@@ -154,6 +172,7 @@ final class PhysicsBodyDrawer {
             }
         }
         PhysicsBody against = primaryBody(asset);
+        BiPredicate<String, String> collide = against == null ? null : asset.collisionsUnder(state::shownProfile);
         List<Piece> pieces = new ArrayList<>();
         Vector3f center = new Vector3f();
         for (PhysicsBody body : asset.bodies) {
@@ -168,8 +187,10 @@ final class PhysicsBodyDrawer {
             boolean bodySelected = selectedBodies.contains(body.bone);
             int role = roles.getOrDefault(body.bone, -1);
             int rgb = color(asset, body, colorBy, heaviest);
-            if (against != null && !bodySelected && role < 0) {
-                rgb = mix(rgb, collides(asset, against, body) ? COLLIDES : NO_COLLISION, 0.7f);
+            if (collide != null && !bodySelected && role < 0) {
+                // UE's UpdateNoCollisionBodies: a body with collision off collides with nothing
+                boolean collides = against.collisionEnabled && body.collisionEnabled && collide.test(against.bone, body.bone);
+                rgb = mix(rgb, collides ? COLLIDES : NO_COLLISION, 0.7f);
             }
             for (int i = 0; i < body.shapes.size(); i++) {
                 PhysicsShape shape = body.shapes.get(i);
@@ -198,11 +219,6 @@ final class PhysicsBodyDrawer {
             case PhysicsSelection.Shape shape -> asset.body(shape.bone());
             case null, default -> null;
         };
-    }
-
-    /** UE's {@code UpdateNoCollisionBodies}: a body with collision off collides with nothing; otherwise as the pair would. */
-    private boolean collides(PhysicsAsset asset, PhysicsBody a, PhysicsBody b) {
-        return a.collisionEnabled && b.collisionEnabled && asset.collidesUnder(a.bone, b.bone, state::shownProfile);
     }
 
     private static void fill(VertexConsumer out, List<Piece> pieces, Vector3f eye, float alphaScale) {
@@ -313,9 +329,20 @@ final class PhysicsBodyDrawer {
     /** The shape a ray from the eye meets first, or null — what a click or the cursor is on. */
     @Nullable
     PhysicsSelection.Shape pick(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden) {
-        if (PhysicsViewOptions.bodies() == PhysicsViewOptions.Bodies.HIDDEN) {
+        if (PhysicsViewOptions.bodies(state.isSimulating()) == PhysicsViewOptions.Bodies.HIDDEN) {
             return null;
         }
+        Hit hit = hit(boneWorld, origin, direction, hidden);
+        return hit == null ? null : hit.shape();
+    }
+
+    /** A shape a ray met, {@code t} along the ray in the units of its direction */
+    record Hit(PhysicsSelection.Shape shape, float t) {
+    }
+
+    /** The shape a ray meets first however the bodies are drawn — what the hand's tools trace, as UE's trace the physics. */
+    @Nullable
+    Hit hit(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden) {
         PhysicsSelection.Shape best = null;
         float nearest = Float.POSITIVE_INFINITY;
         for (PhysicsBody body : state.asset().bodies) {
@@ -334,6 +361,6 @@ final class PhysicsBodyDrawer {
                 }
             }
         }
-        return best;
+        return best == null ? null : new Hit(best, nearest);
     }
 }

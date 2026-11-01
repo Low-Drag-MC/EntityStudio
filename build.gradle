@@ -9,7 +9,7 @@ plugins {
 version = mod_version
 group = mod_group_id
 
-ext.minebox3d_version = '0.3.0'
+ext.minebox3d_version = '0.3.1'
 
 // Enable the Jar-in-Jar system for your mod
 jarJar.enable()

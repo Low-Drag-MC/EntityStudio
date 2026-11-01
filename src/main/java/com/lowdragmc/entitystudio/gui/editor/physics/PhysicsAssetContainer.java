@@ -57,6 +57,7 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
         }
         PhysicsAssetDocument document = new PhysicsAssetDocument(asset.copy());
         document.setPreviewSubject(EditorMeta.previewSubject(path));
+        document.setPreviewAnimation(EditorMeta.previewAnimation(path));
         PhysicsAssetEditorState state = new PhysicsAssetEditorState(document, resourceProvider.canEdit(path));
 
         UUID uuid = UUID.randomUUID();

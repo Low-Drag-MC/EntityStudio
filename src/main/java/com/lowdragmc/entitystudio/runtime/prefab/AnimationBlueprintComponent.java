@@ -1014,6 +1014,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return serverPoseValid ? serverModelPose : null;
     }
 
+    /** The graph's pose before the physics is blended in; the animator keeps it untouched. */
+    @Nullable
+    @Override
+    public LocalPose animationPose() {
+        EntityAnimator current = animator;
+        return current == null ? null : current.localPose();
+    }
+
+    @Override
+    protected void onPhysicsPose() {
+        poseVersion++;
+    }
+
     /** @see #timelineEpoch */
     public int timelineEpoch() {
         return timelineEpoch;
@@ -1842,6 +1855,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         StudioProfiler.endEval(started);
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
         if (posed) {
+            // the source's own last step: the simulated bodies blended in (doc 56 §7.1)
+            physics().blend();
             poseVersion++;
         }
         if (frameUpdate) {

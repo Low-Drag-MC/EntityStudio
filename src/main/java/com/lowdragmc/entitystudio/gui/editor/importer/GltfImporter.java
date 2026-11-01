@@ -80,7 +80,11 @@ public final class GltfImporter implements ModelImporter {
      * wrong scale and has to be built again, which is exactly what bumping this does.
      */
     public static final int FORMAT_VERSION = 10;
-    public static final int MAX_JOINTS = 256;
+    /**
+     * The skeleton's own bound — a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}, a
+     * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.
+     */
+    public static final int MAX_JOINTS = 4096;
     private static final int GL_TRIANGLES = 4;
 
     @Override
@@ -197,6 +201,8 @@ public final class GltfImporter implements ModelImporter {
         final List<Mesh> meshes = new ArrayList<>();
         /** Per mesh, the material name behind each of its own slots — see {@link ImportResult#meshMaterials}. */
         final Map<String, List<String>> meshMaterials = new java.util.LinkedHashMap<>();
+        /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names */
+        final Map<SubMesh, int[]> rawJointsOf = new java.util.IdentityHashMap<>();
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
         final List<ImportedTexture> textures = new ArrayList<>();
@@ -464,8 +470,24 @@ public final class GltfImporter implements ModelImporter {
                         for (int i = 0; i < table.length; i++) {
                             table[i] = nodeNames.getOrDefault(skinJoints.get(i), "");
                         }
-                        meshes.add(new Mesh(name, table, readInverseBind(table.length),
-                                submeshes.toArray(SubMesh[]::new)));
+                        if (table.length > BoneChunks.MAX) {
+                            // more joints than a byte names: pieces that each weight few enough (UE's bone chunks)
+                            List<Mesh> pieces = BoneChunks.split(name, table, readInverseBind(table.length), submeshes,
+                                    rawJointsOf::get, BoneChunks.MAX);
+                            meshMaterials.remove(name);
+                            for (Mesh piece : pieces) {
+                                meshMaterials.put(piece.name(), List.copyOf(slotMaterials));
+                                meshes.add(piece);
+                            }
+                            if (pieces.size() > 1) {
+                                issues.add(ImportIssue.info("bone_chunks", "'" + name + "' weights more than "
+                                        + BoneChunks.MAX + " joints, so it was split into " + pieces.size()
+                                        + " meshes that each weight fewer."));
+                            }
+                        } else {
+                            meshes.add(new Mesh(name, table, readInverseBind(table.length),
+                                    submeshes.toArray(SubMesh[]::new)));
+                        }
                     } else if (rigidJoint != null) {
                         // a one-joint skin: the vertices are already in model space at the bind pose
                         // (convertPrimitive baked the node's transform in), so the inverse bind is the
@@ -602,6 +624,7 @@ public final class GltfImporter implements ModelImporter {
 
             byte[] joints = null;
             float[] weights = null;
+            int[] keptRawJoints = null;
             if (skinned) {
                 if (!attributes.containsKey("JOINTS_0") || !attributes.containsKey("WEIGHTS_0")) {
                     issues.add(ImportIssue.warning("no_skin_attrs",
@@ -614,6 +637,10 @@ public final class GltfImporter implements ModelImporter {
                     weights = readFloats(attributes.get("WEIGHTS_0"), 4);
                     joints = new byte[vertexCount * 4];
                     List<NodeModel> skinJoints = skin.getJoints();
+                    if (skinJoints.size() > BoneChunks.MAX) {
+                        // the bytes below wrap past 255; the mesh is split by these (BoneChunks)
+                        keptRawJoints = rawJoints;
+                    }
                     for (int v = 0; v < vertexCount; v++) {
                         float sum = 0;
                         for (int c = 0; c < 4; c++) sum += weights[v * 4 + c];
@@ -664,7 +691,11 @@ public final class GltfImporter implements ModelImporter {
             MorphTarget[] morphTargets = readMorphTargets(primitive, vertexCount, names,
                     skinned ? (hasBake && bakeScale != 1f ? new Matrix4f().scale(bakeScale) : null)
                             : staticBakeMatrix(node));
-            return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
+            SubMesh submesh = new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
+            if (keptRawJoints != null) {
+                rawJointsOf.put(submesh, keptRawJoints);
+            }
+            return submesh;
         }
 
         /**

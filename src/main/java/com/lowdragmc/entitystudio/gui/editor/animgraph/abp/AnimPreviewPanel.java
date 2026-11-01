@@ -552,6 +552,16 @@ public class AnimPreviewPanel extends UIElement {
         return playRate;
     }
 
+    /** The playback speed, for a viewport whose owner runs its own transport. */
+    public void setPlayRate(float rate) {
+        transport.setPlayRate(rate);
+    }
+
+    /** What the transport drives — play, pause, back to the start — for an owner that lays its own bar out. */
+    public TransportBar.Target transport() {
+        return transport;
+    }
+
     /**
      * Something extra to draw over the model, inside the scene's own render pass — the blend
      * profile editor draws its bone-weight skeleton here. Called with the camera matrices active,
@@ -562,6 +572,14 @@ public class AnimPreviewPanel extends UIElement {
         this.overlay = overlay;
         if (adapter != null) {
             adapter.setOverlay(overlay);
+        }
+        return this;
+    }
+
+    /** Runs right after the preview's tree has been advanced, once a drawn frame — before the frame is drawn. */
+    public AnimPreviewPanel setAfterFrame(@Nullable Runnable afterFrame) {
+        if (adapter != null) {
+            adapter.setAfterFrame(afterFrame);
         }
         return this;
     }

@@ -38,6 +38,8 @@ public final class PhysicsAssetEditorState {
     private String constraintProfile;
     @Nullable
     private String animationProfile;
+    /** Whether this tab simulates now: the viewport draws with UE's simulation view modes then */
+    private boolean simulating;
 
     private final List<Runnable> listeners = new ArrayList<>();
     private final List<Runnable> reloadListeners = new ArrayList<>();
@@ -268,5 +270,13 @@ public final class PhysicsAssetEditorState {
 
     public void setHoveredConstraint(@Nullable String name) {
         hoveredConstraint = name;
+    }
+
+    public boolean isSimulating() {
+        return simulating;
+    }
+
+    void setSimulating(boolean simulating) {
+        this.simulating = simulating;
     }
 }

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
@@ -77,6 +78,30 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType gizmoLines() {
         return GIZMO_LINES;
     }
+
+    /**
+     * The physics asset editor's outlines: vanilla's lines at three fifths of its width, which grows with the window — a
+     * few hundred bodies at vanilla's are a solid mass on a 4K screen — with the depth test, or through everything.
+     *
+     * <p>A type a width: a line state's width is fixed when it is made, so the width is rounded to a quarter pixel.
+     */
+    public static RenderType thinLines(boolean depthTest) {
+        float width = Math.max(1.5f, Minecraft.getInstance().getWindow().getWidth() / 1920f * 1.5f);
+        return THIN_LINES.apply(Math.round(width * 4) * (depthTest ? 1 : -1));
+    }
+
+    private static final Function<Integer, RenderType> THIN_LINES = Util.memoize(key -> create("es_thin_lines_" + key,
+            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 1536, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LINES_SHADER)
+                    .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(Math.abs(key) / 4f)))
+                    .setLayeringState(VIEW_OFFSET_Z_LAYERING)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(ITEM_ENTITY_TARGET)
+                    .setDepthTestState(key > 0 ? LEQUAL_DEPTH_TEST : NO_DEPTH_TEST)
+                    .setWriteMaskState(key > 0 ? COLOR_DEPTH_WRITE : COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false)));
 
     /**
      * A world UI that does not blend — its {@code MASKED} and {@code OPAQUE} modes.

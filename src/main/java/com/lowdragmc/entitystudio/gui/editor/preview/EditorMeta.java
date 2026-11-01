@@ -42,6 +42,7 @@ public final class EditorMeta {
 
     static final String FILE = "entitystudio/editor/meta.nbt";
     static final String PREVIEW_SKELETON_TAG = "previewSkeleton";
+    static final String PREVIEW_ANIMATION_TAG = "previewAnimation";
 
     @Nullable
     private static CompoundTag loaded;
@@ -63,7 +64,7 @@ public final class EditorMeta {
         return entry == null ? "" : entry.getString(PREVIEW_SKELETON_TAG);
     }
 
-    /** Records an asset's preview choice; {@link PreviewSubject#NONE} with no skeleton forgets it. */
+    /** Records an asset's preview choice; {@link PreviewSubject#NONE} with no skeleton and no animation forgets it. */
     public static void setPreview(@Nullable IResourcePath asset, PreviewSubject subject, @Nullable String skeletonRef) {
         String key = keyOf(asset);
         if (key == null) {
@@ -71,7 +72,9 @@ public final class EditorMeta {
         }
         CompoundTag all = all();
         String skeleton = skeletonRef == null ? "" : skeletonRef;
-        if (subject.isEmpty() && skeleton.isEmpty()) {
+        CompoundTag old = all.contains(key, Tag.TAG_COMPOUND) ? all.getCompound(key) : new CompoundTag();
+        String animation = old.getString(PREVIEW_ANIMATION_TAG);
+        if (subject.isEmpty() && skeleton.isEmpty() && animation.isEmpty()) {
             all.remove(key);
         } else {
             CompoundTag entry = new CompoundTag();
@@ -79,6 +82,36 @@ public final class EditorMeta {
             if (!skeleton.isEmpty()) {
                 entry.putString(PREVIEW_SKELETON_TAG, skeleton);
             }
+            if (!animation.isEmpty()) {
+                entry.putString(PREVIEW_ANIMATION_TAG, animation);
+            }
+            all.put(key, entry);
+        }
+        save(all);
+    }
+
+    /** The animation an asset's preview plays (UE's preview scene animation), or {@code ""} for its reference pose. */
+    public static String previewAnimation(@Nullable IResourcePath asset) {
+        CompoundTag entry = entry(keyOf(asset));
+        return entry == null ? "" : entry.getString(PREVIEW_ANIMATION_TAG);
+    }
+
+    /** Records the animation an asset's preview plays, beside its subject; {@code ""} for none. */
+    public static void setPreviewAnimation(@Nullable IResourcePath asset, @Nullable String clipRef) {
+        String key = keyOf(asset);
+        if (key == null) {
+            return;
+        }
+        CompoundTag all = all();
+        CompoundTag entry = all.contains(key, Tag.TAG_COMPOUND) ? all.getCompound(key) : new CompoundTag();
+        if (clipRef == null || clipRef.isEmpty()) {
+            entry.remove(PREVIEW_ANIMATION_TAG);
+        } else {
+            entry.putString(PREVIEW_ANIMATION_TAG, clipRef);
+        }
+        if (entry.isEmpty()) {
+            all.remove(key);
+        } else {
             all.put(key, entry);
         }
         save(all);

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -62,10 +63,24 @@ public class PhysicsToolsPanel extends UIElement {
             mutation.run();
             EditorPrefs.setCompound(PREF, write(SETTINGS));
         };
+        // the simulation's options are no part of the asset either; what runs takes them on at once
+        FieldRows.Edits simulating = (name, source, mutation) -> {
+            mutation.run();
+            preview.simulation().optionsChanged();
+        };
         inspector.inspect(IConfigurable.create(father -> {
-            for (String row : ROWS) {
-                father.addConfigurator(FieldRows.row(GeneratorSettings.class, row, () -> List.of(SETTINGS), remembered));
+            // UE's simulation options (its viewport's Physics menu), kept for the next session as UE keeps them
+            ConfiguratorGroup simulation = new ConfiguratorGroup("es.physics.tools.simulation", false);
+            for (String row : SimulationOptions.ROWS) {
+                simulation.addConfigurator(FieldRows.row(SimulationOptions.class, row, () -> List.of(PhysicsSimulation.OPTIONS),
+                        simulating));
             }
+            father.addConfigurator(simulation);
+            ConfiguratorGroup generation = new ConfiguratorGroup("es.physics.tools.generation", false);
+            for (String row : ROWS) {
+                generation.addConfigurator(FieldRows.row(GeneratorSettings.class, row, () -> List.of(SETTINGS), remembered));
+            }
+            father.addConfigurator(generation);
         }));
         addChild(inspector);
 

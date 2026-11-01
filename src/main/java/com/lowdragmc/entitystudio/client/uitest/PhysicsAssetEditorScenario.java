@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorState;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsSelection;
+import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsSimulation;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsToolsPanel;
 import com.lowdragmc.entitystudio.gui.editor.physics.LimitHandles;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsViewOptions;
@@ -22,6 +23,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -82,6 +84,14 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static final String BEFORE_BODY = "physics_scenario_before_body";
     private static final String DRAG_TO = "physics_scenario_drag_to";
     private static final String PREFS = "physics_scenario_prefs";
+    private static final String POKE = "physics_scenario_poke";
+    private static final String BLEND = "physics_scenario_blend";
+    private static final String CALM = "physics_scenario_calm";
+    private static final String VIEW_WAS = "physics_scenario_view_was";
+    private static final String OPTIONS_WAS = "physics_scenario_options_was";
+    private static final String HAND_AT = "physics_scenario_hand_at";
+    private static final String SIM_PREFS = "physics_scenario_sim_prefs";
+    private static final String HOME = "physics_scenario_home";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -91,6 +101,19 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
+        // the simulation's scope, motion, view and options are kept for the next session: put back whatever happens
+        s.step("keep the editor's settings and the simulation's options to put back; the viewport's as they come", ctx -> {
+            net.minecraft.nbt.CompoundTag kept = EditorPrefs.snapshot();
+            ctx.put(PREFS, kept);
+            ctx.put(OPTIONS_WAS, new float[]{PhysicsSimulation.OPTIONS.physicsBlend, PhysicsSimulation.OPTIONS.pokeStrength});
+            // what an earlier run or a hand in this window left switched on (Only Selected Constraints, once) is not what
+            // these steps look at
+            for (String key : kept.getAllKeys()) {
+                if (key.startsWith("physics.") && !key.equals("physics.simulation.options")) {
+                    EditorPrefs.remove(key);
+                }
+            }
+        });
         EsUiTest.reimportSources(s);
         s.settleMs(600).step("an empty physics asset, opened", ctx ->
                         ctx.put(PATH, EsUiTest.addAndOpen(ctx, PhysicsAssetResource.INSTANCE, NAME, new PhysicsAsset())))
@@ -305,7 +328,8 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             && type(ctx, "Leg_L") == PhysicsType.DEFAULT);
         });
 
-        s.group("G shows only the selected body; Shift+G shows everything again", g -> {
+        s.group("G shows only the selected body; Shift+G shows everything again; Ctrl+G hides everything, and again shows it",
+                g -> {
             // a click, as an author's would: after the menu closed nothing holds the keys
             EsUiTest.clickPoint(g, "the head's body row", ctx -> center(ctx.el("#es_physics_body_" + (String) ctx.get(HEAD)).element()));
             g.waitUntil("the head's body is selected", ctx -> state(ctx).selection()
@@ -316,7 +340,33 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .settleMs(300)
                     .screenshot("physics_08_isolated")
                     .key(GLFW.GLFW_KEY_G, GLFW.GLFW_MOD_SHIFT)
-                    .waitUntil("all shown", ctx -> hidden(ctx).isEmpty());
+                    .waitUntil("all shown", ctx -> hidden(ctx).isEmpty())
+                    .key(GLFW.GLFW_KEY_G, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("all hidden", ctx -> hidden(ctx).size() == asset(ctx).bodies.size())
+                    .key(GLFW.GLFW_KEY_G, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("all shown again, by the same key", ctx -> hidden(ctx).isEmpty());
+        });
+
+        s.group("with a body selected only its path is drawn and taken by a click — the bones above it and below; a click on "
+                + "nothing lets go and shows every body again", g -> {
+            g.step("Hand_L selected", ctx -> state(ctx).select(new PhysicsSelection.Body("Hand_L")))
+                    .step("over the arm it hangs from", ctx -> move(ctx, project(ctx, worldCenter(ctx,
+                            new PhysicsSelection.Shape("Arm_L", 0)))))
+                    // what it hangs from is on its path, whichever of them is nearest the eye there
+                    .waitUntil("the arm, on its path, is under the cursor", ctx -> state(ctx).hovered() != null
+                            && List.of("Arm_L", "Chest", "Torso").contains(state(ctx).hovered().bone()))
+                    .settleMs(300)
+                    .screenshot("physics_08b_selection_path")
+                    .step("over the right leg, off its path", ctx -> move(ctx, ctx.put(DRAG_TO, project(ctx, worldCenter(ctx,
+                            new PhysicsSelection.Shape("Leg_R", 0))))))
+                    .frames(3)
+                    .waitUntil("nothing under the cursor: the leg is not drawn", ctx -> state(ctx).hovered() == null
+                            && state(ctx).hoveredConstraint() == null);
+            EsUiTest.clickPoint(g, "click there", ctx -> ctx.get(DRAG_TO));
+            g.waitUntil("a click on nothing: nothing selected", ctx -> state(ctx).selection().isEmpty())
+                    .frames(3)
+                    .waitUntil("every body drawn again: the leg under the cursor", ctx -> state(ctx).hovered() != null
+                            && state(ctx).hovered().bone().equals("Leg_R"));
         });
 
         s.group("a body's properties copied onto another: its shapes and settings, on its own bone; one undo", g -> g
@@ -431,31 +481,36 @@ public class PhysicsAssetEditorScenario implements UIScenario {
 
         s.group("Ctrl+Y hangs the selected body from the one picked last: a new joint, selected, the pair kept apart; undo takes it",
                 g -> g
-                .step("Hand_L, then Torso", ctx -> {
+                // two branches: the joint, selected, brings the thigh's line into view with the hand's
+                .step("Hand_L, then Thigh_R", ctx -> {
                     ctx.put(JOINTS_BEFORE, asset(ctx).constraints.size());
-                    state(ctx).select(List.of(new PhysicsSelection.Body("Hand_L"), new PhysicsSelection.Body("Torso")));
+                    state(ctx).select(List.of(new PhysicsSelection.Body("Hand_L"), new PhysicsSelection.Body("Thigh_R")));
                 })
                 // generated bodies start apart: made to collide first, so it is the joint that parts them
                 .key(GLFW.GLFW_KEY_LEFT_BRACKET, 0)
-                .waitUntil("the two collide", ctx -> asset(ctx).collides("Hand_L", "Torso", null))
+                .waitUntil("the two collide", ctx -> asset(ctx).collides("Hand_L", "Thigh_R", null))
                 .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
-                .waitUntil("UserConstraint: Hand_L from Torso, selected", ctx -> {
+                .waitUntil("UserConstraint: Hand_L from Thigh_R, selected", ctx -> {
                     PhysicsConstraint made = asset(ctx).constraint("UserConstraint");
-                    return made != null && made.childBone.equals("Hand_L") && made.parentBone.equals("Torso")
+                    return made != null && made.childBone.equals("Hand_L") && made.parentBone.equals("Thigh_R")
                             && state(ctx).selection().equals(List.of(new PhysicsSelection.Constraint("UserConstraint")));
                 })
-                .check("the joint keeps the two apart", ctx -> !asset(ctx).collides("Hand_L", "Torso", null))
+                .check("the joint keeps the two apart", ctx -> !asset(ctx).collides("Hand_L", "Thigh_R", null))
+                .step("over the thigh it hangs from", ctx -> move(ctx, project(ctx, worldCenter(ctx,
+                        new PhysicsSelection.Shape("Thigh_R", 0)))))
+                .waitUntil("the thigh drawn, under the cursor", ctx -> state(ctx).hovered() != null
+                        && state(ctx).hovered().bone().equals("Thigh_R"))
                 .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("gone", ctx -> asset(ctx).constraint("UserConstraint") == null
                         && asset(ctx).constraints.size() == ctx.<Integer>get(JOINTS_BEFORE))
                 .step("undo the [ too", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .waitUntil("apart again, as generated", ctx -> !asset(ctx).collides("Hand_L", "Torso", null))
+                .waitUntil("apart again, as generated", ctx -> !asset(ctx).collides("Hand_L", "Thigh_R", null))
                 .step("one body selected", ctx -> state(ctx).select(new PhysicsSelection.Body("Hand_L")))
                 .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
                 .waitUntil("with no two bodies to join, Ctrl+Y is Redo (UE): the [ back", ctx ->
-                        asset(ctx).collides("Hand_L", "Torso", null) && asset(ctx).constraint("UserConstraint") == null)
+                        asset(ctx).collides("Hand_L", "Thigh_R", null) && asset(ctx).constraint("UserConstraint") == null)
                 .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .waitUntil("apart", ctx -> !asset(ctx).collides("Hand_L", "Torso", null)));
+                .waitUntil("apart", ctx -> !asset(ctx).collides("Hand_L", "Thigh_R", null)));
 
         s.group("on a joint: Q turns its axes round, 1 locks or limits swing 1, Delete takes it, each one undo", g -> g
                 .step("the head's joint", ctx -> {
@@ -559,13 +614,14 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 .frames(3)
                 .screenshot("physics_14_twist_dot")
                 .step("let go", ctx -> release(ctx, ctx.get(DRAG_TO)))
-                .check("the upper limit 20° further, the lower 20° back", ctx -> {
+                .check("the upper limit about 20° further, the lower back by just as much", ctx -> {
                     var was = ctx.<ConstraintProfile>get(BEFORE_JOINT);
                     var now = asset(ctx).constraint(ctx.get(JOINT)).profile;
                     ctx.log("twist " + was.lowerTwistLimit + ".." + was.upperTwistLimit + " -> " + now.lowerTwistLimit + ".."
                             + now.upperTwistLimit);
-                    return Math.abs(now.upperTwistLimit - was.upperTwistLimit - 20) < 2
-                            && Math.abs(was.lowerTwistLimit - now.lowerTwistLimit - 20) < 2;
+                    float up = now.upperTwistLimit - was.upperTwistLimit, down = was.lowerTwistLimit - now.lowerTwistLimit;
+                    // the fan is small and seen nearly edge on from here: a pixel of the cursor is a few degrees round it
+                    return Math.abs(up - 20) < 5 && Math.abs(up - down) < 0.01f;
                 })
                 .check("the joint's frames not turned: the press was the dot's", ctx ->
                         sameEnds(ends(ctx, ctx.get(JOINT)), ctx.get(BEFORE_ENDS)))
@@ -774,8 +830,420 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 .waitUntil("as generated", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
                 .step("Tools in front again", ctx -> EsUiTest.bringToFront((View) view(ctx).tools().getParent())));
 
+        s.group("the Physics Asset tab: the asset's own settings with a body selected; New Group there adds an empty one; one undo",
+                g -> g
+                .step("Hand_L selected; the Physics Asset tab in front", ctx -> {
+                    ctx.put(BEFORE, asset(ctx).copy());
+                    state(ctx).select(new PhysicsSelection.Body("Hand_L"));
+                    EsUiTest.bringToFront((View) ctx.el(".es-physics-asset-page").element().getParent());
+                })
+                .awaitElement("#es_physics_physicsasset_solverType_page")
+                .waitUntil("the Details still the body's", ctx -> ctx.exists("#es_physics_body_collision_group"))
+                .awaitElement("#es_physics_collision_group_add_page")
+                .waitUntil("the page scrolled down to New Group", ctx -> {
+                    UIElement pane = ctx.el(".es-physics-asset-page").element();
+                    UIElement button = ctx.el("#es_physics_collision_group_add_page").element();
+                    if (button.getPositionY() + button.getSizeHeight() < pane.getPositionY() + pane.getSizeHeight() - 4) {
+                        return true;
+                    }
+                    ctx.input().scroll(pane.getPositionX() + pane.getSizeWidth() / 2, pane.getPositionY() + pane.getSizeHeight() / 2, -1);
+                    return false;
+                })
+                .frames(2)
+                .click("#es_physics_collision_group_add_page")
+                .waitUntil("an empty group added", ctx -> asset(ctx).collisionGroups.size()
+                        == ctx.<PhysicsAsset>get(BEFORE).collisionGroups.size() + 1 && asset(ctx).collisionGroups.getLast().bones.isEmpty())
+                .waitUntil("the page lists it", ctx -> ctx.exists("#es_physics_collision_group_name_"
+                        + ctx.<PhysicsAsset>get(BEFORE).collisionGroups.size() + "_page"))
+                .waitUntil("New Group still under the cursor", ctx -> ctx.exists("#es_physics_collision_group_add_page")
+                        && ctx.el("#es_physics_collision_group_add_page").element().isMouseOverElement(ctx.input().cursorX(),
+                        ctx.input().cursorY()))
+                .step("wheel down to the new group", ctx -> {
+                    UIElement pane = ctx.el(".es-physics-asset-page").element();
+                    for (int i = 0; i < 6; i++) {
+                        ctx.input().scroll(pane.getPositionX() + pane.getSizeWidth() / 2, pane.getPositionY() + pane.getSizeHeight() / 2, -1);
+                    }
+                })
+                .settleMs(300)
+                .screenshot("physics_18b_asset_tab")
+                .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("as before", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
+                .step("Tools in front again", ctx -> EsUiTest.bringToFront((View) view(ctx).tools().getParent())));
+
+        s.group("a Preview Animation plays on the model, looping, and the bodies go with it", g -> g
+                .step("the walk, the model's own; where the left hand is now", ctx -> {
+                    String walk = EsUiTest.firstRef(ClipResource.INSTANCE, "走路");
+                    ctx.require("mc_man's walk is in the library", walk != null);
+                    state(ctx).clearSelection();
+                    ctx.put(WORLD, world(ctx, "Hand_L").getTranslation(new Vector3f()));
+                    // what the Preview Animation row does when a clip is picked in it
+                    state(ctx).document.setPreviewAnimation(walk);
+                })
+                .waitUntil("the hand swings", ctx -> world(ctx, "Hand_L").getTranslation(new Vector3f())
+                        .distance(ctx.get(WORLD)) > 0.02f)
+                .settleMs(300)
+                .screenshot("physics_20_preview_animation")
+                // ours: the bar under the viewport pauses and plays it with nothing simulating
+                .click("#es_physics_anim_play")
+                .waitUntil("paused", ctx -> !view(ctx).preview().driver().isPlaying())
+                .frames(10)
+                .step("where the hand is, paused", ctx -> ctx.put(WORLD, world(ctx, "Hand_L").getTranslation(new Vector3f())))
+                .frames(10)
+                .check("the hand held where it was", ctx -> world(ctx, "Hand_L").getTranslation(new Vector3f())
+                        .distance(ctx.get(WORLD)) < 1e-4f)
+                .click("#es_physics_anim_play")
+                .waitUntil("the hand swings again", ctx -> world(ctx, "Hand_L").getTranslation(new Vector3f())
+                        .distance(ctx.get(WORLD)) > 0.02f));
+
+        s.group("Simulate: the model falls to the floor as the game would drop it, and Stop gives the animation back", g -> g
+                .step("nothing selected; where the head is", ctx -> {
+                    state(ctx).clearSelection();
+                    ctx.put(WORLD, world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()));
+                })
+                // what the animation's bar does with its rate: one rate for the animation and the simulation
+                .step("x0.5", ctx -> view(ctx).preview().simulation().setRate(0.5f))
+                // paused on its bar, it plays again with the simulation: the bar it was paused on is gone while simulating
+                .click("#es_physics_anim_play")
+                .waitUntil("the animation paused", ctx -> !view(ctx).preview().driver().isPlaying())
+                .click("#es_physics_simulate")
+                .waitUntil("simulating, every body", ctx -> view(ctx).preview().simulation().isRunning()
+                        && view(ctx).preview().driver().physics().isSimulatingPhysics(ctx.get(HEAD)))
+                .check("still x0.5", ctx -> view(ctx).preview().simulation().rate() == 0.5f)
+                .check("the animation playing again", ctx -> view(ctx).preview().driver().isPlaying())
+                .step("x1 again", ctx -> view(ctx).preview().simulation().setRate(1))
+                .waitUntil("the head came down, and everything lies still", ctx -> world(ctx, ctx.get(HEAD))
+                        .getTranslation(new Vector3f()).y < ctx.<Vector3f>get(WORLD).y - 0.5f && still(ctx))
+                .check("lying on the floor, not through it", ctx -> {
+                    for (String bone : List.of(ctx.<String>get(HEAD), "Torso", "Hand_L", "Leg_R")) {
+                        if (world(ctx, bone).getTranslation(new Vector3f()).y < -0.1f) {
+                            ctx.log(bone + " under the floor");
+                            return false;
+                        }
+                    }
+                    return true;
+                })
+                .screenshot("physics_21_simulated")
+                // what the Tools row does: World with every body, as UE's SetPhysicsBlendWeight — 0 turns the Default bodies off
+                .step("Physics Blend 0", ctx -> {
+                    ctx.put(BLEND, PhysicsSimulation.OPTIONS.physicsBlend);
+                    PhysicsSimulation.OPTIONS.physicsBlend = 0;
+                    view(ctx).preview().simulation().optionsChanged();
+                })
+                .waitUntil("the head no longer simulating", ctx -> !view(ctx).preview().driver().physics()
+                        .isSimulatingPhysics(ctx.get(HEAD)))
+                .step("Physics Blend 1", ctx -> {
+                    PhysicsSimulation.OPTIONS.physicsBlend = 1;
+                    view(ctx).preview().simulation().optionsChanged();
+                })
+                .waitUntil("simulating again", ctx -> view(ctx).preview().driver().physics().isSimulatingPhysics(ctx.get(HEAD)))
+                .step("Physics Blend as it was", ctx -> {
+                    PhysicsSimulation.OPTIONS.physicsBlend = ctx.get(BLEND);
+                    view(ctx).preview().simulation().optionsChanged();
+                })
+                .click("#es_physics_simulate")
+                .waitUntil("stopped: no bodies, the head walking where the animation has it again", ctx ->
+                        !view(ctx).preview().simulation().isRunning() && view(ctx).preview().driver().physics().instance() == null
+                                && world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y > ctx.<Vector3f>get(WORLD).y - 0.2f));
+
+        s.group("Simulate Selected (Alt+Shift+I): the selected arm and what hangs below it, the rest held; Alt+I stops", g -> g
+                .step("the left arm selected", ctx -> state(ctx).select(new PhysicsSelection.Body("Arm_L")))
+                .key(GLFW.GLFW_KEY_I, GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SHIFT)
+                .waitUntil("the arm and the hand simulate, the torso and the head do not", ctx -> {
+                    var physics = view(ctx).preview().driver().physics();
+                    return view(ctx).preview().simulation().isRunning() && physics.isSimulatingPhysics("Arm_L")
+                            && physics.isSimulatingPhysics("Hand_L") && !physics.isSimulatingPhysics("Torso")
+                            && !physics.isSimulatingPhysics(ctx.get(HEAD));
+                })
+                // what was selected when it started simulates: selecting another body to tune it changes nothing
+                .step("the torso selected, its damping edited", ctx -> {
+                    state(ctx).select(new PhysicsSelection.Body("Torso"));
+                    view(ctx).edit(net.minecraft.network.chat.Component.literal("damping"), null,
+                            () -> asset(ctx).body("Torso").linearDamping += 0.5f);
+                })
+                .frames(3)
+                .check("still the arm and the hand, not the torso", ctx -> {
+                    var physics = view(ctx).preview().driver().physics();
+                    return physics.isSimulatingPhysics("Arm_L") && physics.isSimulatingPhysics("Hand_L")
+                            && !physics.isSimulatingPhysics("Torso");
+                })
+                // the hand looks past what follows the animation: the held torso in front, the arm behind it is what it takes
+                .step("nothing selected; the reference pose, so the held torso stands still", ctx -> {
+                    state(ctx).clearSelection();
+                    state(ctx).document.setPreviewAnimation("");
+                })
+                // still for a while, not caught at the end of a swing — undamped, it can take a while to stop
+                .timeoutMs(20_000)
+                .waitUntil("the arm hanging still", ctx -> {
+                    Integer calm = ctx.get(CALM);
+                    calm = speed(ctx, "Arm_L") < 0.1f ? (calm == null ? 1 : calm + 1) : 0;
+                    ctx.put(CALM, calm);
+                    return calm >= 20;
+                })
+                .step("the eye beyond the torso, level with the arm; Ctrl held", ctx -> {
+                    Vector3f arm = worldCenter(ctx, new PhysicsSelection.Shape("Arm_L", 0));
+                    Vector3f away = worldCenter(ctx, new PhysicsSelection.Shape("Torso", 0)).sub(arm);
+                    away.y = 0;
+                    keepView(ctx);
+                    var scene = view(ctx).preview().sceneEditor().scene;
+                    scene.setCenter(new Vector3f(arm));
+                    scene.setCameraYawAndPitch((float) Math.toDegrees(Math.atan2(away.z, away.x)), 0);
+                    ctx.put(CENTER, arm);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_MOD_CONTROL);
+                })
+                .frames(2)
+                .step("over the arm, the torso in front of it", ctx -> move(ctx, ctx.put(HAND_AT, project(ctx, ctx.get(CENTER)))))
+                .frames(2)
+                .screenshot("physics_21b_hand_past_held")
+                // a grab, not a poke: which body the hand took is told by it, not by how a jointed arm can move
+                .step("Ctrl + right press", ctx -> ctx.input().mouseDown(ctx.<float[]>get(HAND_AT)[0],
+                        ctx.<float[]>get(HAND_AT)[1], Keys.MOUSE_RIGHT))
+                .waitUntil("the arm behind the torso is the one held", ctx -> view(ctx).preview().simulation().isGrabbing()
+                        && "Arm_L".equals(view(ctx).preview().simulation().grabbedBone()))
+                .step("let go", ctx -> ctx.input().mouseUp(ctx.<float[]>get(HAND_AT)[0], ctx.<float[]>get(HAND_AT)[1],
+                        Keys.MOUSE_RIGHT))
+                .waitUntil("let go, no menu", ctx -> !view(ctx).preview().simulation().isGrabbing()
+                        && !ctx.exists(".__menu_branch-node__"))
+                .step("Ctrl up; the eye as it was", ctx -> {
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    viewBack(ctx);
+                })
+                .step("nothing selected", ctx -> state(ctx).clearSelection())
+                .key(GLFW.GLFW_KEY_I, GLFW.GLFW_MOD_ALT)
+                .waitUntil("stopped", ctx -> !view(ctx).preview().simulation().isRunning())
+                .step("the reference pose again", ctx -> state(ctx).document.setPreviewAnimation("")));
+
+        s.group("While simulating, the hand: Ctrl + left pokes, Ctrl + right drags a body on a spring, Ctrl + Shift + left pins one, "
+                + "B held pulls them all back to the animation", g -> g
+                // UE's poke (1 N·s) barely stirs mc_man's 25 kg head on the floor; this one slides it a block or so
+                .step("nothing selected; where the head stands; a poke strong enough to see on a head", ctx -> {
+                    state(ctx).clearSelection();
+                    ctx.put(WORLD, world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()));
+                    ctx.put(POKE, PhysicsSimulation.OPTIONS.pokeStrength);
+                    PhysicsSimulation.OPTIONS.pokeStrength = 200;
+                })
+                .click("#es_physics_simulate")
+                .waitUntil("simulating", ctx -> view(ctx).preview().simulation().isRunning())
+                .waitUntil("fallen, and lying still", ctx -> world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y
+                        < ctx.<Vector3f>get(WORLD).y - 0.5f && still(ctx))
+                .step("every body selected, to frame where it all lies", ctx -> state(ctx).select(asset(ctx).bodies.stream()
+                        .<PhysicsSelection>map(body -> new PhysicsSelection.Body(body.bone)).toList()))
+                .key(GLFW.GLFW_KEY_F, 0)
+                .step("nothing selected", ctx -> state(ctx).clearSelection())
+                .frames(3)
+                .step("where every body lies; Ctrl held", ctx -> {
+                    ctx.put(BEFORE, places(ctx));
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, GLFW.GLFW_MOD_CONTROL);
+                })
+                // the viewport aims a press where the cursor last moved: over the body first, as a hand would
+                .step("over the torso", ctx -> move(ctx, ctx.put(HAND_AT,
+                        project(ctx, worldCenter(ctx, new PhysicsSelection.Shape("Torso", 0))))))
+                .frames(2)
+                .step("Ctrl + left click", ctx -> {
+                    press(ctx, ctx.get(HAND_AT));
+                    release(ctx, ctx.get(HAND_AT));
+                })
+                .waitUntil("what was under the cursor was pushed", ctx -> moved(ctx, ctx.get(BEFORE)) > 0.05f)
+                .check("a poke is not a selection", ctx -> state(ctx).selection().isEmpty())
+                .waitUntil("lying still again", ctx -> still(ctx))
+                .step("over the head", ctx -> {
+                    ctx.put(CENTER, worldCenter(ctx, new PhysicsSelection.Shape(ctx.get(HEAD), 0)));
+                    float[] at = ctx.put(HAND_AT, project(ctx, ctx.get(CENTER)));
+                    ctx.put(DRAG_TO, new float[]{at[0], at[1] - 90});
+                    move(ctx, at);
+                })
+                .frames(2)
+                .step("Ctrl + right press", ctx -> ctx.input().mouseDown(ctx.<float[]>get(HAND_AT)[0],
+                        ctx.<float[]>get(HAND_AT)[1], Keys.MOUSE_RIGHT))
+                .waitUntil("holding a body", ctx -> view(ctx).preview().simulation().isGrabbing())
+                .step("drag 90 pixels up", ctx -> ctx.input().dragTo(ctx.<float[]>get(DRAG_TO)[0], ctx.<float[]>get(DRAG_TO)[1],
+                        Keys.MOUSE_RIGHT))
+                .waitUntil("the body held came up after the cursor", ctx -> {
+                    var grab = view(ctx).preview().simulation().grabHandle();
+                    var held = grab == null ? null : grab.heldPoint(0, new org.joml.Vector3d());
+                    return held != null && held.y > ctx.<Vector3f>get(CENTER).y + 0.3f;
+                })
+                .settleMs(300)
+                .screenshot("physics_22_grab")
+                .step("let go", ctx -> ctx.input().mouseUp(ctx.<float[]>get(DRAG_TO)[0], ctx.<float[]>get(DRAG_TO)[1],
+                        Keys.MOUSE_RIGHT))
+                .waitUntil("let go, no menu", ctx -> !view(ctx).preview().simulation().isGrabbing()
+                        && !ctx.exists(".__menu_branch-node__"))
+                .waitUntil("lying still again", ctx -> still(ctx))
+                .step("Shift held too; over the torso", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT);
+                    move(ctx, ctx.put(HAND_AT, project(ctx, worldCenter(ctx, new PhysicsSelection.Shape("Torso", 0)))));
+                })
+                .frames(2)
+                .step("Ctrl + Shift + left click", ctx -> {
+                    press(ctx, ctx.get(HAND_AT));
+                    release(ctx, ctx.get(HAND_AT));
+                })
+                .waitUntil("a body pinned", ctx -> view(ctx).preview().simulation().pinned().size() == 1)
+                .settleMs(300)
+                .screenshot("physics_23_pin")
+                .step("again, the same spot: let go", ctx -> {
+                    press(ctx, ctx.get(HAND_AT));
+                    release(ctx, ctx.get(HAND_AT));
+                })
+                .waitUntil("none pinned", ctx -> view(ctx).preview().simulation().pinned().isEmpty())
+                .step("pinned again", ctx -> {
+                    press(ctx, ctx.get(HAND_AT));
+                    release(ctx, ctx.get(HAND_AT));
+                })
+                .waitUntil("one pinned", ctx -> view(ctx).preview().simulation().pinned().size() == 1)
+                // a pin is let go of by its own mark, whatever body is drawn there: seen from beyond another body, which hides
+                // the pin, a click that missed the mark would pin that one instead
+                .step("the eye beyond another body, the pin behind it", ctx -> {
+                    var simulation = view(ctx).preview().simulation();
+                    ctx.require("one body pinned", simulation.pinned().size() == 1);
+                    String pinned = simulation.pinned().iterator().next();
+                    String front = pinned.equals(ctx.get(HEAD)) ? "Torso" : ctx.get(HEAD);
+                    ctx.log(pinned + " pinned, " + front + " in front of it");
+                    var held = simulation.pin(pinned).heldPoint(0, new org.joml.Vector3d());
+                    Vector3f pin = new Vector3f((float) held.x, (float) held.y, (float) held.z);
+                    Vector3f toward = worldCenter(ctx, new PhysicsSelection.Shape(front, 0)).sub(pin);
+                    var scene = view(ctx).preview().sceneEditor().scene;
+                    ctx.require("the eye is beyond the head", scene.camZoom() > toward.length() + 0.5f);
+                    toward.normalize();
+                    keepView(ctx);
+                    scene.setCenter(new Vector3f(pin));
+                    scene.setCameraYawAndPitch((float) Math.toDegrees(Math.atan2(toward.z, toward.x)),
+                            (float) Math.toDegrees(Math.atan2(toward.y, Math.hypot(toward.x, toward.z))));
+                    ctx.put(CENTER, pin);
+                })
+                .frames(2)
+                .step("over the pin's mark", ctx -> move(ctx, ctx.put(DRAG_TO, project(ctx, ctx.get(CENTER)))))
+                .frames(2)
+                .step("Ctrl + Shift + left click on the mark", ctx -> {
+                    press(ctx, ctx.get(DRAG_TO));
+                    release(ctx, ctx.get(DRAG_TO));
+                })
+                .waitUntil("let go by its mark, the body in front of it not pinned", ctx -> view(ctx).preview().simulation()
+                        .pinned().isEmpty())
+                .step("the eye as it was", PhysicsAssetEditorScenario::viewBack)
+                .frames(2)
+                .step("pinned once more", ctx -> {
+                    move(ctx, ctx.get(HAND_AT));
+                    press(ctx, ctx.get(HAND_AT));
+                    release(ctx, ctx.get(HAND_AT));
+                })
+                .waitUntil("one pinned", ctx -> view(ctx).preview().simulation().pinned().size() == 1)
+                .waitUntil("the bar offers to let go of every pin", ctx -> ctx.el("#es_physics_sim_release_pins").element()
+                        .isDisplayed())
+                .step("let go of Shift and Ctrl", ctx -> {
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_SHIFT, GLFW.GLFW_MOD_CONTROL);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                })
+                // by the point, not the button: it acts as it is pressed and is gone before the release
+                .step("over Let Go of Pins", ctx -> move(ctx, ctx.put(DRAG_TO, EsUiTest.at("#es_physics_sim_release_pins").apply(ctx))))
+                .step("click it", ctx -> {
+                    press(ctx, ctx.get(DRAG_TO));
+                    release(ctx, ctx.get(DRAG_TO));
+                })
+                .waitUntil("every pin let go from the bar, its button gone", ctx -> view(ctx).preview().simulation().pinned()
+                        .isEmpty() && !ctx.el("#es_physics_sim_release_pins").element().isDisplayed())
+                .step("B held", ctx -> ctx.input().keyDown(GLFW.GLFW_KEY_B, 0))
+                .waitUntil("pulling back", ctx -> view(ctx).preview().simulation().isPullingBack())
+                .waitUntil("the head back up where the animation stands it", ctx ->
+                        world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).distance(ctx.get(WORLD)) < 0.25f)
+                .step("B up", ctx -> ctx.input().keyUp(GLFW.GLFW_KEY_B, 0))
+                .waitUntil("no longer pulling", ctx -> !view(ctx).preview().simulation().isPullingBack())
+                .click("#es_physics_simulate")
+                .waitUntil("stopped", ctx -> !view(ctx).preview().simulation().isRunning())
+                .step("the poke as it was", ctx -> PhysicsSimulation.OPTIONS.pokeStrength = ctx.get(POKE)));
+
+        s.group("The bar under the viewport while simulating: pause holds everything, a tick on moves it, the last seconds can "
+                + "be looked back on, and play carries on from where it was", g -> g
+                .step("nothing selected; where the head stands", ctx -> {
+                    state(ctx).clearSelection();
+                    ctx.put(WORLD, world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()));
+                })
+                .click("#es_physics_simulate")
+                .waitUntil("the bar is shown", ctx -> ctx.el("#es_physics_sim_bar").element().isDisplayed())
+                .waitUntil("the head coming down", ctx -> world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y
+                        < ctx.<Vector3f>get(WORLD).y - 0.15f)
+                .click("#es_physics_sim_play")
+                .waitUntil("paused", ctx -> view(ctx).preview().simulation().isPaused())
+                .step("where the head is", ctx -> ctx.put(CENTER, world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f())))
+                .frames(10)
+                .check("nothing moved while paused", ctx -> world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f())
+                        .distance(ctx.get(CENTER)) < 1e-5f)
+                .click("#es_physics_sim_step_forward")
+                .waitUntil("a tick on, the head moved", ctx -> world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f())
+                        .distance(ctx.get(CENTER)) > 1e-4f)
+                .click("#es_physics_sim_to_start")
+                .waitUntil("looking back at the start: the head drawn standing again", ctx ->
+                        view(ctx).preview().simulation().reviewing() != null
+                                && world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).distance(ctx.get(WORLD)) < 0.05f)
+                .settleMs(300)
+                .screenshot("physics_24_looking_back")
+                .click("#es_physics_sim_play")
+                .waitUntil("live again", ctx -> !view(ctx).preview().simulation().isPaused()
+                        && view(ctx).preview().simulation().reviewing() == null)
+                .frames(2)
+                // started again from what was looked at, the head would be up at the standing pose
+                .check("carrying on from the moment paused and stepped, not from the start", ctx ->
+                        world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y < ctx.<Vector3f>get(CENTER).y + 0.01f)
+                .waitUntil("and on down", ctx ->
+                        world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y < ctx.<Vector3f>get(CENTER).y - 0.3f)
+                .click("#es_physics_simulate")
+                .waitUntil("stopped, the bar gone", ctx -> !view(ctx).preview().simulation().isRunning()
+                        && !ctx.el("#es_physics_sim_bar").element().isDisplayed()));
+
+        s.group("A teleport moves the model three blocks aside and back at once while it simulates: every body goes with it, "
+                + "lying as it lay", g -> {
+            g.step("keep the editor's settings to put back; nothing selected", ctx -> {
+                ctx.put(SIM_PREFS, EditorPrefs.snapshot());
+                state(ctx).clearSelection();
+            });
+            g.click("#es_physics_simulate")
+                    .waitUntil("simulating, fallen and lying still", ctx -> view(ctx).preview().simulation().isRunning()
+                            && world(ctx, ctx.get(HEAD)).getTranslation(new Vector3f()).y < ctx.<Vector3f>get(WORLD).y - 0.5f
+                            && still(ctx))
+                    .step("where the model stands", ctx -> ctx.put(HOME, poseRootAt(ctx)));
+            chooseMotion(g, "Teleport", PhysicsSimulation.Motion.TELEPORT);
+            g.waitUntil("three blocks aside, every body with it", ctx ->
+                            Math.abs(poseRootAt(ctx).x - ctx.<Vector3f>get(HOME).x - 3) < 1e-3f && together(ctx))
+                    .waitUntil("and back, every body with it", ctx ->
+                            Math.abs(poseRootAt(ctx).x - ctx.<Vector3f>get(HOME).x) < 1e-3f && together(ctx));
+            chooseMotion(g, "None", PhysicsSimulation.Motion.NONE);
+            g.click("#es_physics_simulate")
+                    .waitUntil("stopped", ctx -> !view(ctx).preview().simulation().isRunning());
+        });
+
+        s.group("Walking in a circle with the left arm simulated: the arm swings as the body goes round, and the simulation's "
+                + "own displays show contacts, speeds and the animation's target", g -> {
+            for (String display : List.of("Contacts", "Velocities", "Animation Target")) {
+                g.click("#es_physics_show");
+                EsUiTest.hoverMenuBranch(g, "open While Simulating", "While Simulating");
+                g.frames(2);
+                EsUiTest.clickMenuLeaf(g, display, display);
+                EsUiTest.clickPoint(g, "the toolbar's status", EsUiTest.at("#es_physics_status"));
+                g.waitUntil("the menu is gone", ctx -> !ctx.exists(".__menu_branch-node__"));
+            }
+            g.check("the three displays on", ctx -> PhysicsViewOptions.contacts() && PhysicsViewOptions.velocities()
+                            && PhysicsViewOptions.animationTarget())
+                    .step("the left arm selected; where the model stands", ctx -> {
+                        state(ctx).select(new PhysicsSelection.Body("Arm_L"));
+                        ctx.put(HOME, poseRootAt(ctx));
+                    })
+                    .key(GLFW.GLFW_KEY_I, GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SHIFT)
+                    .waitUntil("the arm simulates, the torso does not", ctx -> view(ctx).preview().simulation().isRunning()
+                            && view(ctx).preview().driver().physics().isSimulatingPhysics("Arm_L")
+                            && !view(ctx).preview().driver().physics().isSimulatingPhysics("Torso"))
+                    .step("nothing selected", ctx -> state(ctx).clearSelection());
+            chooseMotion(g, "Walk in a Circle", PhysicsSimulation.Motion.CIRCLE);
+            g.waitUntil("a quarter of the way round", ctx -> poseRootAt(ctx).distance(ctx.get(HOME)) > 2f)
+                    .check("every body came along", ctx -> together(ctx))
+                    .screenshot("physics_25_circle_walk");
+            chooseMotion(g, "None", PhysicsSimulation.Motion.NONE);
+            g.waitUntil("back where it stood", ctx -> poseRootAt(ctx).distance(ctx.get(HOME)) < 1e-4f)
+                    .key(GLFW.GLFW_KEY_I, GLFW.GLFW_MOD_ALT)
+                    .waitUntil("stopped", ctx -> !view(ctx).preview().simulation().isRunning())
+                    .step("the editor's settings back", ctx -> EditorPrefs.restore(ctx.get(SIM_PREFS)));
+        });
+
         s.group("the Show menu's Mass Labels write each body's mass on it", g -> {
-            g.step("keep the editor's settings to put back", ctx -> ctx.put(PREFS, EditorPrefs.snapshot()));
             g.click("#es_physics_show");
             EsUiTest.hoverMenuBranch(g, "open Model", "Model");
             g.frames(2);
@@ -828,6 +1296,12 @@ public class PhysicsAssetEditorScenario implements UIScenario {
             net.minecraft.nbt.CompoundTag saved = ctx.get(PREFS);
             if (saved != null) {
                 EditorPrefs.restore(saved);
+            }
+            // the options as the editor holds them, not only as kept
+            float[] options = ctx.get(OPTIONS_WAS);
+            if (options != null) {
+                PhysicsSimulation.OPTIONS.physicsBlend = options[0];
+                PhysicsSimulation.OPTIONS.pokeStrength = options[1];
             }
         });
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -892,6 +1366,91 @@ public class PhysicsAssetEditorScenario implements UIScenario {
         Matrix4f world = view(ctx).preview().boneWorld(bone);
         ctx.require("the bone " + bone + " on the preview model", world != null);
         return world;
+    }
+
+    /** The Simulation menu's Test Motion, as an author picks one. */
+    private static void chooseMotion(ScenarioBuilder g, String label, PhysicsSimulation.Motion motion) {
+        g.click("#es_physics_simulate_options");
+        EsUiTest.hoverMenuBranch(g, "open Test Motion", "Test Motion");
+        g.frames(2);
+        EsUiTest.clickMenuLeaf(g, label, label);
+        g.waitUntil(label + " chosen", ctx -> view(ctx).preview().simulation().motion() == motion);
+        EsUiTest.clickPoint(g, "the toolbar's status", EsUiTest.at("#es_physics_status"));
+        g.waitUntil("the menu is gone", ctx -> !ctx.exists(".__menu_branch-node__"));
+    }
+
+    /** Where the preview model's pose root is — what a test motion moves. */
+    private static Vector3f poseRootAt(TestContext ctx) {
+        var root = view(ctx).preview().driver().poseRoot();
+        ctx.require("the preview model has a pose root", root != null);
+        return new Matrix4f(root.transform().localToWorld()).getTranslation(new Vector3f());
+    }
+
+    /** Every body within two and a half blocks of the pose root: none left behind or flung away. */
+    private static boolean together(TestContext ctx) {
+        Vector3f root = poseRootAt(ctx);
+        for (PhysicsBody body : asset(ctx).bodies) {
+            if (world(ctx, body.bone).getTranslation(new Vector3f()).distance(root) > 2.5f) {
+                ctx.log(body.bone + " is " + world(ctx, body.bone).getTranslation(new Vector3f()).distance(root) + " from the root");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Every simulated body at rest, or asleep. */
+    private static boolean still(TestContext ctx) {
+        var bodies = view(ctx).preview().driver().physics().instance();
+        if (bodies == null) {
+            return false;
+        }
+        for (int i = 0; i < bodies.bodyCount(); i++) {
+            if (bodies.body(i).linearVelocity(new Vector3f()).length() > 0.05f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Where the eye is, for {@link #viewBack}: the groups after aim and shoot from it. */
+    private static void keepView(TestContext ctx) {
+        var scene = view(ctx).preview().sceneEditor().scene;
+        ctx.put(VIEW_WAS, new Object[]{new Vector3f(scene.getCenter()), scene.getRotationYaw(), scene.getRotationPitch()});
+    }
+
+    private static void viewBack(TestContext ctx) {
+        Object[] was = ctx.get(VIEW_WAS);
+        var scene = view(ctx).preview().sceneEditor().scene;
+        scene.setCenter(new Vector3f((Vector3f) was[0]));
+        scene.setCameraYawAndPitch((Float) was[1], (Float) was[2]);
+    }
+
+    /** How fast the body on {@code bone} goes, blocks a second; 0 with no bodies. */
+    private static float speed(TestContext ctx, String bone) {
+        var bodies = view(ctx).preview().driver().physics().instance();
+        int index = bodies == null ? -1 : bodies.indexOf(bone);
+        return index < 0 ? 0 : bodies.body(index).linearVelocity(new Vector3f()).length();
+    }
+
+    /** Where each body's bone is drawn now. */
+    private static java.util.Map<String, Vector3f> places(TestContext ctx) {
+        java.util.Map<String, Vector3f> places = new java.util.HashMap<>();
+        for (PhysicsBody body : asset(ctx).bodies) {
+            places.put(body.bone, world(ctx, body.bone).getTranslation(new Vector3f()));
+        }
+        return places;
+    }
+
+    /** The furthest any body's bone has gone from {@code before}. */
+    private static float moved(TestContext ctx, java.util.Map<String, Vector3f> before) {
+        float most = 0;
+        for (var entry : places(ctx).entrySet()) {
+            Vector3f was = before.get(entry.getKey());
+            if (was != null) {
+                most = Math.max(most, entry.getValue().distance(was));
+            }
+        }
+        return most;
     }
 
     /**

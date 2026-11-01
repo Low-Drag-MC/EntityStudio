@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.physics.BodyPairRule;
+import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
@@ -32,6 +34,7 @@ import com.lowdragmc.minebox3d.physics.ConstraintMotion;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.MassData;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
+import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import com.lowdragmc.minebox3d.physics.SwingLimitShape;
@@ -50,6 +53,8 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
@@ -91,6 +96,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
     private final List<PhysicsConstraint> jointSources = new ArrayList<>();
+    /** What each body and joint was made or last brought up to date from — what {@link #refresh} tells an edit by */
+    private final List<PhysicsBody> builtBodies = new ArrayList<>();
+    private final List<PhysicsConstraint> builtJoints = new ArrayList<>();
     /**
      * By joint, the settings it runs on now. ⚠️ Not {@code source.profile(profile)}: a joint the named profile does not have
      * keeps what it had (UE's {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}), which may be another
@@ -99,10 +107,15 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final Map<PhysicsConstraint, ConstraintProfile> applied = new IdentityHashMap<>();
     @Nullable
     private final BodyPairTable pairs;
+    private PairState pairsBuiltFrom;
+    /** By body: whether it simulates now, or follows its bone (UE's per-body {@code bSimulatePhysics}) */
+    private final boolean[] simulating;
+    /** The bodies that follow their bones and where to, made again when one changes over */
     @Nullable
-    private final BodyBatch kinematic;
-    private final int[] kinematicBodies;
-    private final double[] kinematicTargets;
+    private BodyBatch kinematic;
+    private int[] kinematicBodies = new int[0];
+    private double[] kinematicTargets = new double[0];
+    private boolean kinematicChanged = true;
     @Nullable
     private String profile;
     private boolean closed;
@@ -132,6 +145,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                     : scaleOf(bone);
             bodies.add(createBody(source, bone, scale, joint));
             bodySources.add(source);
+            builtBodies.add(source.copy());
             joints.add(joint);
             scales.add(scale);
         }
@@ -157,22 +171,19 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             toJoint(chosen, def.settings);
             this.joints.add(world.createJoint(def));
             jointSources.add(source);
+            builtJoints.add(source.copy());
             applied.put(source, chosen);
         }
 
         pairs = bodies.isEmpty() ? null : new BodyPairTable(bodies.toArray(Body[]::new));
         applyPairs();
 
-        List<Integer> moved = new ArrayList<>();
+        simulating = new boolean[bodies.size()];
         for (int i = 0; i < bodies.size(); i++) {
-            if (bodies.get(i).type() == BodyType.KINEMATIC) {
-                moved.add(i);
-            }
+            simulating[i] = bodies.get(i).type() == BodyType.DYNAMIC;
+            // its joints are made now: where they hold it decides how hard it turns
+            condition(i);
         }
-        kinematicBodies = moved.stream().mapToInt(Integer::intValue).toArray();
-        kinematicTargets = new double[BodyBatch.TRANSFORM * kinematicBodies.length];
-        kinematic = kinematicBodies.length == 0 ? null
-                : new BodyBatch(moved.stream().map(bodies::get).toArray(Body[]::new));
     }
 
     /**
@@ -193,19 +204,29 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Vector3d position = boneToWorld.getTranslation(new Vector3d());
         Quaternionf rotation = new Quaternionf();
         new Matrix4f(boneToWorld).getNormalizedRotation(rotation);
-        float sleep = material.sleepLinearVelocity * switch (source.sleepFamily) {
-            case NORMAL -> 1;
-            case SENSITIVE -> SENSITIVE_SLEEP;
-            case CUSTOM -> source.sleepThresholdMultiplier;
-        };
         BodyDef def = new BodyDef().type(simulated ? BodyType.DYNAMIC : BodyType.KINEMATIC)
                 .position(position.x, position.y, position.z).rotation(rotation)
                 .damping(source.linearDamping, source.angularDamping)
                 .gravityScale(source.enableGravity ? source.gravityScale : 0)
                 .bullet(source.useCcd).name(source.bone).userData(bodies.size());
-        def.sleepThreshold = sleep;
+        def.sleepThreshold = sleep(source, material);
         Body body = world.createBody(def);
+        createShapes(body, source, material, scale);
+        if (simulated) {
+            weigh(body, source, material, scale);
+        }
+        return body;
+    }
 
+    private static float sleep(PhysicsBody source, PhysicalMaterial material) {
+        return material.sleepLinearVelocity * switch (source.sleepFamily) {
+            case NORMAL -> 1;
+            case SENSITIVE -> SENSITIVE_SLEEP;
+            case CUSTOM -> source.sleepThresholdMultiplier;
+        };
+    }
+
+    private static void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
         for (PhysicsShape shape : source.shapes) {
             ShapeDef shapeDef = new ShapeDef().density(shape.contributeToMass ? 1 : 0);
             shapeDef.baseMaterial.friction = material.friction;
@@ -217,10 +238,6 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             shapeDef.enableCustomFiltering = true;
             body.createShape(shapeDef, geometry(shape, scale));
         }
-        if (simulated) {
-            weigh(body, source, material, scale);
-        }
-        return body;
     }
 
     private PhysicalMaterial material(PhysicsBody source) {
@@ -439,23 +456,283 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         applyPairs();
     }
 
+    // ---- the asset edited while it runs --------------------------------------------------------------------------------
+
+    /**
+     * The asset was edited while this runs (doc 56 §17.13, editing while simulating): what changed is changed where the
+     * bodies and joints are — shapes, collision, material, mass, damping, gravity, joint frames and settings, which pairs
+     * collide — so nothing jumps or stops. False, with nothing done, when a body or a joint came or went or now joins other
+     * bones, or a body's scale rule changed: those are made again by whoever owns this, from the pose then.
+     */
+    public boolean refresh() {
+        List<PhysicsBody> nowBodies = new ArrayList<>();
+        for (PhysicsBody source : asset.bodies) {
+            if (skeleton.indexOf(source.bone) >= 0 && !source.shapes.isEmpty()) {
+                nowBodies.add(source);
+            }
+        }
+        if (nowBodies.size() != bodies.size()) {
+            return false;
+        }
+        for (int i = 0; i < nowBodies.size(); i++) {
+            PhysicsBody now = nowBodies.get(i), was = builtBodies.get(i);
+            if (!now.bone.equals(was.bone) || now.skipScaleFromAnimation != was.skipScaleFromAnimation) {
+                return false;
+            }
+        }
+        List<PhysicsConstraint> nowJoints = new ArrayList<>();
+        for (PhysicsConstraint source : asset.constraints) {
+            int child = indexOf(source.childBone), parent = indexOf(source.parentBone);
+            if (child >= 0 && parent >= 0 && child != parent) {
+                nowJoints.add(source);
+            }
+        }
+        if (nowJoints.size() != joints.size()) {
+            return false;
+        }
+        for (int i = 0; i < nowJoints.size(); i++) {
+            PhysicsConstraint now = nowJoints.get(i), was = builtJoints.get(i);
+            if (!now.childBone.equals(was.childBone) || !now.parentBone.equals(was.parentBone)) {
+                return false;
+            }
+        }
+        for (int i = 0; i < nowBodies.size(); i++) {
+            refreshBody(i, nowBodies.get(i));
+        }
+        // ⚠️ refreshed every frame a drag lasts: the pair table is all pairs of bodies, filled again only when what it says
+        // can have changed
+        boolean pairsChanged = !pairsBuiltFrom.matches(asset);
+        for (int i = 0; i < nowJoints.size(); i++) {
+            pairsChanged |= refreshJoint(i, nowJoints.get(i));
+        }
+        if (pairsChanged) {
+            applyPairs();
+        }
+        return true;
+    }
+
+    private void refreshBody(int index, PhysicsBody now) {
+        PhysicsBody was = builtBodies.get(index);
+        bodySources.set(index, now);
+        if (now.equals(was)) {
+            return;
+        }
+        Body body = bodies.get(index);
+        PhysicalMaterial material = material(now);
+        if (!now.shapes.equals(was.shapes) || !Objects.equals(now.physicalMaterial, was.physicalMaterial)
+                || now.collisionEnabled != was.collisionEnabled || now.collideBlocks != was.collideBlocks
+                || now.collideEntities != was.collideEntities || now.collideRigidBodies != was.collideRigidBodies) {
+            for (Shape shape : List.copyOf(body.shapes())) {
+                shape.destroy(false);
+            }
+            createShapes(body, now, material, scaleOf[index]);
+        }
+        body.setLinearDamping(now.linearDamping);
+        body.setAngularDamping(now.angularDamping);
+        body.setGravityScale(now.enableGravity ? now.gravityScale : 0);
+        body.setBullet(now.useCcd);
+        body.setSleepThreshold(sleep(now, material));
+        reweigh(index);
+        body.setAwake(true);
+        builtBodies.set(index, now.copy());
+    }
+
+    /** Whether which pairs it keeps apart changed. */
+    private boolean refreshJoint(int index, PhysicsConstraint now) {
+        PhysicsConstraint was = builtJoints.get(index);
+        applied.remove(jointSources.get(index));
+        jointSources.set(index, now);
+        ConstraintProfile chosen = now.profile(profile);
+        applied.put(now, chosen);
+        if (now.equals(was)) {
+            return false;
+        }
+        ConstraintProfile before = was.profile(profile);
+        ConstraintJoint joint = joints.get(index);
+        if (joint != null && joint.isValid()) {
+            int child = indexOf(now.childBone), parent = indexOf(now.parentBone);
+            if (!now.parentPosition.equals(was.parentPosition) || !now.parentRotation.equals(was.parentRotation)) {
+                joint.setLocalFrameA(now.parentPosition.x * scaleOf[parent], now.parentPosition.y * scaleOf[parent],
+                        now.parentPosition.z * scaleOf[parent], now.parentRotation);
+            }
+            if (!now.childPosition.equals(was.childPosition) || !now.childRotation.equals(was.childRotation)) {
+                joint.setLocalFrameB(now.childPosition.x * scaleOf[child], now.childPosition.y * scaleOf[child],
+                        now.childPosition.z * scaleOf[child], now.childRotation);
+            }
+            if (!chosen.equals(before)) {
+                ConstraintJointSettings settings = new ConstraintJointSettings();
+                toJoint(chosen, settings);
+                joint.setSettings(settings);
+                joint.setCollideConnected(!chosen.disableCollision);
+                joint.setForceThreshold(chosen.linearBreakable ? chosen.linearBreakThreshold : Float.MAX_VALUE);
+                joint.setTorqueThreshold(chosen.angularBreakable ? chosen.angularBreakThreshold : Float.MAX_VALUE);
+            }
+            // where it holds them, or whether it holds them in place at all, is part of how hard they turn
+            if (!now.parentPosition.equals(was.parentPosition) || !now.childPosition.equals(was.childPosition)
+                    || linearlyFree(chosen) != linearlyFree(before)) {
+                reweigh(parent);
+                reweigh(child);
+            }
+        }
+        builtJoints.set(index, now.copy());
+        return chosen.disableCollision != before.disableCollision;
+    }
+
+    /** UE's {@code GetLinearIsFree}: its anchor held nowhere — a joint like that does not count toward inertia conditioning. */
+    private static boolean linearlyFree(ConstraintProfile p) {
+        return p.linearXMotion == JointMotion.FREE && p.linearYMotion == JointMotion.FREE && p.linearZMotion == JointMotion.FREE;
+    }
+
+    /** Body {@code index}'s mass worked out again from its shapes, if it simulates, and its inertia conditioned. */
+    private void reweigh(int index) {
+        if (index < 0 || !simulating[index]) {
+            return;
+        }
+        Body body = bodies.get(index);
+        PhysicsBody source = bodySources.get(index);
+        // ⚠️ from the shapes again: weighing what was weighed adds the nudge and the inertia stretch a second time
+        body.applyMassFromShapes();
+        weigh(body, source, material(source), scaleOf[index]);
+        condition(index);
+    }
+
+    /**
+     * UE's inertia conditioning of a simulating body ({@link InertiaConditioning}), on what it was weighed to: its shapes'
+     * bounds and the anchors of the joints that hold it in place.
+     */
+    private void condition(int index) {
+        PhysicsBody source = bodySources.get(index);
+        Body body = bodies.get(index);
+        if (!simulating[index] || !source.inertiaConditioning) {
+            return;
+        }
+        Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
+        for (PhysicsShape shape : source.shapes) {
+            bound(shape, scaleOf[index], min, max);
+        }
+        List<Vector3f> anchors = new ArrayList<>();
+        for (int j = 0; j < joints.size(); j++) {
+            ConstraintJoint joint = joints.get(j);
+            if (joint == null || !joint.isValid() || linearlyFree(appliedTo(jointSources.get(j)))) {
+                continue;
+            }
+            if (joint.bodyA() == body) {
+                anchors.add(joint.localPositionA(new Vector3f()));
+            } else if (joint.bodyB() == body) {
+                anchors.add(joint.localPositionB(new Vector3f()));
+            }
+        }
+        MassData data = body.massData(new MassData());
+        InertiaConditioning.apply(data, min, max, anchors);
+        body.setMassData(data);
+    }
+
+    /** {@code min} and {@code max} grown to take in {@code shape}, body space, as {@link #geometry} places it. */
+    private static void bound(PhysicsShape shape, float scale, Vector3f min, Vector3f max) {
+        Vector3f c = new Vector3f(shape.center).mul(scale);
+        Quaternionf q = shape.rotation;
+        Vector3f p = new Vector3f();
+        switch (shape.kind) {
+            case SPHERE -> grow(c, shape.radius * scale, min, max);
+            case CAPSULE -> {
+                Vector3f half = q.transform(new Vector3f(0, shape.halfHeight * scale, 0));
+                grow(p.set(c).sub(half), shape.radius * scale, min, max);
+                grow(p.set(c).add(half), shape.radius * scale, min, max);
+            }
+            case BOX -> {
+                for (int corner = 0; corner < 8; corner++) {
+                    p.set((corner & 1) == 0 ? -shape.halfExtents.x : shape.halfExtents.x,
+                            (corner & 2) == 0 ? -shape.halfExtents.y : shape.halfExtents.y,
+                            (corner & 4) == 0 ? -shape.halfExtents.z : shape.halfExtents.z);
+                    grow(q.transform(p.mul(scale)).add(c), 0, min, max);
+                }
+            }
+            case CONVEX -> {
+                float[] points = shape.convexPoints;
+                for (int i = 0; i + 2 < points.length; i += 3) {
+                    grow(q.transform(p.set(points[i], points[i + 1], points[i + 2]).mul(scale)).add(c), 0, min, max);
+                }
+            }
+        }
+    }
+
+    private static void grow(Vector3f at, float radius, Vector3f min, Vector3f max) {
+        min.min(new Vector3f(at).sub(radius, radius, radius));
+        max.max(new Vector3f(at).add(radius, radius, radius));
+    }
+
     /** Hands the asset's collision rules under the current profile to the pair table. */
     public void applyPairs() {
+        pairsBuiltFrom = new PairState(List.copyOf(asset.pairRules), asset.collisionGroups.stream().map(CollisionGroup::copy).toList());
         if (pairs == null) {
             return;
         }
+        BiPredicate<String, String> collide = asset.collisionsUnder(this::appliedTo);
         for (int i = 0; i < bodies.size(); i++) {
             for (int j = i + 1; j < bodies.size(); j++) {
-                pairs.setCollides(i, j, asset.collidesUnder(bodySources.get(i).bone, bodySources.get(j).bone, this::appliedTo));
+                pairs.setCollides(i, j, collide.test(bodySources.get(i).bone, bodySources.get(j).bone));
             }
         }
         pairs.apply();
     }
 
+    /** The rules and groups the pair table was last filled from: an asset edited elsewhere leaves them be */
+    private record PairState(List<BodyPairRule> rules, List<CollisionGroup> groups) {
+        boolean matches(PhysicsAsset asset) {
+            return rules.equals(asset.pairRules) && groups.equals(asset.collisionGroups);
+        }
+    }
+
     // ---- each frame ------------------------------------------------------------------------------------------------
+
+    /** Whether body {@code index} simulates now, or follows its bone. */
+    public boolean isSimulating(int index) {
+        return simulating[index];
+    }
+
+    /**
+     * Body {@code index} simulates, or follows its bone from now on — UE's {@code SetInstanceSimulatePhysics}. ⚠️ Box3D works
+     * a body's mass out of its shapes again when its type changes, so one that starts simulating is weighed again; one that
+     * stops is held still until its bone moves it.
+     */
+    public void setSimulating(int index, boolean simulate) {
+        if (simulating[index] == simulate) {
+            return;
+        }
+        simulating[index] = simulate;
+        Body body = bodies.get(index);
+        body.setType(simulate ? BodyType.DYNAMIC : BodyType.KINEMATIC);
+        if (simulate) {
+            reweigh(index);
+        } else {
+            body.setLinearVelocity(0, 0, 0);
+            body.setAngularVelocity(0, 0, 0);
+        }
+        body.setAwake(true);
+        kinematicChanged = true;
+    }
+
+    /** Where body {@code index} is drawn: {@code partial} of the way from the last tick's start to its end. */
+    public void readBody(int index, float partial, Vector3d position, Quaternionf rotation) {
+        Body body = bodies.get(index);
+        body.renderPosition(partial, position);
+        body.renderRotation(partial, rotation);
+    }
 
     /** The kinematic bodies to where {@code pose} puts their bones this step, reached over {@code timeStep} by velocity. */
     public void setKinematicTargets(ModelPose pose, Matrix4dc modelToWorld, float timeStep) {
+        if (kinematicChanged) {
+            kinematicChanged = false;
+            List<Integer> following = new ArrayList<>();
+            for (int i = 0; i < bodies.size(); i++) {
+                if (!simulating[i]) {
+                    following.add(i);
+                }
+            }
+            kinematicBodies = following.stream().mapToInt(Integer::intValue).toArray();
+            kinematicTargets = new double[BodyBatch.TRANSFORM * kinematicBodies.length];
+            kinematic = kinematicBodies.length == 0 ? null : new BodyBatch(following.stream().map(bodies::get).toArray(Body[]::new));
+        }
         if (kinematic == null) {
             return;
         }
@@ -486,6 +763,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         for (WorldEvents.JointEvent event : world.events().jointEvents()) {
             int i = joints.indexOf(event.joint());
             if (i >= 0) {
+                // the two keep the inertia conditioning it gave them: UE works it out again only when joints are made
                 joints.get(i).destroy(true);
                 joints.set(i, null);
                 broken++;

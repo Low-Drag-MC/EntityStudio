@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.function.BiPredicate;
 
 /**
  * UE's viewport counts for a physics asset ({@code PhysicsAssetEditorMode.cpp:40-152}): its bodies and how many count
@@ -49,10 +50,11 @@ final class PhysicsAssetStats {
     static int collidingPairs(PhysicsAsset asset) {
         int pairs = 0;
         List<PhysicsBody> bodies = asset.bodies;
+        BiPredicate<String, String> collide = asset.collisionsUnder(constraint -> constraint.profile(null));
         for (int i = 0; i < bodies.size(); i++) {
             for (int j = i + 1; j < bodies.size(); j++) {
                 if (bodies.get(i).collisionEnabled && bodies.get(j).collisionEnabled
-                        && asset.collides(bodies.get(i).bone, bodies.get(j).bone, null)) {
+                        && collide.test(bodies.get(i).bone, bodies.get(j).bone)) {
                     pairs++;
                 }
             }

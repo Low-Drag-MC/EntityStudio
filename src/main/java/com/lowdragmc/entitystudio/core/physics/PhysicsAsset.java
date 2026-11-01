@@ -4,8 +4,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 /**
@@ -26,6 +31,9 @@ public final class PhysicsAsset {
     /** UE's: a dedicated server never loads it */
     @Configurable(name = "es.physics.asset.not_for_dedicated_server", tips = "es.physics.asset.not_for_dedicated_server.tips")
     public boolean notForDedicatedServer;
+    /** UE's: what Simulate in the editor shows — the asset as a ragdoll (World, UE's default) or in a Rigid Body node */
+    @Configurable(name = "es.physics.asset.solver_type", tips = "es.physics.asset.solver_type.tips")
+    public PhysicsAssetSolverType solverType = PhysicsAssetSolverType.WORLD;
 
     @Nullable
     public PhysicsBody body(String bone) {
@@ -95,6 +103,52 @@ public final class PhysicsAsset {
         return collidesUnder(boneA, boneB, constraint -> constraint.profile(constraintProfile));
     }
 
+    /**
+     * {@link #collidesUnder} for many pairs at once: the joints, rules and groups gathered once, so each pair is a few hash
+     * lookups — not a pass over every joint and rule, which for every pair of a few hundred bodies is millions of each.
+     * Answers for the asset as it is now.
+     */
+    public BiPredicate<String, String> collisionsUnder(Function<PhysicsConstraint, ConstraintProfile> running) {
+        Set<Pair> held = new HashSet<>();
+        for (PhysicsConstraint constraint : constraints) {
+            if (running.apply(constraint).disableCollision) {
+                held.add(Pair.of(constraint.childBone, constraint.parentBone));
+            }
+        }
+        // the first that says, as one at a time asks
+        Map<Pair, Boolean> rules = new HashMap<>();
+        for (BodyPairRule rule : pairRules) {
+            rules.putIfAbsent(Pair.of(rule.boneA(), rule.boneB()), rule.collide());
+        }
+        Map<String, CollisionGroup> groups = new HashMap<>();
+        for (CollisionGroup group : collisionGroups) {
+            for (String bone : group.bones) {
+                groups.putIfAbsent(bone, group);
+            }
+        }
+        return (boneA, boneB) -> {
+            if (boneA.equals(boneB)) {
+                return false;
+            }
+            Pair pair = Pair.of(boneA, boneB);
+            if (held.contains(pair)) {
+                return false;
+            }
+            Boolean rule = rules.get(pair);
+            if (rule != null) {
+                return rule;
+            }
+            CollisionGroup group = groups.get(boneA);
+            return group == null || group != groups.get(boneB) || group.selfCollide;
+        };
+    }
+
+    private record Pair(String a, String b) {
+        static Pair of(String one, String other) {
+            return one.compareTo(other) <= 0 ? new Pair(one, other) : new Pair(other, one);
+        }
+    }
+
     /** As above, each joint read under the settings {@code running} says it has — a running ragdoll's, profile by joint. */
     public boolean collidesUnder(String boneA, String boneB, Function<PhysicsConstraint, ConstraintProfile> running) {
         if (boneA.equals(boneB)) {
@@ -136,6 +190,7 @@ public final class PhysicsAsset {
         physicalAnimationProfiles.clear();
         physicalAnimationProfiles.addAll(o.physicalAnimationProfiles);
         notForDedicatedServer = o.notForDedicatedServer;
+        solverType = o.solverType;
         return this;
     }
 
@@ -149,7 +204,7 @@ public final class PhysicsAsset {
                 && collisionGroups.equals(o.collisionGroups) && pairRules.equals(o.pairRules)
                 && constraintProfiles.equals(o.constraintProfiles)
                 && physicalAnimationProfiles.equals(o.physicalAnimationProfiles)
-                && notForDedicatedServer == o.notForDedicatedServer;
+                && notForDedicatedServer == o.notForDedicatedServer && solverType == o.solverType;
     }
 
     @Override

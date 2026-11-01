@@ -781,6 +781,19 @@ public final class PhysicsAssetCommands {
         }
     }
 
+    /** Ours, Ctrl+G: every body hidden, or every one shown again when that is already how it is — one key both ways. */
+    public void toggleAllShown() {
+        boolean allHidden = true;
+        for (PhysicsBody body : state.asset().bodies) {
+            allHidden &= preview.hiddenBodies().contains(body.bone);
+        }
+        if (allHidden) {
+            showAll();
+        } else {
+            hideAll();
+        }
+    }
+
     // ------------------------------------------------------------------ the menu
 
     /** UE's right-click menu, for what is selected: shapes, bodies, bare bones — and the selection's own entries always. */
@@ -866,7 +879,7 @@ public final class PhysicsAssetCommands {
                 sub.leaf("es.physics.menu.isolate", this::toggleIsolateSelected);
             }
             sub.leaf("es.physics.menu.show_all", this::showAll);
-            sub.leaf("es.physics.menu.hide_all", this::hideAll);
+            sub.leaf("es.physics.menu.hide_all", this::toggleAllShown);
         });
         return menu;
     }

@@ -11,8 +11,8 @@ import java.util.function.Supplier;
 
 /**
  * What the physics asset editor writes over its viewport: the numbers a drag is changing, beside the cursor while it lasts,
- * and the asset's counts in the top-right corner (UE puts them in a corner of its viewport). A readout, never a control: it
- * takes no clicks.
+ * the asset's counts in the top-right corner (UE puts them in a corner of its viewport), and while simulating what the hand
+ * can do in the bottom-right. A readout, never a control: it takes no clicks.
  */
 final class PhysicsViewportOverlay extends UIElement {
 
@@ -26,10 +26,12 @@ final class PhysicsViewportOverlay extends UIElement {
 
     private final Supplier<List<String>> readout;
     private final Supplier<List<String>> stats;
+    private final Supplier<List<String>> hints;
 
-    PhysicsViewportOverlay(Supplier<List<String>> readout, Supplier<List<String>> stats) {
+    PhysicsViewportOverlay(Supplier<List<String>> readout, Supplier<List<String>> stats, Supplier<List<String>> hints) {
         this.readout = readout;
         this.stats = stats;
+        this.hints = hints;
         addClass("es-physics-viewport-overlay");
         layout(l -> {
             l.positionType(TaffyPosition.ABSOLUTE);
@@ -52,6 +54,13 @@ final class PhysicsViewportOverlay extends UIElement {
         if (!counts.isEmpty()) {
             float width = width(counts);
             plate(context, counts, getPositionX() + getSizeWidth() - width - 2, getPositionY() + 2, STATS, STATS_DIM);
+        }
+        List<String> keys = hints.get();
+        if (!keys.isEmpty()) {
+            // bottom-right: the bottom-left corner is the axes'
+            float height = PADDING * 2 + LINE * keys.size();
+            plate(context, keys, getPositionX() + getSizeWidth() - width(keys) - 2, getPositionY() + getSizeHeight() - height - 2,
+                    STATS_DIM, STATS_DIM);
         }
     }
 

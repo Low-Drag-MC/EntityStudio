@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.LimitSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
@@ -72,6 +73,7 @@ public final class PhysicsAssetCodec {
         tag.put("constraintProfiles", strings(asset.constraintProfiles));
         tag.put("physicalAnimationProfiles", strings(asset.physicalAnimationProfiles));
         tag.putBoolean("notForDedicatedServer", asset.notForDedicatedServer);
+        tag.putString("solverType", asset.solverType.name());
         return tag;
     }
 
@@ -106,6 +108,7 @@ public final class PhysicsAssetCodec {
         asset.constraintProfiles.addAll(strings(tag, "constraintProfiles"));
         asset.physicalAnimationProfiles.addAll(strings(tag, "physicalAnimationProfiles"));
         asset.notForDedicatedServer = tag.getBoolean("notForDedicatedServer");
+        asset.solverType = enumOf(PhysicsAssetSolverType.class, tag.getString("solverType"), asset.solverType);
         return asset;
     }
 
@@ -128,6 +131,7 @@ public final class PhysicsAssetCodec {
         tag.putFloat("massScale", body.massScale);
         tag.putIntArray("comNudge", vector(body.centerOfMassNudge));
         tag.putIntArray("inertiaScale", vector(body.inertiaScale));
+        tag.putBoolean("inertiaConditioning", body.inertiaConditioning);
         tag.putFloat("linearDamping", body.linearDamping);
         tag.putFloat("angularDamping", body.angularDamping);
         tag.putBoolean("gravity", body.enableGravity);
@@ -170,6 +174,7 @@ public final class PhysicsAssetCodec {
         body.massScale = number(tag, "massScale", body.massScale);
         readVector(tag, "comNudge", body.centerOfMassNudge);
         readVector(tag, "inertiaScale", body.inertiaScale);
+        body.inertiaConditioning = bool(tag, "inertiaConditioning", body.inertiaConditioning);
         body.linearDamping = number(tag, "linearDamping", body.linearDamping);
         body.angularDamping = number(tag, "angularDamping", body.angularDamping);
         body.enableGravity = bool(tag, "gravity", body.enableGravity);

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -35,8 +36,11 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -99,6 +103,8 @@ public class PhysicsAssetEditorView extends View {
                 .setCommands(commands);
         tools = new PhysicsToolsPanel(state, preview).setEdits(this::edit);
         profiles = new PhysicsProfilesPanel(state, commands);
+        PhysicsDetailsPanel assetPage = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
+                .setCommands(commands).showingTheAsset();
 
         addChild(buildToolbar());
 
@@ -124,8 +130,10 @@ public class PhysicsAssetEditorView extends View {
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
         View toolsPane = pane("es.physics.pane.tools", Icons.WIDGET_SETTING, tools);
         dock(toolsWindow, toolsPane);
-        // UE's: Profiles a tab beside Tools, Tools in front
+        // UE's: Profiles a tab beside Tools, Tools in front; the asset's own settings a tab there too, never behind a click on
+        // nothing (UE shows them in its Profiles tab)
         dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
+        dock(toolsWindow, pane("es.physics.pane.asset", PhysicsAssetResource.INSTANCE.getIcon(), assetPage));
         if (toolsWindow.getViewContainer() != null) {
             toolsWindow.getViewContainer().selectView(toolsPane);
         }
@@ -138,6 +146,7 @@ public class PhysicsAssetEditorView extends View {
         });
         setDynamicName(this::tabName);
         state.addReloadListener(details::reload);
+        state.addReloadListener(assetPage::reload);
         // a document editor holds the keyboard, so its keys reach it wherever in it the author clicked
         DocumentFocus.claimFor(this);
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
@@ -229,14 +238,45 @@ public class PhysicsAssetEditorView extends View {
         copy.setText("es.physics.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_physics_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.physics.make_copy.tips")));
 
+        // UE's Simulate: the button runs the kind last chosen, the menu beside it chooses
+        PhysicsSimulation simulation = preview.simulation();
+        Button simulate = new Button();
+        simulate.setOnClick(e -> simulation.toggle(PhysicsSimulation.lastScope())).setId("es_physics_simulate");
+        simulate.style(style -> style.tooltips(Component.translatable("es.physics.simulate.tips")));
+        boolean[] shownRunning = {false};
+        simulate.setText("es.physics.simulate");
+        row.addEventListener(UIEvents.TICK, e -> {
+            if (simulation.isRunning() != shownRunning[0]) {
+                shownRunning[0] = simulation.isRunning();
+                simulate.setText(shownRunning[0] ? "es.physics.simulate.stop" : "es.physics.simulate");
+            }
+        });
+        UIElement options = PreviewOptionsMenu.groupedButton("es_physics_simulate_options", "es.physics.simulate.options", List.of(
+                new PreviewOptionsMenu.Group("es.physics.simulate.scope", List.of(
+                        new PreviewOptionsMenu.Option("es.physics.simulate.all",
+                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.ALL,
+                                on -> PhysicsSimulation.setLastScope(PhysicsSimulation.Scope.ALL)),
+                        new PreviewOptionsMenu.Option("es.physics.simulate.selected",
+                                () -> PhysicsSimulation.lastScope() == PhysicsSimulation.Scope.SELECTED,
+                                on -> PhysicsSimulation.setLastScope(PhysicsSimulation.Scope.SELECTED)))),
+                new PreviewOptionsMenu.Group("es.physics.simulate.world", List.of(
+                        new PreviewOptionsMenu.Option("es.physics.simulate.no_gravity", () -> !PhysicsSimulation.gravity(),
+                                on -> simulation.setGravity(!on)),
+                        new PreviewOptionsMenu.Option("es.physics.simulate.floor", PhysicsSimulation::floor,
+                                simulation::setFloor))),
+                new PreviewOptionsMenu.Group("es.physics.simulate.motion", motionOptions(simulation))));
+
         Label status = new Label();
         status.setId("es_physics_status");
-        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(!state.writable ? "es.physics.status.read_only"
+        status.bindDataSource(SupplierDataSource.of(() -> simulation.failure() != null && !simulation.isRunning()
+                ? Component.translatable("es.physics.status.simulation_failed", simulation.failure())
+                : Component.translatable(simulation.isRunning() ? "es.physics.status.simulating"
+                : !state.writable ? "es.physics.status.read_only"
                 : isDirty() ? "es.physics.status.unsaved" : "es.physics.status.saved")));
         status.textStyle(style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
-        row.addChildren(saveButton, copy, status);
+        row.addChildren(saveButton, copy, simulate, options, status);
         return row;
     }
 
@@ -246,7 +286,9 @@ public class PhysicsAssetEditorView extends View {
      * selection of constraints into their child bodies and back; Ctrl+Y joins the selected bodies to the last; on joints
      * Ctrl+P snaps, Alt+P resets, Q turns the axes round, 1 / 2 / 3 lock or limit swing 1 / swing 2 / twist and 4 limits one
      * at a time; [ / ] turn collision on / off between the selected bodies, with Ctrl between them and every body; H,
-     * Shift+H, Ctrl+H hide and show the selected; G isolates them, Shift+G shows all, Ctrl+G hides all. A text field being
+     * Shift+H, Ctrl+H hide and show the selected; G isolates them, Shift+G shows all, Ctrl+G hides all and again shows
+     * them (ours: UE's hides only); Alt+I and
+     * Alt+Shift+I simulate, and B held while simulating pulls every body back to the animation (ours). A text field being
      * typed in gets its keys first, and the camera's W / E keep theirs while it flies.
      */
     private void onKeyDown(UIEvent event) {
@@ -295,6 +337,14 @@ public class PhysicsAssetEditorView extends View {
         } else if ((event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET || event.keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET)
                 && !state.selectedBodies().isEmpty() && state.writable) {
             commands.setCollision(event.keyCode == GLFW.GLFW_KEY_LEFT_BRACKET, ctrl);
+        } else if (event.keyCode == GLFW.GLFW_KEY_I && event.isAltDown() && !ctrl) {
+            // UE's Alt+I simulates everything, Alt+Shift+I the selected; again stops
+            PhysicsSimulation.Scope scope = shift ? PhysicsSimulation.Scope.SELECTED : PhysicsSimulation.Scope.ALL;
+            PhysicsSimulation.setLastScope(scope);
+            preview.simulation().toggle(scope);
+        } else if (event.keyCode == GLFW.GLFW_KEY_B && !ctrl && preview.simulation().isRunning()) {
+            // held: every body pulled back to the animation, until the key is up
+            preview.simulation().setPullingBack(true);
         } else if (event.keyCode == GLFW.GLFW_KEY_H) {
             if (ctrl) {
                 commands.hideSelected();
@@ -305,7 +355,7 @@ public class PhysicsAssetEditorView extends View {
             }
         } else if (event.keyCode == GLFW.GLFW_KEY_G) {
             if (ctrl) {
-                commands.hideAll();
+                commands.toggleAllShown();
             } else if (shift) {
                 commands.showAll();
             } else {
@@ -315,6 +365,16 @@ public class PhysicsAssetEditorView extends View {
             return;
         }
         event.stopPropagation();
+    }
+
+    /** Ours: the test motions, one at a time — what the model does while it simulates. */
+    private static List<PreviewOptionsMenu.Option> motionOptions(PhysicsSimulation simulation) {
+        List<PreviewOptionsMenu.Option> options = new ArrayList<>();
+        for (PhysicsSimulation.Motion motion : PhysicsSimulation.Motion.values()) {
+            options.add(new PreviewOptionsMenu.Option("es.physics.simulate.motion." + motion.name().toLowerCase(Locale.ROOT),
+                    () -> simulation.motion() == motion, on -> simulation.setMotion(motion)));
+        }
+        return options;
     }
 
     /** A key that reached the view from a text field — the curve editor's test. */

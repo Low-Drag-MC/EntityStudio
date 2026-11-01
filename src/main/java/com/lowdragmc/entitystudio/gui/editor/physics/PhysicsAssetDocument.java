@@ -16,6 +16,8 @@ public final class PhysicsAssetDocument {
     private final PhysicsAsset asset;
     /** What it is shown on — not part of the asset: the library's editor sidecar keeps it (doc 56 §4) */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
+    /** What the preview plays (UE's preview animation): a clip asset, or "" for the reference pose; the sidecar's too */
+    private String previewAnimation = "";
     private int version;
 
     public PhysicsAssetDocument(PhysicsAsset asset) {
@@ -56,5 +58,14 @@ public final class PhysicsAssetDocument {
     /** A view setting, no edit: the version is not bumped. */
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         previewSubject = subject == null ? PreviewSubject.NONE : subject;
+    }
+
+    public String previewAnimation() {
+        return previewAnimation;
+    }
+
+    /** A view setting, no edit. */
+    public void setPreviewAnimation(@Nullable String clipRef) {
+        previewAnimation = clipRef == null ? "" : clipRef;
     }
 }

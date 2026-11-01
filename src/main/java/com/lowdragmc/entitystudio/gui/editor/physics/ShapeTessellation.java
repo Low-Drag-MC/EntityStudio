@@ -17,10 +17,13 @@ import java.util.Map;
  */
 public final class ShapeTessellation {
 
-    /** Segments round a circle, as many as an outline has */
-    private static final int ROUND = ShapeOutline.SEGMENTS;
+    /**
+     * Segments round a circle — half an outline's: the solid is shaded smooth under its outline, and its vertices are
+     * transformed and lit on the CPU every frame (a few hundred capsules at the outline's 24 were most of a frame)
+     */
+    private static final int ROUND = ShapeOutline.SEGMENTS / 2;
     /** Rings from pole to equator */
-    private static final int RINGS = 8;
+    private static final int RINGS = 4;
 
     /** Three vertices a triangle, counter-clockwise from outside: {@code [x, y, z, ...]} and the matching normals */
     public final float[] positions;
@@ -106,8 +109,16 @@ public final class ShapeTessellation {
             for (int lat = 0; lat < 2 * RINGS; lat++) {
                 float offset = lat < RINGS ? halfHeight : -halfHeight;
                 for (int lon = 0; lon < ROUND; lon++) {
-                    quad(ring(lat, lon, radius, offset), ring(lat, lon + 1, radius, offset),
-                            ring(lat + 1, lon + 1, radius, offset), ring(lat + 1, lon, radius, offset));
+                    float[] a = ring(lat, lon, radius, offset), b = ring(lat, lon + 1, radius, offset);
+                    float[] c = ring(lat + 1, lon + 1, radius, offset), d = ring(lat + 1, lon, radius, offset);
+                    // the bands at the poles are fans: their quads' other halves have no area
+                    if (lat == 0) {
+                        tri(a, c, d);
+                    } else if (lat == 2 * RINGS - 1) {
+                        tri(a, b, c);
+                    } else {
+                        quad(a, b, c, d);
+                    }
                 }
             }
             if (halfHeight > 0) {

@@ -609,6 +609,18 @@ public class AnimationComponent extends PoseSourceComponent {
             root.addRootTurn(local, clip.rootMotion().turnAt(t));
         }
         model.computeFrom(bones, local);
+        physics().blend();
+        poseVersion++;
+    }
+
+    @Nullable
+    @Override
+    public LocalPose animationPose() {
+        return pose;
+    }
+
+    @Override
+    protected void onPhysicsPose() {
         poseVersion++;
     }
 

@@ -69,22 +69,32 @@ final class PhysicsConstraintDrawer {
         return (selected ? SELECTED_SIZE : UNSELECTED_SIZE) * PhysicsViewOptions.constraintScale();
     }
 
-    /** Whether a joint is drawn at all under the view options. */
-    static boolean shown(boolean selected) {
+    /** Whether a joint is drawn at all under the view options — the simulation's while simulating (UE's). */
+    static boolean shown(boolean selected, boolean simulating) {
         if (selected) {
             return true;
         }
-        return PhysicsViewOptions.constraints() != PhysicsViewOptions.Constraints.HIDDEN
+        return PhysicsViewOptions.constraints(simulating) != PhysicsViewOptions.Constraints.HIDDEN
                 && !PhysicsViewOptions.constraintsSelectedOnly();
     }
 
-    void draw(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Set<String> hidden) {
+    /**
+     * Whether a joint is drawn and taken by a click: as the view options say (a selected one always), not when both its bodies
+     * are hidden, and with both on the selection's {@code path} while the viewport shows only that.
+     */
+    private boolean drawn(PhysicsConstraint constraint, boolean selected, Set<String> hidden, @Nullable Set<String> path) {
+        return shown(selected, state.isSimulating())
+                && !(hidden.contains(constraint.childBone) && hidden.contains(constraint.parentBone))
+                && (selected || path == null || path.contains(constraint.childBone) && path.contains(constraint.parentBone));
+    }
+
+    void draw(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Set<String> hidden, @Nullable Set<String> path) {
         List<String> selectedNames = state.selectedConstraints();
         String hovered = state.hoveredConstraint();
         Pen pen = new Pen();
         for (PhysicsConstraint constraint : state.asset().constraints) {
             boolean selected = selectedNames.contains(constraint.name);
-            if (!shown(selected) || hidden.contains(constraint.childBone) && hidden.contains(constraint.parentBone)) {
+            if (!drawn(constraint, selected, hidden, path)) {
                 continue;
             }
             Frames frames = frames(constraint, boneWorld);
@@ -98,7 +108,7 @@ final class PhysicsConstraintDrawer {
                 pen.point(frames.child.getTranslation(new Vector3f()), length * 0.25f, POINT);
                 continue;
             }
-            if (selected || PhysicsViewOptions.constraints() == PhysicsViewOptions.Constraints.LIMITS) {
+            if (selected || PhysicsViewOptions.constraints(state.isSimulating()) == PhysicsViewOptions.Constraints.LIMITS) {
                 limits(pen, state.shownProfile(constraint), frames, length, selected);
             }
             axes(pen, frames.parent, length * 0.25f);
@@ -296,7 +306,7 @@ final class PhysicsConstraintDrawer {
                     vertex(out, t.c, t.argb);
                 }
             }
-            lines(buffers, ESRenderTypes.xrayLines(), thin);
+            lines(buffers, ESRenderTypes.thinLines(false), thin);
             lines(buffers, ESRenderTypes.gizmoLines(), thick);
         }
 
@@ -332,14 +342,14 @@ final class PhysicsConstraintDrawer {
      */
     @Nullable
     String pick(Function<String, Matrix4f> boneWorld, Vector3f origin, Vector3f direction, Set<String> hidden,
-                Function<Vector3f, Float> reach) {
+                @Nullable Set<String> path, Function<Vector3f, Float> reach) {
         List<String> selectedNames = state.selectedConstraints();
         Vector3f dir = new Vector3f(direction).normalize();
         String best = null;
         float nearest = Float.POSITIVE_INFINITY;
         for (PhysicsConstraint constraint : state.asset().constraints) {
             boolean selected = selectedNames.contains(constraint.name);
-            if (!shown(selected) || hidden.contains(constraint.childBone) && hidden.contains(constraint.parentBone)) {
+            if (!drawn(constraint, selected, hidden, path)) {
                 continue;
             }
             Frames frames = frames(constraint, boneWorld);

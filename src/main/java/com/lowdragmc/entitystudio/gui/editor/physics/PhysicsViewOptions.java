@@ -49,30 +49,93 @@ public final class PhysicsViewOptions {
     private static final String VIOLATED_LIMITS = "physics.constraints.violated";
     private static final String CONSTRAINT_SCALE = "physics.constraints.scale";
     private static final String BODIES = "physics.bodies";
+    private static final String SELECTION_PATH = "physics.bodies.selection_path";
     private static final String MESH = "physics.mesh";
     private static final String XRAY = "physics.xray";
     private static final String COLOR_BY = "physics.color_by";
     private static final String MASS_LABELS = "physics.mass_labels";
     private static final String COUNTS = "physics.counts";
     private static final String CENTER_OF_MASS = "physics.center_of_mass";
+    /** UE keeps a second set of the mesh, body, constraint and centre of mass modes for while it simulates */
+    private static final String SIMULATING = ".simulating";
+    private static final String CONTACTS = "physics.simulating.contacts";
+    private static final String VELOCITIES = "physics.simulating.velocities";
+    private static final String ANIMATION_TARGET = "physics.simulating.animation_target";
 
     private PhysicsViewOptions() {
     }
 
     public static Bodies bodies() {
-        return pick(Bodies.values(), EditorPrefs.number(BODIES, Bodies.SOLID.ordinal()));
+        return bodies(false);
+    }
+
+    /** UE's Collision Rendering Mode, or its Simulation Collision Rendering Mode */
+    public static Bodies bodies(boolean simulating) {
+        return pick(Bodies.values(), EditorPrefs.number(BODIES + suffix(simulating), Bodies.SOLID.ordinal()));
     }
 
     public static void setBodies(Bodies mode) {
-        EditorPrefs.setNumber(BODIES, mode.ordinal());
+        setBodies(false, mode);
+    }
+
+    public static void setBodies(boolean simulating, Bodies mode) {
+        EditorPrefs.setNumber(BODIES + suffix(simulating), mode.ordinal());
+    }
+
+    /** Ours: with something selected, only the bodies on its path drawn and clicked — every bone above it and below */
+    public static boolean selectionPathOnly() {
+        return EditorPrefs.flag(SELECTION_PATH, true);
+    }
+
+    public static void setSelectionPathOnly(boolean on) {
+        EditorPrefs.setFlag(SELECTION_PATH, on);
     }
 
     public static boolean meshShown() {
-        return EditorPrefs.flag(MESH, true);
+        return meshShown(false);
+    }
+
+    public static boolean meshShown(boolean simulating) {
+        return EditorPrefs.flag(MESH + suffix(simulating), true);
     }
 
     public static void setMeshShown(boolean shown) {
-        EditorPrefs.setFlag(MESH, shown);
+        setMeshShown(false, shown);
+    }
+
+    public static void setMeshShown(boolean simulating, boolean shown) {
+        EditorPrefs.setFlag(MESH + suffix(simulating), shown);
+    }
+
+    /** Ours, while simulating: where each body touches something, red where it is inside */
+    public static boolean contacts() {
+        return EditorPrefs.flag(CONTACTS, false);
+    }
+
+    public static void setContacts(boolean on) {
+        EditorPrefs.setFlag(CONTACTS, on);
+    }
+
+    /** Ours, while simulating: how fast each simulated body moves, an arrow from its centre of mass */
+    public static boolean velocities() {
+        return EditorPrefs.flag(VELOCITIES, false);
+    }
+
+    public static void setVelocities(boolean on) {
+        EditorPrefs.setFlag(VELOCITIES, on);
+    }
+
+    /** Ours, while simulating: the bodies where the animation has them, faint — what blending and pulls aim at */
+    public static boolean animationTarget() {
+        return EditorPrefs.flag(ANIMATION_TARGET, false);
+    }
+
+    public static void setAnimationTarget(boolean on) {
+        EditorPrefs.setFlag(ANIMATION_TARGET, on);
+    }
+
+    private static String suffix(boolean simulating) {
+        return simulating ? SIMULATING : "";
     }
 
     /** The part of a body inside the mesh shows faintly through it, so the mesh need not be hidden to see what it hides. */
@@ -102,11 +165,19 @@ public final class PhysicsViewOptions {
 
     /** UE's Center of Mass markers: a small cross where each body's mass is centred */
     public static boolean centerOfMass() {
-        return EditorPrefs.flag(CENTER_OF_MASS, false);
+        return centerOfMass(false);
+    }
+
+    public static boolean centerOfMass(boolean simulating) {
+        return EditorPrefs.flag(CENTER_OF_MASS + suffix(simulating), false);
     }
 
     public static void setCenterOfMass(boolean on) {
-        EditorPrefs.setFlag(CENTER_OF_MASS, on);
+        setCenterOfMass(false, on);
+    }
+
+    public static void setCenterOfMass(boolean simulating, boolean on) {
+        EditorPrefs.setFlag(CENTER_OF_MASS + suffix(simulating), on);
     }
 
     /** The asset's counts in the viewport's corner (UE's) */
@@ -120,11 +191,21 @@ public final class PhysicsViewOptions {
 
     /** UE's edit-mode default: every joint with its limits */
     public static Constraints constraints() {
-        return pick(Constraints.values(), EditorPrefs.number(CONSTRAINTS, Constraints.LIMITS.ordinal()));
+        return constraints(false);
+    }
+
+    /** While simulating UE's default is none: the joints are in the way of watching the bodies move */
+    public static Constraints constraints(boolean simulating) {
+        Constraints fallback = simulating ? Constraints.HIDDEN : Constraints.LIMITS;
+        return pick(Constraints.values(), EditorPrefs.number(CONSTRAINTS + suffix(simulating), fallback.ordinal()));
     }
 
     public static void setConstraints(Constraints mode) {
-        EditorPrefs.setNumber(CONSTRAINTS, mode.ordinal());
+        setConstraints(false, mode);
+    }
+
+    public static void setConstraints(boolean simulating, Constraints mode) {
+        EditorPrefs.setNumber(CONSTRAINTS + suffix(simulating), mode.ordinal());
     }
 
     public static boolean constraintsSelectedOnly() {

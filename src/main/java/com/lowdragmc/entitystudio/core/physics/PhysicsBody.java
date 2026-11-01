@@ -55,6 +55,9 @@ public final class PhysicsBody {
     @Configurable(name = "es.physics.body.inertia_scale", tips = "es.physics.body.inertia_scale.tips")
     @ConfigNumber(range = {0.001, 100}, wheel = 0.05)
     public final Vector3f inertiaScale = new Vector3f(1, 1, 1);
+    /** UE's: a small or thin body, or one jointed outside its shapes, made harder to turn while it simulates */
+    @Configurable(name = "es.physics.body.inertia_conditioning", tips = "es.physics.body.inertia_conditioning.tips")
+    public boolean inertiaConditioning = true;
 
     @Configurable(name = "es.physics.body.linear_damping", tips = "es.physics.body.linear_damping.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.01)
@@ -148,6 +151,7 @@ public final class PhysicsBody {
         massScale = o.massScale;
         centerOfMassNudge.set(o.centerOfMassNudge);
         inertiaScale.set(o.inertiaScale);
+        inertiaConditioning = o.inertiaConditioning;
         linearDamping = o.linearDamping;
         angularDamping = o.angularDamping;
         enableGravity = o.enableGravity;
@@ -177,7 +181,8 @@ public final class PhysicsBody {
                 && considerForBounds == o.considerForBounds && Objects.equals(physicalMaterial, o.physicalMaterial)
                 && overrideMass == o.overrideMass && Float.compare(massKg, o.massKg) == 0
                 && Float.compare(massScale, o.massScale) == 0 && centerOfMassNudge.equals(o.centerOfMassNudge)
-                && inertiaScale.equals(o.inertiaScale) && Float.compare(linearDamping, o.linearDamping) == 0
+                && inertiaScale.equals(o.inertiaScale) && inertiaConditioning == o.inertiaConditioning
+                && Float.compare(linearDamping, o.linearDamping) == 0
                 && Float.compare(angularDamping, o.angularDamping) == 0 && enableGravity == o.enableGravity
                 && Float.compare(gravityScale, o.gravityScale) == 0 && Float.compare(gravityFalloff, o.gravityFalloff) == 0
                 && useCcd == o.useCcd && collideBlocks == o.collideBlocks && collideRigidBodies == o.collideRigidBodies

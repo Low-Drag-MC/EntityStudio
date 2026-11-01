@@ -103,6 +103,21 @@ public class PhysicsDetailsPanel extends UIElement {
         return this;
     }
 
+    /** The asset's own settings and collision groups whatever is selected — the page of its own UE's Profiles tab is. */
+    public PhysicsDetailsPanel showingTheAsset() {
+        assetOnly = true;
+        removeClass("es-physics-details");
+        addClass("es-physics-asset-page");
+        return this;
+    }
+
+    private boolean assetOnly;
+
+    /** The asset page's rows told apart from the same rows in the Details (nothing selected there): their ids end so. */
+    private String id(String base) {
+        return assetOnly ? base + "_page" : base;
+    }
+
     @Nullable
     private PhysicsAssetCommands commands;
 
@@ -123,7 +138,15 @@ public class PhysicsDetailsPanel extends UIElement {
     private String signature() {
         StringBuilder out = new StringBuilder();
         out.append(state.writable).append('|').append(state.document.previewSubject()).append('|')
-                .append(preview.previewedSkeleton() == null).append('|').append(state.selection()).append('|');
+                .append(preview.previewedSkeleton() == null).append('|');
+        if (assetOnly) {
+            out.append(missingBones().isEmpty());
+            for (CollisionGroup group : state.asset().collisionGroups) {
+                out.append('|').append(group.name);
+            }
+            return out.toString();
+        }
+        out.append(state.selection()).append('|');
         for (PhysicsBody body : bodies()) {
             out.append(body.overrideMass).append(body.sleepFamily == PhysicsBody.SleepFamily.CUSTOM)
                     .append(body.shapes.isEmpty()).append(';');
@@ -161,7 +184,7 @@ public class PhysicsDetailsPanel extends UIElement {
             }
             List<PhysicsShape> shapes = shapes();
             List<PhysicsBody> bodies = bodies();
-            if (state.selection().isEmpty()) {
+            if (assetOnly || state.selection().isEmpty()) {
                 assetGroups(father);
                 return;
             }
@@ -294,18 +317,24 @@ public class PhysicsDetailsPanel extends UIElement {
         // a view setting the sidecar keeps, not an edit: no undo, no dirty flag
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(PreviewRows.subjectRow("es.preview.subject",
                 () -> state.document.previewSubject(), this::choosePreview)));
+        Configurator animation = InspectorFields.assetRef("es.physics.asset.preview_animation", ESAssetKinds.CLIP,
+                () -> state.document.previewAnimation(), this::choosePreviewAnimation);
+        animation.setTips("es.physics.asset.preview_animation.tips");
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(animation));
         group.addConfigurator(note(() -> preview.previewedSkeleton() == null
                 ? Component.translatable("es.physics.asset.no_preview") : Component.empty(), WARNING));
         group.addConfigurator(note(this::summary, TEXT_DIM));
+        group.addConfigurator(FieldRows.row(PhysicsAsset.class, "solverType", () -> List.of(state.asset()), edits,
+                assetOnly ? "page" : ""));
         group.addConfigurator(FieldRows.row(PhysicsAsset.class, "notForDedicatedServer",
-                () -> List.of(state.asset()), edits));
+                () -> List.of(state.asset()), edits, assetOnly ? "page" : ""));
         group.addConfigurator(materialForAllRow());
         List<String> missing = missingBones();
         if (!missing.isEmpty()) {
             // UE offers to delete these when the asset opens; here they stay until the author says so
             group.addConfigurator(note(() -> PhysicsText.counted("es.physics.asset.missing_bones", missingBones().size(),
                     String.join(", ", missingBones())), WARNING));
-            group.addConfigurator(button("es.physics.asset.remove_missing", "es_physics_remove_missing", () ->
+            group.addConfigurator(button("es.physics.asset.remove_missing", id("es_physics_remove_missing"), () ->
                     edits.edit(Component.translatable("es.physics.edit.delete"), new Object(), () -> {
                         for (String bone : missingBones()) {
                             PhysicsAssetEdits.deleteBody(state.asset(), null, bone);
@@ -323,6 +352,13 @@ public class PhysicsDetailsPanel extends UIElement {
     private ConfiguratorGroup collisionGroupsGroup() {
         return group(() -> PhysicsText.counted("es.physics.group.collision_groups", state.asset().collisionGroups.size()),
                 "es.physics.group.collision_groups", false, g -> {
+                    // an empty one, whose bodies are picked from each body's Collision Group row; above the list (UE's + on an
+                    // array's header), so the new group does not push it from under the cursor
+                    if (state.writable) {
+                        g.addConfigurator(button("es.physics.collision_group.add", id("es_physics_collision_group_add"),
+                                () -> edits.edit(Component.translatable("es.physics.edit.collision_group"), new Object(),
+                                        () -> PhysicsAssetEdits.newGroup(state.asset(), List.of()))));
+                    }
                     List<CollisionGroup> groups = state.asset().collisionGroups;
                     if (groups.isEmpty()) {
                         g.addConfigurator(note(() -> Component.translatable("es.physics.collision_group.none_yet"), TEXT_DIM));
@@ -345,11 +381,11 @@ public class PhysicsDetailsPanel extends UIElement {
                     var color = new ColorConfigurator("es.physics.group_field.color",
                             () -> 0xFF000000 | group.get().color,
                             argb -> edits.edit(colorName, source, () -> group.get().color = argb & 0xFFFFFF), 0xFF5B8DEF, true);
-                    color.setId("es_physics_collision_group_color_" + index);
+                    color.setId(id("es_physics_collision_group_color_" + index));
                     g.addConfigurator(ConfiguratorLayouts.shrinkLabel(color));
                     g.addConfigurator(FieldRows.row(CollisionGroup.class, "selfCollide", () -> List.of(group.get()), edits,
-                            Integer.toString(index)));
-                    g.addConfigurator(button("es.physics.collision_group.select", "es_physics_collision_group_select_" + index,
+                            id(Integer.toString(index))));
+                    g.addConfigurator(button("es.physics.collision_group.select", id("es_physics_collision_group_select_" + index),
                             () -> {
                                 List<PhysicsSelection> members = new ArrayList<>();
                                 for (String bone : group.get().bones) {
@@ -363,7 +399,7 @@ public class PhysicsDetailsPanel extends UIElement {
                         g.addConfigurator(mergeRow(group, index));
                     }
                     if (state.writable) {
-                        g.addConfigurator(button("es.physics.collision_group.delete", "es_physics_collision_group_delete_" + index,
+                        g.addConfigurator(button("es.physics.collision_group.delete", id("es_physics_collision_group_delete_" + index),
                                 () -> edits.edit(Component.translatable("es.physics.edit.collision_group"), new Object(),
                                         () -> PhysicsAssetEdits.deleteGroup(state.asset(), group.get().name))));
                     }
@@ -380,7 +416,7 @@ public class PhysicsDetailsPanel extends UIElement {
             edits.edit(editName, new Object(), () -> group.get().name = wanted);
         });
         row.setTips("es.physics.group_field.name.tips");
-        row.setId("es_physics_collision_group_name_" + index);
+        row.setId(id("es_physics_collision_group_name_" + index));
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 
@@ -403,7 +439,7 @@ public class PhysicsDetailsPanel extends UIElement {
                             () -> PhysicsAssetEdits.mergeGroup(state.asset(), from, into));
                 }, "", true, others, name -> name.isEmpty() ? "es.physics.collision_group.merge.pick" : name);
         row.setTips("es.physics.collision_group.merge.tips");
-        row.setId("es_physics_collision_group_merge_" + index);
+        row.setId(id("es_physics_collision_group_merge_" + index));
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 
@@ -478,6 +514,12 @@ public class PhysicsDetailsPanel extends UIElement {
         EditorMeta.setPreview(assetPath.get(), subject, "");
     }
 
+    /** A view setting the sidecar keeps, as the subject is: no undo, no dirty flag. */
+    private void choosePreviewAnimation(@Nullable String clipRef) {
+        state.document.setPreviewAnimation(clipRef);
+        EditorMeta.setPreviewAnimation(assetPath.get(), clipRef);
+    }
+
     private Component summary() {
         PhysicsAsset asset = state.asset();
         int shapes = 0;
@@ -529,6 +571,7 @@ public class PhysicsDetailsPanel extends UIElement {
             g.addConfigurator(bodyRow("massScale"));
             g.addConfigurator(bodyRow("centerOfMassNudge"));
             g.addConfigurator(bodyRow("inertiaScale"));
+            g.addConfigurator(bodyRow("inertiaConditioning"));
         }));
         father.addConfigurator(group(null, "es.physics.group.motion", g -> {
             g.addConfigurator(bodyRow("linearDamping"));

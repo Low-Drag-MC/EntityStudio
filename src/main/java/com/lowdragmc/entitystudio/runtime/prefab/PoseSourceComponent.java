@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,7 +24,7 @@ import java.util.Map;
  * is, and so {@link #rebindByName()} has somewhere to look when a tree was built by hand rather
  * than by an import.
  */
-public abstract class PoseSourceComponent extends ESComponent implements IPoseSource {
+public abstract class PoseSourceComponent extends ESComponent implements IPoseSource, PoseSourcePhysics.Host {
 
     @Configurable(name = "entitystudio.animation.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
@@ -37,12 +39,17 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     private ESObject[] driven = new ESObject[0];
 
+    /** UE's skeletal mesh component's physics, a part of this source as it is of UE's component (doc 56 §7.1, §12.1) */
+    private final transient PoseSourcePhysics physics = new PoseSourcePhysics(this);
+
     // ⚠️ There was a registry of "pose post passes" here — a list a component could add itself to in
     // order to edit this source's pose after it was composed, which is how the physics chain used to
     // reach it. It is gone, and so is the component: a chain that swings is a NODE in an animation
     // blueprint (`AnimDynamicsNode`), the way Unreal's AnimDynamics is, so the graph orders it, blends
     // it and can switch it off per state. Nothing outside a graph edits a pose any more, and the same
-    // will be true of IK and foot placement — in Unreal those are graph nodes too.
+    // will be true of IK and foot placement — in Unreal those are graph nodes too. The one step after
+    // the graph is this source's own physics (`PoseSourcePhysics`), as Unreal's skeletal mesh
+    // component blends its bodies in itself: a fixed part of the source, not a hook (doc 56 §12.1).
 
     public ESObjectRef rootBone() {
         return rootBone;
@@ -137,6 +144,57 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         return owner;
     }
 
+    // ---- physics ----
+
+    /** The physics half: its bodies, which of them simulate, how much of them the pose takes (UE's names). */
+    public PoseSourcePhysics physics() {
+        return physics;
+    }
+
+    /** The animation's pose before physics is blended in, local to each joint's parent; null when there is none. */
+    @Nullable
+    @Override
+    public LocalPose animationPose() {
+        return null;
+    }
+
+    @Override
+    public void modelToWorld(Matrix4d dest) {
+        ESObject root = poseRoot();
+        if (root == null) {
+            dest.identity();
+        } else {
+            dest.set(root.transform().localToWorld());
+        }
+    }
+
+    /**
+     * Blends the physics into the pose again from the animation's — after a scene stepped and before the frame is drawn,
+     * as UE blends at the end of its physics tick. What the frame's evaluation does on its own; this is for an owner that
+     * steps its scene after it (the editor's preview).
+     */
+    public void refreshPhysicsPose() {
+        if (physics.isBlending()) {
+            physics.blend();
+            onPhysicsPose();
+        }
+    }
+
+    /** The pose drawn replaced whole by one kept from before — what an editor's replay of its simulation shows. */
+    public void showPose(ModelPose pose) {
+        ModelPose drawn = modelPose();
+        if (drawn != null && drawn.size() == pose.size()) {
+            for (int i = 0; i < pose.size(); i++) {
+                drawn.matrix(i).set(pose.matrix(i));
+            }
+            onPhysicsPose();
+        }
+    }
+
+    /** The pose drawn was just changed by the physics: a source counting its poses counts it. */
+    protected void onPhysicsPose() {
+    }
+
     /** Points every bound object at this component's pose. Called when the pose is (re)built. */
     protected void bindBones() {
         releaseBones();
@@ -224,6 +282,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @Override
     public void onDisable() {
         releaseBones();
+        // its bodies go with it, as UE's component's physics state is destroyed with it
+        physics.term();
     }
 
     /**
@@ -237,6 +297,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @Override
     public void onDetach() {
         releaseBones();
+        physics.term();
     }
 
     /** The rig references were just replaced, so whatever they were driving is no longer ours. */

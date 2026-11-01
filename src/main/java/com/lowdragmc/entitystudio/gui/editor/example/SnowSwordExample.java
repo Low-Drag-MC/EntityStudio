@@ -560,7 +560,7 @@ public final class SnowSwordExample {
      * The library's entry for {@code file}, registered with {@link #importSettings} if it is not there and corrected
      * to them if it is — the queen's rule, found by file name, the uuid carried across a correction.
      */
-    private static Registered source(String file) {
+    static Registered source(String file) {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
             SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
             if (found == null || !found.fileName().equalsIgnoreCase(file)) {

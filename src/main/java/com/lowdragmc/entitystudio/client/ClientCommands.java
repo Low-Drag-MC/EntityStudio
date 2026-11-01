@@ -192,7 +192,8 @@ public class ClientCommands {
                 .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
-                .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)));
+                .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
+                .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)));
     }
 
     /**
@@ -265,7 +266,12 @@ public class ClientCommands {
          */
         JAVA_GAS,
         /** An NPC with an AI perception that goes to what it sees, hears and feels — see {@code PerceptionExample}. */
-        WATCHER
+        WATCHER,
+        /**
+         * Two physics assets to open and simulate — yunling's skirt, sleeves, hair and charms, and mc_man as a ragdoll,
+         * see {@code PhysicsAssetExample}. No prefab: what you do with a physics asset is open it.
+         */
+        PHYSICS
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -303,6 +309,30 @@ public class ClientCommands {
                                 + "Generator -> Graph, pick this asset, and its two variables "
                                 + "appear as rows under it. 'Leashed To Look' is the same rule "
                                 + "written in Java, for comparison"));
+                return 1;
+            }
+            if (which == Which.PHYSICS) {
+                com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
+                var built = com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.install("Example");
+                source.sendSystemMessage(Component.literal(built.ragdoll().isEmpty() ? "[es] built " + built.yunling()
+                        : "[es] built " + built.yunling() + " and " + built.ragdoll()));
+                if (!built.ragdollSkipped().isEmpty()) {
+                    source.sendSystemMessage(Component.literal("[es] no ragdoll: " + built.ragdollSkipped()));
+                }
+                source.sendSystemMessage(Component.literal(
+                        "[es] open one from the Resources panel, under Physics Assets, and press Simulate (Alt+I). "
+                                + "ExampleYunling: her body walks and her skirt, sleeves, hair, ribbons and charms simulate — "
+                                + "try Simulation -> Test Motion -> Walk in a Circle, Run Back and Forth or Jump; set Solver Type "
+                                + "to World in the Physics Asset tab and Simulate again for her as a ragdoll. "
+                                + "ExampleRagdoll: mc_man falls; Ctrl+left pokes, Ctrl+right drags, the bar under the viewport "
+                                + "pauses and looks back"));
+                if (built.walk().isEmpty()) {
+                    source.sendSystemMessage(Component.literal("[es] yunling has no clips of her own and snow_sword.glb is "
+                            + "not in the library to lend her its walk: she stands still — the test motions still move her"));
+                } else {
+                    source.sendSystemMessage(Component.literal("[es] her preview plays the snow sword's walk; any of its "
+                            + "clips fits her (attacks, run, jump…): pick one in her Details -> Preview Animation"));
+                }
                 return 1;
             }
             // the file on disk first — an example is built from the model as it is now, not as it
