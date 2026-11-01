@@ -781,7 +781,7 @@ public class PathFollowingComponent extends ESComponent {
         if (on == null) {
             return null;
         }
-        if (agent.throughVolume()) {
+        if (agent.throughVolume() && on.cell() < 0) {
             // a place in the air or water, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the body's box
             // inside the room found — the search's cells are whole blocks, the body a little less
             double slack = Math.max(0.0, (agent.footprint() - agent.width16() / 16.0) / 2.0);
@@ -904,10 +904,12 @@ public class PathFollowingComponent extends ESComponent {
         NavPath followed = follower.path();
         NavAgent now = agentNow();
         byte along = followed == null || followed.size() < 2 ? NavPath.START : followed.kind(1);
-        if (now != null && along != NavPath.START
-                && (NavPath.throughVolume(along) ? along != moveKind(now) : now.throughVolume())) {
-            // taken off, landed, gone into water or out of it — the game's doing or the world's: a way for how it moves
-            // now, as Unreal's navigation goes by the body as it is (doc 59 §11)
+        NavMoverComponent mover = navMover();
+        if (now != null && along != NavPath.START && (mover == null || mover.canStopPathFollowing())
+                && (NavPath.throughVolume(along) ? along != moveKind(now) : now.flies())) {
+            // taken off, landed, out of the water — the game's doing or the world's: a way for how it moves now, as
+            // Unreal's navigation goes by the body as it is (doc 59 §11). Not while it falls — nothing under it to
+            // find a way from yet. And not into water: a way on the ground swims at the top, as good as it was
             repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
             return;
         }

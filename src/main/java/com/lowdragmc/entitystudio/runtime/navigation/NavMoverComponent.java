@@ -256,6 +256,11 @@ public class NavMoverComponent extends InputProducerComponent {
         if (agent != null && maxDropHeight >= 0f) {
             agent = agent.withReach(agent.step16(), agent.jump16(), (int) Math.floor(maxDropHeight * 16f + 1.0E-3f));
         }
+        if (agent != null && agent.dives() && level() instanceof ServerLevel server
+                && !NavigationSystem.of(server).hasRoom(agent, host.position())) {
+            // swimming where there is no room to dive — water shallower than it is tall: it swims as it walks there
+            agent = agent.without(NavCapabilities.DIVE);
+        }
         return agent;
     }
 

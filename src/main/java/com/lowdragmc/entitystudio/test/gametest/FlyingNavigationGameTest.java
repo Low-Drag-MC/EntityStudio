@@ -194,8 +194,13 @@ public final class FlyingNavigationGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(walker.firstPath != null, "a path"))
                 .thenExecute(() -> {
                     helper.assertFalse(MovementModes.FLYING.equals(walker.mover.modeId()), "not put in flight");
-                    helper.assertTrue(walker.firstPath.count(NavPath.FLY) == 0, "a way on the ground: "
-                            + describe(walker.firstPath));
+                    NavPath path = walker.firstPath;
+                    boolean round = false;
+                    for (int i = 0; i < path.size(); i++) {
+                        round |= path.z(i) > helper.absoluteVec(new Vec3(0, 0, 26.5)).z;
+                    }
+                    helper.assertTrue(path.count(NavPath.FLY) == 0 && round, "a way on the ground, round the wall's"
+                            + " end: " + describe(path));
                 })
                 .thenIdle(20)
                 .thenExecute(() -> helper.assertTrue(walker.mover.queueNextMode(MovementModes.FLYING),
@@ -213,6 +218,115 @@ public final class FlyingNavigationGameTest {
                             + walker.mover.modeId());
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * In flight, flying to a place on the ground; put down by its game half way: it falls — no new way asked for while
+     * it does, there being no ground under it to find one from — lands, and walks on to the place.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aFlyerPutDownByItsGameLandsAndWalksOn(GameTestHelper helper) {
+        fill(helper, 0, 1, 0, 31, 1, 31, STONE);
+        Flyer flyer = Flyer.at(helper, 4, 12, 6, 0.6f);
+        Vec3 goal = helper.absoluteVec(new Vec3(26.5, 2, 6.5));
+        helper.startSequence()
+                .thenWaitUntil(() -> flyer.ready(helper))
+                .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null
+                        && flyer.firstPath.count(NavPath.FLY) > 0, "flying there"))
+                .thenIdle(10)
+                .thenExecute(() -> helper.assertTrue(flyer.mover.queueNextMode(MovementModes.FALLING),
+                        "its game puts it down"))
+                .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
+                        + flyer.body.position() + ", path " + describe(flyer.following.path())))
+                .thenExecute(() -> {
+                    helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst()
+                            + " at " + flyer.body.position());
+                    helper.assertTrue(flyer.body.position().distanceTo(goal) < 1.0, "walked there: "
+                            + flyer.body.position());
+                    helper.assertTrue(flyer.lastPath != null && flyer.lastPath.count(NavPath.FLY) == 0,
+                            "the last way on the ground: " + describe(flyer.lastPath));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Swimming in a deep pool, a body that dives sent to a place on its bank: no water there to dive to — the way is
+     * found on the ground, swum at the top and climbed out, and walked to the place.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 900)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatDivesSwimsOutToAPlaceOnLand(GameTestHelper helper) {
+        fill(helper, 0, 1, 0, 31, 6, 31, STONE);
+        fill(helper, 4, 2, 4, 14, 6, 14, Blocks.WATER.defaultBlockState());
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(8, 3, 8));
+        Flyer fish = diver(helper, body, 0.6f, 0.6f);
+        Vec3 goal = helper.absoluteVec(new Vec3(22.5, 7, 8.5));
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(fish.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true), "swimming");
+                    helper.assertTrue(system.isSettled(), "still building");
+                })
+                .thenExecute(() -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(fish.results.isEmpty(), "on its way at " + body.position()
+                        + ", path " + describe(fish.following.path())))
+                .thenExecute(() -> {
+                    helper.assertTrue(fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) == 0,
+                            "a way on the ground: " + describe(fish.firstPath));
+                    helper.assertTrue(fish.results.getFirst().isSuccess(), "ended " + fish.results.getFirst()
+                            + " at " + body.position());
+                    helper.assertTrue(body.position().distanceTo(goal) < 1.0, "on the bank: " + body.position());
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A body that dives, as tall as two blocks, in a stream a block deep — swimming, and no room to dive: it goes on as
+     * it would walking, along the stream to a place at its end, not stopped for want of water over its head.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 900)
+    @PrefixGameTestTemplate(false)
+    public static void aTallDiverInShallowWaterGoesOnAsItWalks(GameTestHelper helper) {
+        fill(helper, 0, 1, 0, 31, 1, 31, STONE);
+        fill(helper, 0, 2, 0, 31, 2, 31, STONE);
+        fill(helper, 3, 2, 6, 24, 2, 8, Blocks.WATER.defaultBlockState());
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(5, 2, 7));
+        Flyer diver = diver(helper, body, 0.6f, 1.8f);
+        Vec3 goal = helper.absoluteVec(new Vec3(28.5, 3, 7.5));
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
+                .thenIdle(10)
+                .thenExecute(() -> helper.assertTrue(diver.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(diver.results.isEmpty(), "on its way at " + body.position()
+                        + ", swimming " + diver.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true) + ", path "
+                        + describe(diver.following.path())))
+                .thenExecute(() -> {
+                    helper.assertTrue(diver.results.getFirst().isSuccess(), "ended " + diver.results.getFirst()
+                            + " at " + body.position());
+                    helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the end: " + body.position());
+                })
+                .thenSucceed();
+    }
+
+    /** A character {@code width} by {@code height} whose nav mover can dive, and what its moves came to. */
+    private static Flyer diver(GameTestHelper helper, StudioLivingEntity body, float width, float height) {
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Diver");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, width, height, height * 0.8f));
+            root.addComponent(new AIControllerComponent());
+            root.addComponent(new PathFollowingComponent());
+            NavMoverComponent nav = new NavMoverComponent();
+            nav.setCapability(NavCapabilities.DIVE, true);
+            root.addComponent(nav);
+            return root;
+        });
+        Flyer diver = new Flyer(body);
+        diver.watch(helper);
+        return diver;
     }
 
     /**

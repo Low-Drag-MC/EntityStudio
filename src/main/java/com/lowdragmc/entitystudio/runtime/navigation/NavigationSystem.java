@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavVolume;
 import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -1169,9 +1170,21 @@ public final class NavigationSystem {
         if (closed) {
             return NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         }
+        if (query.agent().dives() && !hasRoom(query.agent(), new Vec3(query.goalX(), query.goalY(), query.goalZ()))) {
+            // a goal out of the water: one way, swum at the top as a body that swims goes — never part one way and part
+            // the other (doc 59 §11)
+            query = query.withAgent(query.agent().without(NavCapabilities.DIVE));
+        }
         if (query.agent().throughVolume()) {
-            // through the air, cut down to its straight runs already (doc 59 §5.3)
-            return volumeSearcher().find(searchSource, query);
+            // through the air or water, cut down to its straight runs already (doc 59 §5.3)
+            NavPathfinder.Result through = volumeSearcher().find(searchSource, query);
+            NavPathfinder.Status status = through.status();
+            if (!query.agent().dives()
+                    || status != NavPathfinder.Status.NO_START && status != NavPathfinder.Status.NO_END) {
+                return through;
+            }
+            // no room to dive where it starts or ends after all: the same, on the ground
+            query = query.withAgent(query.agent().without(NavCapabilities.DIVE));
         }
         NavPathfinder.Result raw = searcher().find(searchSource, query);
         if (raw.path() == null) {
@@ -1411,10 +1424,21 @@ public final class NavigationSystem {
             return null;
         }
         if (agent.throughVolume()) {
-            return NavWorkers.volumeSearch().project(searchSource, agent, point.x, point.y, point.z, extentXZ, extentY);
+            NavLocation in = NavWorkers.volumeSearch().project(searchSource, agent, point.x, point.y, point.z, extentXZ,
+                    extentY);
+            if (in != null || !agent.dives()) {
+                return in;
+            }
+            // no water there to dive in: a place on the ground, gone to as it swims at the top (doc 59 §11 review)
+            agent = agent.without(NavCapabilities.DIVE);
         }
         return NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y, point.z, extentXZ,
                 extentY);
+    }
+
+    /** Whether a body of {@code agent} is wholly in space of its medium where its feet are at {@code at}. Any thread. */
+    public boolean hasRoom(NavAgent agent, Vec3 at) {
+        return !closed && NavWorkers.volumeSearch().project(searchSource, agent, at.x, at.y, at.z, 0, 0) != null;
     }
 
     /**

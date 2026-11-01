@@ -126,19 +126,12 @@ public class SwimmingMode implements MovementMode {
         float vertical = water.verticalSwimSpeed * thickness;
         float targetY = -water.sinkSpeed * thickness;
         if (input.moveInputType == MoveInputType.VELOCITY) {
-            // the velocity's own vertical, and over the swim speed or the swim rate slowed whole, never bent off its
-            // line — see FlyingMode
-            float along = (float) Math.sqrt(input.intent.x * input.intent.x + input.intent.z * input.intent.z);
-            float fit = 1f;
-            if (along > speed) {
-                fit = speed / along;
-            }
-            if (Math.abs(input.intent.y) * fit > vertical) {
-                fit = vertical / Math.abs(input.intent.y);
-            }
-            float scale = speed > 0f ? fit / speed : 0f;
-            out.delta.set(input.intent.x * scale, 0f, input.intent.z * scale);
-            targetY = input.intent.y * fit;
+            MovementUtils.directionIntent(out.delta.set(input.intent.x, 0f, input.intent.z),
+                    MoveInputType.VELOCITY, speed, out.delta);
+            // the velocity's own vertical, capped at the swim rate apart — see FlyingMode. ⚠️ Not slowed whole as flight
+            // is: a path follower swimming at the surface asks up as fast as gets it up a bank, and slowed whole it would
+            // crawl along while it climbs out (doc 59 §11 review)
+            targetY = Math.max(-vertical, Math.min(vertical, input.intent.y));
         } else {
             MovementUtils.clampIntent(input.intent, out.delta);
             // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two

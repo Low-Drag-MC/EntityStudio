@@ -388,7 +388,7 @@ public final class NavPathfinder {
                 goalX = query.goalX();
                 goalY = query.goalY();
                 goalZ = query.goalZ();
-                int start = project(query.startX(), query.startY(), query.startZ());
+                int start = projectStart(query.startX(), query.startY(), query.startZ());
                 int goal = project(goalX, goalY, goalZ);
                 if (NavRegionBuilder.groupedFor(agent, allowedAreas()) && start >= 0 && goal >= 0
                         && seeds(goal, query.acceptRadius())) {
@@ -1525,7 +1525,7 @@ public final class NavPathfinder {
             opened = 0;
             double accept = query.acceptRadius();
             acceptReach = accept * OCTILE_DISC;
-            int start = project(query.startX(), query.startY(), query.startZ());
+            int start = projectStart(query.startX(), query.startY(), query.startZ());
             if (start == UNKNOWN) {
                 return Result.of(Status.START_UNKNOWN, true);
             }
@@ -2203,6 +2203,31 @@ public final class NavPathfinder {
         // following somebody gave up the moment they stood at an edge (G3c obstacle course)
         return nearest(x, y, z, QUERY_EXTENT_XZ, QUERY_EXTENT_Y);
     }
+
+    /**
+     * A search's start: {@link #project}, but a body that swims sunk in deep water — its head under, the bottom no
+     * ground it walks — starts from the top of the water over it, where it swims: from the bottom it went nowhere, and an
+     * idle swimmer sinks (doc 59 §11 review).
+     */
+    private int projectStart(double x, double y, double z) {
+        int start = project(x, y, z);
+        if (start < 0 || !agent.can(NavCapabilities.SWIM) || agent.can(NavCapabilities.WALK_UNDERWATER)
+                || waterState(cellOf(start), agent) != SUBMERGED) {
+            return start;
+        }
+        double half = agent.footprint() / 2.0;
+        int feet = (int) Math.floor(y * 16.0);
+        column((int) Math.floor(x - half + 0.5), (int) Math.floor(z - half + 0.5), feet + SWIM_UP_TO * 16, feet + 8);
+        for (int i = colCount - 1; i >= 0; i--) {
+            if (waterState(cellOf(colNode[i]), agent) == SURFACE) {
+                return colNode[i];
+            }
+        }
+        return start;
+    }
+
+    /** How far up through water a sunk swimmer's start looks for its top, blocks. */
+    private static final int SWIM_UP_TO = 32;
 
     /**
      * Unreal's {@code DefaultQueryExtent} (50, 50, 250 cm, {@code NavigationTypes.h:17-18}): how far across, and up or
