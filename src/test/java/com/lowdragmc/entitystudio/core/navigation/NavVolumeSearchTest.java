@@ -256,6 +256,33 @@ class NavVolumeSearchTest {
                 Math.abs(path.z(end) - 43.5)));
         assertTrue(off < 4.5, "against the box: " + path.x(end) + " " + path.y(end) + " " + path.z(end));
         assertTrue(path.explored() < 1000, "found by the pieces: " + path.explored() + " anchors opened");
+        assertFalse(path.isFrontier(), "nothing to wait for at its end: the box is known to be shut");
+    }
+
+    /**
+     * A wall across one row of sections, a slit a block high its only way through there; round its end, a section over,
+     * open air. A body a block high takes the slit; one two blocks high does not fit it, and is sent round the end — the
+     * pieces' way found again without the step it did not fit.
+     */
+    @Test
+    void aBodyThatDoesNotFitTheShortWayIsSentRound() {
+        NavTestWorld world = new NavTestWorld().ground().fill(31, -32, -32, 31, 63, 15, STONE)
+                .fill(31, 20, 0, 31, 20, 15, 0L);
+        NavPathfinder.Result small = find(world, FLYER, 8.5, 20, 8.5, 60.5, 20, 8.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, small.status());
+        assertNotNull(small.path());
+        assertFlown(world, FLYER, small.path());
+
+        NavPathfinder.Result big = find(world, TWO, 8, 20, 8, 60, 20, 8);
+        assertEquals(NavPathfinder.Status.SUCCESS, big.status(), "round the end, not stuck at the slit");
+        NavPath path = big.path();
+        assertNotNull(path);
+        assertFlown(world, TWO, path);
+        boolean round = false;
+        for (int i = 0; i < path.size(); i++) {
+            round |= path.z(i) > 16;
+        }
+        assertTrue(round, "past the wall's end, z over 16");
     }
 
     /**
@@ -296,7 +323,10 @@ class NavVolumeSearchTest {
         NavPath path = result.path();
         assertNotNull(path);
         assertTrue(path.x(path.size() - 1) > 56, "out to the edge: " + path.x(path.size() - 1));
-        assertTrue(indexOf(path, NavSection.key(4, 0, 0)) >= 0, "the section past it, its building a change");
+        assertTrue(path.isFrontier(), "a frontier path: the way on is past its end");
+        assertEquals(NavSection.key(4, 0, 0), path.sectionKey(0), "and waits for the section past it, first");
+        assertEquals(NavPath.UNBUILT, path.sectionVersion(0));
+        assertTrue(path.explored() < 1000, "by the pieces, toward the goal's section: " + path.explored());
     }
 
     /** A row of fences on the floor: over them, the block their tops stick up into is as blocked as their own. */

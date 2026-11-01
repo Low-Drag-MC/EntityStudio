@@ -313,6 +313,17 @@ public final class FlyingNavigationGameTest {
                 .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
                         + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
+                    // water is no block in a flyer's way by its kind, and in its way all the same: it raises the sky —
+                    // a way back over a chunk not raised yet goes stale for it
+                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
+                    Vec3 back = helper.absoluteVec(new Vec3(4.5, high, 16.5));
+                    NavPath probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(), flyer.body.getY(),
+                            flyer.body.getZ(), back.x, back.y, back.z)).path();
+                    BlockPos wet = ahead.offset(-48, 0, 0);
+                    boolean fresh = probe != null && system.isUpToDate(probe);
+                    helper.getLevel().setBlock(wet, Blocks.WATER.defaultBlockState(), 2);
+                    boolean stale = probe != null && !system.isUpToDate(probe);
+                    helper.getLevel().setBlock(wet, Blocks.AIR.defaultBlockState(), 2);
                     helper.getLevel().removeBlock(ahead, false);
                     for (ChunkPos chunk : forced) {
                         helper.getLevel().setChunkForced(chunk.x, chunk.z, false);
@@ -320,6 +331,8 @@ public final class FlyingNavigationGameTest {
                     flyer.body.discard();
                     helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst());
                     helper.assertTrue(flyer.paths >= 2, "a new way found round the block: " + flyer.paths);
+                    helper.assertTrue(fresh, "a way back, up to date: " + describe(probe));
+                    helper.assertTrue(stale, "gone stale for the water put on it");
                 })
                 .thenSucceed();
     }

@@ -621,7 +621,8 @@ public final class NavigationSystem {
             system.changedElsewhere.add(pos.asLong());
             return;
         }
-        if (!same && NavVolume.blocks(after)) {
+        if (!now.isAir()) {
+            // anything not air: the sky starts over the highest of it, as WORLD_SURFACE does — water and grass too
             system.raiseSky(pos.getX(), pos.getY(), pos.getZ());
         }
         if (system.entries.isEmpty() || same && !system.nextToDynamic(pos.getX(), pos.getY(), pos.getZ())) {
@@ -639,7 +640,10 @@ public final class NavigationSystem {
         long key = ChunkPos.asLong(x >> 4, z >> 4);
         Sky sky = skies.get(key);
         if (sky != null && y + 2 > sky.floor()) {
-            skies.put(key, new Sky(y + 2, ++clock));
+            // a new version only when a section stops being sky: what a path took for air is still air otherwise, and
+            // a pillar going up under the sky's first section would make every flight over the chunk stale
+            boolean sectionLost = (y + 2 + 15) >> 4 != (sky.floor() + 15) >> 4;
+            skies.put(key, new Sky(y + 2, sectionLost ? ++clock : sky.version()));
         }
     }
 
@@ -740,7 +744,9 @@ public final class NavigationSystem {
         int top = level.getMinBuildHeight() - 1;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
-                top = Math.max(top, chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+                // ⚠️ not MOTION_BLOCKING: it leaves out what stops a flyer and not a walker — chorus, cobweb,
+                // scaffolding, powder snow — and so did the sky (review)
+                top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z));
             }
         }
         skies.put(ChunkPos.asLong(cx, cz), new Sky(top + 2, ++clock));
@@ -947,7 +953,7 @@ public final class NavigationSystem {
             int y = BlockPos.getY(elsewhere);
             int z = BlockPos.getZ(elsewhere);
             LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-            if (chunk != null && NavVolume.blocks(NavBlockTable.info(chunk.getBlockState(new BlockPos(x, y, z))))) {
+            if (chunk != null && !chunk.getBlockState(new BlockPos(x, y, z)).isAir()) {
                 raiseSky(x, y, z);
             }
             changedAt(x, y, z);

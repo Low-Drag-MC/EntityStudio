@@ -97,6 +97,8 @@ public final class NavVolumeSearch {
         graph.clear();
         pieceIds.clear();
         pieces = 0;
+        avoided.clear();
+        awaited = Long.MIN_VALUE;
     }
 
     private void end() {
@@ -166,6 +168,8 @@ public final class NavVolumeSearch {
         if (!query.allowPartialPaths() || !wantPath) {
             return done(null, NavPathfinder.Status.FAIL);
         }
+        long nearest = nodeKey[best];
+        awaitBeside(NavSection.key(keyX(nearest) >> 4, keyY(nearest) >> 4, keyZ(nearest) >> 4), goal);
         return done(path(trail(best), perBlock, true, expanded), NavPathfinder.Status.PARTIAL);
     }
 
@@ -178,6 +182,8 @@ public final class NavVolumeSearch {
     /** The nearest node to the goal {@link #astar} came to, and how many it opened. */
     private int best;
     private int expanded;
+    /** Whether the last search over anchors stopped for its budget, not for having nowhere left to go. */
+    private boolean lastExhausted;
 
     /**
      * <b>A* over anchors</b> from {@code from} to {@code to}, 26 ways round, never across a corner it does not clear:
@@ -194,6 +200,7 @@ public final class NavVolumeSearch {
         best = s;
         double bestH = heuristic(from, to);
         int opened = 0;
+        lastExhausted = false;
         int reached = -1;
         while (heapSize > 0) {
             int n = pop();
@@ -207,6 +214,7 @@ public final class NavVolumeSearch {
                 break;
             }
             if (++opened > budget) {
+                lastExhausted = true;
                 break;
             }
             double toGoal = heuristic(at, to);
@@ -255,77 +263,97 @@ public final class NavVolumeSearch {
     /** How many anchors ahead the cutting down of a long trail looks for one it can see. */
     private static final int LOOK_AHEAD = 64;
 
+    /** How many times a way through the pieces is found again, a step the body does not fit through left out. */
+    private static final int ROUTE_RETRIES = 4;
+
     /**
      * <b>A way between sections apart</b>: by the pieces of space first. Shut in where nothing is unknown — the goal's
      * side or the start's — the goal cannot be reached, and no anchor is opened to find that out. Else the way through
-     * the pieces, then the doorway into each next section on it, then each stretch between doorways searched on its own —
-     * a few sections' search at a time, however far. Null when the pieces do not decide it (the goal in no piece, a
-     * doorway too small for the body, a stretch not found): the search over anchors then does it all.
+     * the pieces — to the goal's piece, or toward its section when the goal is in none (not built, or in a block) — then
+     * the doorway into each next section on it, then each stretch between doorways searched on its own: a few sections'
+     * search at a time, however far. A doorway the body does not fit through, or a stretch it cannot make, and the way is
+     * found again without that step. Null when the pieces do not decide it: the search over anchors then does it all.
      */
     @Nullable
     private NavPathfinder.Result route(NavPathQuery query, boolean wantPath, long start, long goal, double perBlock,
                                        int budget) {
         int from = piece(start);
+        if (from < 0) {
+            return null;
+        }
         int to = piece(goal);
-        if (from < 0 || to < 0) {
-            return null;
-        }
-        if (shutIn(to, from) || shutIn(from, to)) {
-            if (!query.allowPartialPaths() || !wantPath) {
-                return done(null, NavPathfinder.Status.FAIL);
-            }
-        } else if (!wantPath) {
-            return null;
-        }
-        int[] way = through(from, to);
-        if (way == null) {
-            return null;
-        }
-        boolean whole = way[way.length - 1] == to;
-        long end = whole ? goal : nearestIn(way[way.length - 1], goal);
-        if (end == Long.MIN_VALUE) {
-            return null;
-        }
-        LongArrayList trail = new LongArrayList();
-        long at = start;
-        // one budget for all the stretches: one not found ends the way there, as near as it came
-        int spent = expanded;
-        boolean got = true;
-        for (int i = 0; i + 1 < way.length; i++) {
-            long[] door = doorway(way[i], way[i + 1], at, end);
-            if (door == null) {
-                if (i == 0) {
-                    return null;
-                }
-                got = false;
-                break;
-            }
-            got = stretch(at, door[0], budget - (expanded - spent), perBlock, query.costLimit(), trail);
-            if (!got) {
-                break;
-            }
-            at = door[1];
-        }
-        if (got) {
-            got = stretch(at, end, budget - (expanded - spent), perBlock, query.costLimit(), trail);
-        }
-        boolean partial = !whole || !got;
-        if (!whole) {
-            unknownOnFirst(way[way.length - 1], goal);
-        }
-        if (partial && !query.allowPartialPaths()) {
+        boolean shut = to >= 0 && shutIn(to, from) || shutIn(from, to);
+        if (shut && (!query.allowPartialPaths() || !wantPath)) {
             return done(null, NavPathfinder.Status.FAIL);
         }
-        return done(path(trail.toLongArray(), perBlock, partial, expanded),
-                partial ? NavPathfinder.Status.PARTIAL : NavPathfinder.Status.SUCCESS);
+        if (!wantPath) {
+            return null;
+        }
+        long goalSection = NavSection.key(keyX(goal) >> 4, keyY(goal) >> 4, keyZ(goal) >> 4);
+        // one budget for all the stretches, whichever way they are on: one run out ends the way there, as near as it came
+        int spent = expanded;
+        for (int attempt = 0; attempt <= ROUTE_RETRIES; attempt++) {
+            int[] way = through(from, to, goalSection);
+            if (way == null) {
+                return null;
+            }
+            int last = way[way.length - 1];
+            boolean whole = last == to;
+            long end = whole ? goal : nearestIn(last, goal);
+            if (end == Long.MIN_VALUE) {
+                return null;
+            }
+            LongArrayList trail = new LongArrayList();
+            long at = start;
+            int notFitting = -1;
+            boolean got = true;
+            for (int i = 0; i + 1 < way.length; i++) {
+                long[] door = doorway(way[i], way[i + 1], at, end);
+                if (door == null) {
+                    notFitting = i;
+                    break;
+                }
+                got = stretch(at, door[0], budget - (expanded - spent), perBlock, query.costLimit(), trail);
+                if (!got) {
+                    // not reached with budget left: there is no way to the doorway inside the piece for this body
+                    notFitting = lastExhausted ? -1 : i;
+                    break;
+                }
+                at = door[1];
+            }
+            if (notFitting >= 0) {
+                avoided.add(edge(way[notFitting], way[notFitting + 1]));
+                continue;
+            }
+            if (got) {
+                got = stretch(at, end, budget - (expanded - spent), perBlock, query.costLimit(), trail);
+            }
+            boolean partial = !whole || !got;
+            if (!whole && !shut) {
+                awaitBeside(pieceSection[last], goal);
+            }
+            if (partial && !query.allowPartialPaths()) {
+                return done(null, NavPathfinder.Status.FAIL);
+            }
+            return done(path(trail.toLongArray(), perBlock, partial, expanded),
+                    partial ? NavPathfinder.Status.PARTIAL : NavPathfinder.Status.SUCCESS);
+        }
+        return null;
     }
 
+    private static long edge(int a, int b) {
+        return (long) a << 32 | b & 0xFFFFFFFFL;
+    }
+
+    /** Steps between pieces the body was found not to fit through, this search. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet avoided = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
     /**
-     * Of the sections nobody built beside node {@code n}'s, the one nearest {@code goal} made the path's first unknown:
-     * where a body at its end waits for the way on ({@code PathFollowingComponent.frontierKey}).
+     * Of the sections nobody built beside section {@code key}, the one nearest {@code goal} made the path's first
+     * dependency, and the section it waits for: where a body at its end waits for the way on
+     * ({@code PathFollowingComponent.frontierKey}) — only a partial path that ends against one is a frontier path.
      */
-    private void unknownOnFirst(int n, long goal) {
-        long key = pieceSection[n];
+    private void awaitBeside(long key, long goal) {
         long nearest = Long.MIN_VALUE;
         double nearestD = Double.MAX_VALUE;
         for (int[] face : FACE) {
@@ -344,13 +372,17 @@ public final class NavVolumeSearch {
         }
         if (nearest != Long.MIN_VALUE) {
             read.putAndMoveToFirst(nearest, NavPath.UNBUILT);
+            awaited = nearest;
             metUnknown = true;
         }
     }
 
+    /** The section nobody built a partial path waits at the end of for, or {@link Long#MIN_VALUE}. */
+    private long awaited;
+
     /**
      * {@code trail} on to {@code to} from {@code from}: straight when it can be, else by A* opening at most {@code budget}
-     * anchors. Not found, on to the nearest it came, and false.
+     * anchors. Not found, on to the nearest it came, and false — {@link #lastExhausted} saying whether for the budget.
      */
     private boolean stretch(long from, long to, int budget, double perBlock, float costLimit, LongArrayList trail) {
         if (from == to || clear(from, to)) {
@@ -366,6 +398,7 @@ public final class NavVolumeSearch {
             if (trail.isEmpty()) {
                 trail.add(from);
             }
+            lastExhausted = true;
             return false;
         }
         int reached = astar(from, to, budget, perBlock, costLimit, null, 0);
@@ -386,17 +419,19 @@ public final class NavVolumeSearch {
 
     /**
      * A section as the pieces see it — read without being recorded: a path depends on the sections its own anchors are
-     * in, not on every one looked at for a way round. Unknown ones met are recorded, the way on being through them.
+     * in, not on every one looked at for a way round. The same one all the search long, once read: a section taken away
+     * between the way through the pieces and its doorways would be one the doorway asked of and found gone.
      */
     @Nullable
     private NavSection graphSection(int sx, int sy, int sz) {
         long key = NavSection.key(sx, sy, sz);
-        NavSection section = sections.get(key);
-        if (section != null || sections.containsKey(key)) {
+        NavSection section = graph.get(key);
+        if (section != null || graph.containsKey(key)) {
             return section;
         }
-        section = graph.get(key);
-        if (section != null || graph.containsKey(key)) {
+        section = sections.get(key);
+        if (section != null || sections.containsKey(key)) {
+            graph.put(key, section);
             return section;
         }
         section = source.section(sx, sy, sz);
@@ -443,7 +478,7 @@ public final class NavVolumeSearch {
 
     /**
      * The pieces next to node {@code n} into {@code out}, by the face crossed ({@code out[2k]} the node,
-     * {@code out[2k + 1]} the face); an unknown section beside it recorded and counted in {@link #unknownMet}.
+     * {@code out[2k + 1]} the face), steps found not to fit through left out; how many unknown sections are beside it.
      */
     private int around(int n, IntArrayList out) {
         out.clear();
@@ -461,18 +496,17 @@ public final class NavVolumeSearch {
             NavSection next = graphSection(nx, ny, nz);
             if (next == null) {
                 unknown++;
-                long nextKey = NavSection.key(nx, ny, nz);
-                if (!read.containsKey(nextKey)) {
-                    read.put(nextKey, NavPath.UNBUILT);
-                }
                 continue;
             }
             NavVolumeRegions theirs = next.volumeRegions(inWater);
             long nextKey = NavSection.key(nx, ny, nz);
             for (int pair : mine.across(face, theirs)) {
                 if (pair >>> 16 == pieceRegion[n]) {
-                    out.add(node(nextKey, next, pair & 0xFFFF));
-                    out.add(face);
+                    int to = node(nextKey, next, pair & 0xFFFF);
+                    if (!avoided.contains(edge(n, to))) {
+                        out.add(to);
+                        out.add(face);
+                    }
                 }
             }
         }
@@ -513,12 +547,12 @@ public final class NavVolumeSearch {
     }
 
     /**
-     * <b>The way through the pieces</b> from node {@code from} to node {@code to} — A* over pieces, a section's width a
-     * step — or, not getting there, to the piece it came nearest the goal in. Null when it went nowhere.
+     * <b>The way through the pieces</b> from node {@code from} to node {@code to} (−1 for none: the goal in no piece) —
+     * A* over pieces toward section {@code goalKey}, a section's width a step — or, not getting there, to the piece it
+     * came nearest that section in. Null when it went nowhere.
      */
     @Nullable
-    private int[] through(int from, int to) {
-        long goalKey = pieceSection[to];
+    private int[] through(int from, int to, long goalKey) {
         pieceOpened = 0;
         pieceHeapSize = 0;
         reachPiece(from, 0, -1);
@@ -807,7 +841,8 @@ public final class NavVolumeSearch {
             versions[i] = read.get(keys[i]);
         }
         // stopped where nobody built: the way on is past its end, and is built toward the goal as it goes (doc 50 §5.14)
-        return new NavPath(points, kinds, costs, partial, partial && metUnknown, explored, keys, versions);
+        return new NavPath(points, kinds, costs, partial, partial && awaited != Long.MIN_VALUE, explored, keys,
+                versions);
     }
 
     // ---- other questions ----
@@ -1102,7 +1137,12 @@ public final class NavVolumeSearch {
             if (sky >= 0L) {
                 // over its chunk's highest block: air, though nobody built it — gone stale when that sky rises
                 section = NavSection.empty(sx, sy, sz, 0, 0, NavVolume.AIR);
-                read.put(NavSection.skyKey(sx, sz), sky);
+                // ⚠️ the first version read: the column's sections share the key, and a sky risen between two of them
+                // kept at the later version would leave the path up to date through the block that raised it
+                long skyKey = NavSection.skyKey(sx, sz);
+                if (!read.containsKey(skyKey)) {
+                    read.put(skyKey, sky);
+                }
             } else {
                 read.put(key, section == null ? NavPath.UNBUILT : section.version());
                 metUnknown |= section == null;

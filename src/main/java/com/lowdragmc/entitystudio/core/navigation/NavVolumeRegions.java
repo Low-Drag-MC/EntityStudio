@@ -139,6 +139,15 @@ public final class NavVolumeRegions {
         if (volume.allOpen(inWater) && neighbour.volume.allOpen(neighbour.inWater)) {
             return ONE_TO_ONE;
         }
+        if (faces == null && neighbour.faces != null) {
+            // a shared one keeps nothing: kept on the other side instead, and turned round
+            int[] theirs = neighbour.across(face ^ 1, this);
+            int[] mine = new int[theirs.length];
+            for (int i = 0; i < theirs.length; i++) {
+                mine[i] = (theirs[i] & 0xFFFF) << 16 | theirs[i] >>> 16;
+            }
+            return mine;
+        }
         if (faces != null) {
             Face kept = faces.get(face);
             if (kept != null && kept.neighbour == neighbour) {
