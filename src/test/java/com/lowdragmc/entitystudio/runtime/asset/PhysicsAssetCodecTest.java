@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
+import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
@@ -9,7 +10,9 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
@@ -108,6 +111,57 @@ class PhysicsAssetCodecTest {
         PhysicsTestModels.Model braid = PhysicsTestModels.braid();
         PhysicsAsset links = PhysicsAssetGenerator.generate(braid.skeleton(), braid.meshes(), new GeneratorSettings());
         assertEquals(links, PhysicsAssetCodec.read(throughBytes(PhysicsAssetCodec.write(links))));
+    }
+
+    @Test
+    void everyBuiltInChainPresetComesBackAsSaved() throws IOException {
+        for (ChainPresets.Preset preset : ChainPresets.ALL) {
+            PhysicsChain settings = preset.settings().get();
+            PhysicsChain back = new PhysicsChain();
+            PhysicsAssetCodec.readChainSettings(throughBytes(PhysicsAssetCodec.writeChainSettings(settings)), back);
+            assertTrue(back.settingsEqual(settings), preset.id());
+        }
+    }
+
+    @Test
+    void aChainComesBackWithEverySettingItsCurvesAndWhatItMade() throws IOException {
+        PhysicsTestModels.Model braid = PhysicsTestModels.braid();
+        // the head for it to keep apart from
+        GeneratorSettings headOnly = new GeneratorSettings();
+        headOnly.includeChildBones = false;
+        PhysicsAsset asset = PhysicsAssetGenerator.generateBones(new PhysicsAsset(), braid.skeleton(), braid.meshes(),
+                headOnly, java.util.List.of("head"));
+        PhysicsChain chain = new PhysicsChain();
+        chain.id = "c1";
+        chain.name = "Ponytail";
+        chain.roots.add("braid_1");
+        chain.excluded.add("braid_5");
+        chain.preset = "Ponytail";
+        chain.shapeType = GeneratorSettings.ShapeType.BOX;
+        chain.thickness = 0.8f;
+        chain.thicknessAlong.addKey(0.5f, 0.3f);
+        chain.mass = 0.2f;
+        chain.limitShape = PhysicsChain.LimitShape.ELLIPSE;
+        chain.swing = 25;
+        chain.swing2 = 60;
+        chain.swingAlong.updateOrAddKey(0, 0.4f);
+        chain.twist = 7;
+        chain.stiffness = 3;
+        chain.stiffnessDamping = 0.9f;
+        chain.linearDamping = 0.3f;
+        chain.angularDamping = 2;
+        chain.collidesWithOthers = false;
+        chain.group = "Hair";
+        asset.chains.add(chain);
+        ChainGenerator.make(asset, chain, new ChainGenerator.Fits(braid.skeleton(), braid.meshes()));
+        assertFalse(chain.rules.isEmpty(), "it wrote rules, and remembers them");
+
+        PhysicsAsset read = PhysicsAssetCodec.read(throughBytes(PhysicsAssetCodec.write(asset)));
+        assertEquals(asset, read);
+        assertTrue(read.chains.getFirst().settingsEqual(chain));
+        PhysicsChain empty = new PhysicsChain();
+        PhysicsAssetCodec.readChainSettings(new CompoundTag(), empty);
+        assertTrue(empty.settingsEqual(new PhysicsChain()), "a preset of nothing reads as the defaults");
     }
 
     private static void every(ConstraintProfile p) {

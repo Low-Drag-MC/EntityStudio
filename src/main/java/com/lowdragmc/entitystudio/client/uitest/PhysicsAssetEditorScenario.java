@@ -1,14 +1,17 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
+import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorState;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorView;
@@ -23,15 +26,19 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -41,8 +48,10 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.File;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -870,6 +879,186 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 .waitUntil("as before", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
                 .step("Tools in front again", ctx -> EsUiTest.bringToFront((View) view(ctx).tools().getParent())));
 
+        s.group("a chain made from the selected bone: a body on every bone below it, each joined to the one above; a setting "
+                + "changed is made into them at once, but for what was edited by hand, which goes back to it when given back; "
+                + "deleted with what it made", g -> {
+            g.step("Arm_L's body selected; the Chains page in front", ctx -> {
+                        ctx.put(BEFORE, asset(ctx).copy());
+                        state(ctx).select(new PhysicsSelection.Body("Arm_L"));
+                        EsUiTest.bringToFront((View) ctx.el(".es-physics-chains").element().getParent());
+                    })
+                    .awaitElement("#es_physics_chain_new")
+                    .waitUntil("a chain can be made from it", ctx -> ctx.el("#es_physics_chain_new").element().isActive());
+            // by the point: the page is built again as the chain is made
+            EsUiTest.clickPoint(g, "New Chain From Selected", EsUiTest.at("#es_physics_chain_new"));
+            g.waitUntil("a chain from Arm_L: the arm and the hand below it simulated, the hand hung from the arm", ctx -> {
+                        var chains = asset(ctx).chains;
+                        if (chains.size() != 1 || !chains.getFirst().roots.equals(List.of("Arm_L"))) {
+                            return false;
+                        }
+                        String source = Provenance.chain(chains.getFirst().id);
+                        PhysicsBody arm = asset(ctx).body("Arm_L"), hand = asset(ctx).body("Hand_L");
+                        PhysicsConstraint wrist = asset(ctx).constraint("Hand_L");
+                        return arm != null && hand != null && wrist != null && source.equals(arm.provenance.source)
+                                && source.equals(hand.provenance.source) && hand.physicsType == PhysicsType.SIMULATED
+                                && "Arm_L".equals(wrist.parentBone) && source.equals(wrist.provenance.source);
+                    })
+                    .waitUntil("its bodies selected", ctx -> state(ctx).selectedBodies().containsAll(List.of("Arm_L", "Hand_L")))
+                    .awaitElement("#es_physics_physicschain_swing_0")
+                    .settleMs(300)
+                    .screenshot("physics_26_chain")
+                    .step("Swing 20", ctx -> {
+                        NumberConfigurator row = (NumberConfigurator) ctx.el("#es_physics_physicschain_swing_0").element();
+                        row.textField.setText("2", true);
+                        row.textField.setText("20", true);
+                    })
+                    .waitUntil("the wrist bends 20° every way: the chain's joints take it at once", ctx ->
+                            asset(ctx).constraint("Hand_L").profile.swing1Limit == 20
+                                    && asset(ctx).constraint("Hand_L").profile.swing2Limit == 20)
+                    .step("the hand alone", ctx -> state(ctx).select(new PhysicsSelection.Body("Hand_L")))
+                    .awaitElement("#es_physics_physicsbody_massKg")
+                    .step("its mass 3 kg, by hand", ctx -> {
+                        NumberConfigurator row = (NumberConfigurator) ctx.el("#es_physics_physicsbody_massKg").element();
+                        row.textField.setText("3", true);
+                    })
+                    .waitUntil("the hand's mass is the author's", ctx -> asset(ctx).body("Hand_L").massKg == 3
+                            && asset(ctx).body("Hand_L").provenance.isOverridden(Provenance.MASS))
+                    .awaitElement("#es_physics_chain_give_back")
+                    .step("the chain's mass 0.5", ctx -> {
+                        NumberConfigurator row = (NumberConfigurator) ctx.el("#es_physics_physicschain_mass_0").element();
+                        row.textField.setText("0.5", true);
+                    })
+                    .waitUntil("the arm takes it, the hand keeps the author's", ctx -> asset(ctx).body("Arm_L").massKg == 0.5f
+                            && asset(ctx).body("Hand_L").massKg == 3)
+                    .settleMs(300)
+                    .screenshot("physics_27_chain_edited_by_hand")
+                    // the button heads the body's Details, which the mass row's typing scrolled away from: wheel up to it
+                    .waitUntil("Details scrolled up to Give Back to the Chain", ctx -> {
+                        UIElement pane = ctx.el(".es-physics-details").element();
+                        UIElement button = ctx.el("#es_physics_chain_give_back").element();
+                        if (button.getPositionY() > pane.getPositionY() + 4) {
+                            return true;
+                        }
+                        ctx.input().scroll(pane.getPositionX() + pane.getSizeWidth() / 2,
+                                pane.getPositionY() + pane.getSizeHeight() / 2, 1);
+                        return false;
+                    })
+                    .frames(2);
+            EsUiTest.clickPoint(g, "Give Back to the Chain", EsUiTest.at("#es_physics_chain_give_back"));
+            g.waitUntil("given back: the chain's mass again", ctx -> asset(ctx).body("Hand_L").massKg == 0.5f
+                            && asset(ctx).body("Hand_L").provenance.overrides().isEmpty())
+                    .step("no preset left saved where Save as Preset puts it", ctx -> deleteSavedPreset())
+                    .waitUntil("the page scrolled up to Load Preset", ctx -> {
+                        UIElement pane = ctx.el(".es-physics-chains").element();
+                        UIElement button = ctx.el("#es_physics_chain_load_0").element();
+                        if (button.getPositionY() > pane.getPositionY() + 4) {
+                            return true;
+                        }
+                        ctx.input().scroll(pane.getPositionX() + pane.getSizeWidth() / 2,
+                                pane.getPositionY() + pane.getSizeHeight() / 2, 1);
+                        return false;
+                    })
+                    .frames(2);
+            EsUiTest.clickPoint(g, "Load Preset", EsUiTest.at("#es_physics_chain_load_0"));
+            g.waitUntil("the library's presets", ctx -> ctx.exists("#es_physics_chain_preset_menu"))
+                    .waitUntil("every built-in one, each once, by its name", ctx -> {
+                        List<String> said = new java.util.ArrayList<>();
+                        for (var leaf : ctx.query().select(".__menu_leaf-node__").list()) {
+                            said.add(EsUiTest.textOf(leaf.element()).trim());
+                        }
+                        return ChainPresets.ALL.stream().allMatch(p -> said.stream()
+                                .filter(Component.translatable(p.nameKey()).getString()::equals).count() == 1);
+                    })
+                    .screenshot("physics_28_chain_presets");
+            EsUiTest.clickMenuLeaf(g, "Long Hair", Component.translatable("es.physics.chain.preset.long_hair").getString());
+            // the hand is the tip though mc_man's Tool_L is below it: a bone with no body is no link
+            g.waitUntil("Long Hair's settings copied in and made into the bodies at once: the root held to half the tip's "
+                            + "swing, the hand at the tip's", ctx -> {
+                        PhysicsChain chain = asset(ctx).chains.getFirst();
+                        PhysicsChain longHair = longHair();
+                        return chain.settingsEqual(longHair) && "Long Hair".equals(chain.preset)
+                                && Math.abs(asset(ctx).body("Hand_L").massKg - longHair.mass) < 1e-6f
+                                && Math.abs(asset(ctx).constraint("Arm_L").profile.swing1Limit - longHair.swing / 2) < 1e-3f
+                                && Math.abs(asset(ctx).constraint("Hand_L").profile.swing1Limit - longHair.swing) < 1e-3f;
+                    })
+                    .settleMs(300)
+                    .screenshot("physics_29_chain_preset_loaded");
+            EsUiTest.clickPoint(g, "Save as Preset", EsUiTest.at("#es_physics_chain_save_0"));
+            g.waitUntil("asked where", ctx -> ctx.query().type(Dialog.class).count() > 0);
+            EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("a library preset of the chain's settings", ctx -> savedPreset() != null
+                            && savedPreset().settingsEqual(asset(ctx).chains.getFirst()))
+                    .step("undo the load", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("one undo: the chain's own settings again, made into its bodies", ctx -> {
+                        PhysicsChain chain = asset(ctx).chains.getFirst();
+                        return chain.mass == 0.5f && chain.swing == 20 && chain.preset.isEmpty()
+                                && asset(ctx).body("Hand_L").massKg == 0.5f;
+                    })
+                    .check("the saved preset kept what it was saved with", ctx -> savedPreset().settingsEqual(longHair()));
+            // typed a letter at a time, as a person types: each prefix would be made a group if the row took every key
+            g.typeInto("#es_physics_chain_group_0", "Arms").key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("its bodies in the group Arms, in one step: no group of what was typed on the way", ctx -> {
+                        CollisionGroup arms = null;
+                        for (CollisionGroup group : asset(ctx).collisionGroups) {
+                            if (List.of("A", "Ar", "Arm").contains(group.name)) {
+                                return false;
+                            }
+                            arms = group.name.equals("Arms") ? group : arms;
+                        }
+                        return arms != null && arms.bones.containsAll(List.of("Arm_L", "Hand_L"))
+                                && "Arms".equals(asset(ctx).chains.getFirst().group);
+                    })
+                    .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("one undo: back in the group chains share", ctx ->
+                            PhysicsChain.DEFAULT_GROUP.equals(asset(ctx).chains.getFirst().group)
+                                    && asset(ctx).collisionGroups.stream().noneMatch(group -> group.name.equals("Arms")))
+                    .waitUntil("the page scrolled down to Delete Chain", ctx -> {
+                        UIElement pane = ctx.el(".es-physics-chains").element();
+                        UIElement button = ctx.el("#es_physics_chain_delete_0").element();
+                        if (button.getPositionY() + button.getSizeHeight() < pane.getPositionY() + pane.getSizeHeight() - 4) {
+                            return true;
+                        }
+                        ctx.input().scroll(pane.getPositionX() + pane.getSizeWidth() / 2,
+                                pane.getPositionY() + pane.getSizeHeight() / 2, -1);
+                        return false;
+                    })
+                    .frames(2);
+            EsUiTest.clickPoint(g, "Delete Chain", EsUiTest.at("#es_physics_chain_delete_0"));
+            g.waitUntil("the chain gone with what it made", ctx -> asset(ctx).chains.isEmpty()
+                            && asset(ctx).body("Arm_L") == null && asset(ctx).body("Hand_L") == null)
+                    .step("undo all of it", ctx -> {
+                        for (int i = 0; i < 12 && !asset(ctx).equals(ctx.get(BEFORE)); i++) {
+                            EsUiTest.editor(ctx).historyView.undo();
+                        }
+                    })
+                    .waitUntil("as before", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
+                    .step("Tools in front again", ctx -> EsUiTest.bringToFront((View) view(ctx).tools().getParent()));
+        });
+
+        s.group("Symmetry on: a damping typed on the left arm is the right's too, and one undo takes back both", g -> g
+                .step("symmetry on; the left arm's body selected", ctx -> {
+                    ctx.put(BEFORE, asset(ctx).copy());
+                    PhysicsViewOptions.setSymmetry(true);
+                    state(ctx).select(new PhysicsSelection.Body("Arm_L"));
+                })
+                .awaitElement("#es_physics_physicsbody_linearDamping")
+                .step("its linear damping 0.5", ctx -> {
+                    NumberConfigurator row = (NumberConfigurator) ctx.el("#es_physics_physicsbody_linearDamping").element();
+                    row.textField.setText("0.5", true);
+                })
+                .waitUntil("the right arm's 0.5 too", ctx -> asset(ctx).body("Arm_L").linearDamping == 0.5f
+                        && asset(ctx).body("Arm_R").linearDamping == 0.5f)
+                .screenshot("physics_30_symmetry")
+                .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("both as before", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
+                .step("symmetry off", ctx -> PhysicsViewOptions.setSymmetry(false))
+                .key(GLFW.GLFW_KEY_F1)
+                .waitUntil("F1: the keys listed in the viewport", ctx -> view(ctx).preview().helpShown())
+                .settleMs(200)
+                .screenshot("physics_31_keys")
+                .key(GLFW.GLFW_KEY_F1)
+                .waitUntil("F1 again: gone", ctx -> !view(ctx).preview().helpShown()));
+
         s.group("a Preview Animation plays on the model, looping, and the bodies go with it", g -> g
                 .step("the walk, the model's own; where the left hand is now", ctx -> {
                     String walk = EsUiTest.firstRef(ClipResource.INSTANCE, "走路");
@@ -994,9 +1183,13 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 .step("over the arm, the torso in front of it", ctx -> move(ctx, ctx.put(HAND_AT, project(ctx, ctx.get(CENTER)))))
                 .frames(2)
                 .screenshot("physics_21b_hand_past_held")
-                // a grab, not a poke: which body the hand took is told by it, not by how a jointed arm can move
-                .step("Ctrl + right press", ctx -> ctx.input().mouseDown(ctx.<float[]>get(HAND_AT)[0],
-                        ctx.<float[]>get(HAND_AT)[1], Keys.MOUSE_RIGHT))
+                // a grab, not a poke: which body the hand took is told by it, not by how a jointed arm can move. Aimed where
+                // the arm is as it is pressed: one at rest for a fifth of a second can still be drifting
+                .step("Ctrl + right press", ctx -> {
+                    float[] at = ctx.put(HAND_AT, project(ctx, worldCenter(ctx, new PhysicsSelection.Shape("Arm_L", 0))));
+                    move(ctx, at);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_RIGHT);
+                })
                 .waitUntil("the arm behind the torso is the one held", ctx -> view(ctx).preview().simulation().isGrabbing()
                         && "Arm_L".equals(view(ctx).preview().simulation().grabbedBone()))
                 .step("let go", ctx -> ctx.input().mouseUp(ctx.<float[]>get(HAND_AT)[0], ctx.<float[]>get(HAND_AT)[1],
@@ -1311,7 +1504,43 @@ public class PhysicsAssetEditorScenario implements UIScenario {
             if (provider != null && path != null && provider.hasResource(path)) {
                 provider.removeResource(path);
             }
+            deleteSavedPreset();
         });
+    }
+
+    // ---- chain presets ----
+
+    private static PhysicsChain longHair() {
+        return ChainPresets.byId("long_hair").settings().get();
+    }
+
+    /** Where Save as Preset puts the chain's settings to begin with: the library, under the chain's name (its root's). */
+    @Nullable
+    private static File savedPresetFile() {
+        var library = ResourceFolders.library(ChainPresetResource.INSTANCE);
+        return library == null ? null : new File(library.resourceLocation, "Arm_L" + ChainPresetResource.INSTANCE.getFileExtension());
+    }
+
+    @Nullable
+    private static PhysicsChain savedPreset() {
+        File file = savedPresetFile();
+        return file == null || !file.isFile() ? null
+                : ChainPresetResource.INSTANCE.getResourceInstance().getResource(new FilePath(file));
+    }
+
+    private static void deleteSavedPreset() {
+        File file = savedPresetFile();
+        if (file == null) {
+            return;
+        }
+        var presets = EsUiTest.fileProvider(ChainPresetResource.INSTANCE);
+        IResourcePath path = new FilePath(file);
+        if (presets != null && presets.hasResource(path)) {
+            presets.removeResource(path);
+        }
+        if (file.isFile()) {
+            file.delete();
+        }
     }
 
     // ---- the tab ----

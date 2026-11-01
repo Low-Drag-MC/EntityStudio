@@ -117,6 +117,8 @@ public final class PhysicsSimulation {
     private String appliedProfile;
     private int builtVersion;
     private long lastFrame;
+    /** Milliseconds the physics takes a frame, smoothed */
+    private float stepMillis;
     @Nullable
     private String failure;
 
@@ -168,6 +170,10 @@ public final class PhysicsSimulation {
         this.state = state;
         this.source = source;
         this.animationRate = animationRate;
+    }
+
+    public float stepMillis() {
+        return stepMillis;
     }
 
     public boolean isRunning() {
@@ -370,9 +376,12 @@ public final class PhysicsSimulation {
         prepareTick(driver.physics());
         if (!paused) {
             move(driver, seconds);
+            long stepping = System.nanoTime();
             if (!safely(() -> running.advance(seconds))) {
                 return;
             }
+            // what the asset costs, as measured: the viewport's counts show it while simulating (2e-4)
+            stepMillis += ((System.nanoTime() - stepping) / 1e6f - stepMillis) * 0.1f;
             time += seconds;
         }
         driver.refreshPhysicsPose();

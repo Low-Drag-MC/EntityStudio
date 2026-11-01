@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
+import com.lowdragmc.entitystudio.core.physics.Mirror;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
+import com.lowdragmc.entitystudio.core.physics.gen.Symmetry;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -86,6 +89,11 @@ public class PhysicsAssetEditorView extends View {
     /** Taken by {@link #beginEdit()}; null when no bracketed edit is open */
     @Nullable
     private CompoundTag pendingBefore;
+    /** With symmetry on, the asset as a drag began and what the drag has made on the other side since */
+    @Nullable
+    private PhysicsAsset dragFrom;
+    @Nullable
+    private Symmetry.Written dragWritten;
 
     public PhysicsAssetEditorView(PhysicsAssetEditorState state, Predicate<PhysicsAssetDocument> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, PhysicsAssetResource.INSTANCE.getIcon());
@@ -96,13 +104,15 @@ public class PhysicsAssetEditorView extends View {
 
         preview = new PhysicsPreviewPanel(state);
         commands = new PhysicsAssetCommands(state, preview, this::edit);
-        preview.setEditBracket(this::beginEdit, this::commitEdit).setOnContextMenu(at -> openMenu(at[0], at[1]));
+        preview.setEditBracket(this::beginEdit, this::commitEdit).setOnContextMenu(at -> openMenu(at[0], at[1]))
+                .setFollowing(commands::following);
         tree = new PhysicsTreePanel(state, preview::previewedSkeleton).setOnFocus(preview::focusSelection)
                 .setOnContextMenu(at -> openMenu(at[0], at[1]));
         details = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
                 .setCommands(commands);
         tools = new PhysicsToolsPanel(state, preview).setEdits(this::edit);
         profiles = new PhysicsProfilesPanel(state, commands);
+        PhysicsChainsPanel chains = new PhysicsChainsPanel(state, commands);
         PhysicsDetailsPanel assetPage = new PhysicsDetailsPanel(state, preview).setEdits(this::edit).setAssetPath(this::assetPath)
                 .setCommands(commands).showingTheAsset();
 
@@ -133,6 +143,8 @@ public class PhysicsAssetEditorView extends View {
         // UE's: Profiles a tab beside Tools, Tools in front; the asset's own settings a tab there too, never behind a click on
         // nothing (UE shows them in its Profiles tab)
         dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
+        // ours (doc 56 §17.14): a strip of hair or cloth made and tuned as one
+        dock(toolsWindow, pane("es.physics.pane.chains", Icons.LINK, chains));
         dock(toolsWindow, pane("es.physics.pane.asset", PhysicsAssetResource.INSTANCE.getIcon(), assetPage));
         if (toolsWindow.getViewContainer() != null) {
             toolsWindow.getViewContainer().selectView(toolsPane);
@@ -147,9 +159,11 @@ public class PhysicsAssetEditorView extends View {
         setDynamicName(this::tabName);
         state.addReloadListener(details::reload);
         state.addReloadListener(assetPage::reload);
+        state.addReloadListener(chains::reload);
         // a document editor holds the keyboard, so its keys reach it wherever in it the author clicked
         DocumentFocus.claimFor(this);
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
+        addEventListener(UIEvents.TICK, e -> followDrag());
         addEventListener(UIEvents.VALIDATE_COMMAND, e -> {
             if (commandFor(e) != null) {
                 e.stopPropagation();
@@ -276,7 +290,22 @@ public class PhysicsAssetEditorView extends View {
         status.textStyle(style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
-        row.addChildren(saveButton, copy, simulate, options, status);
+
+        // ours (doc 56 §17.14, 2e-3): Blender's X-axis mirror, its state on the button — yellow while on, as the viewport's
+        // corner says too; nothing to mirror across without a model shown
+        Button symmetry = new Button();
+        symmetry.setOnClick(e -> PhysicsViewOptions.setSymmetry(!PhysicsViewOptions.symmetry())).setId("es_physics_symmetry");
+        symmetry.style(style -> style.tooltips(Component.translatable("es.physics.symmetry.tips")));
+        boolean[] shownOn = {!PhysicsViewOptions.symmetry()};
+        row.addEventListener(UIEvents.TICK, e -> {
+            if (PhysicsViewOptions.symmetry() != shownOn[0]) {
+                shownOn[0] = PhysicsViewOptions.symmetry();
+                symmetry.setText(shownOn[0] ? "es.physics.symmetry.on" : "es.physics.symmetry.off");
+                symmetry.textStyle(style -> style.textColor(shownOn[0] ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
+            }
+            symmetry.setActive(state.writable && preview.previewedSkeleton() != null);
+        });
+        row.addChildren(saveButton, copy, simulate, options, symmetry, status);
         return row;
     }
 
@@ -288,8 +317,8 @@ public class PhysicsAssetEditorView extends View {
      * at a time; [ / ] turn collision on / off between the selected bodies, with Ctrl between them and every body; H,
      * Shift+H, Ctrl+H hide and show the selected; G isolates them, Shift+G shows all, Ctrl+G hides all and again shows
      * them (ours: UE's hides only); Alt+I and
-     * Alt+Shift+I simulate, and B held while simulating pulls every body back to the animation (ours). A text field being
-     * typed in gets its keys first, and the camera's W / E keep theirs while it flies.
+     * Alt+Shift+I simulate, and B held while simulating pulls every body back to the animation (ours); F1 lists them in the
+     * viewport (ours). A text field being typed in gets its keys first, and the camera's W / E keep theirs while it flies.
      */
     private void onKeyDown(UIEvent event) {
         boolean ctrl = event.isCtrlDown(), shift = event.isShiftDown();
@@ -298,6 +327,8 @@ public class PhysicsAssetEditorView extends View {
         } else if (preview.isCameraMoving() || typing(event)) {
             // ⚠️ the view hears its fields' keys too: Delete in a name being typed must not delete the shape
             return;
+        } else if (event.keyCode == GLFW.GLFW_KEY_F1) {
+            preview.toggleHelp();
         } else if (event.keyCode == GLFW.GLFW_KEY_F && !ctrl) {
             preview.focusSelection();
         } else if (event.keyCode == GLFW.GLFW_KEY_ESCAPE && !state.selection().isEmpty()) {
@@ -469,8 +500,13 @@ public class PhysicsAssetEditorView extends View {
             commitEdit(Component.translatable("es.physics.edit.transform"));
         }
         CompoundTag before = state.document.snapshot();
+        PhysicsAsset symmetric = PhysicsViewOptions.symmetry() && !(source instanceof Symmetry.BothSides)
+                ? state.asset().copy() : null;
         try {
             mutation.run();
+            if (symmetric != null) {
+                follow(symmetric, new Symmetry.Written());
+            }
         } finally {
             record(name, source, before);
         }
@@ -480,14 +516,35 @@ public class PhysicsAssetEditorView extends View {
     public void beginEdit() {
         if (pendingBefore == null && state.writable) {
             pendingBefore = state.document.snapshot();
+            if (PhysicsViewOptions.symmetry()) {
+                dragFrom = state.asset().copy();
+                dragWritten = new Symmetry.Written();
+            }
         }
     }
 
     public void commitEdit(Component name) {
         CompoundTag before = pendingBefore;
         pendingBefore = null;
+        followDrag();
+        dragFrom = null;
+        dragWritten = null;
         if (before != null) {
             record(name, null, before);
+        }
+    }
+
+    /** With symmetry on, a drag's other side made each tick from where the drag began — and once more as it ends. */
+    private void followDrag() {
+        if (dragFrom != null && dragWritten != null) {
+            follow(dragFrom, dragWritten);
+        }
+    }
+
+    private void follow(PhysicsAsset from, Symmetry.Written written) {
+        Mirror.Opposites opposites = commands.opposites();
+        if (opposites != null) {
+            Symmetry.follow(from, state.asset(), opposites, written, commands.fits());
         }
     }
 
@@ -509,6 +566,8 @@ public class PhysicsAssetEditorView extends View {
     private void applySnapshot(CompoundTag snapshot) {
         // a bracket left open is measured from an asset that is no longer there
         pendingBefore = null;
+        dragFrom = null;
+        dragWritten = null;
         state.document.restore(snapshot);
         state.notifyReloaded();
     }

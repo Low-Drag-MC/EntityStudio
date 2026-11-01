@@ -297,6 +297,12 @@ public final class ConstraintEdits {
         if (now.swing2Motion != before.swing2Motion || now.swing2Limit != before.swing2Limit) {
             provenance.override(Provenance.SWING2);
         }
+        // a chain's pull back to the pose; the generator makes no drive
+        if (Provenance.chainId(provenance.source) != null && (now.angularDriveMode != before.angularDriveMode
+                || !now.slerpDrive.equals(before.slerpDrive) || !now.twistDrive.equals(before.twistDrive)
+                || !now.swingDrive.equals(before.swingDrive))) {
+            provenance.override(Provenance.DRIVE);
+        }
     }
 
     /** Takes these joints out — the bodies stay, and a pair a joint kept apart collides again unless a rule says otherwise. */

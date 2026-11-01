@@ -2,18 +2,13 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
-import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
-import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
-import com.lowdragmc.entitystudio.core.physics.JointMotion;
+import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
-import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
-import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
-import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
-import com.lowdragmc.entitystudio.core.physics.ShapeOverlap;
+import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -34,15 +29,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
 /**
  * <b>Physics assets ready to simulate</b> (doc 56 §17.13.5) — what the physics asset editor's Simulate is for, without
@@ -53,8 +46,8 @@ import java.util.Set;
  * <ul>
  *   <li><b>{@code <name>Yunling}</b> — a character whose every loose part is rigged on a {@code PHY_} bone: skirt panels
  *       and folds, wide sleeves and their ribbons, a long braid with its wisps, bangs and side locks, hair ribbons,
- *       earrings, charms, pendants, tassels and belt chains. Every {@code PHY_} part simulates, on a body of its own, tuned
- *       by what it is ({@link Kind}), and meets her body; her body is Default — following the animation as an animation
+ *       earrings, charms, pendants, tassels and belt chains. Every {@code PHY_} part simulates, in a chain of what it is
+ *       ({@link Kind}) loading that kind's preset, and meets her body; her body is Default — following the animation as an animation
  *       blueprint's Rigid Body node has it (the asset's solver type RBAN, what Simulate shows), a ragdoll when the game
  *       turns her to physics (switch the solver type to World to see it). She has no clips of her own: her body is the
  *       snow sword's rig bone for bone (both files put {@code Root} at {@value #ROOT_HEIGHT}), so imported at its scale
@@ -73,47 +66,30 @@ public final class PhysicsAssetExample {
     private static final float ROOT_HEIGHT = 0.970f;
 
     /**
-     * What a loose part is, by its bone's name, and how it hangs: its shape, what each link weighs, how far each link may
-     * swing — root to tip, degrees — and turn, how hard it is held toward the shape it was modelled in (Hz, 0 for not at
-     * all), and how quickly its swing dies away. The first that matches decides.
-     *
-     * <p>⚠️ Every link of a part weighs the same (UE's Mass Override). Weighed by their shapes, a belt chain's 26 g top link
-     * held a 383 g bead four links down and a pendant below it — fifty times its own weight on its joint: the joint
-     * stretches by centimetres and its limits cannot hold the twist of what hangs below, and the top link spins.
-     *
-     * @param swingAtRoot the link at the body: cloth is sewn there, so it is held close; the tip is free
+     * What a loose part is, by its bone's name: the chain it is in and the preset that chain loads — the tuning this example
+     * found (§17.13.5), now the presets every project has. The first that matches decides.
      */
     enum Kind {
         /** Hair, sleeve and skirt ribbons and the bows: long, flat and loose — they trail */
-        RIBBON(GeneratorSettings.ShapeType.BOX, 0.02f, 30, 40, 15, 1.5f, 0.1f, 0.5f, "Ribbon", "Bow"),
+        RIBBON("Ribbons", "ribbon", "Ribbon", "Bow"),
         /** Charms, earrings, pendants, tassels, belt chains: they hang and swing, held by nothing */
-        DANGLE(GeneratorSettings.ShapeType.CAPSULE, 0.04f, 45, 45, 20, 0, 0.3f, 1, "Charm", "Earring", "Pendant", "Tassel",
-                "Chain"),
+        DANGLE("Charms", "pendant", "Charm", "Earring", "Pendant", "Tassel", "Chain"),
         /** The braid, its wisps, the bangs and side locks: hair keeps its shape, loosely */
-        HAIR(GeneratorSettings.ShapeType.CAPSULE, 0.03f, 15, 30, 10, 4, 0.3f, 1.5f, "Braid", "Fringe", "SideLock"),
+        HAIR("Hair", "long_hair", "Braid", "Fringe", "SideLock"),
         /** Short sleeve flaps at the shoulder */
-        FLAP(GeneratorSettings.ShapeType.BOX, 0.05f, 20, 20, 5, 6, 0.2f, 1, "UpperSleeve"),
+        FLAP("Sleeve Flaps", "sleeve_flap", "UpperSleeve"),
         /** The wide sleeves: cloth hanging off the forearm */
-        SLEEVE(GeneratorSettings.ShapeType.BOX, 0.06f, 10, 40, 5, 5, 0.2f, 1, "Sleeve"),
+        SLEEVE("Sleeves", "sleeve", "Sleeve"),
         /** The skirt's panels and folds: cloth, held at the waist and free at the hem */
-        CLOTH(GeneratorSettings.ShapeType.BOX, 0.08f, SkirtExample.SWING_AT_WAIST, 45, 5, 6, 0.2f, 1, "");
+        CLOTH("Skirt", "skirt", "");
 
-        final GeneratorSettings.ShapeType shape;
-        /** kg */
-        final float mass;
-        final float swingAtRoot, swingAtTip, twist, driveHertz, linearDamping, angularDamping;
+        final String chainName;
+        final ChainPresets.Preset preset;
         private final String[] words;
 
-        Kind(GeneratorSettings.ShapeType shape, float mass, float swingAtRoot, float swingAtTip, float twist,
-             float driveHertz, float linearDamping, float angularDamping, String... words) {
-            this.shape = shape;
-            this.mass = mass;
-            this.swingAtRoot = swingAtRoot;
-            this.swingAtTip = swingAtTip;
-            this.twist = twist;
-            this.driveHertz = driveHertz;
-            this.linearDamping = linearDamping;
-            this.angularDamping = angularDamping;
+        Kind(String chainName, String preset, String... words) {
+            this.chainName = chainName;
+            this.preset = Objects.requireNonNull(ChainPresets.byId(preset), preset);
             this.words = words;
         }
 
@@ -128,11 +104,6 @@ public final class PhysicsAssetExample {
             return CLOTH;
         }
     }
-
-    /** The damping of the drive back to the modelled shape: a little under critical, so it settles with a sway */
-    private static final float DRIVE_DAMPING = 0.6f;
-    /** A loose part's every bone gets a body, however small */
-    private static final float LOOSE_MIN_BONE_SIZE = 0.001f;
 
     private PhysicsAssetExample() {
     }
@@ -244,134 +215,43 @@ public final class PhysicsAssetExample {
     }
 
     /**
-     * The body generated as it comes, Default; a body on every loose bone however small, of its
-     * kind's shape; the body parts they hang from fitted again without them (a head that swallowed the bangs would sit
-     * inside them); every loose part tuned by its kind, in a group of its own that passes through itself and meets the
-     * body — but for the pairs already overlapping in the modelled pose, which would only push each other apart.
+     * The body generated as it comes, Default; every loose part in the chain of its kind, which loads the kind's preset — one
+     * chain a kind, starting at every bone where a part of it begins, what hangs off a part of another kind left out to that
+     * kind's chain. The chains make the rest as for anyone: a body on every bone however small, the bodies they hang off
+     * fitted again without them, the group chains share and no collision where they touch the body as modelled.
      */
     static PhysicsAsset yunling(Skeleton skeleton, List<Mesh> meshes) {
-        GeneratorSettings bodySettings = new GeneratorSettings();
-        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, meshes, bodySettings);
-
-        Map<Kind, List<String>> loose = new HashMap<>();
-        Set<String> hangFrom = new HashSet<>();
-        for (int j = 0; j < skeleton.jointCount(); j++) {
-            String bone = skeleton.joint(j).name();
-            int parent = skeleton.joint(j).parent();
-            if (!bone.startsWith(LOOSE)) {
-                continue;
-            }
-            loose.computeIfAbsent(Kind.of(bone), kind -> new ArrayList<>()).add(bone);
-            if (parent >= 0 && !skeleton.joint(parent).name().startsWith(LOOSE)) {
-                String above = PhysicsAssetEdits.bodyAbove(asset, skeleton, bone);
-                if (above != null && !above.startsWith(LOOSE)) {
-                    hangFrom.add(above);
-                }
-            }
-        }
-        for (Kind kind : Kind.values()) {
-            List<String> bones = loose.get(kind);
-            if (bones == null) {
-                continue;
-            }
-            GeneratorSettings fine = new GeneratorSettings().set(bodySettings);
-            fine.minBoneSize = LOOSE_MIN_BONE_SIZE;
-            fine.shapeType = kind.shape;
-            fine.includeChildBones = false;
-            asset = PhysicsAssetGenerator.generateBones(asset, skeleton, meshes, fine, bones);
-        }
-        asset = PhysicsAssetGenerator.generateBones(asset, skeleton, meshes, bodySettings, hangFrom);
-
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, meshes, new GeneratorSettings());
         // her body Default: following the animation in a Rigid Body node (RBAN, what Simulate shows), a ragdoll when the game
         // turns her to physics (World) — UE's way of having both in one asset
         asset.solverType = PhysicsAssetSolverType.RBAN;
-        Set<String> looseBodies = new HashSet<>();
         for (PhysicsBody body : asset.bodies) {
-            if (!body.bone.startsWith(LOOSE)) {
-                body.physicsType = PhysicsType.DEFAULT;
+            body.physicsType = PhysicsType.DEFAULT;
+        }
+        Map<Kind, PhysicsChain> chains = new EnumMap<>(Kind.class);
+        for (int j = 0; j < skeleton.jointCount(); j++) {
+            String bone = skeleton.joint(j).name();
+            int parent = skeleton.joint(j).parent();
+            String above = parent < 0 ? "" : skeleton.joint(parent).name();
+            if (!bone.startsWith(LOOSE) || above.startsWith(LOOSE) && Kind.of(above) == Kind.of(bone)) {
                 continue;
             }
-            Kind kind = Kind.of(body.bone);
-            body.physicsType = PhysicsType.SIMULATED;
-            body.overrideMass = true;
-            body.massKg = kind.mass;
-            body.linearDamping = kind.linearDamping;
-            body.angularDamping = kind.angularDamping;
-            looseBodies.add(body.bone);
-        }
-        for (PhysicsConstraint joint : asset.constraints) {
-            if (looseBodies.contains(joint.childBone)) {
-                Kind kind = Kind.of(joint.childBone);
-                float along = along(skeleton, skeleton.indexOf(joint.childBone));
-                tune(joint.profile, kind.swingAtRoot + (kind.swingAtTip - kind.swingAtRoot) * along, kind.twist, kind.driveHertz);
+            chains.computeIfAbsent(Kind.of(bone), kind -> chain(asset, kind)).roots.add(bone);
+            if (above.startsWith(LOOSE)) {
+                chains.computeIfAbsent(Kind.of(above), kind -> chain(asset, kind)).excluded.add(bone);
             }
         }
-
-        CollisionGroup group = PhysicsAssetEdits.newGroup(asset, looseBodies);
-        group.name = "Loose";
-        Matrix4f[] bind = new Matrix4f[skeleton.jointCount()];
-        Matrix4f scratch = new Matrix4f();
-        for (int j = 0; j < bind.length; j++) {
-            bind[j] = skeleton.bindComponentTransform(j, new Matrix4f(), scratch);
-        }
-        for (PhysicsBody part : asset.bodies) {
-            if (!looseBodies.contains(part.bone)) {
-                continue;
-            }
-            for (PhysicsBody body : asset.bodies) {
-                if (!looseBodies.contains(body.bone) && overlap(part, bind[skeleton.indexOf(part.bone)], body,
-                        bind[skeleton.indexOf(body.bone)])) {
-                    asset.setPairRule(part.bone, body.bone, false);
-                }
-            }
-        }
+        ChainGenerator.makeAll(asset, new ChainGenerator.Fits(skeleton, meshes));
         return asset;
     }
 
-    /** How far down its part a loose bone is: 0 at the link on the body, 1 at the tip. */
-    private static float along(Skeleton skeleton, int joint) {
-        int above = 0;
-        for (int j = skeleton.joint(joint).parent(); j >= 0 && skeleton.joint(j).name().startsWith(LOOSE);
-             j = skeleton.joint(j).parent()) {
-            above++;
-        }
-        int below = longestBelow(skeleton, joint);
-        return above + below == 0 ? 1 : above / (float) (above + below);
-    }
-
-    private static int longestBelow(Skeleton skeleton, int joint) {
-        int longest = 0;
-        for (int j = 0; j < skeleton.jointCount(); j++) {
-            if (skeleton.joint(j).parent() == joint && skeleton.joint(j).name().startsWith(LOOSE)) {
-                longest = Math.max(longest, 1 + longestBelow(skeleton, j));
-            }
-        }
-        return longest;
-    }
-
-    /** Limited every way round its modelled pose, and driven back toward it (a slerp drive to the frames' bind turn). */
-    private static void tune(ConstraintProfile p, float swing, float twist, float hertz) {
-        p.angularMotion(JointMotion.LIMITED, JointMotion.LIMITED, JointMotion.LIMITED);
-        p.swing1Limit = swing;
-        p.swing2Limit = swing;
-        p.lowerTwistLimit = -twist;
-        p.upperTwistLimit = twist;
-        p.angularDriveMode = AngularDriveMode.SLERP;
-        p.slerpDrive.positionDrive = hertz > 0;
-        p.slerpDrive.velocityDrive = hertz > 0;
-        p.slerpDrive.spring.frequency = hertz;
-        p.slerpDrive.spring.dampingRatio = DRIVE_DAMPING;
-    }
-
-    private static boolean overlap(PhysicsBody a, Matrix4f aToModel, PhysicsBody b, Matrix4f bToModel) {
-        for (PhysicsShape sa : a.shapes) {
-            for (PhysicsShape sb : b.shapes) {
-                if (ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    private static PhysicsChain chain(PhysicsAsset asset, Kind kind) {
+        PhysicsChain chain = new PhysicsChain().setSettings(kind.preset.settings().get());
+        chain.id = ChainGenerator.newId(asset);
+        chain.name = kind.chainName;
+        chain.preset = kind.preset.name();
+        asset.chains.add(chain);
+        return chain;
     }
 
     // ---- the ragdoll ----
@@ -446,15 +326,5 @@ public final class PhysicsAssetExample {
             }
         }
         return meshes;
-    }
-
-    @Nullable
-    static PhysicsConstraint jointOf(PhysicsAsset asset, String childBone) {
-        for (PhysicsConstraint constraint : asset.constraints) {
-            if (constraint.childBone.equals(childBone)) {
-                return constraint;
-            }
-        }
-        return null;
     }
 }

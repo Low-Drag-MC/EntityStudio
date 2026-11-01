@@ -316,4 +316,30 @@ public final class PhysicsAssetEdits {
             body.provenance.override(Provenance.SHAPES);
         }
     }
+
+    /**
+     * A body edited by hand, {@code before} as it was: what of what made it now differs is the author's, and making it again
+     * leaves that — its shapes; for a chain's, its type, mass and damping too (doc 56 §17.14).
+     */
+    public static void bodyEdited(PhysicsBody body, PhysicsBody before) {
+        Provenance provenance = body.provenance;
+        if (!provenance.isGenerated()) {
+            return;
+        }
+        if (!body.shapes.equals(before.shapes)) {
+            provenance.override(Provenance.SHAPES);
+        }
+        if (Provenance.chainId(provenance.source) == null) {
+            return;
+        }
+        if (body.physicsType != before.physicsType) {
+            provenance.override(Provenance.TYPE);
+        }
+        if (body.overrideMass != before.overrideMass || body.massKg != before.massKg || body.massScale != before.massScale) {
+            provenance.override(Provenance.MASS);
+        }
+        if (body.linearDamping != before.linearDamping || body.angularDamping != before.angularDamping) {
+            provenance.override(Provenance.DAMPING);
+        }
+    }
 }

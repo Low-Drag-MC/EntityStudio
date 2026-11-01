@@ -651,7 +651,7 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /** {@code menu} opened under {@code anchor}, its root element named {@code id}. */
-    static void openMenuUnder(UIElement anchor, TreeBuilder.Menu menu, String id) {
+    public static void openMenuUnder(UIElement anchor, TreeBuilder.Menu menu, String id) {
         var mui = anchor.getModularUI();
         if (mui == null) {
             return;

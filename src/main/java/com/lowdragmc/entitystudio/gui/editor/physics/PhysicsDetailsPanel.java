@@ -10,7 +10,9 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake;
@@ -38,6 +40,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -46,6 +49,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -62,8 +66,8 @@ import java.util.function.Supplier;
  */
 public class PhysicsDetailsPanel extends UIElement {
 
-    private static final int TEXT_DIM = 0xFF9A9A9A;
-    private static final int WARNING = 0xFFE8C14A;
+    static final int TEXT_DIM = 0xFF9A9A9A;
+    static final int WARNING = 0xFFE8C14A;
 
     private final PhysicsAssetEditorState state;
     private final PhysicsPreviewPanel preview;
@@ -139,17 +143,26 @@ public class PhysicsDetailsPanel extends UIElement {
         StringBuilder out = new StringBuilder();
         out.append(state.writable).append('|').append(state.document.previewSubject()).append('|')
                 .append(preview.previewedSkeleton() == null).append('|');
-        if (assetOnly) {
+        if (assetOnly || state.selection().isEmpty()) {
             out.append(missingBones().isEmpty());
             for (CollisionGroup group : state.asset().collisionGroups) {
                 out.append('|').append(group.name);
             }
-            return out.toString();
+            for (PhysicsWarnings.Warning warning : warnings()) {
+                out.append('|').append(warning.kind()).append(warning.select().size());
+            }
+            if (assetOnly) {
+                return out.toString();
+            }
         }
         out.append(state.selection()).append('|');
         for (PhysicsBody body : bodies()) {
             out.append(body.overrideMass).append(body.sleepFamily == PhysicsBody.SleepFamily.CUSTOM)
-                    .append(body.shapes.isEmpty()).append(';');
+                    .append(body.shapes.isEmpty()).append(body.provenance.source).append(body.provenance.overrides()).append(';');
+        }
+        // what a chain made: which parts are the author's shows on their rows
+        for (PhysicsConstraint constraint : constraints()) {
+            out.append(constraint.provenance.source).append(constraint.provenance.overrides()).append(';');
         }
         out.append('|').append(shapeKinds()).append('|').append(missingBones().isEmpty());
         out.append('|').append(state.constraintProfile()).append('|').append(state.animationProfile());
@@ -342,7 +355,53 @@ public class PhysicsDetailsPanel extends UIElement {
                     })));
         }
         father.addConfigurator(group);
+        father.addConfigurator(warningsGroup());
         father.addConfigurator(collisionGroupsGroup());
+    }
+
+    // ------------------------------------------------------------------ what may shake or fly apart (doc 56 §17.14, 2e-4)
+
+    private List<PhysicsWarnings.Warning> warnings() {
+        return preview.warnings();
+    }
+
+    private ConfiguratorGroup warningsGroup() {
+        List<PhysicsWarnings.Warning> found = warnings();
+        return group(() -> PhysicsText.counted("es.physics.warn.title", warnings().size()), "es.physics.warn.title", false,
+                g -> {
+                    if (found.isEmpty()) {
+                        g.addConfigurator(note(() -> Component.translatable("es.physics.warn.none"), TEXT_DIM));
+                    }
+                    for (int i = 0; i < found.size(); i++) {
+                        PhysicsWarnings.Warning warning = found.get(i);
+                        g.addConfigurator(clickableNote(warning::text, id("es_physics_warning_" + i),
+                                () -> state.select(warning.select())));
+                        if (state.writable && !warning.pairs().isEmpty()) {
+                            // these pairs alone: ] on the selection would part every pair in it
+                            g.addConfigurator(button("es.physics.warn.overlap.fix", id("es_physics_warning_fix_" + i),
+                                    () -> edits.edit(Component.translatable("es.physics.warn.overlap.fix"), new Object(),
+                                            () -> warning.pairs().forEach(pair ->
+                                                    state.asset().setPairRule(pair[0], pair[1], false)))));
+                        }
+                    }
+                });
+    }
+
+    /** A warning's line: a click selects what it is about. */
+    private static Configurator clickableNote(Supplier<Component> text, String id, Runnable onClick) {
+        Label label = new Label();
+        label.bindDataSource(SupplierDataSource.of(text));
+        label.textStyle(style -> style.textColor(WARNING).textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
+        label.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
+        label.style(style -> style.tooltips(Component.translatable("es.physics.warn.select.tips")));
+        label.setId(id);
+        label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 0) {
+                onClick.run();
+                e.stopPropagation();
+            }
+        });
+        return new PanelConfigurator(label);
     }
 
     /**
@@ -502,9 +561,18 @@ public class PhysicsDetailsPanel extends UIElement {
         return missing;
     }
 
-    private static Configurator button(String textKey, String id, Runnable onClick) {
+    static Configurator button(String textKey, String id, Runnable onClick) {
         Button button = new Button();
         button.setText(textKey).setOnClick(e -> onClick.run()).setId(id);
+        button.layout(l -> l.widthPercent(100));
+        return new PanelConfigurator(button);
+    }
+
+    /** A button saying on hover what it does — one that throws something away. */
+    static Configurator button(String textKey, String tipsKey, String id, Runnable onClick) {
+        Button button = new Button();
+        button.setText(textKey).setOnClick(e -> onClick.run()).setId(id);
+        button.style(style -> style.tooltips(Component.translatable(tipsKey)));
         button.layout(l -> l.widthPercent(100));
         return new PanelConfigurator(button);
     }
@@ -552,6 +620,7 @@ public class PhysicsDetailsPanel extends UIElement {
                     }
                 }));
             }
+            chainRows(g, () -> bodies().isEmpty() ? null : bodies().getLast().provenance);
             g.addConfigurator(bodyRow("physicsType"));
             g.addConfigurator(bodyRow("collisionEnabled"));
             g.addConfigurator(materialRow());
@@ -661,8 +730,80 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     private Configurator bodyRow(String field) {
-        return FieldRows.row(PhysicsBody.class, field, this::bodies, edits);
+        Configurator row = FieldRows.row(PhysicsBody.class, field, this::bodies, bodyEdits);
+        List<PhysicsBody> bodies = bodies();
+        return bodies.isEmpty() ? row : marked(row, BODY_PARTS.get(field), bodies.getLast().provenance);
     }
+
+    /** What made a body writes, by its rows' fields — a row's label bold where it is the author's (doc 56 §17.14) */
+    private static final Map<String, String> BODY_PARTS = Map.of("physicsType", Provenance.TYPE,
+            "overrideMass", Provenance.MASS, "massKg", Provenance.MASS, "massScale", Provenance.MASS,
+            "linearDamping", Provenance.DAMPING, "angularDamping", Provenance.DAMPING);
+    private static final Map<String, String> JOINT_PARTS = Map.of("twistMotion", Provenance.TWIST,
+            "lowerTwistLimit", Provenance.TWIST, "upperTwistLimit", Provenance.TWIST, "swing1Motion", Provenance.SWING1,
+            "swing1Limit", Provenance.SWING1, "swing2Motion", Provenance.SWING2, "swing2Limit", Provenance.SWING2,
+            "angularDriveMode", Provenance.DRIVE);
+    /** Each such part as the Details name it */
+    private static final Map<String, String> PART_NAMES = Map.of(Provenance.SHAPES, "es.physics.part.shapes",
+            Provenance.TYPE, "es.physics.part.type", Provenance.MASS, "es.physics.part.mass",
+            Provenance.DAMPING, "es.physics.part.damping", Provenance.FRAMES, "es.physics.part.frames",
+            Provenance.TWIST, "es.physics.part.twist", Provenance.SWING1, "es.physics.part.swing1",
+            Provenance.SWING2, "es.physics.part.swing2", Provenance.DRIVE, "es.physics.part.drive");
+
+    /** The row's label bold when that part of what a chain made is the author's now — Unity's prefab overrides. */
+    private static Configurator marked(Configurator row, @Nullable String part, Provenance provenance) {
+        if (part != null && provenance.isOverridden(part) && Provenance.chainId(provenance.source) != null) {
+            row.setLabel(row.getLabel().copy().withStyle(ChatFormatting.BOLD));
+        }
+        return row;
+    }
+
+    /**
+     * Which chain made the last selected body or joint, and what of it was edited by hand since — what stays when the chain
+     * is made again — with the button that gives that back, and the one that selects the chain's bodies.
+     */
+    private void chainRows(ConfiguratorGroup g, Supplier<Provenance> last) {
+        Provenance provenance = last.get();
+        PhysicsChain chain = provenance == null ? null : state.asset().chainOf(provenance);
+        if (chain == null || commands == null) {
+            return;
+        }
+        String chainId = chain.id;
+        g.addConfigurator(note(() -> {
+            Provenance now = last.get();
+            PhysicsChain of = now == null ? null : state.asset().chainOf(now);
+            if (of == null) {
+                return Component.empty();
+            }
+            if (now.overrides().isEmpty()) {
+                return Component.translatable("es.physics.chain.member", of.name);
+            }
+            List<String> parts = new ArrayList<>();
+            for (String part : now.overrides()) {
+                parts.add(Component.translatable(PART_NAMES.getOrDefault(part, part)).getString());
+            }
+            return Component.translatable("es.physics.chain.member_edited", of.name, String.join(", ", parts));
+        }, TEXT_DIM));
+        if (state.writable && !provenance.overrides().isEmpty()) {
+            g.addConfigurator(button("es.physics.chain.give_back", "es.physics.chain.give_back.tips",
+                    id("es_physics_chain_give_back"), commands::giveBackToChains));
+        }
+        g.addConfigurator(button("es.physics.chain.select_member", id("es_physics_chain_select_member"),
+                () -> commands.selectChain(chainId)));
+    }
+
+    /** Edits to the selected bodies: what of a chain's or the generator's body they change is the author's after. */
+    private final FieldRows.Edits bodyEdits = (name, source, mutation) -> edits.edit(name, source, () -> {
+        List<PhysicsBody> bodies = bodies();
+        List<PhysicsBody> before = new ArrayList<>(bodies.size());
+        for (PhysicsBody body : bodies) {
+            before.add(body.copy());
+        }
+        mutation.run();
+        for (int i = 0; i < bodies.size(); i++) {
+            PhysicsAssetEdits.bodyEdited(bodies.get(i), before.get(i));
+        }
+    });
 
     private Configurator materialRow() {
         Object source = new Object();
@@ -806,6 +947,7 @@ public class PhysicsDetailsPanel extends UIElement {
                 }
                 return Component.translatable("es.physics.constraint.ends", now.getFirst().childBone, now.getFirst().parentBone);
             }, TEXT_DIM));
+            chainRows(g, () -> constraints().isEmpty() ? null : constraints().getLast().provenance);
             if (state.constraintProfile() != null) {
                 // UE's Constraint category header: whether the joints are in the profile being edited
                 boolean in = allEditable();
@@ -991,7 +1133,9 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     private Configurator profileRow(String field) {
-        return FieldRows.row(ConstraintProfile.class, field, this::profiles, settingEdits);
+        Configurator row = FieldRows.row(ConstraintProfile.class, field, this::profiles, settingEdits);
+        List<PhysicsConstraint> constraints = constraints();
+        return constraints.isEmpty() ? row : marked(row, JOINT_PARTS.get(field), constraints.getLast().provenance);
     }
 
     /** How a limit gives: hard (with its bounce) or soft (with its spring). */
@@ -1081,7 +1225,7 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     /** @param folded starts closed — a group most constraints never use */
-    private static ConfiguratorGroup group(@Nullable Supplier<Component> title, String nameKey, boolean folded,
+    static ConfiguratorGroup group(@Nullable Supplier<Component> title, String nameKey, boolean folded,
                                            Consumer<ConfiguratorGroup> rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, folded);
         if (title != null) {
@@ -1092,7 +1236,7 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     /** A wrapped sentence, following its supplier. */
-    private static Configurator note(Supplier<Component> text, int color) {
+    static Configurator note(Supplier<Component> text, int color) {
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(text));
         label.textStyle(style -> style.textColor(color).textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));

@@ -38,6 +38,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -59,6 +60,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * The physics asset editor's viewport: the preview model standing in its bind pose (the skeleton editor's subject), the
@@ -164,6 +166,10 @@ public class PhysicsPreviewPanel extends UIElement {
         SceneEditor sceneEditor = preview.sceneEditor();
         if (sceneEditor != null) {
             sceneEditor.topBar.addChild(PreviewOptionsMenu.groupedButton("es_physics_show", "es.physics.show", showMenu()));
+            Button help = new Button();
+            help.setText("?").setOnClick(e -> toggleHelp()).setId("es_physics_help");
+            help.style(style -> style.tooltips(Component.translatable("es.physics.help.tips")));
+            sceneEditor.topBar.addChild(help);
             // shapes are edited in place: the gizmo the preview turns off for a body to look at is this editor's tool
             sceneEditor.enableTransformGizmo();
             sceneEditor.scene.addChild(new PhysicsViewportOverlay(this::readout, this::stats, this::hints));
@@ -823,19 +829,83 @@ public class PhysicsPreviewPanel extends UIElement {
             statsVersion = state.document.version();
             statsLines = PhysicsAssetStats.lines(state.asset());
         }
-        return statsLines;
+        List<String> lines = new ArrayList<>(statsLines);
+        if (simulation.isRunning()) {
+            lines.add(Component.translatable("es.physics.stats.step_ms",
+                    String.format(Locale.ROOT, "%.2f", simulation.stepMillis())).getString());
+        }
+        // the Physics Asset page lists them; seen here whatever is selected
+        int warned = warnings().size();
+        if (warned > 0) {
+            lines.add("§e" + PhysicsText.counted("es.physics.stats.warnings", warned).getString());
+        }
+        return lines;
+    }
+
+    private List<PhysicsWarnings.Warning> warnings = List.of();
+    private int warningsVersion = -1;
+    @Nullable
+    private Skeleton warningsRig;
+
+    /** What may shake or fly apart (2e-4), found again only when the asset or the rig shown changes: overlaps cost a pass. */
+    List<PhysicsWarnings.Warning> warnings() {
+        Skeleton rig = previewedSkeleton();
+        if (warningsVersion != state.document.version() || warningsRig != rig) {
+            warningsVersion = state.document.version();
+            warningsRig = rig;
+            warnings = PhysicsWarnings.of(state.asset(), rig, PhysicsMasses::of);
+        }
+        return warnings;
     }
 
     private int statsVersion = -1;
     private List<String> statsLines = List.of();
 
-    /** While simulating, what the hand can do — in a corner, as Blender writes a tool's keys in its status bar. */
+    /**
+     * While simulating, what the hand can do — in a corner, as Blender writes a tool's keys in its status bar — and for a few
+     * seconds a notice, as UE's toasts (a Mirror that found nothing across).
+     */
     private List<String> hints() {
-        if (!simulation.isRunning()) {
-            return List.of();
+        List<String> lines = new ArrayList<>();
+        // yellow (the font's colour code): what is on, or just happened
+        if (PhysicsViewOptions.symmetry()) {
+            lines.add("§e" + Component.translatable(previewedSkeleton() != null ? "es.physics.symmetry.badge"
+                    : "es.physics.symmetry.badge_no_model").getString());
         }
-        return List.of(Component.translatable("es.physics.simulate.hint.hand").getString(),
-                Component.translatable("es.physics.simulate.hint.more").getString());
+        if (System.currentTimeMillis() < noticeUntil) {
+            notice.forEach(line -> lines.add("§e" + line));
+        }
+        if (helpShown) {
+            for (int i = 1; i <= HELP_LINES; i++) {
+                lines.add(Component.translatable("es.physics.help." + i).getString());
+            }
+            return lines;
+        }
+        if (simulation.isRunning()) {
+            lines.add(Component.translatable("es.physics.simulate.hint.hand").getString());
+            lines.add(Component.translatable("es.physics.simulate.hint.more").getString());
+        }
+        return lines;
+    }
+
+    private List<String> notice = List.of();
+    private long noticeUntil;
+    /** Ours (2e-4): the editor's keys in the corner, F1 or the viewport's ? */
+    private static final int HELP_LINES = 16;
+    private boolean helpShown;
+
+    public void toggleHelp() {
+        helpShown = !helpShown;
+    }
+
+    public boolean helpShown() {
+        return helpShown;
+    }
+
+    /** {@code lines} in the viewport's corner for a few seconds. */
+    public void notice(List<Component> lines) {
+        notice = lines.stream().map(Component::getString).toList();
+        noticeUntil = System.currentTimeMillis() + 6000;
     }
 
     // ------------------------------------------------------------------ drawing and picking
@@ -1179,12 +1249,23 @@ public class PhysicsPreviewPanel extends UIElement {
             return;
         }
         Set<String> off = new HashSet<>(hidden);
+        // what symmetry changes with the selection is shown with it
+        Set<String> following = this.following.get();
         for (PhysicsBody body : state.asset().bodies) {
-            if (!path.contains(body.bone)) {
+            if (!path.contains(body.bone) && !following.contains(body.bone)) {
                 off.add(body.bone);
             }
         }
         hiddenNow = off;
+    }
+
+    private Supplier<Set<String>> following = Set::of;
+
+    /** With symmetry on, the bodies across from the selected: drawn as following it, and kept in view with it. */
+    public PhysicsPreviewPanel setFollowing(Supplier<Set<String>> following) {
+        this.following = following;
+        drawer.setFollowing(following);
+        return this;
     }
 
     @Nullable

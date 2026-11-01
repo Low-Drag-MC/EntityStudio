@@ -58,6 +58,7 @@ public final class PhysicsViewOptions {
     private static final String CENTER_OF_MASS = "physics.center_of_mass";
     /** UE keeps a second set of the mesh, body, constraint and centre of mass modes for while it simulates */
     private static final String SIMULATING = ".simulating";
+    private static final String SYMMETRY = "physics.symmetry";
     private static final String CONTACTS = "physics.simulating.contacts";
     private static final String VELOCITIES = "physics.simulating.velocities";
     private static final String ANIMATION_TARGET = "physics.simulating.animation_target";
@@ -83,6 +84,15 @@ public final class PhysicsViewOptions {
     }
 
     /** Ours: with something selected, only the bodies on its path drawn and clicked — every bone above it and below */
+    /** Ours (doc 56 §17.14, 2e-3): what is changed on one side changed on the other in the same step — Blender's X mirror */
+    public static boolean symmetry() {
+        return EditorPrefs.flag(SYMMETRY, false);
+    }
+
+    public static void setSymmetry(boolean on) {
+        EditorPrefs.setFlag(SYMMETRY, on);
+    }
+
     public static boolean selectionPathOnly() {
         return EditorPrefs.flag(SELECTION_PATH, true);
     }

@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * <b>A physics asset's bodies in the editor viewport</b>: see-through solids lit so their shape reads, each body in a
@@ -43,6 +44,9 @@ final class PhysicsBodyDrawer {
     /** A selected constraint's two bodies, UE's: the child orange, the parent teal */
     static final int CONSTRAINT_CHILD = 0xFFA600;
     static final int CONSTRAINT_PARENT = 0x009696;
+    /** Ours (2e-3): with symmetry on, the bodies across from the selected — what an edit changes too */
+    static final int FOLLOWING = 0x6FE0FF;
+    private Supplier<Set<String>> following = Set::of;
     /** With a body selected, every other body: UE's colliding-with-selected orange, or its no-collision grey */
     static final int COLLIDES = 0xFF8C00;
     static final int NO_COLLISION = 0x808080;
@@ -69,6 +73,10 @@ final class PhysicsBodyDrawer {
     private int meshesVersion = -1;
 
     private record Cached(PhysicsShape builtFrom, ShapeTessellation mesh) {
+    }
+
+    void setFollowing(Supplier<Set<String>> following) {
+        this.following = following;
     }
 
     private ShapeTessellation mesh(PhysicsShape shape) {
@@ -160,6 +168,7 @@ final class PhysicsBodyDrawer {
             meshesVersion = state.document.version();
         }
         Set<String> selectedBodies = state.selectedBodies();
+        Set<String> following = this.following.get();
         PhysicsSelection.Shape hovered = state.hovered();
         PhysicsViewOptions.ColorBy colorBy = PhysicsViewOptions.colorBy();
         float heaviest = colorBy == PhysicsViewOptions.ColorBy.MASS ? heaviest(asset) : 0;
@@ -187,6 +196,9 @@ final class PhysicsBodyDrawer {
             boolean bodySelected = selectedBodies.contains(body.bone);
             int role = roles.getOrDefault(body.bone, -1);
             int rgb = color(asset, body, colorBy, heaviest);
+            if (!bodySelected && role < 0 && following.contains(body.bone)) {
+                role = FOLLOWING;
+            }
             if (collide != null && !bodySelected && role < 0) {
                 // UE's UpdateNoCollisionBodies: a body with collision off collides with nothing
                 boolean collides = against.collisionEnabled && body.collisionEnabled && collide.test(against.bone, body.bone);

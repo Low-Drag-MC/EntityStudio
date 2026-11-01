@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import net.minecraft.network.chat.Component;
 
@@ -43,7 +45,30 @@ final class PhysicsAssetStats {
         }
         lines.add(PhysicsText.counted("es.physics.stats.constraints", asset.constraints.size()).getString());
         lines.add(PhysicsText.counted("es.physics.stats.pairs", collidingPairs(asset)).getString());
+        int moving = simulated(asset);
+        lines.add(PhysicsText.counted("es.physics.stats.cost", moving,
+                Component.translatable("es.physics.stats.cost." + tier(moving))).getString());
         return lines;
+    }
+
+    /**
+     * Ours (doc 56 §17.14, 2e-4): how heavy the asset is to simulate, by how many bodies move by themselves — a rough tier,
+     * one character's; Simulate shows what it measures.
+     */
+    static String tier(int simulated) {
+        return simulated <= 24 ? "light" : simulated <= 64 ? "medium" : simulated <= 160 ? "heavy" : "very_heavy";
+    }
+
+    /** The bodies that move by themselves under the asset's solver: Simulated, and Default as a ragdoll (World). */
+    static int simulated(PhysicsAsset asset) {
+        int count = 0;
+        for (PhysicsBody body : asset.bodies) {
+            if (body.physicsType == PhysicsType.SIMULATED
+                    || body.physicsType == PhysicsType.DEFAULT && asset.solverType == PhysicsAssetSolverType.WORLD) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** UE's "collision interactions": every pair of bodies the asset lets collide. */

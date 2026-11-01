@@ -97,6 +97,7 @@ public class ESPrefabProject implements IProject {
                 SourceModelResource.INSTANCE,
                 SkeletonResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource.INSTANCE,
                 MeshResource.INSTANCE,
                 MaterialResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource.INSTANCE,

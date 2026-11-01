@@ -25,6 +25,8 @@ public final class PhysicsAsset {
     public final List<PhysicsConstraint> constraints = new ArrayList<>();
     public final List<CollisionGroup> collisionGroups = new ArrayList<>();
     public final List<BodyPairRule> pairRules = new ArrayList<>();
+    /** Beyond UE (doc 56 §17.14): what made the bodies and joints that say they came from a chain */
+    public final List<PhysicsChain> chains = new ArrayList<>();
     /** The constraint profiles' names, in the order the editor lists them */
     public final List<String> constraintProfiles = new ArrayList<>();
     public final List<String> physicalAnimationProfiles = new ArrayList<>();
@@ -43,6 +45,23 @@ public final class PhysicsAsset {
             }
         }
         return null;
+    }
+
+    @Nullable
+    public PhysicsChain chain(String id) {
+        for (PhysicsChain chain : chains) {
+            if (chain.id.equals(id)) {
+                return chain;
+            }
+        }
+        return null;
+    }
+
+    /** The chain a body or joint came from, or null. */
+    @Nullable
+    public PhysicsChain chainOf(Provenance provenance) {
+        String id = Provenance.chainId(provenance.source);
+        return id == null ? null : chain(id);
     }
 
     public int bodyIndex(String bone) {
@@ -185,6 +204,8 @@ public final class PhysicsAsset {
         o.collisionGroups.forEach(group -> collisionGroups.add(group.copy()));
         pairRules.clear();
         pairRules.addAll(o.pairRules);
+        chains.clear();
+        o.chains.forEach(chain -> chains.add(chain.copy()));
         constraintProfiles.clear();
         constraintProfiles.addAll(o.constraintProfiles);
         physicalAnimationProfiles.clear();
@@ -201,7 +222,7 @@ public final class PhysicsAsset {
     @Override
     public boolean equals(Object x) {
         return x instanceof PhysicsAsset o && bodies.equals(o.bodies) && constraints.equals(o.constraints)
-                && collisionGroups.equals(o.collisionGroups) && pairRules.equals(o.pairRules)
+                && collisionGroups.equals(o.collisionGroups) && pairRules.equals(o.pairRules) && chains.equals(o.chains)
                 && constraintProfiles.equals(o.constraintProfiles)
                 && physicalAnimationProfiles.equals(o.physicalAnimationProfiles)
                 && notForDedicatedServer == o.notForDedicatedServer && solverType == o.solverType;

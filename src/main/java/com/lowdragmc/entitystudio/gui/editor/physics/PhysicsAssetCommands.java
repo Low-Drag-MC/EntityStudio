@@ -3,13 +3,19 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.Mirror;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.ProfileEdits;
+import com.lowdragmc.entitystudio.core.physics.Provenance;
+import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
+import com.lowdragmc.entitystudio.core.physics.gen.Symmetry;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -167,7 +173,11 @@ public final class PhysicsAssetCommands {
         if (bodies.isEmpty()) {
             return;
         }
-        edit("es.physics.edit.physics_type", () -> bodies.forEach(body -> body.physicsType = type));
+        edit("es.physics.edit.physics_type", () -> bodies.forEach(body -> {
+            PhysicsBody before = body.copy();
+            body.physicsType = type;
+            PhysicsAssetEdits.bodyEdited(body, before);
+        }));
     }
 
     /**
@@ -202,11 +212,13 @@ public final class PhysicsAssetCommands {
             for (String bone : bones) {
                 PhysicsBody body = state.asset().body(bone);
                 if (body != null) {
-                    String source = body.provenance.source;
+                    // where it came from and what of it is the author's stay its own; what the paste changed is the author's
+                    PhysicsBody before = body.copy();
                     body.set(copied);
                     body.bone = bone;
-                    body.provenance.source = source;
+                    body.provenance.set(before.provenance);
                     PhysicsAssetEdits.shapesEdited(body);
+                    PhysicsAssetEdits.bodyEdited(body, before);
                 }
             }
         });
@@ -781,6 +793,307 @@ public final class PhysicsAssetCommands {
         }
     }
 
+    // ------------------------------------------------------------------ chains (doc 56 §17.14)
+
+    @Nullable
+    private ChainGenerator.Fits fits;
+
+    /** What fitting found on the model shown, kept between makes of a chain; null with no model to fit to. */
+    @Nullable
+    ChainGenerator.Fits fits() {
+        Skeleton skeleton = rig();
+        List<Mesh> meshes = preview.previewedMeshes();
+        if (skeleton == null || meshes.isEmpty()) {
+            return null;
+        }
+        if (fits == null || !fits.isOf(skeleton, meshes)) {
+            fits = new ChainGenerator.Fits(skeleton, meshes);
+        }
+        return fits;
+    }
+
+    // ------------------------------------------------------------------ left and right (doc 56 §17.14, 2e-3)
+
+    @Nullable
+    private Mirror.Opposites opposites;
+
+    /** Each bone's other side in the rig shown — found again for another rig; null with none shown. */
+    @Nullable
+    Mirror.Opposites opposites() {
+        Skeleton skeleton = rig();
+        if (skeleton == null) {
+            return null;
+        }
+        if (opposites == null || !opposites.isOf(skeleton)) {
+            opposites = Mirror.Opposites.of(skeleton);
+        }
+        return opposites;
+    }
+
+    /** With symmetry on, the bodies across from the selected — what an edit to it changes too. */
+    Set<String> following() {
+        Mirror.Opposites found = PhysicsViewOptions.symmetry() ? opposites() : null;
+        if (found == null) {
+            return Set.of();
+        }
+        Set<String> selected = state.selectedBodies(), across = new HashSet<>();
+        for (String bone : selected) {
+            String other = found.of(bone);
+            if (other != null && !selected.contains(other) && state.asset().body(other) != null) {
+                across.add(other);
+            }
+        }
+        return across;
+    }
+
+    public boolean canMirror() {
+        return state.writable && rig() != null && (!state.selectedBodies().isEmpty() || !state.selectedConstraints().isEmpty());
+    }
+
+    /** UE's Mirror: the selected bodies and joints — the chains of them as chains — made over on the other side, one step. */
+    public void mirrorSelection() {
+        List<String> joints = new ArrayList<>();
+        for (String name : state.selectedConstraints()) {
+            PhysicsConstraint constraint = state.asset().constraint(name);
+            if (constraint != null) {
+                joints.add(constraint.childBone);
+            }
+        }
+        mirror(new ArrayList<>(state.selectedBodies()), joints);
+    }
+
+    /** The chain made over on the other side, as a chain set the same. */
+    public void mirrorChain(String id) {
+        PhysicsChain chain = state.asset().chain(id);
+        if (chain != null) {
+            mirror(new ArrayList<>(chain.roots), List.of());
+        }
+    }
+
+    private void mirror(List<String> bodies, List<String> joints) {
+        Mirror.Opposites found = opposites();
+        if (!state.writable || found == null || bodies.isEmpty() && joints.isEmpty()) {
+            return;
+        }
+        Symmetry.Report[] report = new Symmetry.Report[1];
+        edits.edit(Component.translatable("es.physics.edit.mirror"), new Symmetry.BothSides(),
+                () -> report[0] = Symmetry.mirror(state.asset(), found, bodies, joints, fits()));
+        Symmetry.Report done = report[0];
+        if (done == null) {
+            return;
+        }
+        // what came of it, as UE's toast: the new side selected and named, and what had nothing to mirror to
+        List<Component> lines = new ArrayList<>();
+        List<PhysicsSelection> made = new ArrayList<>();
+        done.made().forEach(bone -> {
+            if (state.asset().body(bone) != null) {
+                made.add(new PhysicsSelection.Body(bone));
+            }
+        });
+        if (!made.isEmpty()) {
+            state.select(made);
+            lines.add(Component.translatable("es.physics.mirror.made", String.join(", ", done.made())));
+        }
+        if (!done.both().isEmpty()) {
+            lines.add(Component.translatable("es.physics.mirror.both", String.join(", ", done.both())));
+        }
+        if (!done.alone().isEmpty()) {
+            lines.add(Component.translatable("es.physics.mirror.alone", String.join(", ", done.alone())));
+        }
+        preview.notice(lines);
+    }
+
+    /** The selected bones a chain would start at: each one with no other selected bone above it. */
+    List<String> chainRoots() {
+        Skeleton skeleton = rig();
+        List<String> roots = new ArrayList<>();
+        if (skeleton == null) {
+            return roots;
+        }
+        Set<String> bones = selectedBones();
+        for (String bone : bones) {
+            boolean under = false;
+            for (String other : bones) {
+                under |= !other.equals(bone) && PhysicsAssetEdits.isAtOrBelow(skeleton, bone, other);
+            }
+            if (!under && skeleton.indexOf(bone) >= 0) {
+                roots.add(bone);
+            }
+        }
+        return roots;
+    }
+
+    /** Whether a chain could be made: a model shown and a bone selected to start it at that no chain has yet. */
+    public boolean canMakeChain() {
+        if (!state.writable || fits() == null) {
+            return false;
+        }
+        for (String root : chainRoots()) {
+            PhysicsBody body = state.asset().body(root);
+            if (body == null || Provenance.chainId(body.provenance.source) == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A new chain from the selected bones, named after the first; its bodies made and selected. */
+    public void newChain() {
+        ChainGenerator.Fits fits = fits();
+        List<String> roots = chainRoots();
+        if (fits == null || !canMakeChain()) {
+            return;
+        }
+        String[] id = new String[1];
+        edit("es.physics.edit.new_chain", () -> {
+            PhysicsAsset asset = state.asset();
+            PhysicsChain chain = new PhysicsChain();
+            chain.id = id[0] = ChainGenerator.newId(asset);
+            List<String> taken = new ArrayList<>();
+            asset.chains.forEach(other -> taken.add(other.name));
+            asset.collisionGroups.forEach(group -> taken.add(group.name));
+            chain.name = ProfileEdits.unique(taken, roots.getFirst());
+            chain.roots.addAll(roots);
+            asset.chains.add(chain);
+            ChainGenerator.makeAll(asset, fits);
+        });
+        selectChain(id[0]);
+    }
+
+    /** Edits to a chain's settings: each made into its bodies and joints at once, in the same undo step. */
+    FieldRows.Edits chainEdits(String id) {
+        return (name, source, mutation) -> edits.edit(name, source, () -> {
+            mutation.run();
+            remakeChain(id);
+        });
+    }
+
+    private void remakeChain(String id) {
+        PhysicsChain chain = state.asset().chain(id);
+        ChainGenerator.Fits fits = fits();
+        if (chain != null && fits != null) {
+            ChainGenerator.make(state.asset(), chain, fits);
+        }
+    }
+
+    /**
+     * A change to which bones a chain covers, in one undo step: every chain made again after it, each after those it hangs
+     * inside — what it took from or gave back to another changes how that one is fitted.
+     */
+    private void reachEdit(String nameKey, Runnable mutation) {
+        edit(nameKey, () -> {
+            mutation.run();
+            ChainGenerator.Fits fits = fits();
+            if (fits != null) {
+                ChainGenerator.makeAll(state.asset(), fits);
+            }
+        });
+    }
+
+    /** The chain starts at the selected bones now. */
+    public void setChainRoots(String id) {
+        List<String> roots = chainRoots();
+        if (roots.isEmpty() || state.asset().chain(id) == null) {
+            return;
+        }
+        reachEdit("es.physics.edit.chain_roots", () -> {
+            PhysicsChain chain = state.asset().chain(id);
+            chain.roots.clear();
+            chain.roots.addAll(roots);
+            chain.excluded.removeAll(roots);
+        });
+    }
+
+    /** The selected bones left out of the chain, with everything below them. */
+    public void leaveOutOfChain(String id) {
+        List<String> bones = chainRoots();
+        if (bones.isEmpty() || state.asset().chain(id) == null) {
+            return;
+        }
+        reachEdit("es.physics.edit.chain_excluded", () -> {
+            PhysicsChain chain = state.asset().chain(id);
+            for (String bone : bones) {
+                if (!chain.excluded.contains(bone)) {
+                    chain.excluded.add(bone);
+                }
+            }
+        });
+    }
+
+    /** Nothing left out of the chain any more. */
+    public void takeAllBackIntoChain(String id) {
+        PhysicsChain chain = state.asset().chain(id);
+        if (chain == null || chain.excluded.isEmpty()) {
+            return;
+        }
+        reachEdit("es.physics.edit.chain_excluded", () -> state.asset().chain(id).excluded.clear());
+    }
+
+    /** The chain out, with every body and joint it made and its pair rules — its group, left empty. */
+    public void deleteChain(String id) {
+        if (state.asset().chain(id) == null) {
+            return;
+        }
+        reachEdit("es.physics.edit.delete_chain", () -> ChainGenerator.remove(state.asset(), state.asset().chain(id), rig()));
+    }
+
+    /** Its bodies selected: what it made, to look at or tune by hand. */
+    public void selectChain(String id) {
+        String source = Provenance.chain(id);
+        List<PhysicsSelection> bodies = new ArrayList<>();
+        for (PhysicsBody body : state.asset().bodies) {
+            if (source.equals(body.provenance.source)) {
+                bodies.add(new PhysicsSelection.Body(body.bone));
+            }
+        }
+        state.select(bodies);
+    }
+
+    /** The chains of what is selected: bodies, their shapes, joints. */
+    Set<String> selectedChains() {
+        PhysicsAsset asset = state.asset();
+        Set<String> chains = new LinkedHashSet<>();
+        for (String bone : state.selectedBodies()) {
+            PhysicsBody body = asset.body(bone);
+            String id = body == null ? null : Provenance.chainId(body.provenance.source);
+            if (id != null && asset.chain(id) != null) {
+                chains.add(id);
+            }
+        }
+        for (String name : state.selectedConstraints()) {
+            PhysicsConstraint constraint = asset.constraint(name);
+            String id = constraint == null ? null : Provenance.chainId(constraint.provenance.source);
+            if (id != null && asset.chain(id) != null) {
+                chains.add(id);
+            }
+        }
+        return chains;
+    }
+
+    /** What of the selected bodies and joints was edited by hand given back to their chains, which make them again. */
+    public void giveBackToChains() {
+        Set<String> chains = selectedChains();
+        if (chains.isEmpty() || !state.writable) {
+            return;
+        }
+        edit("es.physics.edit.give_back", () -> {
+            PhysicsAsset asset = state.asset();
+            for (String bone : state.selectedBodies()) {
+                PhysicsBody body = asset.body(bone);
+                if (body != null && chains.contains(Provenance.chainId(body.provenance.source))) {
+                    List.copyOf(body.provenance.overrides()).forEach(body.provenance::revert);
+                }
+            }
+            for (String name : state.selectedConstraints()) {
+                PhysicsConstraint constraint = asset.constraint(name);
+                if (constraint != null && chains.contains(Provenance.chainId(constraint.provenance.source))) {
+                    List.copyOf(constraint.provenance.overrides()).forEach(constraint.provenance::revert);
+                }
+            }
+            chains.forEach(this::remakeChain);
+        });
+    }
+
     /** Ours, Ctrl+G: every body hidden, or every one shown again when that is already how it is — one key both ways. */
     public void toggleAllShown() {
         boolean allHidden = true;
@@ -821,6 +1134,16 @@ public final class PhysicsAssetCommands {
         }
         if (writable && (shapes || bodies)) {
             menu.leaf(Icons.DELETE, "es.physics.menu.delete", this::deleteSelection);
+        }
+        // ours (doc 56 §17.14): a strip made from where it starts, and what a chain made given back to it
+        if (canMakeChain()) {
+            menu.leaf(Icons.LINK, "es.physics.menu.new_chain", this::newChain);
+        }
+        if (writable && !selectedChains().isEmpty()) {
+            menu.leaf("es.physics.menu.give_back", this::giveBackToChains);
+        }
+        if (canMirror()) {
+            menu.leaf("es.physics.menu.mirror", this::mirrorSelection);
         }
         if (writable && bodies) {
             menu.crossLine();

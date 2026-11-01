@@ -31,6 +31,14 @@ public final class Provenance {
     public static final String SWING1 = "swing1";
     /** A constraint's swing 2 motion and limit */
     public static final String SWING2 = "swing2";
+    /** What a chain makes besides: a body's physics type */
+    public static final String TYPE = "type";
+    /** A body's mass — overridden, how much, its scale */
+    public static final String MASS = "mass";
+    /** A body's linear and angular damping */
+    public static final String DAMPING = "damping";
+    /** A constraint's angular drive back to its pose */
+    public static final String DRIVE = "drive";
 
     /** What made it — {@link #ASSET}, {@link #BONE}, a chain's {@code chain:<id>}; null for one made by hand. */
     @Nullable
@@ -39,6 +47,12 @@ public final class Provenance {
 
     public static String chain(String chainId) {
         return "chain:" + chainId;
+    }
+
+    /** The chain id a source names, or null for one that is not a chain's. */
+    @Nullable
+    public static String chainId(@Nullable String source) {
+        return source != null && source.startsWith("chain:") ? source.substring("chain:".length()) : null;
     }
 
     public boolean isGenerated() {

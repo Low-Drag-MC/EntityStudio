@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.BodyPairRule;
@@ -12,7 +14,9 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.Provenance;
@@ -70,6 +74,9 @@ public final class PhysicsAssetCodec {
             pairs.add(pair);
         }
         tag.put("pairs", pairs);
+        ListTag chains = new ListTag();
+        asset.chains.forEach(chain -> chains.add(writeChain(chain)));
+        tag.put("chains", chains);
         tag.put("constraintProfiles", strings(asset.constraintProfiles));
         tag.put("physicalAnimationProfiles", strings(asset.physicalAnimationProfiles));
         tag.putBoolean("notForDedicatedServer", asset.notForDedicatedServer);
@@ -105,11 +112,95 @@ public final class PhysicsAssetCodec {
                 asset.setPairRule(a, b, pair.getBoolean("collide"));
             }
         }
+        for (CompoundTag chain : compounds(tag, "chains")) {
+            PhysicsChain read = readChain(chain);
+            if (!read.id.isEmpty() && asset.chain(read.id) == null) {
+                asset.chains.add(read);
+            }
+        }
         asset.constraintProfiles.addAll(strings(tag, "constraintProfiles"));
         asset.physicalAnimationProfiles.addAll(strings(tag, "physicalAnimationProfiles"));
         asset.notForDedicatedServer = tag.getBoolean("notForDedicatedServer");
         asset.solverType = enumOf(PhysicsAssetSolverType.class, tag.getString("solverType"), asset.solverType);
         return asset;
+    }
+
+    // ---- chains --------------------------------------------------------------------------------
+
+    private static CompoundTag writeChain(PhysicsChain chain) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", chain.id);
+        tag.putString("name", chain.name);
+        tag.put("roots", strings(chain.roots));
+        tag.put("excluded", strings(chain.excluded));
+        tag.putString("preset", chain.preset);
+        tag.putString("group", chain.group);
+        tag.put("rules", strings(chain.rules));
+        tag.put("settings", writeChainSettings(chain));
+        return tag;
+    }
+
+    private static PhysicsChain readChain(CompoundTag tag) {
+        PhysicsChain chain = new PhysicsChain();
+        chain.id = tag.getString("id");
+        chain.name = tag.contains("name") ? tag.getString("name") : chain.name;
+        chain.roots.addAll(strings(tag, "roots"));
+        chain.excluded.addAll(strings(tag, "excluded"));
+        chain.preset = tag.getString("preset");
+        chain.group = tag.contains("group") ? tag.getString("group") : chain.group;
+        chain.rules.addAll(strings(tag, "rules"));
+        readChainSettings(tag.getCompound("settings"), chain);
+        return chain;
+    }
+
+    /** A chain's settings alone — what a chain preset is (doc 56 §17.14). */
+    public static CompoundTag writeChainSettings(PhysicsChain chain) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("shapeType", chain.shapeType.name());
+        tag.putFloat("thickness", chain.thickness);
+        tag.put("thicknessAlong", RichCurveCodec.writeCurve(chain.thicknessAlong));
+        tag.putFloat("mass", chain.mass);
+        tag.put("massAlong", RichCurveCodec.writeCurve(chain.massAlong));
+        tag.putString("limitShape", chain.limitShape.name());
+        tag.putFloat("swing", chain.swing);
+        tag.putFloat("swing2", chain.swing2);
+        tag.put("swingAlong", RichCurveCodec.writeCurve(chain.swingAlong));
+        tag.putFloat("twist", chain.twist);
+        tag.put("twistAlong", RichCurveCodec.writeCurve(chain.twistAlong));
+        tag.putFloat("stiffness", chain.stiffness);
+        tag.put("stiffnessAlong", RichCurveCodec.writeCurve(chain.stiffnessAlong));
+        tag.putFloat("stiffnessDamping", chain.stiffnessDamping);
+        tag.putFloat("linearDamping", chain.linearDamping);
+        tag.putFloat("angularDamping", chain.angularDamping);
+        tag.putBoolean("collidesWithOthers", chain.collidesWithOthers);
+        return tag;
+    }
+
+    /** Into {@code chain}'s settings: what the tag has, each missing one as it was. */
+    public static void readChainSettings(CompoundTag tag, PhysicsChain chain) {
+        chain.shapeType = enumOf(GeneratorSettings.ShapeType.class, tag.getString("shapeType"), chain.shapeType);
+        chain.thickness = number(tag, "thickness", chain.thickness);
+        readAlong(tag, "thicknessAlong", chain.thicknessAlong);
+        chain.mass = number(tag, "mass", chain.mass);
+        readAlong(tag, "massAlong", chain.massAlong);
+        chain.limitShape = enumOf(PhysicsChain.LimitShape.class, tag.getString("limitShape"), chain.limitShape);
+        chain.swing = number(tag, "swing", chain.swing);
+        chain.swing2 = number(tag, "swing2", chain.swing2);
+        readAlong(tag, "swingAlong", chain.swingAlong);
+        chain.twist = number(tag, "twist", chain.twist);
+        readAlong(tag, "twistAlong", chain.twistAlong);
+        chain.stiffness = number(tag, "stiffness", chain.stiffness);
+        readAlong(tag, "stiffnessAlong", chain.stiffnessAlong);
+        chain.stiffnessDamping = number(tag, "stiffnessDamping", chain.stiffnessDamping);
+        chain.linearDamping = number(tag, "linearDamping", chain.linearDamping);
+        chain.angularDamping = number(tag, "angularDamping", chain.angularDamping);
+        chain.collidesWithOthers = bool(tag, "collidesWithOthers", chain.collidesWithOthers);
+    }
+
+    private static void readAlong(CompoundTag tag, String key, RichCurve into) {
+        if (tag.contains(key)) {
+            RichCurveCodec.readCurve(tag.getCompound(key), into);
+        }
     }
 
     // ---- bodies --------------------------------------------------------------------------------

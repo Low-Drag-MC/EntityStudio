@@ -208,12 +208,18 @@ public final class PhysicsAssetGenerator {
                 body = PhysicsAssetEdits.bodyFor(result, bone, settings.disableCollisionsByDefault);
                 made.set(joint);
             }
-            if (!Provenance.ASSET.equals(body.provenance.source)) {
+            // a chain's stays its own, its shapes refitted as the author asked: theirs, which the chain leaves
+            boolean chains = Provenance.chainId(body.provenance.source) != null;
+            if (!chains && !Provenance.ASSET.equals(body.provenance.source)) {
                 body.provenance.source = Provenance.BONE;
             }
             body.shapes.clear();
             body.shapes.addAll(fit.shapes);
-            body.provenance.revert(Provenance.SHAPES);
+            if (chains) {
+                body.provenance.override(Provenance.SHAPES);
+            } else {
+                body.provenance.revert(Provenance.SHAPES);
+            }
             bodies.set(joint);
         }
         if (settings.createConstraints && !made.isEmpty()) {
@@ -313,7 +319,25 @@ public final class PhysicsAssetGenerator {
         }
     }
 
-    private static void sortBySkeleton(PhysicsAsset asset, Skeleton skeleton) {
+    /** A chain's bone fitted as generating fits one ({@link ChainGenerator}); null with nothing of its own to fit to. */
+    @Nullable
+    static List<PhysicsShape> fitBone(SkinnedGeometry g, GeneratorSettings settings, int joint, BitSet bodies) {
+        int[] own = new int[g.skeleton.jointCount()];
+        for (int j = 0; j < own.length; j++) {
+            own[j] = j;
+        }
+        Fitted fit = fit(g, settings, joint, bodies, own);
+        return fit == null || !fit.fromPoints ? null : fit.shapes;
+    }
+
+    /** A chain's joint, made where generating would make it on a rig with no humanoid table: its twist along the child body. */
+    static PhysicsConstraint chainJoint(SkinnedGeometry g, int child, int parent, List<PhysicsShape> childShapes,
+                                        GeneratorSettings settings) {
+        Matrix4f modelFromBone = g.boneFromModel[child].invertAffine(new Matrix4f());
+        return constraint(g.skeleton, child, parent, childShapes, modelFromBone, null, 0, false, settings);
+    }
+
+    static void sortBySkeleton(PhysicsAsset asset, Skeleton skeleton) {
         Comparator<String> byJoint = Comparator.comparingInt(bone -> {
             int index = skeleton.indexOf(bone);
             return index < 0 ? Integer.MAX_VALUE : index;

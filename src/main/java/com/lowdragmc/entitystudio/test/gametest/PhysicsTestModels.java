@@ -65,6 +65,34 @@ public final class PhysicsTestModels {
         return b.build("braid");
     }
 
+    /**
+     * The braid's head on a torso with a cape of three plates hanging off its back, between it and the braid: the torso
+     * fitted around the cape too reaches back to the braid; around itself alone, it is clear of it.
+     */
+    public static Model braidAndCape() {
+        Builder b = new Builder();
+        int root = b.joint("root", -1, 0, 0, 0);
+        int body = b.joint("body", root, 0, 12, 0);
+        b.cuboid(body, -4, 12, -2, 4, 24, 2);
+        int head = b.joint("head", root, 0, 24, 0);
+        b.cuboid(head, -4, 24, -4, 4, 32, 4);
+        int parent = head;
+        float top = 26;
+        for (int i = 1; i <= 5; i++) {
+            parent = b.joint("braid_" + i, parent, 0, top, -9);
+            b.cuboid(parent, -1, top - 3, -10, 1, top, -8);
+            top -= 3;
+        }
+        parent = body;
+        top = 24;
+        for (int i = 1; i <= 3; i++) {
+            parent = b.joint("cape_" + i, parent, 0, top, -6);
+            b.cuboid(parent, -4, top - 4, -9, 4, top, -3);
+            top -= 4;
+        }
+        return b.build("braid_and_cape");
+    }
+
     /** Joints at model-space pivots in pixels, unturned (as Blockbench's), and cuboids weighted wholly to one each. */
     private static final class Builder {
         private final List<Joint> joints = new ArrayList<>();
