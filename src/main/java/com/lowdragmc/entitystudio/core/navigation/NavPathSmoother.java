@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 
@@ -123,6 +124,7 @@ public final class NavPathSmoother {
             DoubleArrayList points = new DoubleArrayList(n * 3);
             ByteArrayList kinds = new ByteArrayList(n);
             FloatArrayList costs = new FloatArrayList(n);
+            links.clear();
             float carried = 0f;
             add(points, kinds, costs, path, 0, 0f);
             int anchor = 0;
@@ -161,11 +163,15 @@ public final class NavPathSmoother {
             }
             long[] keys = dependencies(path);
             return new NavPath(points.toDoubleArray(), kinds.toByteArray(), costs.toFloatArray(), path.isPartial(),
-                    path.isFrontier(), path.explored(), keys, versions(path, keys));
+                    path.isFrontier(), path.explored(), keys, versions(path, keys),
+                    path.count(NavPath.LINK) > 0 ? links.toIntArray() : null);
         } finally {
             finish();
         }
     }
+
+    /** Per point kept, the link it is reached across ({@link NavPath#link}) — never straightened past. */
+    private final IntArrayList links = new IntArrayList();
 
     /**
      * Whether the body goes straight from point {@code from} to point {@code to} of {@code path}, arriving on
@@ -192,13 +198,14 @@ public final class NavPathSmoother {
         return lineCost <= path.costAt(to) - path.costAt(from) + 1.0E-3f;
     }
 
-    private static void add(DoubleArrayList points, ByteArrayList kinds, FloatArrayList costs, NavPath path, int i,
-                            float cost) {
+    private void add(DoubleArrayList points, ByteArrayList kinds, FloatArrayList costs, NavPath path, int i,
+                     float cost) {
         points.add(path.x(i));
         points.add(path.y(i));
         points.add(path.z(i));
         kinds.add(path.kind(i));
         costs.add(cost);
+        links.add(path.link(i));
     }
 
     private long[] dependencies(NavPath path) {

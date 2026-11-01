@@ -654,7 +654,7 @@ public class AIControllerComponent extends ControllerComponent
                     PathFollowingComponent.moveKind(agent));
         } else if (!asked.asyncPathfinding()) {
             NavPathQuery query = PathFollowingComponent.queryFor(asked, agent, asked.filter(), host.position(),
-                    forNow.goalPosition());
+                    forNow.goalPosition()).withQuerier(host);
             if (awaitsGround) {
                 // its ground not all built: asked for as the one a worker finds is, needing no ground at its end — the
                 // ground for it may be in what is not built yet (review D1)

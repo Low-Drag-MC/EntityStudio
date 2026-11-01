@@ -1034,4 +1034,245 @@ class PathFollowerTest {
                         | 1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT + 2).toString(),
                 "a game's own flags, numbered from its first as Unreal's are");
     }
+
+    // ---- links (doc 60 §3.2) ----
+
+    /** Walked to x 4.5, then across link 3 to x 9.5 — a gap no ground spans — and on to x 12.5. */
+    private static NavPath acrossLink() {
+        return new NavPath(new double[]{0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5, 12.5, 0, 0.5},
+                new byte[]{NavPath.START, NavPath.WALK, NavPath.LINK, NavPath.WALK}, new float[]{0, 1, 2, 3}, false,
+                false, 4, new long[0], new long[0], new int[]{-1, -1, 3, -1});
+    }
+
+    /** A smart link that takes every body, and what it was told. */
+    private static final class Lift implements com.lowdragmc.entitystudio.core.navigation.NavLinkCustom {
+        boolean takes = true;
+        int started;
+        int finished;
+        double destX;
+        Object user;
+
+        @Override
+        public boolean onLinkMoveStarted(Object pathFollowing, double x, double y, double z) {
+            started++;
+            destX = x;
+            user = pathFollowing;
+            return takes;
+        }
+
+        @Override
+        public void onLinkMoveFinished(Object pathFollowing) {
+            finished++;
+        }
+    }
+
+    @Test
+    void aSimpleLinkIsWalkedStraightAtItsEndAndNothingIsOffItsWay() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        follower.setLinks(id -> null, follower);
+        follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        PathFollower.Command out = new PathFollower.Command();
+        boolean wasOn = false;
+        for (int tick = 0; tick < 200 && follower.status() == PathFollowingStatus.MOVING; tick++) {
+            // over the gap, a block and a half under the way — on the ground the way lies on, either side
+            body.y = body.x > 4.8 && body.x < 9.2 ? -1.5 : 0;
+            follower.follow(body, DT, out);
+            assertFalse(out.repath, "a link is no way to be off at tick " + tick);
+            if (follower.isOnLink()) {
+                wasOn = true;
+                assertTrue(out.active && out.vx > 0, "walked straight at its end");
+            }
+            move(body, out);
+        }
+        assertTrue(wasOn);
+        assertEquals(PathFollowingResult.Code.SUCCESS, notices.last().code());
+    }
+
+    @Test
+    void aSmartLinkHasTheBodyWholeUntilItSaysItIsDone() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        Lift lift = new Lift();
+        Object owner = new Object();
+        follower.setLinks(id -> id == 3 ? lift : null, owner);
+        follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        PathFollower.Command out = new PathFollower.Command();
+        int tick = 0;
+        while (lift.started == 0 && tick++ < 100) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertEquals(1, lift.started, "told once as the body came to its start");
+        assertEquals(9.5, lift.destX, 1.0E-9, "bound for its end");
+        assertSame(owner, lift.user, "told what the body's path following is");
+        assertSame(lift, follower.currentLink());
+        follower.follow(body, DT, out);
+        assertFalse(out.active, "nothing asked of the mover");
+        double x = body.x;
+        for (int i = 0; i < 400; i++) {
+            follower.follow(body, DT, out);
+            assertFalse(out.active || out.repath, "nothing asked, nothing judged");
+        }
+        assertEquals(PathFollowingStatus.MOVING, follower.status(), "twenty seconds stood still, not stuck");
+        assertEquals(x, body.x, 1.0E-9);
+        follower.setPath(acrossLink());
+        assertTrue(follower.isOnLink(), "a path come meanwhile is not taken on the link");
+        // the link puts the body at its end, and says it is done
+        body.x = 9.5;
+        follower.finishUsingCustomLink(lift);
+        assertEquals(1, lift.finished);
+        assertNull(follower.currentLink());
+        boolean askedAgain = false;
+        for (int i = 0; i < 200 && follower.status() == PathFollowingStatus.MOVING; i++) {
+            follower.follow(body, DT, out);
+            askedAgain |= out.repath;
+            if (out.repath) {
+                follower.setPath(new NavPath(new double[]{body.x, 0, 0.5, 12.5, 0, 0.5},
+                        new byte[]{NavPath.START, NavPath.WALK}, new float[]{0, 1}, false, 2, new long[0],
+                        new long[0]));
+            }
+            move(body, out);
+        }
+        assertTrue(askedAgain, "off the link, the path that came on it found again from there");
+        assertEquals(PathFollowingResult.Code.SUCCESS, notices.last().code());
+        assertEquals(1, lift.started, "never taken across twice");
+    }
+
+    /** Ticks until the lift has the body, at most a hundred. */
+    private static void toTheLink(PathFollower follower, PathFollower.Body body, Lift lift) {
+        PathFollower.Command out = new PathFollower.Command();
+        for (int tick = 0; tick < 100 && lift.started == 0; tick++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+    }
+
+    @Test
+    void aSmartLinkGoneWhileItHasTheBodyLetsItGo() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        Lift lift = new Lift();
+        boolean[] there = {true};
+        follower.setLinks(id -> there[0] ? lift : null, follower);
+        follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        toTheLink(follower, body, lift);
+        assertSame(lift, follower.currentLink());
+        // its body removed, say: nothing is left to hand the body back
+        there[0] = false;
+        PathFollower.Command out = new PathFollower.Command();
+        follower.follow(body, DT, out);
+        assertNull(follower.currentLink(), "let go of");
+        assertEquals(1, lift.finished, "and told");
+        assertTrue(out.active, "walked on toward its end, as a simple link");
+    }
+
+    @Test
+    void aMovePausedAndResumedOnALinkIsNotTakenAcrossTwice() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        Lift lift = new Lift();
+        follower.setLinks(id -> lift, follower);
+        long id = follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        toTheLink(follower, body, lift);
+        follower.pauseMove(id);
+        follower.finishUsingCustomLink(lift);
+        follower.resumeMove(id);
+        assertEquals(1, lift.started, "resumed on the segment it began: not begun again (review H2)");
+        assertNull(follower.currentLink());
+    }
+
+    @Test
+    void aMoveEndedFromInsideALinksNoticeIsDoneWith() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        long[] id = new long[1];
+        int[] started = new int[1];
+        follower.setLinks(any -> new com.lowdragmc.entitystudio.core.navigation.NavLinkCustom() {
+            @Override
+            public boolean onLinkMoveStarted(Object pathFollowing, double x, double y, double z) {
+                started[0]++;
+                follower.abortMove(0, id[0]);
+                return true;
+            }
+
+            @Override
+            public void onLinkMoveFinished(Object pathFollowing) {
+            }
+        }, follower);
+        id[0] = follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        PathFollower.Command out = new PathFollower.Command();
+        for (int tick = 0; tick < 100 && follower.status() != PathFollowingStatus.IDLE; tick++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        follower.follow(body, DT, out);
+        assertEquals(1, started[0], "told once, not again along the old path (review M1)");
+        assertEquals(PathFollowingStatus.IDLE, follower.status());
+        assertNull(follower.currentLink(), "an idle follower holds no link");
+        assertEquals(PathFollowingResult.Code.ABORTED, notices.last().code());
+    }
+
+    @Test
+    void thePathAtTheEndOfAPartialOneALinkEndsIsTaken() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        follower.setLinks(id -> null, follower);
+        NavPath toLink = new NavPath(new double[]{0.5, 0, 0.5, 4.5, 0, 0.5, 9.5, 0, 0.5},
+                new byte[]{NavPath.START, NavPath.WALK, NavPath.LINK}, new float[]{0, 1, 2}, true, false, 3,
+                new long[0], new long[0], new int[]{-1, -1, 3});
+        follower.requestMove(toLink, PathFollower.Goal.at(20.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        PathFollower.Command out = new PathFollower.Command();
+        boolean asked = false;
+        for (int tick = 0; tick < 200 && !asked; tick++) {
+            follower.follow(body, DT, out);
+            asked = out.repath;
+            move(body, out);
+        }
+        assertTrue(asked && follower.isAtPartialEnd(), "at the partial end, the link's");
+        assertFalse(follower.isOnLink(), "and no longer on it (review M2)");
+        follower.setPath(path(false, 9.5, 0, 0.5, START, 20.5, 0, 0.5, WALK));
+        assertFalse(follower.isAtPartialEnd(), "the way on taken");
+        assertEquals(PathFollowingStatus.MOVING, follower.status());
+    }
+
+    @Test
+    void aMoveEndedWhileASmartLinkHasTheBodyTellsTheLink() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        Lift lift = new Lift();
+        follower.setLinks(id -> lift, follower);
+        long id = follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        PathFollower.Command out = new PathFollower.Command();
+        for (int tick = 0; tick < 100 && lift.started == 0; tick++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertSame(lift, follower.currentLink());
+        follower.abortMove(0, id);
+        assertEquals(1, lift.finished, "Unreal's OnPathFinished: the link told");
+        assertNull(follower.currentLink());
+        follower.finishUsingCustomLink(lift);
+        assertEquals(1, lift.finished, "and not again");
+
+        Lift refusing = new Lift();
+        refusing.takes = false;
+        follower.setLinks(any -> refusing, follower);
+        follower.requestMove(acrossLink(), PathFollower.Goal.at(12.5, 0, 0.5), 0);
+        body = body(0.5, 0, 0.5);
+        for (int tick = 0; tick < 200 && follower.status() == PathFollowingStatus.MOVING; tick++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertEquals(1, refusing.started);
+        assertEquals(0, refusing.finished, "one that would not take the body is walked across, not told it is done");
+        assertEquals(PathFollowingResult.Code.SUCCESS, notices.last().code());
+    }
 }

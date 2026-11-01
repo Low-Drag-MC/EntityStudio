@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavLink;
+import com.lowdragmc.entitystudio.core.navigation.NavLinkCustom;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
@@ -248,6 +250,33 @@ public class PathFollowingComponent extends ESComponent {
     public PathFollowingComponent() {
         follower.setListener(this::onFinished);
         follower.setPointAdjuster(this::alignWithDoorway);
+        // a smart link is handed this component, as Unreal's is its path following (doc 60 §3.2)
+        follower.setLinks(this::smartLink, this);
+    }
+
+    /** Who takes a body across the link numbered {@code id} in this body's level now, or null. */
+    @Nullable
+    private NavLinkCustom smartLink(int id) {
+        if (!(level() instanceof ServerLevel server)) {
+            return null;
+        }
+        NavLink link = NavigationSystem.of(server).link(id);
+        return link == null ? null : link.custom();
+    }
+
+    /**
+     * <b>The smart link {@code link} is done with this body</b> — Unreal's {@code FinishUsingCustomLink}, what a nav link's
+     * Resume Path Following calls: the body walks on toward the link's end from wherever it is, at once past it if the
+     * link put it there. Nothing for a link that has not got the body.
+     */
+    public void finishUsingCustomLink(@Nullable NavLinkCustom link) {
+        follower.finishUsingCustomLink(link);
+    }
+
+    /** The smart link that has this body now, or null. */
+    @Nullable
+    public NavLinkCustom currentCustomLink() {
+        return follower.currentLink();
     }
 
     @Override
@@ -895,6 +924,10 @@ public class PathFollowingComponent extends ESComponent {
                 || !(level() instanceof ServerLevel server)) {
             return;
         }
+        if (follower.isOnLink()) {
+            // Unreal's ShouldPostponePathUpdates: nothing found again while the body is on a link — looked at once off it
+            return;
+        }
         Entity actor = request.goalActor();
         if (actor != null && !actor.isRemoved() && goalWhenFound != null
                 && actor.position().distanceToSqr(goalWhenFound) > GOAL_TETHER * GOAL_TETHER) {
@@ -1186,7 +1219,8 @@ public class PathFollowingComponent extends ESComponent {
         // at an end waited at, the section last waited for — the wait just over, as like as not (review F4)
         long awaiting = follower.isAtPartialEnd() && !heldKeys.isEmpty() ? awaitedKey : frontierKey(follower.path());
         askedAwaiting = built(awaiting) ? NO_KEY : awaiting;
-        NavPathQuery asked = queryFor(request, fresh, filter, host.position(), goal);
+        // asked by the body: whom a smart link is asked whether it may be planned across for (doc 60 §3.2)
+        NavPathQuery asked = queryFor(request, fresh, filter, host.position(), goal).withQuerier(host);
         if (goalAwaitsGround) {
             // its ground not all built: no ground found at the goal is not ground known to be missing — the ground for
             // it may be in what is not built yet (review C1, D1)

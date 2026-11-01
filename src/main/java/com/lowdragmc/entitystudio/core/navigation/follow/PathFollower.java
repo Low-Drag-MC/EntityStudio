@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.navigation.follow;
 
+import com.lowdragmc.entitystudio.core.navigation.NavLinkCustom;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import org.jetbrains.annotations.Nullable;
 
@@ -63,6 +64,11 @@ import java.util.concurrent.atomic.AtomicLong;
  *       stops only when it bumps into it).</li>
  *   <li>A request made from inside the notice that a request is being replaced is refused: the one replacing it is
  *       being made right then, and wins. Unreal takes it and silently drops it a moment later.</li>
+ *   <li>A smart link that takes the body has it whole until it says it is done ({@link #finishUsingCustomLink}):
+ *       nothing asked of the mover, nothing judged — stuck, off its way, the goal (doc 60 §6 ②). Unreal's interface
+ *       says so; its path following still steers, and still judges a body standing at the link stuck. On any link a
+ *       new path waits for the body to be off it, as Unreal's {@code ShouldPostponePathUpdates} — and is found again
+ *       from there rather than followed from before the link.</li>
  * </ul>
  *
  * <p>One per body; the server's thread.
@@ -82,6 +88,13 @@ public final class PathFollower {
     @FunctionalInterface
     public interface PointAdjuster {
         void adjust(NavPath path, int index, double[] xyz);
+    }
+
+    /** Who takes a body across the smart link numbered {@code id} now, or null — a simple link, or one gone (doc 60). */
+    @FunctionalInterface
+    public interface LinkResolver {
+        @Nullable
+        NavLinkCustom custom(int id);
     }
 
     /**
@@ -278,6 +291,26 @@ public final class PathFollower {
     private boolean jumpHeldLastTick;
     /** The door of {@link #segmentEnd} is open. */
     private boolean doorOpen;
+    // ---- links (doc 60 §3.2) ----
+    @Nullable
+    private LinkResolver linkResolver;
+    /** What a smart link is told the body's path following is — the owner's, as Unreal's hands over its component. */
+    private Object linkUser = this;
+    /** The smart link that has the body, while it does — Unreal's {@code CurrentCustomLinkOb}. */
+    @Nullable
+    private NavLinkCustom currentLink;
+    /** The body was stopped as the smart link took it. */
+    private boolean stoppedForLink;
+    /** A path that came while the body was on a link: dropped, and a new one asked for once it is off it. */
+    private boolean repathAfterLink;
+    /**
+     * The segment last begun ({@link #beginSegment}): a resumed move begins it again only if it is another — a smart
+     * link already had the body there (review H2), as Unreal's {@code ResumeMove} sets the segment again only for a
+     * body that moved or a path that changed.
+     */
+    @Nullable
+    private NavPath begunPath;
+    private int begunSegment = -1;
     // ---- stuck ----
     private final double[] samples = new double[3 * MAX_SAMPLES];
     private int sampleCount;
@@ -370,6 +403,92 @@ public final class PathFollower {
 
     public void setPointAdjuster(@Nullable PointAdjuster adjuster) {
         this.adjuster = adjuster;
+    }
+
+    /** Where smart links are looked up, and what they are told the body's path following is. */
+    public void setLinks(@Nullable LinkResolver resolver, Object user) {
+        this.linkResolver = resolver;
+        this.linkUser = user;
+    }
+
+    /**
+     * Whether the body is on a link: walking to its end, or the smart link taking it there — Unreal's
+     * {@code HasStartedNavLinkMove}, which postpones a new path ({@code ShouldPostponePathUpdates}).
+     */
+    public boolean isOnLink() {
+        NavPath path = this.path;
+        // not at the end of a partial path a link ends: the way on from there is what it waits for (review M2)
+        return status == PathFollowingStatus.MOVING && !bridging && !atPartialEnd && path != null
+                && segmentEnd < path.size() && path.kind(segmentEnd) == NavPath.LINK;
+    }
+
+    /** The smart link that has the body now, or null. */
+    @Nullable
+    public NavLinkCustom currentLink() {
+        return currentLink;
+    }
+
+    /**
+     * <b>The smart link is done with the body</b> — Unreal's {@code FinishUsingCustomLink}, what a link's Resume Path
+     * Following calls: told so, and the body walked on toward the link's end from wherever it is — at once past it, if
+     * the link put it there. Nothing for a link that has not got the body.
+     */
+    public void finishUsingCustomLink(@Nullable NavLinkCustom link) {
+        if (link != null && link == currentLink) {
+            releaseLink();
+        }
+    }
+
+    /** The smart link told it has the body no more. */
+    private void releaseLink() {
+        NavLinkCustom link = currentLink;
+        currentLink = null;
+        stoppedForLink = false;
+        if (link != null) {
+            try {
+                link.onLinkMoveFinished(linkUser);
+            } catch (RuntimeException e) {
+                // its own mistake: the body goes on all the same
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-finished-" + link.getClass().getName(),
+                        "[es] navigation link {} threw on being told a body is done with it: {}", link, e.toString());
+            }
+        }
+    }
+
+    /**
+     * The segment into point {@link #segmentEnd} is begun: one across a link, from its start — Unreal's
+     * {@code StartUsingCustomLink} on the segment whose start is a link's: a smart link asked whether it takes the body
+     * across, one that had it before told it has it no more.
+     */
+    private void beginSegment(NavPath path) {
+        if (currentLink != null) {
+            releaseLink();
+        }
+        begunPath = path;
+        begunSegment = segmentEnd;
+        if (segmentEnd >= path.size() || path.kind(segmentEnd) != NavPath.LINK || linkResolver == null) {
+            return;
+        }
+        NavLinkCustom link = linkResolver.custom(path.link(segmentEnd));
+        if (link == null) {
+            return;
+        }
+        currentLink = link;
+        boolean moves;
+        try {
+            moves = link.onLinkMoveStarted(linkUser, path.x(segmentEnd), path.y(segmentEnd), path.z(segmentEnd));
+        } catch (RuntimeException e) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-started-" + link.getClass().getName(),
+                    "[es] navigation link {} threw on a body coming to it; walked across as a simple one: {}", link,
+                    e.toString());
+            moves = false;
+        }
+        if (!moves) {
+            currentLink = null;
+        } else {
+            stoppedForLink = false;
+            clearSamples();
+        }
     }
 
     // ---- requests ----
@@ -468,6 +587,11 @@ public final class PathFollower {
             return;
         }
         repathPending = false;
+        if (isOnLink()) {
+            // found from before the link: a new one once the body is off it, as Unreal postpones path updates on one
+            repathAfterLink = true;
+            return;
+        }
         if (atPartialEnd) {
             if (!takes(path)) {
                 // asked again at the end of a partial path, and still partial, getting no further: as near as there is
@@ -578,6 +702,9 @@ public final class PathFollower {
             waited = 0f;
         } else {
             status = PathFollowingStatus.MOVING;
+            if (currentLink == null && (begunPath != path || begunSegment != segmentEnd)) {
+                beginSegment(path);
+            }
         }
         return true;
     }
@@ -639,6 +766,23 @@ public final class PathFollower {
         if (path == null) {
             return;
         }
+        if (currentLink != null) {
+            if (linkResolver == null || segmentEnd >= path.size()
+                    || linkResolver.custom(path.link(segmentEnd)) != currentLink) {
+                // the link that took the body is gone — its body removed, switched off: let go, walked on as a simple
+                // one, rather than held for good (review H1)
+                releaseLink();
+            } else {
+                // the smart link has the body: nothing asked of the mover — stopped once — and nothing judged, however
+                // long it takes (doc 60 §6 ②)
+                if (!stoppedForLink) {
+                    stoppedForLink = true;
+                    stopUnlessInTheAir(body, out);
+                }
+                clearSamples();
+                return;
+            }
+        }
         measureExploring(body, path);
         // stuck detection keeps the world's time, as Unreal's: in the air the feet are not sampled, but the time goes
         // on — a jump that fails over and over is stuck too (G3b review S9)
@@ -694,6 +838,19 @@ public final class PathFollower {
                 }
             }
             advancePast(body, path);
+            if (this.path != path) {
+                // the move ended, or another took its place, from inside a smart link's notice: nothing more of this one
+                if (consumeStop()) {
+                    stopUnlessInTheAir(body, out);
+                }
+                return;
+            }
+            if (currentLink != null) {
+                // a smart link took the body this tick: its from here
+                stoppedForLink = true;
+                stopUnlessInTheAir(body, out);
+                return;
+            }
             if (sampleStuck(body)) {
                 finish(PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, 0));
                 if (consumeStop()) {
@@ -701,7 +858,15 @@ public final class PathFollower {
                 }
                 return;
             }
-            if (!repathPending && offPath(body, path)) {
+            boolean onLink = isOnLink();
+            if (repathAfterLink && !onLink && !repathPending) {
+                // off the link a path came for while it was on it: one from here
+                repathAfterLink = false;
+                repathPending = true;
+                out.repath = true;
+            }
+            // a link goes where the ground does not: nobody is off a way the ground does not have
+            if (!repathPending && !onLink && offPath(body, path)) {
                 repathPending = true;
                 out.repath = true;
             }
@@ -720,11 +885,24 @@ public final class PathFollower {
         }
     }
 
-    /** On past every point along the way the body has reached; never past the last. */
+    /**
+     * On past every point along the way the body has reached; never past the last, and not while a smart link has the
+     * body — nor past one that takes it on the way.
+     */
     private void advancePast(Body body, NavPath path) {
+        if (currentLink != null) {
+            return;
+        }
         while (segmentEnd < path.size() - 1 && reached(body, path, segmentEnd)) {
             segmentEnd++;
             doorOpen = false;
+            if (!bridging) {
+                beginSegment(path);
+                // taken by a smart link — or the move ended or replaced from inside its notice (review M1)
+                if (currentLink != null || this.path != path) {
+                    return;
+                }
+            }
         }
     }
 
@@ -756,12 +934,21 @@ public final class PathFollower {
      * they are stood on — a take-off nearly, the front of a door exactly — or gone past close by.
      */
     private boolean reached(Body body, NavPath path, int index) {
+        byte next = path.kind(index + 1);
+        if (next == NavPath.LINK && linkResolver != null) {
+            // a smart link that says itself when a body has come to it — Unreal's custom reach condition
+            NavLinkCustom link = linkResolver.custom(path.link(index + 1));
+            if (link != null && link.isLinkUsingCustomReachCondition(linkUser)) {
+                return link.hasReachedLinkStart(linkUser, body.x, body.y, body.z,
+                        new double[]{path.x(index), path.y(index), path.z(index)},
+                        new double[]{path.x(index + 1), path.y(index + 1), path.z(index + 1)});
+            }
+        }
         double[] at = point(path, index);
         double dx = at[0] - body.x;
         double dy = at[1] - body.y;
         double dz = at[2] - body.z;
         double across = dx * dx + dz * dz;
-        byte next = path.kind(index + 1);
         if (next == NavPath.JUMP || next == NavPath.DOOR) {
             double reach = next == NavPath.JUMP ? TAKE_OFF_REACH : DOOR_FRONT_REACH;
             return across <= reach * reach && Math.abs(dy) <= STAND_HEIGHT
@@ -1028,6 +1215,7 @@ public final class PathFollower {
         preciseCheckFrom = UNKNOWN_INDEX;
         doorOpen = false;
         waited = 0f;
+        beginSegment(path);
     }
 
     /** Whether {@code path} ends nearer the goal than {@code before} did, by a quarter of a block or more. */
@@ -1129,6 +1317,8 @@ public final class PathFollower {
         if (stopMovementOnFinish) {
             pendingStop = true;
         }
+        // Unreal's OnPathFinished: a smart link that has the body told first
+        releaseLink();
         reset();
         if (listener != null && finished != INVALID_REQUEST) {
             listener.onRequestFinished(finished, result);
@@ -1156,6 +1346,10 @@ public final class PathFollower {
         partialWaited = 0f;
         jumpHeldLastTick = false;
         doorOpen = false;
+        repathAfterLink = false;
+        stoppedForLink = false;
+        begunPath = null;
+        begunSegment = -1;
         exploring = false;
         walked = 0;
         clearSamples();

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * <b>A path a search found</b> — Unreal's {@code FNavigationPath}, for a voxel world (doc 50 §5.2).
  * Immutable.
@@ -33,6 +35,11 @@ public final class NavPath {
     public static final byte FLY = 7;
     /** Swum, straight, through water (doc 59 §11): under its top as much as at it, up and down as much as along. */
     public static final byte DIVE = 8;
+    /**
+     * Across a navigation link (doc 60 §3.2), from the point before — its start — to this one, its end: walked straight
+     * at for a simple link, the link's to take the body across for a smart one ({@link #link}).
+     */
+    public static final byte LINK = 9;
 
     /** Whether a move of {@code kind} is through a volume — flown or dived — not over ground. */
     public static boolean throughVolume(byte kind) {
@@ -59,6 +66,9 @@ public final class NavPath {
     private final int explored;
     private final long[] sections;
     private final long[] versions;
+    /** Per point, the link it is reached across ({@link #LINK}), −1 for none; null when none is. */
+    @Nullable
+    private final int[] links;
 
     public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, int explored, long[] sections,
                    long[] versions) {
@@ -67,6 +77,11 @@ public final class NavPath {
 
     public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, boolean frontier, int explored,
                    long[] sections, long[] versions) {
+        this(points, kinds, costs, partial, frontier, explored, sections, versions, null);
+    }
+
+    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, boolean frontier, int explored,
+                   long[] sections, long[] versions, @Nullable int[] links) {
         this.points = points;
         this.kinds = kinds;
         this.costs = costs;
@@ -75,6 +90,12 @@ public final class NavPath {
         this.explored = explored;
         this.sections = sections;
         this.versions = versions;
+        this.links = links;
+    }
+
+    /** The registry's number of the link point {@code i} is reached across; −1 for one that is not. */
+    public int link(int i) {
+        return links == null ? -1 : links[i];
     }
 
     public int size() {
@@ -186,6 +207,7 @@ public final class NavPath {
             case DOOR -> "door";
             case FLY -> "fly";
             case DIVE -> "dive";
+            case LINK -> "link";
             default -> "kind " + kind;
         };
     }

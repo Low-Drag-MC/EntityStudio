@@ -204,6 +204,15 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.navigation.NavFilterName::id))
                 .build(), 100);
 
+        // A nav link's simple link (doc 60): its own fields. ⚠️ Mutable — the Inspector edits it in place — so a copy
+        // has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.class)
+                .codec(com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.CODEC)
+                .streamCodec(com.lowdragmc.entitystudio.runtime.navigation.NavPointLink.STREAM_CODEC)
+                .copyMark(link -> link == null ? null : link.copy())
+                .build(), 100);
+
         // An area's name, the same shape: a dropdown of the registered ground areas, a bare string on disk.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.navigation.NavAreaName.class)

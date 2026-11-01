@@ -339,6 +339,24 @@ public final class NavPathfinder {
     private final Footprint fromFoot = new Footprint();
     private final Footprint toFoot = new Footprint();
 
+    // ---- links (doc 60 §3.2) ----
+    private static final int UNRESOLVED = -3;
+    private NavLinkSet links = NavLinkSet.EMPTY;
+    /** Who asks ({@link NavPathQuery#querier}). */
+    @Nullable
+    private Object querier;
+    /** Per link step, this search: the node the end it leaves from lands on, and the end it comes to; or why none. */
+    private int[] linkFrom = new int[0];
+    private int[] linkTo = new int[0];
+    private final NavLinkSet.Landing landing = new NavLinkSet.Landing();
+    private final NavLinkSet.Sections slotSections = (sx, sy, sz) -> {
+        int slot = slot(sx, sy, sz);
+        return slot == UNKNOWN_SLOT ? null : sectionOf[slot];
+    };
+    /** The link step each node reached across a link came by. */
+    private final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap viaLink =
+            new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+
     public NavPathfinder() {
         slots.defaultReturnValue(NONE);
         virtualOf.defaultReturnValue(NONE);
@@ -791,6 +809,11 @@ public final class NavPathfinder {
         public float entering(NavRegionCell fromCell, int fromGroup, NavRegionCell cell, int group) {
             return 0f;
         }
+
+        @Override
+        public float link(int area, double length) {
+            return linkCost(area, length);
+        }
     };
 
     /**
@@ -917,6 +940,11 @@ public final class NavPathfinder {
                 total += areaEntering[UNDERWATER_AREA];
             }
             return total;
+        }
+
+        @Override
+        public float link(int area, double length) {
+            return linkCost(area, length);
         }
     };
 
@@ -1331,7 +1359,7 @@ public final class NavPathfinder {
         double startZ = columnZ(start) + 0.5;
         if (level < 2) {
             NavRegionSearch regions = regionSearch;
-            regions.begin(source, agent, allowed);
+            regions.begin(source, agent, allowed, links);
             if (!regions.from(sectionOf(start), start & 0xFFF, startX, startY, startZ)) {
                 return null;
             }
@@ -1344,7 +1372,7 @@ public final class NavPathfinder {
             return regions;
         }
         NavCoarseSearch coarse = coarseSearch;
-        coarse.begin(source, level, agent, allowed, makeUntil, makeTo);
+        coarse.begin(source, level, agent, allowed, makeUntil, makeTo, links);
         if (!coarse.from(sectionOf(start), start & 0xFFF, startX, startY, startZ)) {
             return null;
         }
@@ -1449,7 +1477,7 @@ public final class NavPathfinder {
         NavQueryFilter left = query.filter().toBuilder()
                 .maxSearchNodes(Math.max(1, query.filter().maxSearchNodes() - PROVE_AFTER)).build();
         NavPathQuery toward = new NavPathQuery(query.agent(), left, query.startX(), query.startY(), query.startZ(), at[0],
-                at[1], at[2], 0.0, false, true, query.costLimit(), query.recordExplored());
+                at[1], at[2], 0.0, false, true, query.costLimit(), query.recordExplored(), query.querier());
         reachAsPartial = true;
         try {
             Result there = search(source, toward, build, false, 0);
@@ -1514,6 +1542,7 @@ public final class NavPathfinder {
                               int spent) {
         try {
             begin(source, query.agent(), query.filter());
+            querier = query.querier();
             costLimit = query.costLimit();
             goalX = query.goalX();
             goalY = query.goalY();
@@ -1930,6 +1959,115 @@ public final class NavPathfinder {
         virtualCount = 0;
         wayOnParent = NONE;
         wayOnG = Float.MAX_VALUE;
+        links = source.links();
+        querier = null;
+        viaLink.clear();
+        int steps = links.size();
+        if (linkFrom.length < steps) {
+            linkFrom = new int[steps];
+            linkTo = new int[steps];
+        }
+        Arrays.fill(linkFrom, 0, steps, UNRESOLVED);
+        Arrays.fill(linkTo, 0, steps, UNRESOLVED);
+    }
+
+    /**
+     * What crossing a link of {@code area}, {@code length} long, costs: its length at walking pace times its area's cost —
+     * never under what the estimate takes a block to cost, which keeps it consistent — and its area's entering cost;
+     * negative where this search never goes.
+     */
+    private float linkCost(int area, double length) {
+        float multiplier = areaCost[area];
+        if (multiplier < 0f) {
+            return -1f;
+        }
+        return (float) length * Math.max(estimatePerBlock, walkTicks * multiplier) + areaEntering[area];
+    }
+
+    /** The node the end of link step {@code e} it leaves from ({@code from}) or comes to lands on; or why none. */
+    private int landed(int e, boolean from) {
+        int[] cache = from ? linkFrom : linkTo;
+        int node = cache[e];
+        if (node == UNRESOLVED) {
+            if (from) {
+                links.landFrom(e, slotSections, landing);
+            } else {
+                links.landTo(e, slotSections, landing);
+            }
+            node = landing.unknown ? UNKNOWN : landing.section == null ? NONE
+                    : slots.get(landing.section.key()) << 12 | landing.index;
+            cache[e] = node;
+        }
+        return node;
+    }
+
+    /**
+     * <b>Across the links that start at {@code node}</b> — Recast's off-mesh connections: to the cell each one's other
+     * end lands on, when the body may cross it (its area, what that needs, the link's own say) and be there.
+     */
+    private void acrossLinks(int node) {
+        for (int e : links.from(sectionOf(node).key())) {
+            if (landed(e, true) != node) {
+                continue;
+            }
+            int area = links.area(e);
+            if (!allows(area) || !linkAllowed(e)) {
+                continue;
+            }
+            int to = landed(e, false);
+            if (to < 0) {
+                continue;
+            }
+            int standing;
+            int ground;
+            int situations;
+            if (agent.footprint() > 1) {
+                if (!toFoot.evaluate(this, columnX(to), columnZ(to), floorOf(to), agent.step16(), agent.step16())) {
+                    continue;
+                }
+                standing = toFoot.top;
+                ground = toFoot.area;
+                situations = toFoot.under ? UNDER : 0;
+            } else {
+                if (!usableHere(to)) {
+                    continue;
+                }
+                long cell = cellOf(to);
+                standing = floorOf(to);
+                ground = areaOf(cell, hazardOf(to), agent.height16());
+                situations = situations(cell);
+            }
+            if (!allows(situated(ground, situations))) {
+                continue;
+            }
+            float across = linkCost(area, NavLinkSet.length(columnX(to) - columnX(node),
+                    (standing - standOf(node)) / 16.0, columnZ(to) - columnZ(node)));
+            // and what landing on other ground costs, as any move pays it
+            int before = arrived[node >>> 12][node & 0xFFF] & 0xFF;
+            if ((before & ARRIVED_GROUND) != ground) {
+                across += areaEntering[ground];
+            }
+            if (relax(node, to, NavPath.LINK, across, standing, ground, situations)) {
+                viaLink.put(to, e);
+            }
+        }
+    }
+
+    /** Whether the smart link of step {@code e}, if it is one, lets this search's asker plan across it. */
+    private boolean linkAllowed(int e) {
+        NavLinkCustom custom = links.custom(e);
+        if (custom == null) {
+            return true;
+        }
+        try {
+            return custom.isLinkPathfindingAllowed(querier);
+        } catch (RuntimeException | LinkageError failure) {
+            // one add-on's mistake keeps its link out of the way, not the search from answering
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("nav-link-allowed-" + custom.getClass().getName(),
+                    "[es] navigation link {} could not say whether it may be planned across; taken as not: {}",
+                    custom, failure.toString());
+            return false;
+        }
     }
 
     /**
@@ -2034,6 +2172,8 @@ public final class NavPathfinder {
         source = null;
         agent = null;
         filter = null;
+        links = NavLinkSet.EMPTY;
+        querier = null;
     }
 
     // ---- sections and cells ----
@@ -2321,31 +2461,33 @@ public final class NavPathfinder {
      * {@code landed}: the ground the move ends on, by number, and {@code situations} what it is in there — what the
      * body stands on at {@code to}, and the next move out of it changes from.
      */
-    private void relax(int from, int to, byte kind, float cost, int standing, int landed, int situations) {
+    private boolean relax(int from, int to, byte kind, float cost, int standing, int landed, int situations) {
         if (cost < 0f) {
-            return;
+            return false;
         }
         int slot = to >>> 12;
         int index = to & 0xFFF;
         byte seen = state[slot][index];
         if (seen == CLOSED || corridorOn && !inCorridor(slot, index)) {
-            return;
+            return false;
         }
         if (flood) {
             // spreading for a random place: by distance, and never past the radius
             double dx = columnX(to) + agent.footprint() / 2.0 - goalX;
             double dz = columnZ(to) + agent.footprint() / 2.0 - goalZ;
             if (dx * dx + dz * dz > floodRadius * floodRadius) {
-                return;
+                return false;
             }
             boolean across = columnX(from) != columnX(to) && columnZ(from) != columnZ(to);
-            cost = across ? SQRT2 : 1f;
+            cost = kind == NavPath.LINK ? (float) Math.hypot(columnX(to) - columnX(from), columnZ(to) - columnZ(from))
+                    : across ? SQRT2 : 1f;
         }
         float total = g[from >>> 12][from & 0xFFF] + cost;
         if (total > costLimit || seen == OPEN && total >= g[slot][index]) {
-            return;
+            return false;
         }
         open(to, standing, total, from, kind, landed, situations);
+        return true;
     }
 
     /**
@@ -2687,6 +2829,9 @@ public final class NavPathfinder {
         }
         if (agent.footprint() == 1) {
             climbVertically(node);
+        }
+        if (!links.isEmpty()) {
+            acrossLinks(node);
         }
     }
 
@@ -3448,6 +3593,7 @@ public final class NavPathfinder {
         double[] points = new double[length * 3];
         byte[] kinds = new byte[length];
         float[] costs = new float[length];
+        int[] via = null;
         LongLinkedOpenHashSet sections = new LongLinkedOpenHashSet();
         double half = agent.footprint() / 2.0;
         int i = length - 1;
@@ -3460,6 +3606,13 @@ public final class NavPathfinder {
             kinds[i] = reached[slot][index];
             costs[i] = g[slot][index];
             sections.add(sectionOf(node).key());
+            if (kinds[i] == NavPath.LINK) {
+                if (via == null) {
+                    via = new int[length];
+                    Arrays.fill(via, -1);
+                }
+                via[i] = links.id(viaLink.get(node));
+            }
         }
         int built = sections.size();
         if (frontier) {
@@ -3470,7 +3623,7 @@ public final class NavPathfinder {
         for (int k = 0; k < keys.length; k++) {
             versions[k] = k < built ? sectionOf[slots.get(keys[k])].version() : NavPath.UNBUILT;
         }
-        return new NavPath(points, kinds, costs, partial, frontier, expanded, keys, versions);
+        return new NavPath(points, kinds, costs, partial, frontier, expanded, keys, versions, via);
     }
 
     // ---- the open list: a binary heap, stale entries skipped when popped ----

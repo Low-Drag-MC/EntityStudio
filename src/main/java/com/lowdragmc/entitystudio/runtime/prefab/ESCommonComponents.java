@@ -216,6 +216,11 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Unreal's ANavLinkProxy (doc 60 §3.2): simple links walked across, and a smart link a graph takes bodies across
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent::new)
+                .category(ESComponentType.CONTROL));
         // Unreal's UNavModifierComponent (doc 60 §3.1): the ground round a body made another area — nobody's, by default
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE,

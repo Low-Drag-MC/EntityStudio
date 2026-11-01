@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
+
 /**
  * <b>Searches over sections' regions</b> rather than cells (doc 50 §5.12): whether a goal is out of a body's reach for
  * certain, Unreal's hierarchical {@code TestPath}, and a long search's corridor, at the region graph's first level. Pure, like
@@ -47,8 +49,99 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
      * search may cross.
      */
     public void begin(NavSectionSource source, NavAgent agent, long allowed) {
+        begin(source, agent, allowed, source.links());
+    }
+
+    /**
+     * {@link #begin(NavSectionSource, NavAgent, long)} over {@code links} — the set the asking search began with, not
+     * one made since (review M2): a link it crosses the graph must have.
+     */
+    public void begin(NavSectionSource source, NavAgent agent, long allowed, NavLinkSet links) {
         this.source = source;
         beginQuestion(agent, allowed);
+        this.links = links;
+        ends.begin(links);
+    }
+
+    /** Where the ends of the question's links land, worked out once a question. */
+    private final Ends ends = new Ends();
+    private final NavLinkSet.Sections landOn = (sx, sy, sz) -> {
+        // the section the question read there already, if it did: what its edges name
+        NavSection read = read(NavSection.key(sx, sy, sz));
+        return read != null ? read : source.section(sx, sy, sz);
+    };
+
+    @Override
+    void farOf(NavSection section, int region, boolean forwards) {
+        int[] steps = forwards ? links.from(section.key()) : links.to(section.key());
+        for (int e : steps) {
+            int here = ends.land(links, e, forwards, landOn);
+            if (here == Ends.UNKNOWN) {
+                farUnknown = true;
+                continue;
+            }
+            NavSection landed = ends.section(e, forwards);
+            if (here >= 0 && landed != section && landed.key() == section.key()) {
+                // landed on a section built again since — its cells numbered otherwise than the one read here
+                farUnknown = true;
+                continue;
+            }
+            if (here < 0 || landed != section || section.regions().region(here) != region) {
+                continue;
+            }
+            int there = ends.land(links, e, !forwards, landOn);
+            if (there == Ends.UNKNOWN) {
+                farUnknown = true;
+            } else if (there >= 0) {
+                NavSection other = ends.section(e, !forwards);
+                farOut(other, other.regions().region(there), e);
+            }
+        }
+    }
+
+    /** The cells link ends land on, by step and end, for one question at a time. */
+    static final class Ends {
+        static final int UNRESOLVED = -3;
+        static final int UNKNOWN = -2;
+        static final int NONE = -1;
+        private final NavLinkSet.Landing landing = new NavLinkSet.Landing();
+        private NavSection[] sections = new NavSection[0];
+        private int[] cells = new int[0];
+
+        void begin(NavLinkSet links) {
+            int size = links.size() * 2;
+            if (cells.length < size) {
+                cells = new int[size];
+                sections = new NavSection[size];
+            } else {
+                Arrays.fill(sections, 0, size, null);
+            }
+            Arrays.fill(cells, 0, size, UNRESOLVED);
+        }
+
+        /** Lets go of the sections. */
+        void clear() {
+            Arrays.fill(sections, null);
+        }
+
+        /** The cell the end of step {@code e} it leaves from ({@code from}) or comes to lands on, its index; or why none. */
+        int land(NavLinkSet links, int e, boolean from, NavLinkSet.Sections on) {
+            int at = e * 2 + (from ? 0 : 1);
+            if (cells[at] == UNRESOLVED) {
+                if (from) {
+                    links.landFrom(e, on, landing);
+                } else {
+                    links.landTo(e, on, landing);
+                }
+                cells[at] = landing.unknown ? UNKNOWN : landing.section == null ? NONE : landing.index;
+                sections[at] = landing.section;
+            }
+            return cells[at];
+        }
+
+        NavSection section(int e, boolean from) {
+            return sections[e * 2 + (from ? 0 : 1)];
+        }
     }
 
     /**
@@ -77,6 +170,8 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     @Override
     void release() {
         source = null;
+        links = NavLinkSet.EMPTY;
+        ends.clear();
     }
 
     @Override

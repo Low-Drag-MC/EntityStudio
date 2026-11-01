@@ -46,4 +46,9 @@ public interface NavSectionSource {
     default long sky(int sx, int sy, int sz) {
         return -1L;
     }
+
+    /** The links over these sections (doc 60 §3.2) — the ones a question reads is the one it began with. */
+    default NavLinkSet links() {
+        return NavLinkSet.EMPTY;
+    }
 }

@@ -85,6 +85,83 @@ abstract class NavRegionGraphSearch<U> {
          * ({@code DetourNavMeshQuery.h} {@code getInlineCost}, {@code WITH_FIXED_AREA_ENTERING_COST}).
          */
         float entering(U fromUnit, int fromRegion, U unit, int region);
+
+        /**
+         * What crossing a link of area {@code area}, {@code length} long ({@link NavLinkSet#length}), costs — as the
+         * asking search prices it; negative where it never goes.
+         */
+        float link(int area, double length);
+    }
+
+    // ---- links: steps that are no unit's side (doc 60 §3.2) ----
+
+    /** The links over the level's units, as the question read them — the subclass's to set as it begins. */
+    NavLinkSet links = NavLinkSet.EMPTY;
+    /** What {@link #farOf} found: each step's unit and region at its other end, and the link step. */
+    private Object[] farUnits = new Object[16];
+    private int[] farRegions = new int[16];
+    private int[] farSteps = new int[16];
+    private int farCount;
+    /** {@link #farOf} met an end nobody knows: built not yet, not carried up to this level, or not the unit read. */
+    boolean farUnknown;
+
+    /**
+     * <b>The link steps out of region {@code region} of {@code unit}</b> — or, not {@code forwards}, into it — each told
+     * to {@link #farOut} as the unit and region at its other end; an end that cannot be told, {@link #farUnknown} set.
+     * None at a level that knows no links.
+     */
+    void farOf(U unit, int region, boolean forwards) {
+    }
+
+    /** One of {@link #farOf}'s: the other end in region {@code region} of {@code unit}, across link step {@code step}. */
+    final void farOut(U unit, int region, int step) {
+        if (farCount == farSteps.length) {
+            farUnits = Arrays.copyOf(farUnits, farCount * 2);
+            farRegions = Arrays.copyOf(farRegions, farCount * 2);
+            farSteps = Arrays.copyOf(farSteps, farCount * 2);
+        }
+        farUnits[farCount] = unit;
+        farRegions[farCount] = region;
+        farSteps[farCount] = step;
+        farCount++;
+    }
+
+    /** The far edges of {@code unit}'s {@code region}, {@link #farCount} of them; its unknowns in {@link #farUnknown}. */
+    private void far(U unit, int region, boolean forwards) {
+        farCount = 0;
+        farUnknown = false;
+        if (!links.isEmpty()) {
+            farOf(unit, region, forwards);
+        }
+    }
+
+    /** The unit read under {@code key} already, or null. */
+    @Nullable
+    final U read(long key) {
+        int slot = slots.get(key);
+        return slot < 0 ? null : unit(slot);
+    }
+
+    /**
+     * The slot of far edge {@code f}'s unit — taken in if it is new to the question; −1 when another unit was read under
+     * its key, whose regions are numbered otherwise.
+     */
+    private int farSlot(int f) {
+        @SuppressWarnings("unchecked")
+        U other = (U) farUnits[f];
+        long key = keyOf(other);
+        int slot = slots.get(key);
+        if (slot < 0) {
+            return add(key, other);
+        }
+        return units[slot] == other ? slot : -1;
+    }
+
+    /** Whether the body and its filter cross link step {@code step}: its area allowed, and what that area needs. */
+    private boolean linkPasses(int step) {
+        int area = links.area(step);
+        int requires = NavAreas.byIndex(area).requires();
+        return (allowed >>> area & 1L) != 0 && (agent.capabilities() & requires) == requires;
     }
 
     private final Heap forward = new Heap();
@@ -211,6 +288,8 @@ abstract class NavRegionGraphSearch<U> {
     public final void finish() {
         Arrays.fill(units, 0, slotCount, null);
         Arrays.fill(sideLinks, 0, slotCount * 27, null);
+        Arrays.fill(farUnits, null);
+        farCount = 0;
         slotCount = 0;
         agent = null;
         release();
@@ -437,6 +516,21 @@ abstract class NavRegionGraphSearch<U> {
                 }
             }
         }
+        far(unit, region, forwards);
+        if (farUnknown) {
+            unknownOn(forwards);
+        }
+        for (int f = 0; f < farCount && !met; f++) {
+            if (!linkPasses(farSteps[f])) {
+                continue;
+            }
+            int there = farSlot(f);
+            if (there < 0) {
+                unknownOn(forwards);
+            } else {
+                reach(node(there, farRegions[f]), forwards);
+            }
+        }
     }
 
     private void reach(long node, boolean forwards) {
@@ -514,6 +608,20 @@ abstract class NavRegionGraphSearch<U> {
                     if (passes(side.out, e)) {
                         open(node(there, side.out.other(e)), budget);
                     }
+                }
+            }
+            far(unit, region, true);
+            passedPending |= farUnknown;
+            for (int f = 0; f < farCount; f++) {
+                if (!linkPasses(farSteps[f])) {
+                    continue;
+                }
+                int there = farSlot(f);
+                if (there >= 0) {
+                    open(node(there, farRegions[f]), budget);
+                } else {
+                    // another unit read under its key: a way across it the units under it may show
+                    passedPending = true;
                 }
             }
         }
@@ -713,6 +821,68 @@ abstract class NavRegionGraphSearch<U> {
                     stepTo(node, cost, unit, region, side.out.portal(e), there, side.out.other(e), round);
                 }
             }
+        }
+        far(unit, region, true);
+        // an end not told: a way across it may be shorter than any found — as a cell waiting to be made again
+        passedPending |= !round && farUnknown;
+        for (int f = 0; f < farCount; f++) {
+            if (!linkPasses(farSteps[f])) {
+                continue;
+            }
+            int there = farSlot(f);
+            if (there >= 0) {
+                linkTo(node, cost, unit, region, farSteps[f], there, farRegions[f], round);
+            } else {
+                passedPending |= !round;
+            }
+        }
+    }
+
+    /** From {@code from} — region {@code fromRegion} of {@code fromUnit} — across link step {@code step}. */
+    private void linkTo(long from, float cost, U fromUnit, int fromRegion, int step, int slot, int region,
+                        boolean round) {
+        if (!allowed(slot, region)) {
+            return;
+        }
+        long node = node(slot, region);
+        if (round) {
+            intoCorridor(node);
+            return;
+        }
+        byte mark = marks[slot][region];
+        if ((mark & DONE) != 0) {
+            return;
+        }
+        U unit = unit(slot);
+        float perBlock = price(unit, region);
+        if (perBlock < 0f) {
+            return;
+        }
+        double sx = links.fromX(step);
+        double sy = links.fromY(step);
+        double sz = links.fromZ(step);
+        toAt[0] = links.toX(step);
+        toAt[1] = links.toY(step);
+        toAt[2] = links.toZ(step);
+        float across = pricing.link(links.area(step), NavLinkSet.length(toAt[0] - sx, toAt[1] - sy, toAt[2] - sz));
+        if (across < 0f) {
+            return;
+        }
+        double dx = sx - fromAt[0];
+        double dy = sy - fromAt[1];
+        double dz = sz - fromAt[2];
+        // to the link's start across the region it leaves, across the link, and into the region at its end
+        float total = cost + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock + across
+                + pricing.entering(fromUnit, fromRegion, unit, region);
+        float key;
+        if ((mark & GOAL) != 0) {
+            total += (float) toGoal(toAt) * perBlock;
+            key = total;
+        } else {
+            key = total + (float) toGoal(toAt) * leastPerBlock;
+        }
+        if ((mark & FORWARD) == 0 || total < costs[slot][region]) {
+            reachOnTheWay(node, total, from, key);
         }
     }
 

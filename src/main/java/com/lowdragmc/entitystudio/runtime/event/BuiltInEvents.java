@@ -61,6 +61,7 @@ final class BuiltInEvents {
         // AI and navigation (doc 50 §5.11)
         ESEvents.register(AIControllerComponent.ON_MOVE_COMPLETED);
         ESEvents.register(NavigationPath.ON_PATH_UPDATED);
+        ESEvents.register(com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.ON_SMART_LINK_REACHED);
         // perception (doc 50 §6)
         ESEvents.register(AIPerceptionComponent.ON_PERCEPTION_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);

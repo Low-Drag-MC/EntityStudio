@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavCoarseSearch;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
+import com.lowdragmc.entitystudio.core.navigation.NavLink;
+import com.lowdragmc.entitystudio.core.navigation.NavLinkSet;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavModifier;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
@@ -21,6 +23,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavVolume;
 import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
@@ -38,6 +41,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -161,6 +165,11 @@ public final class NavigationSystem {
         public long sky(int sx, int sy, int sz) {
             Sky sky = skies.get(ChunkPos.asLong(sx, sz));
             return sky != null && sy << 4 >= sky.start() ? sky.version() : -1L;
+        }
+
+        @Override
+        public NavLinkSet links() {
+            return linkSet;
         }
     };
     /**
@@ -430,6 +439,205 @@ public final class NavigationSystem {
             }
         }
         return NavModifier.sorted(touching);
+    }
+
+    // ---- links (doc 60 §3.2) ----
+
+    /** Every link by its number. Server thread. */
+    private final Int2ObjectOpenHashMap<NavLink> linksById = new Int2ObjectOpenHashMap<>();
+    /** Each owner's links' numbers, in the order it gave them: a link keeps its number while its place does. */
+    private final Map<Object, int[]> linkOwners = new IdentityHashMap<>();
+    private int nextLinkId = 1;
+    private long linkVersion;
+    /** What searches read, on any thread: made again whole on each change. */
+    private volatile NavLinkSet linkSet = NavLinkSet.EMPTY;
+
+    /**
+     * <b>Puts {@code owner}'s links in place of the ones it had</b> — none takes them away. Unreal's navigation links
+     * registered: the ground each one's ends land on is built again, so every path through it is found again — as
+     * Unreal's tiles at a link's ends are; a link moved within the same blocks changes nothing built. The link in each
+     * place keeps its number ({@link NavPath#link}) while there is one there. Server thread.
+     */
+    public void setLinks(Object owner, List<NavLink> links) {
+        if (putLinks(owner, links)) {
+            publishLinks();
+        }
+    }
+
+    /** {@link #setLinks} but for the set searches read, made again by the caller: whether anything changed. */
+    private boolean putLinks(Object owner, List<NavLink> links) {
+        int[] had = linkOwners.get(owner);
+        int kept = had == null ? 0 : had.length;
+        int[] ids = new int[links.size()];
+        boolean changed = false;
+        for (int i = 0; i < ids.length; i++) {
+            NavLink link = links.get(i);
+            ids[i] = i < kept ? had[i] : nextLinkId++;
+            NavLink old = linksById.put(ids[i], link);
+            if (!link.sameAs(old)) {
+                if (old != null) {
+                    touchLink(old);
+                }
+                touchLink(link);
+                changed = true;
+            }
+        }
+        for (int i = ids.length; i < kept; i++) {
+            NavLink old = linksById.remove(had[i]);
+            if (old != null) {
+                touchLink(old);
+                changed = true;
+            }
+        }
+        if (ids.length == 0) {
+            linkOwners.remove(owner);
+        } else {
+            linkOwners.put(owner, ids);
+        }
+        return changed;
+    }
+
+    /** The set searches read, made again whole from every link now. */
+    private void publishLinks() {
+        NavLinkSet.Builder builder = new NavLinkSet.Builder();
+        for (var entry : linksById.int2ObjectEntrySet()) {
+            builder.add(entry.getIntKey(), entry.getValue());
+        }
+        linkSet = builder.build(++linkVersion);
+    }
+
+    /** Takes {@code owner}'s links away. Server thread. */
+    public void removeLinks(Object owner) {
+        setLinks(owner, List.of());
+    }
+
+    /** The link numbered {@code id}, or null — gone, or never. Server thread. */
+    @Nullable
+    public NavLink link(int id) {
+        return linksById.get(id);
+    }
+
+    /** The links as searches read them now. */
+    public NavLinkSet links() {
+        return linkSet;
+    }
+
+    /** Every tracked section either end of {@code link} may land in, built again. */
+    private void touchLink(NavLink link) {
+        touchWindow(link.leftX(), link.leftY(), link.leftZ(), link.snapRadius(), link.snapUp(), link.leftDown());
+        touchWindow(link.rightX(), link.rightY(), link.rightZ(), link.snapRadius(), link.snapUp(), link.rightDown());
+    }
+
+    private void touchWindow(double x, double y, double z, float radius, float up, float down) {
+        for (int sy = (int) Math.floor(y - down) >> 4; sy <= (int) Math.floor(y + up) >> 4; sy++) {
+            for (int sz = (int) Math.floor(z - radius) >> 4; sz <= (int) Math.floor(z + radius) >> 4; sz++) {
+                for (int sx = (int) Math.floor(x - radius) >> 4; sx <= (int) Math.floor(x + radius) >> 4; sx++) {
+                    touch(NavSection.key(sx, sy, sz));
+                }
+            }
+        }
+    }
+
+    // ---- links blocks make (doc 60 §6 ③) ----
+
+    /** By block, what its links are registered under. Server thread. */
+    private final Long2ObjectOpenHashMap<Object> blockLinkOwners = new Long2ObjectOpenHashMap<>();
+    /** Blocks whose links are to be asked for again, at the next tick: by then a block entity put with them is there. */
+    private final LongOpenHashSet blockLinksOwed = new LongOpenHashSet();
+    /** Accessible chunks not looked through for blocks that make links yet. */
+    private final LongOpenHashSet blockLinkChunksOwed = new LongOpenHashSet();
+
+    /**
+     * <b>The links of the block at {@code pos} asked for again</b> — by the next tick: for a mod whose block's links
+     * follow something other than the block itself (where a teleporter's pair is). Server thread.
+     */
+    public void refreshBlockLinks(BlockPos pos) {
+        blockLinksOwed.add(pos.asLong());
+    }
+
+    private void blockLinksNow() {
+        if (!blockLinkChunksOwed.isEmpty()) {
+            blockLinkChunksOwed.removeIf(chunk -> lookForBlockLinks(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)));
+        }
+        if (blockLinksOwed.isEmpty()) {
+            return;
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        boolean changed = false;
+        for (LongIterator it = blockLinksOwed.iterator(); it.hasNext(); ) {
+            long pos = it.nextLong();
+            at.set(pos);
+            if (!accessibleChunks.contains(ChunkPos.asLong(at.getX() >> 4, at.getZ() >> 4))) {
+                continue;
+            }
+            LevelChunk chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+            List<NavLink> made = chunk == null ? List.of()
+                    : NavBlockLinks.linksAt(level, at.immutable(), chunk.getBlockState(at));
+            Object owner = blockLinkOwners.get(pos);
+            if (made.isEmpty()) {
+                if (owner != null) {
+                    blockLinkOwners.remove(pos);
+                    changed |= putLinks(owner, List.of());
+                }
+                continue;
+            }
+            if (owner == null) {
+                owner = new Object();
+                blockLinkOwners.put(pos, owner);
+            }
+            changed |= putLinks(owner, made);
+        }
+        blockLinksOwed.clear();
+        if (changed) {
+            // once for all of them: a chunk come in with a hundred is one set made, not a hundred (review L5)
+            publishLinks();
+        }
+    }
+
+    /** Chunk ({@code cx}, {@code cz})'s blocks that make links, owed — false while the chunk is not to be had. */
+    private boolean lookForBlockLinks(int cx, int cz) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+        if (chunk == null) {
+            return !accessibleChunks.contains(ChunkPos.asLong(cx, cz));
+        }
+        LevelChunkSection[] sections = chunk.getSections();
+        for (int i = 0; i < sections.length; i++) {
+            LevelChunkSection section = sections[i];
+            if (section.hasOnlyAir() || !section.getStates().maybeHas(state -> NavBlockLinks.find(state) != null)) {
+                continue;
+            }
+            int baseY = chunk.getSectionYFromSectionIndex(i) << 4;
+            for (int y = 0; y < 16; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        if (NavBlockLinks.find(section.getBlockState(x, y, z)) != null) {
+                            blockLinksOwed.add(BlockPos.asLong((cx << 4) + x, baseY + y, (cz << 4) + z));
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Chunk ({@code cx}, {@code cz}) gone: its blocks' links with it. */
+    private void forgetBlockLinks(int cx, int cz) {
+        blockLinkChunksOwed.remove(ChunkPos.asLong(cx, cz));
+        if (blockLinkOwners.isEmpty()) {
+            return;
+        }
+        boolean changed = false;
+        for (var it = blockLinkOwners.long2ObjectEntrySet().iterator(); it.hasNext(); ) {
+            var entry = it.next();
+            long pos = entry.getLongKey();
+            if (BlockPos.getX(pos) >> 4 == cx && BlockPos.getZ(pos) >> 4 == cz) {
+                it.remove();
+                changed |= putLinks(entry.getValue(), List.of());
+            }
+        }
+        if (changed) {
+            publishLinks();
+        }
     }
 
     /** Every tracked section {@code modifier} touches, built again. */
@@ -742,6 +950,18 @@ public final class NavigationSystem {
      * thread owns.
      */
     public static void blockChanged(Level level, BlockPos pos, BlockState previous, BlockState now) {
+        if (NavBlockLinks.any() && (NavBlockLinks.find(previous) != null || NavBlockLinks.find(now) != null)) {
+            // its links asked for again at the next tick, whatever else this change is
+            NavigationSystem system = SYSTEMS.get(level);
+            if (system != null) {
+                long at = pos.asLong();
+                if (system.level.getServer().isSameThread()) {
+                    system.blockLinksOwed.add(at);
+                } else {
+                    system.level.getServer().execute(() -> system.blockLinksOwed.add(at));
+                }
+            }
+        }
         long before = NavBlockTable.info(previous);
         long after = NavBlockTable.info(now);
         boolean same = before == after && (before & NavBlockInfo.DYNAMIC) == 0;
@@ -872,6 +1092,9 @@ public final class NavigationSystem {
             // ⚠️ told before the chunk map shows it: getChunkNow answers null until then
             skiesOwed.add(ChunkPos.asLong(cx, cz));
         }
+        if (NavBlockLinks.any()) {
+            blockLinkChunksOwed.add(ChunkPos.asLong(cx, cz));
+        }
         // its neighbours' cells along the shared edge read it as unknown until now
         touchColumns(cx, cz);
         // and its own sections that something wants — worked out here, not by redoing the whole range
@@ -922,6 +1145,7 @@ public final class NavigationSystem {
         }
         skies.remove(ChunkPos.asLong(cx, cz));
         skiesOwed.remove(ChunkPos.asLong(cx, cz));
+        forgetBlockLinks(cx, cz);
         for (int sy = level.getMinSection(); sy < level.getMaxSection(); sy++) {
             long key = NavSection.key(cx, sy, cz);
             Entry entry = entries.remove(key);
@@ -1125,6 +1349,7 @@ public final class NavigationSystem {
             skiesOwed.removeIf(chunk -> knowSky(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)));
         }
         pollModifiers();
+        blockLinksNow();
         NavBlockTable table = NavBlockTable.current();
         if (table == null) {
             return;
@@ -1908,6 +2133,12 @@ public final class NavigationSystem {
         bodyInvokers.clear();
         modifiers.clear();
         modifierSources.clear();
+        linksById.clear();
+        linkOwners.clear();
+        linkSet = NavLinkSet.EMPTY;
+        blockLinkOwners.clear();
+        blockLinksOwed.clear();
+        blockLinkChunksOwed.clear();
         observedPaths.clear();
         pins.clear();
         accessibleChunks.clear();

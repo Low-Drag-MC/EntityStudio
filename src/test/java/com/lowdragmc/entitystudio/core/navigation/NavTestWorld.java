@@ -46,6 +46,25 @@ final class NavTestWorld implements NavSectionSource {
     long skyVersion = 1;
     /** The modifiers laid over the sections built ({@link #modify}). */
     final List<NavModifier> modifiers = new ArrayList<>();
+    /** The links, numbered by their place here from 1 ({@link #link}). */
+    final List<NavLink> links = new ArrayList<>();
+    NavLinkSet linkSet = NavLinkSet.EMPTY;
+
+    @Override
+    public NavLinkSet links() {
+        return linkSet;
+    }
+
+    /** {@code link} put in, numbered by its place from 1 — nothing built again: a link changes no cell. */
+    NavTestWorld link(NavLink link) {
+        links.add(link);
+        NavLinkSet.Builder builder = new NavLinkSet.Builder();
+        for (int i = 0; i < links.size(); i++) {
+            builder.add(i + 1, links.get(i));
+        }
+        linkSet = builder.build(links.size());
+        return this;
+    }
 
     @Override
     public NavRegionHierarchy hierarchy() {

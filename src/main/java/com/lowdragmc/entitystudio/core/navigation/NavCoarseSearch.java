@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Arrays;
 
 /**
  * <b>Searches over a coarser level's groups</b> (doc 50 §5.12) — {@link NavRegionSearch}'s questions, asked of the cells of
@@ -31,12 +35,121 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
      * ({@link System#nanoTime}), asked for after ({@link NavRegionHierarchy#obtain}) — one coarser is waiting.
      */
     public void begin(NavSectionSource source, int level, NavAgent agent, long allowed, long makeUntil, int makeTo) {
+        begin(source, level, agent, allowed, makeUntil, makeTo, source.links());
+    }
+
+    /**
+     * {@link #begin(NavSectionSource, int, NavAgent, long, long, int)} over {@code links} — the set the asking search
+     * began with, not one made since (review M2): a link it crosses the graph must have.
+     */
+    public void begin(NavSectionSource source, int level, NavAgent agent, long allowed, long makeUntil, int makeTo,
+                      NavLinkSet links) {
         this.source = source;
         this.hierarchy = source.hierarchy();
         this.level = level;
         this.makeUntil = makeUntil;
         this.makeTo = makeTo;
         beginQuestion(agent, allowed);
+        this.links = links;
+        ends.begin(links);
+        stepsFrom.clear();
+        stepsTo.clear();
+        int size = links.size() * 2;
+        if (carriedGroup.length < size) {
+            carriedGroup = new int[size];
+            carried = new NavRegionCell[size];
+        } else {
+            Arrays.fill(carried, 0, size, null);
+        }
+        Arrays.fill(carriedGroup, 0, size, NavRegionSearch.Ends.UNRESOLVED);
+    }
+
+    // ---- links: each end landed on a section's cell, then carried up to its group at this level ----
+
+    private final NavRegionSearch.Ends ends = new NavRegionSearch.Ends();
+    private final NavLinkSet.Sections landOn = (sx, sy, sz) -> source.section(sx, sy, sz);
+    private NavRegionCell[] carried = new NavRegionCell[0];
+    private int[] carriedGroup = new int[0];
+
+    @Override
+    void farOf(NavRegionCell cell, int group, boolean forwards) {
+        for (int e : stepsUnder(cell, forwards)) {
+            int here = carry(e, forwards);
+            if (here == NavRegionSearch.Ends.UNKNOWN) {
+                farUnknown = true;
+                continue;
+            }
+            NavRegionCell up = carried[e * 2 + (forwards ? 0 : 1)];
+            if (here >= 0 && up != cell && up.key() == cell.key()) {
+                // carried up through a cell made again since the question read this one: its groups are another's
+                farUnknown = true;
+                continue;
+            }
+            if (here < 0 || up != cell || here != group) {
+                continue;
+            }
+            int there = carry(e, !forwards);
+            if (there == NavRegionSearch.Ends.UNKNOWN) {
+                farUnknown = true;
+            } else if (there >= 0) {
+                farOut(carried[e * 2 + (forwards ? 1 : 0)], there, e);
+            }
+        }
+    }
+
+    /** Per question, by cell key: the steps whose end it leaves from may land under the cell, and those coming to it. */
+    private final Long2ObjectOpenHashMap<int[]> stepsFrom = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<int[]> stepsTo = new Long2ObjectOpenHashMap<>();
+
+    /**
+     * The steps whose end it leaves from ({@code from}) or comes to may land under {@code cell} — their whole window, as
+     * the link set indexes it (review H1: an end projected far down lands sections from its point) — worked out once a
+     * question.
+     */
+    private int[] stepsUnder(NavRegionCell cell, boolean from) {
+        var cache = from ? stepsFrom : stepsTo;
+        int[] steps = cache.get(cell.key());
+        if (steps != null) {
+            return steps;
+        }
+        int shift = NavRegionHierarchy.TOP - level;
+        long top = NavSection.key(cell.x() >> shift, cell.y() >> shift, cell.z() >> shift);
+        int[] under = from ? links.fromUnder(top) : links.toUnder(top);
+        int down = level - 1;
+        int sx0 = cell.x() << down;
+        int sy0 = cell.y() << down;
+        int sz0 = cell.z() << down;
+        int side = (1 << down) - 1;
+        IntArrayList kept = new IntArrayList();
+        for (int e : under) {
+            if (links.mayLandIn(e, from, sx0, sy0, sz0, sx0 + side, sy0 + side, sz0 + side)) {
+                kept.add(e);
+            }
+        }
+        steps = kept.toIntArray();
+        cache.put(cell.key(), steps);
+        return steps;
+    }
+
+    /**
+     * The group at this level that the end of step {@code e} it leaves from, or comes to, lands in — its cell in
+     * {@link #carried}; {@link NavRegionSearch.Ends#UNKNOWN} where it cannot be told: ground not built, or a section not
+     * under cells of this level made of it.
+     */
+    private int carry(int e, boolean from) {
+        int at = e * 2 + (from ? 0 : 1);
+        if (carriedGroup[at] == NavRegionSearch.Ends.UNRESOLVED) {
+            int cell = ends.land(links, e, from, landOn);
+            if (cell < 0) {
+                carriedGroup[at] = cell;
+            } else {
+                NavSection section = ends.section(e, from);
+                NavRegionCell up = up(section, section.regions().region(cell));
+                carriedGroup[at] = up == null ? NavRegionSearch.Ends.UNKNOWN : mapped;
+                carried[at] = up;
+            }
+        }
+        return carriedGroup[at];
     }
 
     /** The cell of {@code k}, made on the spot if this question makes that level's ({@link #begin}). */
@@ -180,6 +293,11 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
     void release() {
         source = null;
         hierarchy = null;
+        links = NavLinkSet.EMPTY;
+        ends.clear();
+        Arrays.fill(carried, null);
+        stepsFrom.clear();
+        stepsTo.clear();
     }
 
     @Override
