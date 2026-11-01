@@ -20,7 +20,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -160,15 +159,21 @@ public final class FlyingNavigationGameTest {
         });
     }
 
-    /** A body whose nav mover can fly but whose mover is not flying: said, once, what to do about it. */
-    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 200)
+    /**
+     * A body that can fly, walking (doc 59 §11): sent past a wall, it finds its way round on the ground — what its
+     * navigation does is go by how it moves now. Put in flight by its game half way, the way is found again through
+     * the air, and flown: navigation never puts it in flight, nor out.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
-    public static void aFlyerWhoseMoverIsNotFlyingIsToldOnce(GameTestHelper helper) {
+    public static void aBodyThatCanFlyWalksUntilItsGamePutsItInFlight(GameTestHelper helper) {
         fill(helper, 0, 1, 0, 31, 1, 31, STONE);
-        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(16, 2, 16));
+        fill(helper, 16, 2, 0, 16, 4, 26, STONE);
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(6, 2, 6));
         MoverPrefabs.giveBody(body, () -> {
-            ESObject root = new ESObject("Grounded");
+            ESObject root = new ESObject("Walker");
             root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.5f));
             root.addComponent(new AIControllerComponent());
             root.addComponent(new PathFollowingComponent());
             NavMoverComponent nav = new NavMoverComponent();
@@ -176,11 +181,86 @@ public final class FlyingNavigationGameTest {
             root.addComponent(nav);
             return root;
         });
-        String key = "nav_mover.not_flying." + body.getType().getDescriptionId();
+        Flyer walker = new Flyer(body);
+        walker.watch(helper);
+        Vec3 goal = helper.absoluteVec(new Vec3(26.5, 2, 6.5));
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(WarnOnce.said(key), "told"))
-                .thenExecute(() -> helper.assertFalse(MovementModes.FLYING.equals(
-                        ESEntityRuntime.find(body, MovementComponent.class).modeId()), "and not put in flight"))
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(body.onGround(), "standing");
+                    helper.assertTrue(system.isSettled(), "still building");
+                })
+                .thenExecute(() -> helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertTrue(walker.firstPath != null, "a path"))
+                .thenExecute(() -> {
+                    helper.assertFalse(MovementModes.FLYING.equals(walker.mover.modeId()), "not put in flight");
+                    helper.assertTrue(walker.firstPath.count(NavPath.FLY) == 0, "a way on the ground: "
+                            + describe(walker.firstPath));
+                })
+                .thenIdle(20)
+                .thenExecute(() -> helper.assertTrue(walker.mover.queueNextMode(MovementModes.FLYING),
+                        "its game puts it in flight"))
+                .thenWaitUntil(() -> helper.assertTrue(walker.lastPath != null
+                        && walker.lastPath.count(NavPath.FLY) > 0, "a way through the air now: "
+                        + describe(walker.lastPath)))
+                .thenWaitUntil(() -> helper.assertFalse(walker.results.isEmpty(), "on its way at "
+                        + body.position()))
+                .thenExecute(() -> {
+                    helper.assertTrue(walker.results.getFirst().isSuccess(), "ended " + walker.results.getFirst());
+                    helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the goal, flown there: "
+                            + body.position());
+                    helper.assertTrue(MovementModes.FLYING.equals(walker.mover.modeId()), "still in flight: "
+                            + walker.mover.modeId());
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A tank of water, a wall across it with a hole near its bottom: a body that dives, swimming, finds its way under
+     * the water through the hole — and swims it, its mover in its swimming mode by the water's own say.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 900)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatDivesSwimsUnderTheWaterThroughAHole(GameTestHelper helper) {
+        fill(helper, 1, 1, 1, 29, 1, 15, STONE);
+        fill(helper, 1, 2, 1, 29, 14, 1, STONE);
+        fill(helper, 1, 2, 15, 29, 14, 15, STONE);
+        fill(helper, 1, 2, 1, 1, 14, 15, STONE);
+        fill(helper, 29, 2, 1, 29, 14, 15, STONE);
+        fill(helper, 2, 2, 2, 28, 13, 14, Blocks.WATER.defaultBlockState());
+        fill(helper, 15, 2, 2, 15, 13, 14, STONE);
+        fill(helper, 15, 3, 11, 15, 4, 12, Blocks.WATER.defaultBlockState());
+        StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(6, 8, 6));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Fish");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.4f));
+            root.addComponent(new AIControllerComponent());
+            root.addComponent(new PathFollowingComponent());
+            NavMoverComponent nav = new NavMoverComponent();
+            nav.setCapability(NavCapabilities.DIVE, true);
+            root.addComponent(nav);
+            return root;
+        });
+        Flyer fish = new Flyer(body);
+        fish.watch(helper);
+        Vec3 goal = helper.absoluteVec(new Vec3(24.5, 7, 6.5));
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(fish.mover.hasGameplayTag(MoverTags.IS_SWIMMING, true), "swimming");
+                    helper.assertTrue(system.isSettled(), "still building");
+                })
+                .thenExecute(() -> helper.assertTrue(fish.ai.moveToLocation(goal).isSuccessful(), "asked"))
+                .thenWaitUntil(() -> helper.assertFalse(fish.results.isEmpty(), "on its way at " + body.position()
+                        + ", path " + describe(fish.following.path())))
+                .thenExecute(() -> {
+                    helper.assertTrue(fish.firstPath != null && fish.firstPath.count(NavPath.DIVE) >= 2,
+                            "dived, round by the hole: " + describe(fish.firstPath));
+                    helper.assertTrue(fish.results.getFirst().isSuccess(), "ended " + fish.results.getFirst()
+                            + " at " + body.position());
+                    helper.assertTrue(body.position().distanceTo(goal) < 1.0, "at the goal: " + body.position());
+                })
                 .thenSucceed();
     }
 
@@ -298,6 +378,20 @@ public final class FlyingNavigationGameTest {
                 })
                 .thenExecute(() -> helper.assertTrue(system.section(ahead.getX() >> 4, ahead.getY() >> 4,
                         ahead.getZ() >> 4) == null, "nobody built the air far ahead"))
+                .thenExecute(() -> {
+                    // water is no block in a flyer's way by its kind, and in its way all the same: it raises the sky.
+                    // Put well under the way, the sky still starts under it — but a section stopped being sky, and a way
+                    // over that chunk is stale
+                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
+                    NavPath probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(), flyer.body.getY(),
+                            flyer.body.getZ(), goal.x, goal.y, goal.z)).path();
+                    helper.assertTrue(probe != null && system.isUpToDate(probe), "a way, up to date");
+                    BlockPos wet = ahead.offset(-24, -20, 0);
+                    helper.getLevel().setBlock(wet, Blocks.WATER.defaultBlockState(), 2);
+                    boolean stale = !system.isUpToDate(probe);
+                    helper.getLevel().setBlock(wet, Blocks.AIR.defaultBlockState(), 2);
+                    helper.assertTrue(stale, "gone stale for the water put under it");
+                })
                 .thenExecute(() -> helper.assertTrue(flyer.ai.moveToLocation(goal).isSuccessful(), "asked"))
                 .thenWaitUntil(() -> helper.assertTrue(flyer.firstPath != null, "a path"))
                 .thenExecute(() -> {
@@ -313,17 +407,6 @@ public final class FlyingNavigationGameTest {
                 .thenWaitUntil(() -> helper.assertFalse(flyer.results.isEmpty(), "on its way at "
                         + flyer.body.position() + ", path " + describe(flyer.following.path())))
                 .thenExecute(() -> {
-                    // water is no block in a flyer's way by its kind, and in its way all the same: it raises the sky —
-                    // a way back over a chunk not raised yet goes stale for it
-                    NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class).agent();
-                    Vec3 back = helper.absoluteVec(new Vec3(4.5, high, 16.5));
-                    NavPath probe = system.findPathSync(NavPathQuery.of(agent, flyer.body.getX(), flyer.body.getY(),
-                            flyer.body.getZ(), back.x, back.y, back.z)).path();
-                    BlockPos wet = ahead.offset(-48, 0, 0);
-                    boolean fresh = probe != null && system.isUpToDate(probe);
-                    helper.getLevel().setBlock(wet, Blocks.WATER.defaultBlockState(), 2);
-                    boolean stale = probe != null && !system.isUpToDate(probe);
-                    helper.getLevel().setBlock(wet, Blocks.AIR.defaultBlockState(), 2);
                     helper.getLevel().removeBlock(ahead, false);
                     for (ChunkPos chunk : forced) {
                         helper.getLevel().setChunkForced(chunk.x, chunk.z, false);
@@ -331,8 +414,6 @@ public final class FlyingNavigationGameTest {
                     flyer.body.discard();
                     helper.assertTrue(flyer.results.getFirst().isSuccess(), "ended " + flyer.results.getFirst());
                     helper.assertTrue(flyer.paths >= 2, "a new way found round the block: " + flyer.paths);
-                    helper.assertTrue(fresh, "a way back, up to date: " + describe(probe));
-                    helper.assertTrue(stale, "gone stale for the water put on it");
                 })
                 .thenSucceed();
     }

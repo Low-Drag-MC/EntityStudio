@@ -34,8 +34,13 @@ public final class NavCapabilities {
     public static final NavCapability CLIMB = register("entitystudio:climb");
     /** Walks along the bottom of water too deep to keep its head out. */
     public static final NavCapability WALK_UNDERWATER = register("entitystudio:walk_underwater");
-    /** Flies: its ways are through the air, not on the ground (doc 59). */
+    /**
+     * Flies: while its mover flies, its ways are through the air, not on the ground (doc 59) — on the ground while it
+     * walks, as Unreal's navigation goes by how the body moves now; when it takes off or lands is its game's to say.
+     */
     public static final NavCapability FLY = register("entitystudio:fly");
+    /** Dives: while its mover swims, its ways are through the water, up and down as much as along (doc 59 §11). */
+    public static final NavCapability DIVE = register("entitystudio:dive");
 
     private NavCapabilities() {
     }

@@ -802,7 +802,7 @@ public final class PathFollower {
      */
     private boolean offPath(Body body, NavPath path) {
         int from = Math.max(0, segmentEnd - 1);
-        if (path.kind(segmentEnd) == NavPath.FLY) {
+        if (NavPath.throughVolume(path.kind(segmentEnd))) {
             return offFlight(body, path, from);
         }
         double ax = path.x(from);
@@ -858,7 +858,7 @@ public final class PathFollower {
         }
         byte kind = path.kind(segmentEnd);
         int last = path.size() - 1;
-        if (kind == NavPath.FLY) {
+        if (NavPath.throughVolume(kind)) {
             // straight at the point, up and down as much as along — at least full speed, into the goal no faster than
             // gets it there
             double distance = Math.sqrt(across * across + dy * dy);
@@ -929,8 +929,8 @@ public final class PathFollower {
         }
         Goal goal = this.goal;
         if (index >= path.size() - 1 && goal != null && !bridging && !path.isPartial()
-                && path.kind(index) == NavPath.FLY) {
-            // flown to: the goal itself, its height too — there is no floor to be down on — when it is in the room of
+                && NavPath.throughVolume(path.kind(index))) {
+            // flown or dived to: the goal itself, its height too — no floor to be down on — when it is in the room of
             // the end's own cell. Not one the search moved the end off (in a block, or where the body has no room):
             // that is a whole cell away, and aimed at, the body would fly into it
             double gx = goal.x() - scratch[0];

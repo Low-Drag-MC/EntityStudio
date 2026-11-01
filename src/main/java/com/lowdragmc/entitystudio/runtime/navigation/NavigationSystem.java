@@ -1169,7 +1169,7 @@ public final class NavigationSystem {
         if (closed) {
             return NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         }
-        if (query.agent().flies()) {
+        if (query.agent().throughVolume()) {
             // through the air, cut down to its straight runs already (doc 59 §5.3)
             return volumeSearcher().find(searchSource, query);
         }
@@ -1194,7 +1194,7 @@ public final class NavigationSystem {
         if (closed) {
             return false;
         }
-        return query.agent().flies() ? volumeSearcher().test(searchSource, query)
+        return query.agent().throughVolume() ? volumeSearcher().test(searchSource, query)
                 : searcher().testPath(searchSource, query);
     }
 
@@ -1212,7 +1212,7 @@ public final class NavigationSystem {
         if (closed) {
             return new NavPathfinder.TestResult(false, 0);
         }
-        if (query.agent().flies()) {
+        if (query.agent().throughVolume()) {
             return new NavPathfinder.TestResult(volumeSearcher().test(searchSource, query), 0);
         }
         return searcher().test(searchSource, query, mode);
@@ -1410,7 +1410,7 @@ public final class NavigationSystem {
         if (closed) {
             return null;
         }
-        if (agent.flies()) {
+        if (agent.throughVolume()) {
             return NavWorkers.volumeSearch().project(searchSource, agent, point.x, point.y, point.z, extentXZ, extentY);
         }
         return NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y, point.z, extentXZ,
@@ -1429,7 +1429,7 @@ public final class NavigationSystem {
         if (closed) {
             return null;
         }
-        if (agent.flies()) {
+        if (agent.throughVolume()) {
             return NavWorkers.volumeSearch().randomReachable(searchSource, agent, filter, origin.x, origin.y,
                     origin.z, radius, random);
         }
@@ -1447,7 +1447,7 @@ public final class NavigationSystem {
         if (closed) {
             return null;
         }
-        if (agent.flies()) {
+        if (agent.throughVolume()) {
             return NavWorkers.volumeSearch().randomNavigable(searchSource, agent, origin.x, origin.y, origin.z,
                     radius, random);
         }
@@ -1462,7 +1462,7 @@ public final class NavigationSystem {
      * there. Any thread.
      */
     public NavPathSmoother.Raycast raycast(NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 to) {
-        if (agent.flies()) {
+        if (agent.throughVolume()) {
             return closed ? new NavPathSmoother.Raycast(true, from.x, from.y, from.z)
                     : NavWorkers.volumeSearch().raycast(searchSource, agent, from.x, from.y, from.z, to.x, to.y, to.z);
         }

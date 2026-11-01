@@ -31,6 +31,13 @@ public final class NavPath {
     public static final byte DOOR = 6;
     /** Flown, straight, through the air (doc 59): no floor under it, up and down as much as along. */
     public static final byte FLY = 7;
+    /** Swum, straight, through water (doc 59 §11): under its top as much as at it, up and down as much as along. */
+    public static final byte DIVE = 8;
+
+    /** Whether a move of {@code kind} is through a volume — flown or dived — not over ground. */
+    public static boolean throughVolume(byte kind) {
+        return kind == FLY || kind == DIVE;
+    }
 
     /**
      * How far a body walking or swimming a segment may be below the lower of its two ends, and above the higher, and
@@ -178,6 +185,7 @@ public final class NavPath {
             case SWIM -> "swim";
             case DOOR -> "door";
             case FLY -> "fly";
+            case DIVE -> "dive";
             default -> "kind " + kind;
         };
     }

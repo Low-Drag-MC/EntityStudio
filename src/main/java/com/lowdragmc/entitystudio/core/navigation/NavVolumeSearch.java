@@ -85,7 +85,7 @@ public final class NavVolumeSearch {
         this.source = source;
         this.w = Math.min(MAX_SIDE, Math.max(1, agent.footprint()));
         this.h = Math.min(MAX_SIDE, Math.max(1, (agent.height16() + 15) / 16));
-        this.inWater = false;
+        this.inWater = agent.dives();
         worn.clear();
         sections.clear();
         read.clear();
@@ -786,8 +786,12 @@ public final class NavVolumeSearch {
         return new NavPathfinder.Result(status, path, metUnknown, null);
     }
 
-    private static double speedOf(NavAgent agent) {
-        float speed = agent.flySpeed() > 0f ? agent.flySpeed() : agent.walkSpeed();
+    /** How fast it goes through its medium, blocks a second: flying, or swimming. */
+    public static double speedOf(NavAgent agent) {
+        float speed = agent.dives() ? agent.swimSpeed() : agent.flySpeed();
+        if (speed <= 0f) {
+            speed = agent.walkSpeed();
+        }
         return speed > 0f ? speed : 1.0;
     }
 
@@ -826,7 +830,7 @@ public final class NavVolumeSearch {
             points[i * 3] = keyX(kept[i]) + w / 2.0;
             points[i * 3 + 1] = keyY(kept[i]);
             points[i * 3 + 2] = keyZ(kept[i]) + w / 2.0;
-            kinds[i] = i == 0 ? NavPath.START : NavPath.FLY;
+            kinds[i] = i == 0 ? NavPath.START : inWater ? NavPath.DIVE : NavPath.FLY;
             if (i > 0) {
                 double dx = points[i * 3] - points[i * 3 - 3];
                 double dy = points[i * 3 + 1] - points[i * 3 - 2];

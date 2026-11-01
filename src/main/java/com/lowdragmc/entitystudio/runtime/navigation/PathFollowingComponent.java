@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
+import com.lowdragmc.entitystudio.core.navigation.NavVolumeSearch;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
@@ -780,8 +781,8 @@ public class PathFollowingComponent extends ESComponent {
         if (on == null) {
             return null;
         }
-        if (agent.flies()) {
-            // a place in the air, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the body's box
+        if (agent.throughVolume()) {
+            // a place in the air or water, not on the ground (doc 59 §5.4): the goal, moved no further than keeps the body's box
             // inside the room found — the search's cells are whole blocks, the body a little less
             double slack = Math.max(0.0, (agent.footprint() - agent.width16() / 16.0) / 2.0);
             double headroom = Math.max(0.0, Math.ceil(agent.height16() / 16.0) - agent.height16() / 16.0);
@@ -805,14 +806,18 @@ public class PathFollowingComponent extends ESComponent {
 
     /** A straight path from {@code from} to {@code to}: a move with no pathfinding (Unreal's {@code bUsePathfinding} off). */
     public static NavPath straightPath(Vec3 from, Vec3 to) {
-        return straightPath(from, to, false);
+        return straightPath(from, to, NavPath.WALK);
     }
 
-    /** {@link #straightPath(Vec3, Vec3)}, flown — up and down as much as along — for a body that flies. */
-    public static NavPath straightPath(Vec3 from, Vec3 to, boolean flown) {
+    /** {@link #straightPath(Vec3, Vec3)} moved as {@code kind} — flown or dived, up and down as much as along. */
+    public static NavPath straightPath(Vec3 from, Vec3 to, byte kind) {
         return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z},
-                new byte[]{NavPath.START, flown ? NavPath.FLY : NavPath.WALK}, new float[]{0f, 0f}, false, 0,
-                new long[0], new long[0]);
+                new byte[]{NavPath.START, kind}, new float[]{0f, 0f}, false, 0, new long[0], new long[0]);
+    }
+
+    /** How {@code agent} moves along a way, as the kind of a path's point: flown, dived, or walked. */
+    public static byte moveKind(@Nullable NavAgent agent) {
+        return agent == null ? NavPath.WALK : agent.flies() ? NavPath.FLY : agent.dives() ? NavPath.DIVE : NavPath.WALK;
     }
 
     /**
@@ -896,6 +901,16 @@ public class PathFollowingComponent extends ESComponent {
             repath(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED);
             return;
         }
+        NavPath followed = follower.path();
+        NavAgent now = agentNow();
+        byte along = followed == null || followed.size() < 2 ? NavPath.START : followed.kind(1);
+        if (now != null && along != NavPath.START
+                && (NavPath.throughVolume(along) ? along != moveKind(now) : now.throughVolume())) {
+            // taken off, landed, gone into water or out of it — the game's doing or the world's: a way for how it moves
+            // now, as Unreal's navigation goes by the body as it is (doc 59 §11)
+            repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
+            return;
+        }
         NavigationSystem system = NavigationSystem.of(server);
         if (goalAwaitsGround && agent != null && rawGoal != null && goalGroundBuilt(system, rawGoal, agent)) {
             // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review C1)
@@ -940,7 +955,7 @@ public class PathFollowingComponent extends ESComponent {
         if (!request.usePathfinding()) {
             // nothing to find: a straight walk is what it is
             NavAgent agent = agentNow();
-            takePath(straightPath(hostEntity().position(), request.goalPosition(), agent != null && agent.flies()));
+            takePath(straightPath(hostEntity().position(), request.goalPosition(), moveKind(agent)));
             return;
         }
         follower.repathRequested();
@@ -1201,8 +1216,8 @@ public class PathFollowingComponent extends ESComponent {
                 .withRequireNavigableEndLocation(request.requireNavigableEndLocation());
         if (request.applyCostLimitFromHeuristic()) {
             // Unreal's ComputeCostLimitFromHeuristic: the straight estimate's cost, scaled, and never under the least
-            float speed = agent.flies() && agent.flySpeed() > 0f ? agent.flySpeed() : agent.walkSpeed();
-            double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01f, speed);
+            double speed = agent.throughVolume() ? NavVolumeSearch.speedOf(agent) : agent.walkSpeed();
+            double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01, speed);
             query = query.withCostLimit((float) Math.max(estimate * request.costLimitFactor(), request.minimumCostLimit()));
         }
         return query;

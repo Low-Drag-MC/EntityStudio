@@ -94,6 +94,16 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
         return can(NavCapabilities.FLY);
     }
 
+    /** Whether it dives — its ways are through water, up and down as much as along (doc 59 §11) — and does not fly. */
+    public boolean dives() {
+        return can(NavCapabilities.DIVE) && !flies();
+    }
+
+    /** Whether its ways are through a volume — the air or water ({@link NavVolumeSearch}) — not over ground. */
+    public boolean throughVolume() {
+        return flies() || dives();
+    }
+
     /** The same agent able to do {@code capabilities}, bits ({@link NavCapabilities#bits}), and nothing else. */
     public NavAgent withCapabilities(int capabilities) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,

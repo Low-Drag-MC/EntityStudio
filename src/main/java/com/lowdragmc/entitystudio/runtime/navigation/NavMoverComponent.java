@@ -252,11 +252,26 @@ public class NavMoverComponent extends InputProducerComponent {
         if (host == null) {
             return null;
         }
-        NavAgent agent = NavAgents.of(host, capabilities(), said -> planned(host, said));
+        NavAgent agent = NavAgents.of(host, movingNow(capabilities()), said -> planned(host, said));
         if (agent != null && maxDropHeight >= 0f) {
             agent = agent.withReach(agent.step16(), agent.jump16(), (int) Math.floor(maxDropHeight * 16f + 1.0E-3f));
         }
         return agent;
+    }
+
+    /**
+     * {@code bits} as the body moves now (doc 59 §11): flying only while its mover flies, diving only while it swims —
+     * a body that can fly walking about finds its ways on the ground, as Unreal's navigation goes by the body as it is.
+     * When it takes off or lands is its game's to say, never this.
+     */
+    private int movingNow(int bits) {
+        if (!moverHas(MoverTags.IS_FLYING)) {
+            bits &= ~NavCapabilities.bits(NavCapabilities.FLY);
+        }
+        if (!moverHas(MoverTags.IS_SWIMMING)) {
+            bits &= ~NavCapabilities.bits(NavCapabilities.DIVE);
+        }
+        return bits;
     }
 
     /**
@@ -273,6 +288,7 @@ public class NavMoverComponent extends InputProducerComponent {
                 plannedClimbDownSpeed >= 0f ? plannedClimbDownSpeed : said.climbDownSpeed(),
                 plannedFlySpeed >= 0f ? plannedFlySpeed : said.flySpeed());
         warnUnsaid(host, NavCapabilities.SWIM, planned.swimSpeed());
+        warnUnsaid(host, NavCapabilities.DIVE, planned.swimSpeed());
         warnUnsaid(host, NavCapabilities.CLIMB, planned.climbUpSpeed());
         warnUnsaid(host, NavCapabilities.FLY, planned.flySpeed());
         return planned;
@@ -497,12 +513,6 @@ public class NavMoverComponent extends InputProducerComponent {
             }
             letGo(out);
             return;
-        }
-        if (capabilities.has(NavCapabilities.FLY) && !mover.hasGameplayTag(MoverTags.IS_FLYING, true)) {
-            String type = host.getType().getDescriptionId();
-            WarnOnce.warn("nav_mover.not_flying." + type, "{} finds its ways through the air (its nav mover can "
-                    + "fly) but its mover is not flying: give the mover a flying starting mode, or queue its flying "
-                    + "mode", type);
         }
         MoveEnv env = mover.sampledEnv();
         body.x = host.getX();

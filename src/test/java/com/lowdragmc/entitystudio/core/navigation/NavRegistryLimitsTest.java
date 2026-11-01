@@ -66,8 +66,8 @@ class NavRegistryLimitsTest {
             for (int i = 0; ((java.util.Collection<?>) all.invoke(null)).size() < Integer.SIZE; i++) {
                 register.invoke(null, "entitystudio_test:filler_" + i);
             }
-            Object last = capabilities.getMethod("byId", String.class).invoke(null, "entitystudio_test:filler_24");
-            assertEquals(31, (int) last.getClass().getMethod("bit").invoke(last), "after the seven built-in ones");
+            Object last = capabilities.getMethod("byId", String.class).invoke(null, "entitystudio_test:filler_23");
+            assertEquals(31, (int) last.getClass().getMethod("bit").invoke(last), "after the eight built-in ones");
             InvocationTargetException thrown = assertThrows(InvocationTargetException.class,
                     () -> register.invoke(null, "entitystudio_test:one_too_many"));
             assertInstanceOf(IllegalStateException.class, thrown.getCause(), "an agent's capabilities are an int");

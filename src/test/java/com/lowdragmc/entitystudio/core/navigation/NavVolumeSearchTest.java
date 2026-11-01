@@ -329,6 +329,40 @@ class NavVolumeSearchTest {
         assertTrue(path.explored() < 1000, "by the pieces, toward the goal's section: " + path.explored());
     }
 
+    private static final NavAgent DIVER = NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f,
+            NavCapabilities.bits(NavCapabilities.DIVE));
+
+    /**
+     * A body that dives (doc 59 §11): through water only — a wall across a long pool, its one hole under the water,
+     * swum through, every block of the way water; two pools with air between, no way from one to the other.
+     */
+    @Test
+    void aBodyThatDivesGoesThroughWaterAndNothingElse() {
+        NavTestWorld world = new NavTestWorld().ground().fill(0, 1, 0, 40, 20, 15, WATER)
+                .fill(20, -32, -32, 20, 63, 63, STONE).fill(20, 3, 10, 20, 4, 11, WATER);
+        NavPathfinder.Result result = find(world, DIVER, 5.5, 10, 5.5, 35.5, 10, 5.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status());
+        NavPath path = result.path();
+        assertNotNull(path);
+        assertTrue(path.count(NavPath.DIVE) >= 2 && path.count(NavPath.FLY) == 0, "dived, round by the hole");
+        for (int i = 1; i < path.size(); i++) {
+            for (int s = 0; s <= 50; s++) {
+                double t = s / 50.0;
+                int x = (int) Math.floor(path.x(i - 1) + (path.x(i) - path.x(i - 1)) * t);
+                int y = (int) Math.floor(path.y(i - 1) + (path.y(i) - path.y(i - 1)) * t);
+                int z = (int) Math.floor(path.z(i - 1) + (path.z(i) - path.z(i - 1)) * t);
+                assertEquals(NavBlockInfo.FLUID_WATER, NavBlockInfo.fluid(world.info(x, y, z)),
+                        "segment " + i + " out of the water at " + x + " " + y + " " + z);
+            }
+        }
+
+        NavTestWorld pools = new NavTestWorld().ground().fill(0, 1, 0, 15, 10, 15, WATER)
+                .fill(32, 1, 0, 47, 10, 15, WATER);
+        NavPathfinder.Result apart = new NavVolumeSearch().find(pools,
+                NavPathQuery.of(DIVER, 5.5, 5, 5.5, 40.5, 5, 5.5).withAllowPartialPaths(false));
+        assertEquals(NavPathfinder.Status.FAIL, apart.status(), "no water between them: no way");
+    }
+
     /** A row of fences on the floor: over them, the block their tops stick up into is as blocked as their own. */
     @Test
     void theBlockOverAFenceIsBlockedToo() {
