@@ -1807,6 +1807,9 @@ public abstract class MovementComponent extends ESComponent
         if (replay.replayFrom(this, entity, earliestLate)) {
             noteVisualDisplacement(entity, wasX, wasY, wasZ);
             scheduledReplays++;
+            scheduledReplayDistance += Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
+                    + (entity.getY() - wasY) * (entity.getY() - wasY)
+                    + (entity.getZ() - wasZ) * (entity.getZ() - wasZ));
         }
     }
 
@@ -1933,7 +1936,13 @@ public abstract class MovementComponent extends ESComponent
         return scheduledReplays;
     }
 
+    /** How far those replays moved the body, in total — {@link #correctionDistance}'s for them. */
+    public double scheduledReplayDistance() {
+        return scheduledReplayDistance;
+    }
+
     private int scheduledReplays;
+    private double scheduledReplayDistance;
 
     /**
      * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
@@ -3582,6 +3591,7 @@ public abstract class MovementComponent extends ESComponent
      * what happened the one time it did.
      */
     private void tickPredicted() {
+        dropCorrectionAlreadyAgreedWith();
         applyReceivedScheduled();   // before the correction, whose replay may be the one that places it
         applyPendingCorrection();
         if (rolledBackSinceDispatch) {
@@ -3635,6 +3645,65 @@ public abstract class MovementComponent extends ESComponent
 
     /** Reused: a correction hands the backend a snapshot and there is one at a time. */
     private final MoveSnapshot correctionSnapshot = new MoveSnapshot();
+    /** Reused: where this copy stands now, when a correction names the newest frame. */
+    private final MoveSnapshot ownSnapshot = new MoveSnapshot();
+
+    /**
+     * <b>Drops a correction for a frame this copy already ended where the server did</b> — Unreal's client-side
+     * {@code ShouldReconcile}: the predicted state at that frame against the authority's, rolled back only when they
+     * differ ({@code MoverNetworkPredictionLiaison.cpp:61-63}), on what the server compares too — the place, the mode
+     * and the modifiers ({@link ServerPrediction#correctionFor}).
+     *
+     * <p>The server judges the claim the client sent, and a claim can be older than this copy's history: a shove the
+     * server put on a frame already run arrives late and is replayed into place ({@link #applyReceivedScheduled}), and
+     * the claim that went up before it disagrees — so the correction names the place this copy has already reached, and
+     * taken it moves nothing and still rolls back. Checked before a late arrival is placed: a correction that stands
+     * places it itself, and one dropped here leaves it to the replay.
+     */
+    private void dropCorrectionAlreadyAgreedWith() {
+        MoveCorrection correction = pendingCorrection;
+        Entity entity = hostEntity();
+        if (correction == null || entity == null || !(backend instanceof ReplayBackend replay)) {
+            return;
+        }
+        MoveState own;
+        if (correction.seq() == replay.latestTick()) {
+            ownSnapshot.capture(this, entity);
+            own = ownSnapshot.state();
+        } else {
+            MoveSnapshot next = replay.snapshotAt(correction.seq() + 1);
+            if (next == null) {
+                return;
+            }
+            own = next.state();
+        }
+        if (!correction.into(correctionSnapshot, this, entity) || !endedAlike(own, correctionSnapshot.state())) {
+            return;
+        }
+        pendingCorrection = null;
+        // what the server ran by then is in this copy's frame as well
+        scheduled.ranThrough(correction.seq());
+    }
+
+    /** {@link #dropCorrectionAlreadyAgreedWith}'s comparison: the server's, on two states. */
+    private static boolean endedAlike(MoveState own, MoveState server) {
+        if (!own.modeId.equals(server.modeId) || MoveBatch.modifiersOf(own) != MoveBatch.modifiersOf(server)) {
+            return false;
+        }
+        double dx, dy, dz;
+        if (own.hasMovementBase() && server.hasMovementBase() && own.movementBaseKind() == server.movementBaseKind()
+                && own.movementBaseKey() == server.movementBaseKey()
+                && own.movementBasePart() == server.movementBasePart()) {
+            dx = own.relativeX() - server.relativeX();
+            dy = own.relativeY() - server.relativeY();
+            dz = own.relativeZ() - server.relativeZ();
+        } else {
+            dx = own.locationX() - server.locationX();
+            dy = own.locationY() - server.locationY();
+            dz = own.locationZ() - server.locationZ();
+        }
+        return dx * dx + dy * dy + dz * dz <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE;
+    }
 
     /**
      * Puts this copy back where the server says it was, and re-runs everything since.
@@ -4196,16 +4265,26 @@ public abstract class MovementComponent extends ESComponent
      * player. Never sooner than the next frame this copy runs. One that arrives late anyway is put in its place by a
      * replay ({@link #applyReceivedScheduled}) — still not a correction.
      *
-     * <p>⚠️ <b>Never later than Unreal would put it</b> — {@link #eventSchedulingMinDelay} past the frame this copy last
-     * ran. Both numbers it is counted from are the client's to say: the round trip is its answer to the keep-alive, and
-     * the newest request is whatever number it last sent. A client that said a request a thousand frames on, or answered
-     * the keep-alive late, would otherwise have every blow it was dealt put where it never arrives.
+     * <p>⚠️ <b>Never more than twice as late as Unreal would put it</b> — {@link #eventSchedulingMinDelay} past the newest
+     * of the client's frames this copy holds: the ones taken to run this tick and, of the requests waiting
+     * ({@link ServerPrediction#backlog}), as many again — moves that arrived rather than numbers that were said. Both
+     * numbers it is counted from are the client's to say: the round trip is its answer to the keep-alive, and the newest
+     * request is whatever number it last sent. A client that said a request a thousand frames on, answered the keep-alive
+     * late, or sent its whole buffer of moves ahead would otherwise have every blow it was dealt put where it never
+     * arrives, or seconds on.
+     *
+     * <p>⚠️⚠️ Not past the frame this copy last ran: the requests waiting are frames the client has already run — two of
+     * them as the server aims, six to ten after a stall — and so are the ones this tick took off the queue before the
+     * shove was felt. Unreal's own count starts from a buffer its time dilation holds at two. Counted from the frame run,
+     * the bound fell on frames the client was past and every blow then landed late (doc 54 §14).
      */
     private int soonestFrameItsDriverHasNotRun(net.minecraft.server.level.ServerPlayer driver) {
         int heard = prediction.newestHeard();
         int from = heard == ServerPrediction.NONE_HEARD ? lastSimFrame : Math.max(lastSimFrame, heard);
         int roundTrip = (int) Math.ceil(Math.max(0, driver.connection.latency()) / 50.0);
-        return (int) Math.min((long) from + roundTrip + 2, (long) lastSimFrame + schedulingDelayFrames());
+        long held = (long) Math.max(lastSimFrame, prediction.lastAppliedSeq())
+                + Math.min(prediction.backlog(), schedulingDelayFrames());
+        return (int) Math.min((long) from + roundTrip + 2, held + schedulingDelayFrames());
     }
 
     /**

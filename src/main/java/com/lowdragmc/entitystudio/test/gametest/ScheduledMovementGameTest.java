@@ -305,15 +305,54 @@ public final class ScheduledMovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
         double startZ = entity.getZ();
-        // the server's word for the end of frame 6, and a shove for frame 5 that it names
+        // the server's word for the end of frame 6, and a shove for frame 5 that it names — with this copy half a block
+        // from it, so the word is taken rather than found agreeing
         mover.receiveCorrection(com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(6, mover));
         mover.receiveScheduled(-100L, 5, shove());
+        entity.setPos(entity.getX(), entity.getY(), startZ + 0.5);
         for (int i = 0; i < 6; i++) {
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "the correction was taken", 1, mover.correctionsApplied());
         assertEq(helper, "and the shove it covers never ran on top of it", 0f,
                 (float) (entity.getZ() - startZ), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A correction for a frame this copy already ended where the server did is not taken</b> — Unreal's
+     * client-side {@code ShouldReconcile}. The boss fight's shape (doc 54 §14): a shove lands late and is replayed into
+     * place, and the server's word for a frame after it — judged from a claim sent before the replay — names where this
+     * copy already ended that frame. Taken, it rolled the body back and forward to the same place and counted as a
+     * correction.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCorrectionForWhereThisCopyAlreadyEndedIsNotTaken(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        for (int i = 0; i < 9; i++) {   // frames 0..8
+            ESGameTestHelpers.tick(entity);
+        }
+        mover.receiveScheduled(-100L, 6, shove());
+        ESGameTestHelpers.tick(entity);   // replays 6..8, then frame 9 — in the air since frame 6
+        // what the server, which ran the shove on time, says of frame 9
+        var word = com.lowdragmc.entitystudio.runtime.movement.MoveCorrection.of(9, mover);
+        double at9 = entity.getZ();
+        ESGameTestHelpers.tick(entity);   // frames 10, 11
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "still travelling, so frame 9 is not where it is now (" + (entity.getZ() - at9) + ")",
+                Math.abs(entity.getZ() - at9) > 0.05);
+
+        mover.receiveCorrection(word);
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the shove was replayed into place", 1, mover.scheduledReplays());
+        assertEq(helper, "and the word for frame 9 found it already there", 0, mover.correctionsApplied());
+
+        // the same state named for frame 8, which this copy ended a step short of it
+        mover.receiveCorrection(new com.lowdragmc.entitystudio.runtime.movement.MoveCorrection(8, word.state()));
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "one that disagrees is still taken", 1, mover.correctionsApplied());
         helper.succeed();
     }
 

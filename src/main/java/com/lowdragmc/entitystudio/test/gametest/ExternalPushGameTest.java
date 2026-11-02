@@ -393,6 +393,99 @@ public final class ExternalPushGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>With requests waiting on the server, a shove still lands on a frame the client has not run.</b> The waiting
+     * ones are frames the client ran already — six to ten of them after a stall (doc 54 §14). The bound that keeps a
+     * client from pushing its blows away was counted from the frame the server had run and fell among them, so every
+     * shove in those seconds reached the client late.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aShoveOnABodyWithRequestsWaitingLandsPastThem(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(
+                    helper.absolutePos(new BlockPos(1, 2, 1)));
+            player.setPos(at.x, at.y, at.z);
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var stream = mover.prediction();
+            for (int seq = 1; seq <= 3; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            // a stall: ten more of the client's frames waiting, which the client has run
+            for (int seq = 4; seq <= 13; seq++) {
+                stream.receive(request(seq, player, mover));
+            }
+            double startZ = player.getZ();
+
+            player.push(0.0, 0.0, 0.5);
+            int next = 14;
+            while (stream.lastAppliedSeq() < 15) {
+                stream.tick(mover);
+                if (stream.lastAppliedSeq() < 15) {
+                    assertTrue(helper, "by frame " + stream.lastAppliedSeq() + " the shove waited ("
+                            + (player.getZ() - startZ) + ")", Math.abs(player.getZ() - startZ) < 0.05);
+                }
+                stream.receive(request(next++, player, mover));
+            }
+            stream.tick(mover);
+            assertTrue(helper, "and it landed, thirteen heard + two (" + (player.getZ() - startZ) + ")",
+                    player.getZ() - startZ > 0.3);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A client that sends its moves far ahead still takes its shove soon</b> — at most Unreal's 0.3 s past the frame
+     * the server runs and another 0.3 s of the requests waiting, not past all of them: a client that kept its buffer full
+     * would otherwise run seconds of its own path unshoved first (doc 54 §14, review).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aShoveOnABodyFarAheadLandsWithinTheBound(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(
+                    helper.absolutePos(new BlockPos(1, 2, 1)));
+            player.setPos(at.x, at.y, at.z);
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var stream = mover.prediction();
+            for (int seq = 1; seq <= 3; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            for (int seq = 4; seq <= 23; seq++) {
+                stream.receive(request(seq, player, mover));
+            }
+            double startZ = player.getZ();
+
+            // felt on the tick that takes frame 4: 4 + six of the nineteen waiting + six, not twenty-three heard + two
+            player.push(0.0, 0.0, 0.5);
+            int next = 24;
+            while (stream.lastAppliedSeq() < 16) {
+                stream.tick(mover);
+                if (stream.lastAppliedSeq() < 16) {
+                    assertTrue(helper, "by frame " + stream.lastAppliedSeq() + " the shove waited ("
+                            + (player.getZ() - startZ) + ")", Math.abs(player.getZ() - startZ) < 0.05);
+                }
+                stream.receive(request(next++, player, mover));
+            }
+            stream.tick(mover);
+            assertTrue(helper, "and it landed on frame 16 (" + (player.getZ() - startZ) + ")",
+                    player.getZ() - startZ > 0.3);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** A request that asks for nothing, with a claim that agrees with the server: nothing here is about correcting. */
     private static com.lowdragmc.entitystudio.runtime.movement.MoveBatch request(int seq,
             net.minecraft.world.entity.Entity body, CharacterMovementComponent mover) {

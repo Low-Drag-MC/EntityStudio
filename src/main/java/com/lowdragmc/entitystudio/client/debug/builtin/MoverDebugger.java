@@ -112,6 +112,12 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
                 client += own.correctionsApplied() == 0 ? ", never corrected"
                         : ", corrected " + own.correctionsApplied() + "× ("
                         + fixed(own.correctionDistance()) + " blocks) — /es movelog true says why";
+                if (own.scheduledReplays() > 0) {
+                    // a shove the server put on a frame this client had already run, replayed into place: not a
+                    // disagreement, but the same smoothing over the same kind of jump
+                    client += "; " + own.scheduledReplays() + " late shove(s) replayed ("
+                            + fixed(own.scheduledReplayDistance()) + " blocks)";
+                }
             }
             into.add(new DebugLine(client, own.correctionsApplied() == 0 ? DIM : MODIFIED));
         }

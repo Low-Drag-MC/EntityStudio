@@ -272,8 +272,15 @@ public class BossFightSyncScenario implements UIScenario {
         s.check("the player's own body never jumped", ctx -> ctx.<Fight>get(FIGHT).player.jumps == 0);
         // ⭐ What the shoves on the client's frames and the client's aim removed (doc 54 §9, §10): the two ends running
         // the same fight differently — pushed against two bosses, aimed at two things
-        s.check("hardly corrected at all", ctx -> ctx.<Fight>get(FIGHT).corrections <= MAX_CORRECTIONS);
-        s.check("and never by much", ctx -> ctx.<Fight>get(FIGHT).largestCorrection < LARGEST_CORRECTION);
+        // a late shove replayed into place is held as a correction is: the offset hides it the same way (doc 54 §14)
+        s.check("hardly corrected at all", ctx -> {
+            Fight fight = ctx.get(FIGHT);
+            return fight.corrections + fight.replays <= MAX_CORRECTIONS;
+        });
+        s.check("and never by much", ctx -> {
+            Fight fight = ctx.get(FIGHT);
+            return Math.max(fight.largestCorrection, fight.largestReplay) < LARGEST_CORRECTION;
+        });
         // ⭐ What the warp targets on the request removed: the body turning toward her where the two ends had her in
         // different places. With each end resolving its own, ninety seconds of this fight drew 136 of them; with the
         // client's targets on its request, 13; with only the client aiming, none
@@ -293,6 +300,7 @@ public class BossFightSyncScenario implements UIScenario {
         Vec3 lastDrawn;
         Vec3 lastLerped;
         int lastCorrections;
+        int lastReplays;
         int lastFrame = Integer.MIN_VALUE;
         int frames;
         int jumps;
@@ -306,8 +314,14 @@ public class BossFightSyncScenario implements UIScenario {
     private static final class Fight {
         final long started;
         final int correctionsBefore;
+        final int replaysBefore;
         /** How many the fight drew, counted when it ends. */
         int corrections;
+        /** How many late shoves were replayed into place, counted when it ends. */
+        int replays;
+        int lastReplays;
+        double lastReplayDistance;
+        double largestReplay;
         int lastCorrections;
         double lastCorrectionDistance;
         double largestCorrection;
@@ -324,16 +338,20 @@ public class BossFightSyncScenario implements UIScenario {
         Fight(long started, MovementComponent playerMover) {
             this.started = started;
             this.correctionsBefore = playerMover.correctionsApplied();
+            this.replaysBefore = playerMover.scheduledReplays();
             this.lastCorrections = correctionsBefore;
             this.lastCorrectionDistance = playerMover.correctionDistance();
+            this.lastReplays = replaysBefore;
+            this.lastReplayDistance = playerMover.scheduledReplayDistance();
         }
 
         void report(TestContext ctx, MovementComponent playerMover) {
             corrections = playerMover.correctionsApplied() - correctionsBefore;
-            ctx.log(String.format("%d ticks: player corrected %d times, the largest %.2f blocks", ticks, corrections,
-                    largestCorrection));
+            replays = playerMover.scheduledReplays() - replaysBefore;
+            ctx.log(String.format("%d ticks: player corrected %d times, the largest %.2f blocks; %d late shoves replayed, "
+                    + "the largest %.2f", ticks, corrections, largestCorrection, replays, largestReplay));
             ctx.log(String.format("%s as drawn: %d frames, %d moved more than %.2f beyond where it went itself, biggest "
-                            + "%.2f (frames past %.0f ms, and frames a correction landed in, not held to it)", player.name,
+                            + "%.2f (frames past %.0f ms, and frames a correction or a replay landed in, not held to it)", player.name,
                     player.frames, player.jumps, JUMP_BLOCKS, player.biggest, HITCH_SECONDS * 1000));
             ctx.log(String.format("boss: %d ticks drawn at a frame the server wrote down (%d), off it by at most %.4f; "
                             + "a drawn step beyond the server's own over the same frames at most %.4f", bossTicks,
@@ -366,6 +384,12 @@ public class BossFightSyncScenario implements UIScenario {
         }
         if (playerMover != null) {
             fight.lastCorrectionDistance = playerMover.correctionDistance();
+            if (playerMover.scheduledReplays() != fight.lastReplays) {
+                fight.largestReplay = Math.max(fight.largestReplay,
+                        playerMover.scheduledReplayDistance() - fight.lastReplayDistance);
+                fight.lastReplays = playerMover.scheduledReplays();
+            }
+            fight.lastReplayDistance = playerMover.scheduledReplayDistance();
         }
         watched(ctx, fight, clientBoss);
         MinecraftServer server = ctx.mc().getSingleplayerServer();
@@ -413,8 +437,8 @@ public class BossFightSyncScenario implements UIScenario {
     /**
      * This frame's drawn position against the last frame's carried on by what the simulation itself did between them —
      * vanilla's lerp across the tick. What is left over is the correction offset spending itself; a frame a correction
-     * landed in is not read, since there the offset is what hides the correction (and its size is held to
-     * {@link #LARGEST_CORRECTION}). One sample per drawn frame — a poll is not a frame.
+     * or a replayed late shove landed in is not read as a jump, since there the offset is what hides it (and its size is
+     * held to {@link #LARGEST_CORRECTION}). One sample per drawn frame — a poll is not a frame.
      */
     private static void drawn(TestContext ctx, Drawn drawn, Entity entity, @Nullable MovementComponent mover) {
         int frame = ESFrameDriver.frame();
@@ -427,8 +451,9 @@ public class BossFightSyncScenario implements UIScenario {
                 Mth.lerp(partial, entity.zo, entity.getZ()));
         Vec3 at = lerped.add(MoverVisualOffset.of(entity, partial));
         int corrections = mover == null ? 0 : mover.correctionsApplied();
+        int replays = mover == null ? 0 : mover.scheduledReplays();
         long now = System.nanoTime();
-        if (drawn.lastDrawn != null && corrections == drawn.lastCorrections) {
+        if (drawn.lastDrawn != null && corrections == drawn.lastCorrections && replays == drawn.lastReplays) {
             double dt = (now - drawn.lastNanos) / 1e9;
             double off = at.subtract(drawn.lastDrawn).subtract(lerped.subtract(drawn.lastLerped)).length();
             drawn.frames++;
@@ -444,6 +469,7 @@ public class BossFightSyncScenario implements UIScenario {
         drawn.lastDrawn = at;
         drawn.lastLerped = lerped;
         drawn.lastCorrections = corrections;
+        drawn.lastReplays = replays;
         drawn.lastNanos = now;
     }
 
