@@ -350,7 +350,7 @@ public final class ExternalPushGameTest {
 
     /**
      * ⭐ <b>A shove the server decides for a body a client steers lands on a frame that client has not run</b> —
-     * Unreal's {@code Schedule Layered Move (Authority)}: two past the newest request the client sent, with no round
+     * Unreal's {@code Schedule Layered Move (Authority)}: three past the newest request the client sent, with no round
      * trip to wait on here, and not on the frame after it was shoved as it would on a body nobody steers. The client is
      * sent the same frame, so both ends run it there and neither is corrected.
      */
@@ -376,7 +376,7 @@ public final class ExternalPushGameTest {
             double startZ = player.getZ();
 
             player.push(0.0, 0.0, 0.5);
-            for (int frame = 4; frame <= 6; frame++) {
+            for (int frame = 4; frame <= 7; frame++) {
                 stream.tick(mover);
                 assertEq(helper, "frame " + frame + " ran", frame, stream.lastAppliedSeq());
                 assertTrue(helper, "and the shove waited (" + (player.getZ() - startZ) + ")",
@@ -384,8 +384,8 @@ public final class ExternalPushGameTest {
                 stream.receive(request(frame + 2, player, mover));
             }
             stream.tick(mover);
-            assertEq(helper, "frame 7 ran", 7, stream.lastAppliedSeq());
-            assertTrue(helper, "and on it the shove landed, five heard + two (" + (player.getZ() - startZ) + ")",
+            assertEq(helper, "frame 8 ran", 8, stream.lastAppliedSeq());
+            assertTrue(helper, "and on it the shove landed, five heard + three (" + (player.getZ() - startZ) + ")",
                     player.getZ() - startZ > 0.3);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
@@ -399,7 +399,7 @@ public final class ExternalPushGameTest {
      * client from pushing its blows away was counted from the frame the server had run and fell among them, so every
      * shove in those seconds reached the client late.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aShoveOnABodyWithRequestsWaitingLandsPastThem(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
@@ -423,16 +423,16 @@ public final class ExternalPushGameTest {
 
             player.push(0.0, 0.0, 0.5);
             int next = 14;
-            while (stream.lastAppliedSeq() < 15) {
+            while (stream.lastAppliedSeq() < 16) {
                 stream.tick(mover);
-                if (stream.lastAppliedSeq() < 15) {
+                if (stream.lastAppliedSeq() < 16) {
                     assertTrue(helper, "by frame " + stream.lastAppliedSeq() + " the shove waited ("
                             + (player.getZ() - startZ) + ")", Math.abs(player.getZ() - startZ) < 0.05);
                 }
                 stream.receive(request(next++, player, mover));
             }
             stream.tick(mover);
-            assertTrue(helper, "and it landed, thirteen heard + two (" + (player.getZ() - startZ) + ")",
+            assertTrue(helper, "and it landed, thirteen heard + three (" + (player.getZ() - startZ) + ")",
                     player.getZ() - startZ > 0.3);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
@@ -445,7 +445,7 @@ public final class ExternalPushGameTest {
      * the server runs and another 0.3 s of the requests waiting, not past all of them: a client that kept its buffer full
      * would otherwise run seconds of its own path unshoved first (doc 54 §14, review).
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aShoveOnABodyFarAheadLandsWithinTheBound(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
@@ -466,7 +466,7 @@ public final class ExternalPushGameTest {
             }
             double startZ = player.getZ();
 
-            // felt on the tick that takes frame 4: 4 + six of the nineteen waiting + six, not twenty-three heard + two
+            // felt on the tick that takes frame 4: 4 + six of the nineteen waiting + six, not twenty-three heard + three
             player.push(0.0, 0.0, 0.5);
             int next = 24;
             while (stream.lastAppliedSeq() < 16) {
@@ -480,6 +480,100 @@ public final class ExternalPushGameTest {
             stream.tick(mover);
             assertTrue(helper, "and it landed on frame 16 (" + (player.getZ() - startZ) + ")",
                     player.getZ() - startZ > 0.3);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A shove on a body whose client has gone quiet waits for that client's frames</b> — the server stands the body
+     * on the last of them while it is silent, so the shove lands on the frame the client will run next, not on this copy
+     * alone at once. Taken at once, a client that stalled as the boss came up was never told and was corrected two
+     * blocks when it spoke again (doc 54 §14).
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShoveOnABodyWhoseClientWentQuietWaitsForItsFrames(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(
+                    helper.absolutePos(new BlockPos(1, 2, 1)));
+            player.setPos(at.x, at.y, at.z);
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var stream = mover.prediction();
+            for (int seq = 1; seq <= 3; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            for (int i = 0; i < 12; i++) {   // a client stalled past the silence the server waits out
+                stream.tick(mover);
+            }
+            assertTrue(helper, "the server has stopped waiting for it", stream.isStopped());
+            double startZ = player.getZ();
+
+            player.push(0.0, 0.0, 0.5);
+            for (int i = 0; i < 3; i++) {
+                stream.tick(mover);
+            }
+            assertTrue(helper, "the shove waited through the silence (" + (player.getZ() - startZ) + ")",
+                    Math.abs(player.getZ() - startZ) < 0.05);
+            for (int seq = 4; seq <= 5; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+                assertTrue(helper, "and through frame " + seq + " (" + (player.getZ() - startZ) + ")",
+                        Math.abs(player.getZ() - startZ) < 0.05);
+            }
+            stream.receive(request(6, player, mover));
+            stream.tick(mover);
+            assertTrue(helper, "and landed on frame 6, three heard + three (" + (player.getZ() - startZ) + ")",
+                    player.getZ() - startZ > 0.3);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Of the shoves felt while its client is quiet, one lands</b>: the body stands still, so each is felt from rest
+     * and all would land on the same frame summed — three blows, three times the knockback nobody dealt (review,
+     * doc 54 §14.1). One shove here moves it about half a block on its frame; three summed would be about one and a half.
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aClientGoneQuietTakesOneShoveForTheSilence(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(
+                    helper.absolutePos(new BlockPos(1, 2, 1)));
+            player.setPos(at.x, at.y, at.z);
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(player));
+            var stream = mover.prediction();
+            for (int seq = 1; seq <= 3; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            for (int i = 0; i < 12; i++) {
+                stream.tick(mover);
+            }
+            assertTrue(helper, "the server has stopped waiting for it", stream.isStopped());
+            double startZ = player.getZ();
+
+            for (int i = 0; i < 3; i++) {   // three blows, on three silent ticks
+                player.push(0.0, 0.0, 0.5);
+                stream.tick(mover);
+            }
+            for (int seq = 4; seq <= 6; seq++) {
+                stream.receive(request(seq, player, mover));
+                stream.tick(mover);
+            }
+            double moved = player.getZ() - startZ;
+            assertTrue(helper, "a shove landed (" + moved + ")", moved > 0.3);
+            assertTrue(helper, "one, not three summed (" + moved + ")", moved < 0.8);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }

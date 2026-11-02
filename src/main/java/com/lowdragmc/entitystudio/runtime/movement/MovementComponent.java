@@ -1731,6 +1731,12 @@ public abstract class MovementComponent extends ESComponent
     private long nextLocalOrigin = -1L;
     /** Origins for what this copy schedules as the authority and sends — positive. */
     private long nextAuthorityOrigin = 1L;
+    /**
+     * The frame the shove felt in a silence of the driver's went on, or {@link #NO_FRAME_YET}, and the frame the body stood
+     * on through that silence — see {@link #scheduleForTheDriver}.
+     */
+    private int silentShoveFrame = NO_FRAME_YET;
+    private int silentShoveOn;
     /** Reused lists for what comes due on a frame. */
     private final List<InstantMoveEffect> dueEffects = new ArrayList<>(2);
     private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves =
@@ -4135,7 +4141,7 @@ public abstract class MovementComponent extends ESComponent
      * belongs to). The copy that has the world as it is, other bodies included, is the server's. So:
      *
      * <ul>
-     *   <li><b>The server</b> takes it. For a body a client is steering ({@link #isSteeredByRequests}) it is put on the
+     *   <li><b>The server</b> takes it. For a body a client is driving ({@link #isDrivenByAClient}) it is put on the
      *       soonest frame that client has not run and the client is told — Unreal's {@code Schedule Layered Move
      *       (Authority)}, see {@link #scheduleForTheDriver} — so both ends run it on the same frame and neither is
      *       corrected. Any other body takes it next tick.</li>
@@ -4144,7 +4150,7 @@ public abstract class MovementComponent extends ESComponent
      *       the boss is a shove the server, which has the boss where it is, did not make. ⚠️ Measured before this
      *       rule: four in five of a boss fight's corrections were the two ends shoving the player against two
      *       different bosses (doc 54 §6). What it could have worked out for itself — a current, its own riptide —
-     *       reaches it a tenth of a second later this way, and on the same frame as on the server: the price of one
+     *       reaches it three frames later this way, and on the same frame as on the server: the price of one
      *       rule for everything vanilla and every mod writes there, chosen over making exceptions (the user's ruling,
      *       2026-10-25, doc 54 §11). A shove that has to land at once belongs in the simulation itself, as a mode or a
      *       layered move, the way gliding and levitation do.</li>
@@ -4235,17 +4241,33 @@ public abstract class MovementComponent extends ESComponent
      * {@code EventSchedulingMinDelaySeconds} ahead, 0.3 by default ({@code ChaosMoverBackend.cpp:459-487}), because
      * its proxies resimulate on the same frames and every client's round trip has to fit inside it. Ours are drawn
      * from the server's frames and simulate nothing, so only the steering client has to be in time, and its own round
-     * trip is the whole of the wait: a shove lands as late as vanilla's own knockback packet would have, a tenth of a
-     * second in single player, rather than three tenths — and never later than Unreal's three tenths, which is
-     * {@link #eventSchedulingMinDelay}, as the scheduling a script asks for still is.
+     * trip is the whole of the wait: a shove lands about as late as vanilla's own knockback packet would have, three
+     * frames in single player rather than six — bounded as {@link #soonestFrameItsDriverHasNotRun} says, while the
+     * scheduling a script asks for still waits Unreal's {@link #eventSchedulingMinDelay}.
      *
-     * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with — no client steering, no frame
+     * <p>⚠️ <b>A client that has gone quiet is still the one steering.</b> This copy runs the body only on that client's
+     * frames, and stands on the last of them while it is silent ({@link ServerPrediction#tick}), so the shove waits for
+     * them with everything else scheduled there. Taken here at once instead, it moved this copy alone: a client that
+     * stalled for half a second as the boss came up was never told of her shove and was corrected two blocks when it
+     * spoke again (doc 54 §14). On resuming the client reads what came before it runs a tick, so the shove is on time.
+     *
+     * <p>⚠️⚠️ <b>One shove a silence.</b> Standing still, the body is felt from rest every tick — a body pushing into it
+     * pushes again, a second blow knocks back from nothing — and all of it would land on the same frame, summed: a
+     * launch nobody dealt. The first is kept and the rest are the same shove felt again, the way a stalled vanilla client
+     * takes only the last velocity it was sent (review, doc 54 §14.1).
+     *
+     * @return the frame, or {@link #NO_FRAME_YET} when there is nobody to agree with — no client driving it, no frame
      *         run yet, or a full queue — and the shove is this copy's alone, next tick
      */
     private int scheduleForTheDriver(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove push) {
-        if (role != MovementRole.AUTHORITY || !isSteeredByRequests() || lastSimFrame == NO_FRAME_YET
+        if (!isDrivenByAClient() || lastSimFrame == NO_FRAME_YET
                 || !(hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver)) {
             return NO_FRAME_YET;
+        }
+        // a silence is known by the frame the body stands on through it
+        boolean silent = prediction.isStopped();
+        if (silent && silentShoveFrame != NO_FRAME_YET && silentShoveOn == prediction.lastAppliedSeq()) {
+            return silentShoveFrame;
         }
         int frame = soonestFrameItsDriverHasNotRun(driver);
         long origin = nextAuthorityOrigin++;
@@ -4253,6 +4275,8 @@ public abstract class MovementComponent extends ESComponent
             return NO_FRAME_YET;
         }
         MoveNetwork.sendScheduled(driver, origin, frame, null, push);
+        silentShoveFrame = silent ? frame : NO_FRAME_YET;
+        silentShoveOn = prediction.lastAppliedSeq();
         return frame;
     }
 
@@ -4261,9 +4285,10 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>Counted from the newest request it has sent, which is the frame it had run when it last said anything: it
      * runs one frame for every tick this takes to reach it — a round trip, since that request was sent half of one
-     * ago — and it may be part-way through one more when this arrives. Two frames past what it last sent in single
-     * player. Never sooner than the next frame this copy runs. One that arrives late anyway is put in its place by a
-     * replay ({@link #applyReceivedScheduled}) — still not a correction.
+     * ago — and, since it reads this only at the start of a tick, it may have sent one more on the way and run another
+     * before it does. Three frames past what it last sent in single player (two left a big knockback replayed a frame
+     * late now and then, doc 54 §14). Never sooner than the next frame this copy runs. One that arrives late anyway is
+     * put in its place by a replay ({@link #applyReceivedScheduled}) — still not a correction.
      *
      * <p>⚠️ <b>Never more than twice as late as Unreal would put it</b> — {@link #eventSchedulingMinDelay} past the newest
      * of the client's frames this copy holds: the ones taken to run this tick and, of the requests waiting
@@ -4284,7 +4309,7 @@ public abstract class MovementComponent extends ESComponent
         int roundTrip = (int) Math.ceil(Math.max(0, driver.connection.latency()) / 50.0);
         long held = (long) Math.max(lastSimFrame, prediction.lastAppliedSeq())
                 + Math.min(prediction.backlog(), schedulingDelayFrames());
-        return (int) Math.min((long) from + roundTrip + 2, held + schedulingDelayFrames());
+        return (int) Math.min((long) from + roundTrip + 3, held + schedulingDelayFrames());
     }
 
     /**
