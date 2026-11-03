@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.curve;
 
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -154,6 +156,89 @@ public final class RichCurveCodec {
         } catch (CommandSyntaxException broken) {
             return new RichCurve();
         }
+    }
+
+    /**
+     * A curve on a state stream (a layered move's, on the wire and in a save): its key count and whether any key has a
+     * tangent or a weight that is not 0; then per key the time, value and modes ({@link #writeCurve}'s byte), and the
+     * tangents and weights when there are any (a key's arrive tangent is read by the cubic segment before it, whatever its
+     * own mode); then the default value when set and both extrapolations.
+     */
+    public static void write(ESStateOut out, RichCurve curve) {
+        int count = curve.numKeys();
+        boolean anyTangent = false;
+        boolean anyWeight = false;
+        for (int i = 0; i < count; i++) {
+            RichCurveKey key = curve.key(i);
+            anyTangent |= key.arriveTangent != 0 || key.leaveTangent != 0;
+            anyWeight |= key.arriveTangentWeight != 0 || key.leaveTangentWeight != 0;
+        }
+        out.varInt(count);
+        out.i8((anyTangent ? 1 : 0) | (anyWeight ? 2 : 0));
+        for (int i = 0; i < count; i++) {
+            RichCurveKey key = curve.key(i);
+            out.f32(key.time);
+            out.f32(key.value);
+            out.i8(key.interpMode.ordinal() | key.tangentMode.ordinal() << 2 | key.tangentWeightMode.ordinal() << 5);
+            if (anyTangent) {
+                out.f32(key.arriveTangent);
+                out.f32(key.leaveTangent);
+            }
+            if (anyWeight) {
+                out.f32(key.arriveTangentWeight);
+                out.f32(key.leaveTangentWeight);
+            }
+        }
+        boolean hasDefault = curve.defaultValue != RichCurve.UNSET;
+        out.bool(hasDefault);
+        if (hasDefault) {
+            out.f32(curve.defaultValue);
+        }
+        out.i8(curve.preInfinityExtrap.ordinal());
+        out.i8(curve.postInfinityExtrap.ordinal());
+    }
+
+    /**
+     * {@link #write(ESStateOut, RichCurve)} read back, the keys as they were sent.
+     *
+     * @return null for a key count past {@link #MAX_KEYS} — a broken or hostile stream, refused before anything is allocated
+     */
+    @Nullable
+    public static RichCurve read(ESStateIn in) {
+        int count = in.varInt();
+        if (count < 0 || count > MAX_KEYS) {
+            return null;
+        }
+        int present = in.i8();
+        boolean anyTangent = (present & 1) != 0;
+        boolean anyWeight = (present & 2) != 0;
+        List<RichCurveKey> keys = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            RichCurveKey key = new RichCurveKey(in.f32(), in.f32());
+            int mode = in.i8() & 0xFF;
+            key.interpMode = enumAt(RichCurveInterpMode.values(), mode & 0b11, RichCurveInterpMode.LINEAR);
+            key.tangentMode = enumAt(RichCurveTangentMode.values(), mode >> 2 & 0b111, RichCurveTangentMode.AUTO);
+            key.tangentWeightMode = enumAt(RichCurveTangentWeightMode.values(), mode >> 5 & 0b11,
+                    RichCurveTangentWeightMode.WEIGHTED_NONE);
+            if (anyTangent) {
+                key.arriveTangent = in.f32();
+                key.leaveTangent = in.f32();
+            }
+            if (anyWeight) {
+                key.arriveTangentWeight = in.f32();
+                key.leaveTangentWeight = in.f32();
+            }
+            keys.add(key);
+        }
+        keys.sort((a, b) -> Float.compare(a.time, b.time));
+        RichCurve curve = new RichCurve();
+        curve.loadKeys(keys);
+        if (in.bool()) {
+            curve.defaultValue = in.f32();
+        }
+        curve.preInfinityExtrap = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
+        curve.postInfinityExtrap = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
+        return curve;
     }
 
     private static float floatAt(int[] bits, int index) {

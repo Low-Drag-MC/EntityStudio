@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.movement.EntityLocator;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
@@ -55,13 +55,13 @@ public final class RadialImpulseMove extends LayeredMove {
     /** Nothing along the body's up — Unreal's {@code bNoVerticalVelocity}, a push that keeps feet on the ground. */
     public boolean noVerticalVelocity;
 
-    /** Strength by {@code distance / radius}. Null is full strength everywhere inside. */
+    /** Strength by {@code distance / radius}. None is full strength everywhere inside. */
     @Nullable
-    public BlendCurve distanceFalloff;
+    public RichCurve distanceFalloff;
 
-    /** Strength by {@code elapsed / duration}, for a move that lasts. Null is full strength throughout. */
+    /** Strength by {@code elapsed / duration}, for a move that lasts. None is full strength throughout. */
     @Nullable
-    public BlendCurve magnitudeOverTime;
+    public RichCurve magnitudeOverTime;
 
     /** Whether to push along {@link #fixedWorldYaw} / {@link #fixedWorldPitch} instead of from the centre. */
     public boolean useFixedWorldDirection;
@@ -105,11 +105,11 @@ public final class RadialImpulseMove extends LayeredMove {
             return false;
         }
         float factor = 1f;
-        if (distanceFalloff != null) {
-            factor -= 1f - distanceFalloff.valueAt(clamp01((float) (distance / radius)));
+        if (MoveCurves.has(distanceFalloff)) {
+            factor -= 1f - distanceFalloff.eval(clamp01((float) (distance / radius)));
         }
-        if (magnitudeOverTime != null && duration > 0f) {
-            factor -= 1f - magnitudeOverTime.valueAt(clamp01(elapsed / duration));
+        if (MoveCurves.has(magnitudeOverTime) && duration > 0f) {
+            factor -= 1f - magnitudeOverTime.eval(clamp01(elapsed / duration));
         }
         float strength = magnitude * clamp01(factor);
         if (useFixedWorldDirection) {
@@ -162,8 +162,8 @@ public final class RadialImpulseMove extends LayeredMove {
         magnitude = in.f32();
         push = in.bool();
         noVerticalVelocity = in.bool();
-        distanceFalloff = MoveCurves.readBlend(in);
-        magnitudeOverTime = MoveCurves.readBlend(in);
+        distanceFalloff = MoveCurves.readCurve(in);
+        magnitudeOverTime = MoveCurves.readCurve(in);
         useFixedWorldDirection = in.bool();
         fixedWorldYaw = in.f32();
         fixedWorldPitch = in.f32();
@@ -178,7 +178,7 @@ public final class RadialImpulseMove extends LayeredMove {
         copy.magnitude = magnitude;
         copy.push = push;
         copy.noVerticalVelocity = noVerticalVelocity;
-        // immutable, so the copy may share them
+        // shared, as Unreal's curve assets are — see MoveCurves
         copy.distanceFalloff = distanceFalloff;
         copy.magnitudeOverTime = magnitudeOverTime;
         copy.useFixedWorldDirection = useFixedWorldDirection;

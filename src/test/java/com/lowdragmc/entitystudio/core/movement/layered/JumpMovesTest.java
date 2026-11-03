@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
@@ -183,8 +182,7 @@ class JumpMovesTest {
     @Test
     void aFlatTimeMappingCurveMakesTheBodyHangAtTheTop() {
         JumpToMove hanging = JumpToMove.of(0f, 3f, 1f);
-        hanging.timeMapping = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.3f, 0.7f, 1f}, new float[]{0f, 0.5f, 0.5f, 1f});
+        hanging.timeMapping = linear(new float[]{0f, 0.3f, 0.7f, 1f}, new float[]{0f, 0.5f, 0.5f, 1f});
 
         assertTrue(hangTicks(hanging) > 4 * hangTicks(JumpToMove.of(0f, 3f, 1f)),
                 "a flat middle has to hold the body up for far longer than a parabola's apex does");
@@ -213,8 +211,7 @@ class JumpMovesTest {
     @Test
     void aHeightProfileInBlocksIsReadAsDrawn() {
         JumpToMove move = JumpToMove.of(0f, -1f, 0.5f);
-        move.heightProfile = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f});
+        move.heightProfile = linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f});
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
 
@@ -232,8 +229,7 @@ class JumpMovesTest {
     @Test
     void aPaceThatDipsDrawsTheBodyBackFirst() {
         JumpToMove move = JumpToMove.of(4f, 1f, 1f);
-        move.timeMapping = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.2f, 1f}, new float[]{0f, -0.2f, 1f});
+        move.timeMapping = linear(new float[]{0f, 0.2f, 1f}, new float[]{0f, -0.2f, 1f});
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
         float travelled = 0f;
@@ -294,8 +290,7 @@ class JumpMovesTest {
         move.jumpYaw = 45f;
         move.elapsed = 0.3f;
         move.priority = 4;
-        move.timeMapping = new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.5f, 1f});
+        move.timeMapping = linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.5f, 1f});
 
         ESStateBytes bytes = new ESStateBytes(64);
         move.write(bytes);
@@ -310,8 +305,17 @@ class JumpMovesTest {
         assertEquals(4, read.priority);
         assertEquals(MovementModes.FALLING, read.airMode);
         assertNotNull(read.timeMapping);
-        assertEquals(3, read.timeMapping.keyCount());
-        assertEquals(null, new JumpToMove().heightProfile, "and an absent curve stays absent");
+        assertEquals(move.timeMapping, read.timeMapping, "the curve key for key");
+        assertEquals(null, read.heightProfile, "and an absent curve stays absent");
+    }
+
+    /** A curve of Linear keys through {@code times} / {@code values}. */
+    static RichCurve linear(float[] times, float[] values) {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i < times.length; i++) {
+            curve.addKey(times[i], values[i]);
+        }
+        return curve;
     }
 
     /** Sums what the group proposes until the move is done, which is where the body ends up. */

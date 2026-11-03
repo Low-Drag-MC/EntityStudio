@@ -4,15 +4,12 @@ package com.lowdragmc.entitystudio.core.clip;
  * The keyframe sampling core: interval search plus the three glTF interpolation modes, over a
  * packed {@code (times, values)} pair of any component count.
  *
- * <p>Extracted because there are now three kinds of curve — a {@link Track}, which is one joint's
- * 3- or 4-component channel, a {@link ClipCurve}, which is one named float, and
- * {@code montage.BlendCurve}, which is a blend's drawn shape. They carry different data and mean
- * different things, but "where does {@code t} sit between the keys" and "what does a CUBICSPLINE
- * segment evaluate to" are the same question for all of them, and a second copy of a Hermite basis
- * is the copy that drifts.
+ * <p>Shared by a {@link Track}, which is one joint's 3- or 4-component channel, and a {@link ClipCurve}, which is one named
+ * float: they carry different data, but "where does {@code t} sit between the keys" and "what does a CUBICSPLINE segment
+ * evaluate to" are the same question for both, and a second copy of a Hermite basis is the copy that drifts. Hand-drawn
+ * curves are {@code RichCurve}s (doc 53); a joint's channel stays here, as Unreal keeps its bone tracks apart from its curves.
  *
- * <p>Static, and {@code public} for that third one, which lives in another package: this is
- * arithmetic over arrays the callers already own, so it allocates nothing and has nothing to be an
+ * <p>Static: this is arithmetic over arrays the callers already own, so it allocates nothing and has nothing to be an
  * instance of.
  */
 public final class CurveSampling {

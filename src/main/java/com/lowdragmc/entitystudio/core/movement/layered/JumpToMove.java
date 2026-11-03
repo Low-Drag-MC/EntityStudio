@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
@@ -34,14 +33,16 @@ import org.joml.Vector3f;
  * suspend. That is Unreal's answer to the same question and the reason it ships the two curves
  * separately.
  *
- * <h2>⚠️ One deviation from Unreal, and it is a bug there</h2>
+ * <h2>⚠️ Two deviations from Unreal</h2>
  *
  * <p>{@code FLayeredMove_JumpTo::GenerateMove} advances the fraction by
- * {@code CurrentTimeFraction + DeltaSeconds} — <b>seconds added to a fraction</b>. The two agree
- * only when the duration happens to be exactly one second; a half-second jump advances at half
+ * {@code CurrentTimeFraction + DeltaSeconds} — <b>seconds added to a fraction</b>, a bug there. The two
+ * agree only when the duration happens to be exactly one second; a half-second jump advances at half
  * speed and never reaches its target, a two-second one overshoots. Ours advances by
- * {@code dt / duration}, which is what the surrounding arithmetic means. Everything else here is
- * term for term.
+ * {@code dt / duration}, which is what the surrounding arithmetic means.
+ *
+ * <p>Unreal's {@code PathOffsetCurve} is a vector curve — forward, sideways and up in the facing's frame, only the up scaled
+ * by the height ({@code BasicLayeredMoves.cpp:343-389}); {@link #heightProfile} is its up alone (doc 53 §5.7).
  */
 public final class JumpToMove extends LayeredMove {
 
@@ -69,20 +70,20 @@ public final class JumpToMove extends LayeredMove {
     /**
      * The arc's shape over the jump, sampled across the curve's own key range.
      *
-     * <p>Null is Unreal's default and the one everybody wants: {@code 1 − (2f − 1)²}, a parabola
+     * <p>None is Unreal's default and the one everybody wants: {@code 1 − (2f − 1)²}, a parabola
      * that is 0 at both ends and 1 in the middle.
      */
     @Nullable
-    public BlendCurve heightProfile;
+    public RichCurve heightProfile;
 
     /**
      * How fast the body moves along the arc — <b>the hang-time knob</b>, see the class note.
      *
-     * <p>Null is linear. Read across its own keys and not clamped, as Unreal's
-     * {@code EvaluateFloatCurveAtFraction} reads it — {@link BlendCurve#valueAcross}.
+     * <p>None is linear. Read across its own keys and not clamped, as Unreal's
+     * {@code EvaluateFloatCurveAtFraction} reads it — {@link MoveCurves#across}.
      */
     @Nullable
-    public BlendCurve timeMapping;
+    public RichCurve timeMapping;
 
     /**
      * The mode to ask for while this runs — Unreal sets {@code PreferredMode} to its air mode.
@@ -122,15 +123,18 @@ public final class JumpToMove extends LayeredMove {
      *         linear anyway would cost a serialised curve on every correction
      */
     @Nullable
-    public static BlendCurve hangCurve(float hang) {
+    public static RichCurve hangCurve(float hang) {
         float held = Math.max(0f, Math.min(0.95f, hang));
         if (held < 0.05f) {
             return null;
         }
         float opens = (1f - held) * 0.5f;
-        return new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, opens, 1f - opens, 1f},
-                new float[]{0f, 0.5f, 0.5f, 1f});
+        RichCurve curve = new RichCurve();
+        curve.addKey(0f, 0f);
+        curve.addKey(opens, 0.5f);
+        curve.addKey(1f - opens, 0.5f);
+        curve.addKey(1f, 1f);
+        return curve;
     }
 
     @Override
@@ -177,16 +181,16 @@ public final class JumpToMove extends LayeredMove {
     }
 
     private float mapped(float fraction) {
-        return timeMapping == null ? fraction : timeMapping.valueAcross(fraction);
+        return MoveCurves.has(timeMapping) ? MoveCurves.across(timeMapping, fraction) : fraction;
     }
 
     /** The arc's height at a fraction of the way along it, in blocks. */
     private float heightAt(float fraction) {
         float profile;
-        if (heightProfile != null) {
+        if (MoveCurves.has(heightProfile)) {
             // ⚠️ as drawn: a profile already in blocks (a negative jumpHeight) is a height, and one
             // clamped to a blend's [0, 1] could never go above a block
-            profile = heightProfile.valueAcross(fraction);
+            profile = MoveCurves.across(heightProfile, fraction);
         } else {
             float phi = 2f * fraction - 1f;
             profile = 1f - phi * phi;
@@ -223,8 +227,8 @@ public final class JumpToMove extends LayeredMove {
         useBodyYaw = in.bool();
         jumpYaw = in.f32();
         airMode = in.utf();
-        heightProfile = MoveCurves.readBlend(in);
-        timeMapping = MoveCurves.readBlend(in);
+        heightProfile = MoveCurves.readCurve(in);
+        timeMapping = MoveCurves.readCurve(in);
     }
 
     @Override
@@ -235,7 +239,7 @@ public final class JumpToMove extends LayeredMove {
         copy.useBodyYaw = useBodyYaw;
         copy.jumpYaw = jumpYaw;
         copy.airMode = airMode;
-        // immutable, so the copy may share them — see BlendCurve's class note
+        // shared, as Unreal's curve assets are — see MoveCurves
         copy.heightProfile = heightProfile;
         copy.timeMapping = timeMapping;
         return copy;

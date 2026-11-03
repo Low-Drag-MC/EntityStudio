@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -65,14 +66,14 @@ public class MoveToMove extends LayeredMove {
     /**
      * An offset from the line over the move — Unreal's {@code PathOffsetCurve} — in the line's own
      * level frame and this project's basis: +Z along the line, +Y up, +X to its left ({@link Orientation}'s
-     * class note). Null is the straight line.
+     * class note). None is the straight line.
      */
     @Nullable
     public VectorCurve pathOffset;
 
-    /** How the body's progress along the line runs over the move — Unreal's {@code TimeMappingCurve}. Null is even. */
+    /** How the body's progress along the line runs over the move — Unreal's {@code TimeMappingCurve}. None is even. */
     @Nullable
-    public BlendCurve timeMapping;
+    public RichCurve timeMapping;
 
     public MoveToMove() {
         duration = 1f;
@@ -128,10 +129,10 @@ public class MoveToMove extends LayeredMove {
 
     /** Where the line puts the body a {@code timeFraction} of the way through the move, world space. */
     final void pointAt(float timeFraction, Vector3d dest) {
-        float along = timeMapping == null ? timeFraction : timeMapping.valueAcross(timeFraction);
+        float along = MoveCurves.has(timeMapping) ? MoveCurves.across(timeMapping, timeFraction) : timeFraction;
         dest.set(target).sub(start).mul(along).add(start);
-        if (pathOffset != null) {
-            pathOffset.valueAcross(along, offset);
+        if (MoveCurves.has(pathOffset)) {
+            MoveCurves.across(pathOffset, along, offset);
             // the line's own frame, level — Unreal zeroes the pitch of (Target − Start).Rotation()
             LinearVelocityMove.rotateToWorld(offset,
                     Orientation.yawOf((float) (target.x - start.x), (float) (target.z - start.z)));
@@ -165,7 +166,7 @@ public class MoveToMove extends LayeredMove {
         target.set(in.f64(), in.f64(), in.f64());
         restrictSpeedToExpected = in.bool();
         pathOffset = MoveCurves.readVector(in);
-        timeMapping = MoveCurves.readBlend(in);
+        timeMapping = MoveCurves.readCurve(in);
     }
 
     @Override
@@ -179,7 +180,7 @@ public class MoveToMove extends LayeredMove {
         into.start.set(start);
         into.target.set(target);
         into.restrictSpeedToExpected = restrictSpeedToExpected;
-        // immutable, so the copy may share them
+        // shared, as Unreal's curve assets are — see MoveCurves
         into.pathOffset = pathOffset;
         into.timeMapping = timeMapping;
         return into;

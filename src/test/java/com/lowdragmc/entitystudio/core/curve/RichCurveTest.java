@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.curve;
 
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -742,5 +743,37 @@ class RichCurveTest {
         assertTrue(sum > 0);
         // a fresh pair of arrays a read was 80 bytes: 160 000 over these reads
         assertTrue(allocated < 16_000, allocated + " bytes over 2000 weighted reads");
+    }
+
+    /**
+     * A curve on a state stream comes back key for key — a cubic key's weighted tangents, the arrive tangent of the Linear key
+     * after it (the cubic segment reads it), modes, the default value and both extrapolations.
+     */
+    @Test
+    void aCurveSurvivesAStateStream() {
+        RichCurve curve = new RichCurve();
+        RichCurveKey cubic = curve.addKey(0f, 1f);
+        RichCurveKey after = curve.addKey(1f, 3f);
+        RichCurveKey step = curve.addKey(2f, -1f);
+        cubic.interpMode = RichCurveInterpMode.CUBIC;
+        cubic.tangentMode = RichCurveTangentMode.USER;
+        cubic.tangentWeightMode = RichCurveTangentWeightMode.WEIGHTED_BOTH;
+        cubic.leaveTangent = 2.5f;
+        cubic.leaveTangentWeight = 0.4f;
+        after.arriveTangent = -1.25f;
+        step.interpMode = RichCurveInterpMode.CONSTANT;
+        curve.defaultValue = 7f;
+        curve.preInfinityExtrap = RichCurveExtrapolation.LINEAR;
+        curve.postInfinityExtrap = RichCurveExtrapolation.CYCLE;
+
+        ESStateBytes bytes = new ESStateBytes(64);
+        RichCurveCodec.write(bytes, curve);
+        RichCurve back = RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray()));
+        assertEquals(curve, back);
+        assertEquals(curve.eval(0.5f), back.eval(0.5f));
+
+        bytes = new ESStateBytes(16);
+        RichCurveCodec.write(bytes, new RichCurve());
+        assertEquals(new RichCurve(), RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray())), "and a curve of nothing");
     }
 }
