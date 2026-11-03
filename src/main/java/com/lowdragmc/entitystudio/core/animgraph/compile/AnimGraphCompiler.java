@@ -878,12 +878,29 @@ public final class AnimGraphCompiler {
     private com.lowdragmc.entitystudio.core.animgraph.BlendListSettings blendListSettings(IRNode node) {
         var settings = new com.lowdragmc.entitystudio.core.animgraph.BlendListSettings();
         SettingsOptions.read(node, "", settings);
-        // a Custom curve of no keys — the Linear it is shown as, never edited — is legal and linear, but almost certainly
-        // an author who picked the mode and never drew anything
-        if (settings.blendType == AlphaBlendOption.CUSTOM && settings.customBlendCurve.isEmpty()) {
-            report.warning(node.id(), "blend type is Custom but its curve was never drawn, so the blend is linear");
+        String problem = settings.blendType == AlphaBlendOption.CUSTOM ? customCurveProblem(settings.customBlendCurve) : null;
+        if (problem != null) {
+            report.warning(node.id(), "blend type is Custom but " + problem);
         }
         return settings;
+    }
+
+    /**
+     * What is wrong with a Custom blend's curve, as the end of a warning, or null. No keys — the Linear it is shown as, never
+     * edited — is legal and linear, but almost certainly an author who picked the mode and never drew anything. Keys all at one
+     * time (one key) give the blend no time range to read across, so it holds one value the whole way — Unreal reads it so
+     * too ({@code AlphaBlend.cpp:256-266}).
+     */
+    @Nullable
+    private static String customCurveProblem(RichCurve curve) {
+        if (curve.isEmpty()) {
+            return "its curve was never drawn, so the blend is linear";
+        }
+        if (curve.firstKey().time == curve.lastKey().time) {
+            return String.format(java.util.Locale.ROOT, "its curve's keys are all at one time, so the blend holds at %.2f "
+                    + "the whole way instead of blending", AlphaBlendOption.CUSTOM.apply(0f, curve));
+        }
+        return null;
     }
 
     /** A blend list's blend profile slot, or −1 for none: a slot is registered only when one is named. */
@@ -1108,9 +1125,9 @@ public final class AnimGraphCompiler {
         // from a newer build, a truncated line — reads as no keys, linear, rather than failing a
         // compile: a blend shape is a look.
         RichCurve blendCurve = RichCurveCodec.fromText(wire.stringAttr("curve", ""));
-        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isEmpty()) {
-            report.warning(wire.fromNode(), "transition blend mode is Custom but its curve was"
-                    + " never drawn, so the blend is linear");
+        String curveProblem = blendMode == AlphaBlendOption.CUSTOM ? customCurveProblem(blendCurve) : null;
+        if (curveProblem != null) {
+            report.warning(wire.fromNode(), "transition blend mode is Custom but " + curveProblem);
         }
         CompiledTransition transition = new CompiledTransition(
                 target,

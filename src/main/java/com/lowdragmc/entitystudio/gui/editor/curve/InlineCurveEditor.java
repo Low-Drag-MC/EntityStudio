@@ -199,6 +199,11 @@ public class InlineCurveEditor extends UIElement {
     private final UIElement overlay = new UIElement();
     private final Button fitHorizontal = new Button();
     private final Button fitVertical = new Button();
+    /**
+     * The selected keys' time and value, for the host to lay out below the plot: inside it they covered the keys under them in
+     * a narrow panel. Shown with no key selected too, empty and inactive, so that selecting one moves nothing below.
+     */
+    public final UIElement keyFields = new UIElement();
     private final Label timeLabel = new Label();
     private final TextField timeField = new TextField();
     private final Label valueLabel = new Label();
@@ -1197,24 +1202,18 @@ public class InlineCurveEditor extends UIElement {
     // ------------------------------------------------------------------------------------------------------------ the fields
 
     /**
-     * Unreal's overlay ({@code SCurveEditor.cpp:322-447}): the two zoom-to-fit buttons, then — with keys selected — the time and
-     * value fields; shown while hovered, or always when the UI is not hidden.
+     * Unreal's overlay ({@code SCurveEditor.cpp:322-447}): the two zoom-to-fit buttons over the plot, and the time and value
+     * fields ({@link #keyFields}, below it here); shown while hovered, or always when the UI is not hidden.
      */
     private void buildOverlay() {
         overlay.addClass("es-inline-curve-editor-overlay");
         overlay.layout(layout -> {
             layout.positionType(TaffyPosition.ABSOLUTE);
             layout.left(32);
-            // as wide as the plot, the Value field going under the Time field in a narrow one: in a transition's Inspector
-            // the one line ran past the plot's edge and cut the Value field off
-            layout.right(4);
             layout.top(12);
             layout.flexDirection(FlexDirection.ROW);
-            layout.flexWrap(FlexWrap.WRAP);
-            layout.alignItems(AlignItems.CENTER);
             layout.gapAll(1);
         });
-        // ⚠️ the empty part of a line that wide is the plot's: only the buttons and fields take the mouse
         overlay.setAllowHitTest(false);
         fitHorizontal.setId("es_curve_fit_horizontal");
         fitHorizontal.noText().buttonStyle(style -> style.baseTexture(Icons.ARROW_LEFT_RIGHT))
@@ -1229,12 +1228,9 @@ public class InlineCurveEditor extends UIElement {
 
         timeLabel.setText(Component.literal(inputAxisName));
         // ⚠️ as wide as the name: a label is otherwise as wide as its slot gives it, which here was one letter
-        timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
-        // a name is not a control: a key under it is the key's (in a narrow plot the two lines cover much of it)
-        timeLabel.setAllowHitTest(false);
-        valueLabel.setAllowHitTest(false);
-        // nothing shrinks, and the fields are narrower than Unreal's 60, for the row to fit a Details row's plot
-        timeLabel.layout(layout -> layout.marginLeft(6).marginRight(3).flexShrink(0));
+        timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).adaptiveWidth(true));
+        // nothing shrinks, and the fields are narrower than Unreal's 60, for the row to fit a Details row
+        timeLabel.layout(layout -> layout.marginRight(3).flexShrink(0));
         timeField.setId("es_curve_time");
         timeField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
         timeField.layout(layout -> layout.width(48).flexShrink(0).height(14));
@@ -1248,7 +1244,7 @@ public class InlineCurveEditor extends UIElement {
         timeField.addEventListener(UIEvents.BLUR, e -> finishTyping(true));
 
         valueLabel.setText(Component.literal(outputAxisName));
-        valueLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textShadow(true).adaptiveWidth(true));
+        valueLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).adaptiveWidth(true));
         valueLabel.layout(layout -> layout.marginLeft(3).marginRight(3).flexShrink(0));
         valueField.setId("es_curve_value");
         valueField.setNumbersOnlyFloat(-Float.MAX_VALUE, Float.MAX_VALUE);
@@ -1261,20 +1257,22 @@ public class InlineCurveEditor extends UIElement {
         });
         valueField.addEventListener(UIEvents.BLUR, e -> finishTyping(false));
 
-        // a name and its field wrap together
-        UIElement time = fieldWithName(timeLabel, timeField);
-        UIElement value = fieldWithName(valueLabel, valueField);
-        overlay.addChildren(fitHorizontal, fitVertical, time, value);
-        // above the keys and handles (CurvePoints): a key under a field is the field's
+        overlay.addChildren(fitHorizontal, fitVertical);
+        // above the keys and handles (CurvePoints): a key under a button is the button's
         overlay.style(style -> style.zIndex(1));
         addChild(overlay);
+
+        keyFields.addClass("es-inline-curve-editor-key-fields");
+        keyFields.layout(layout -> layout.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
+                .alignItems(AlignItems.CENTER).gapAll(1).marginTop(2));
+        // a name and its field wrap together: in a narrow panel the Value goes under the Time
+        keyFields.addChildren(fieldWithName(timeLabel, timeField), fieldWithName(valueLabel, valueField));
         addEventListener(UIEvents.TICK, e -> updateOverlay());
     }
 
     private static UIElement fieldWithName(Label name, TextField field) {
         UIElement pair = new UIElement();
         pair.layout(layout -> layout.flexDirection(FlexDirection.ROW).alignItems(AlignItems.CENTER).flexShrink(0));
-        pair.setAllowHitTest(false);
         pair.addChildren(name, field);
         return pair;
     }
@@ -1285,38 +1283,34 @@ public class InlineCurveEditor extends UIElement {
         if (typing && ((timeField.isFocused() && timeField.isError()) || (valueField.isFocused() && valueField.isError()))) {
             restoreTyped();
         }
-        boolean hovered = isSelfOrChildHover();
+        boolean hovered = isSelfOrChildHover() || keyFields.isSelfOrChildHover();
         boolean showUI = hovered || !hideUI;
-        boolean showFields = showUI && !selectedKeys.isEmpty();
         fitHorizontal.setDisplay(showUI);
         fitVertical.setDisplay(showUI);
-        timeLabel.setDisplay(showFields);
-        timeField.setDisplay(showFields);
-        valueLabel.setDisplay(showFields);
-        valueField.setDisplay(showFields);
-        if (!showFields) {
+        keyFields.setDisplay(showUI);
+        if (!showUI) {
             return;
         }
+        boolean any = !selectedKeys.isEmpty();
         // one key: Unreal's GetInputEditEnabled for one curve
         timeField.setActive(selectedKeys.size() == 1 && editable());
-        valueField.setActive(editable());
+        valueField.setActive(any && editable());
         if (!timeField.isFocused()) {
-            Float time = shared(true);
-            setFieldText(timeField, time);
+            setFieldText(timeField, shared(true), any);
         }
         if (!valueField.isFocused()) {
-            Float value = shared(false);
-            setFieldText(valueField, value);
+            setFieldText(valueField, shared(false), any);
         }
     }
 
-    private static void setFieldText(TextField field, @Nullable Float value) {
+    private static void setFieldText(TextField field, @Nullable Float value, boolean anySelected) {
         String text = value == null ? "" : Float.toString(value);
         if (!text.equals(field.getValue())) {
             field.setValue(text, false);
         }
         // Unreal's UndeterminedString, for keys that do not share it
-        Component placeholder = value == null ? Component.translatable("es.curve_editor.multiple_values") : Component.empty();
+        Component placeholder = value == null && anySelected ? Component.translatable("es.curve_editor.multiple_values")
+                : Component.empty();
         if (!placeholder.equals(field.getTextFieldStyle().placeholder())) {
             field.textFieldStyle(style -> style.placeholder(placeholder));
         }
@@ -1463,8 +1457,8 @@ public class InlineCurveEditor extends UIElement {
             }
         }
         if (!selectedKeys.isEmpty()) {
-            setFieldText(timeField, shared(true));
-            setFieldText(valueField, shared(false));
+            setFieldText(timeField, shared(true), true);
+            setFieldText(valueField, shared(false), true);
         }
     }
 

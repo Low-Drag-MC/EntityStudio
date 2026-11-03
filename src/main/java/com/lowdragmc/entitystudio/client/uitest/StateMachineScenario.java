@@ -187,22 +187,24 @@ public class StateMachineScenario implements UIScenario {
                     .check("between the two of the line it was shown as", ctx ->
                             drawn(ctx).key(0).time == 0f && drawn(ctx).key(0).value == 0f
                                     && drawn(ctx).key(2).time == 1f && drawn(ctx).key(2).value == 1f)
-                    // the key selected, its Time and Value fields show along the plot's top — inside it, the
-                    // Value under the Time when the two do not fit on one line
-                    .waitUntil("the key's fields are shown", ctx -> ctx.el("#es_curve_value").element().isDisplayed()
+                    // the key selected, its Time and Value fields take it — below the plot, covering none of it,
+                    // the Value under the Time when the two do not fit on one line
+                    .waitUntil("the key's fields take it", ctx -> ctx.el("#es_curve_value").element().isActive()
                             && ctx.el("#es_curve_value").element().getSizeWidth() > 0)
-                    .check("and both fit in the plot", ctx -> {
+                    .check("both below the plot, as wide as it at most, and theirs to click", ctx -> {
                         var mui = ctx.requireUI();
                         InlineCurveEditor p = plot(ctx);
+                        float plotBottom = p.getPositionY() + p.getSizeHeight();
                         for (String id : new String[]{"#es_curve_time", "#es_curve_value"}) {
                             var field = ctx.el(id).element();
                             float right = field.getPositionX() + field.getSizeWidth();
                             float centerX = field.getPositionX() + field.getSizeWidth() / 2;
                             float centerY = field.getPositionY() + field.getSizeHeight() / 2;
                             var hit = mui.hitTestAtScreen(centerX, centerY);
-                            ctx.log(id + " ends at " + right + ", the plot at " + (p.getContentX() + p.getContentWidth()));
-                            if (right > p.getContentX() + p.getContentWidth() || hit == null
-                                    || (hit != field && !field.isAncestorOf(hit))) {
+                            ctx.log(id + " at " + field.getPositionY() + " ends at " + right + "; the plot's bottom "
+                                    + plotBottom + ", right " + (p.getPositionX() + p.getSizeWidth()));
+                            if (field.getPositionY() < plotBottom || right > p.getPositionX() + p.getSizeWidth()
+                                    || hit == null || (hit != field && !field.isAncestorOf(hit))) {
                                 return false;
                             }
                         }

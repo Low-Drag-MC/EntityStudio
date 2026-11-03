@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
+import com.lowdragmc.entitystudio.core.curve.ReadAsLinearWhenEmpty;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -15,6 +16,7 @@ public final class StateTreeConsiderationResponseCurve {
 
     /** Unreal's {@code CurveInfo}, shown as "Curve". */
     @Configurable(name = "es.state_tree.property.curve")
+    @ReadAsLinearWhenEmpty
     public RichCurve curveInfo = new RichCurve();
 
     /**

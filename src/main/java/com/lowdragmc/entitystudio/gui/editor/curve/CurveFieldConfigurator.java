@@ -100,6 +100,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         curveEditor.layout(layout -> layout.widthPercent(100).aspectRatio(2f).maxHeight(150));
         curveEditor.addEventListener(UIEvents.DOUBLE_CLICK, this::onCurveDoubleClick);
         addChild(curveEditor);
+        addChild(curveEditor.keyFields);
 
         // ⚠️ from the row's tick: LDLib2 ticks no element that is not active, so a button could not turn itself back on
         addEventListener(UIEvents.TICK, e -> {

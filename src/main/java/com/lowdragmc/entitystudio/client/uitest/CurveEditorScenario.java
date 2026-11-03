@@ -30,6 +30,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -108,44 +109,63 @@ public class CurveEditorScenario implements UIScenario {
         s.waitUntil("the curve editor shown", ctx -> curveEditor(ctx).isDisplayed());
         scrollDetailsTo(s, "bring the curve into view", ctx -> curveEditor(ctx));
 
-        s.group("an empty curve opens framed as Unreal frames one — time -0.1 to 2.1, value -0.6 to 1.6", g -> g
-                .waitUntil("framed", ctx -> Math.abs(curveEditor(ctx).viewMinInput() + 0.1f) < 1e-4f
-                        && Math.abs(curveEditor(ctx).viewMaxInput() - 2.1f) < 1e-4f)
-                .check("value -0.6 to 1.6", ctx -> Math.abs(curveEditor(ctx).viewMinOutput() + 0.6f) < 1e-4f
-                        && Math.abs(curveEditor(ctx).viewMaxOutput() - 1.6f) < 1e-4f)
-                .screenshot("curve_01_empty"));
+        s.group("an empty Response Curve is drawn as the identity it scores — Linear, (0, 0) to (1, 1) — framed on it, and "
+                + "the node's own curve stays empty until the curve is edited", g -> g
+                // framed on no keys it would be time -0.1 to 2.1, as Unreal frames an empty curve
+                .waitUntil("framed on the line", ctx -> curveEditor(ctx).getContentWidth() > 10f
+                        && curveEditor(ctx).viewMaxInput() > 1f && curveEditor(ctx).viewMaxInput() < 2f)
+                .check("a key of the plot under (0, 0)", ctx -> keyUnder(ctx, 0f, 0f))
+                .check("and under (1, 1)", ctx -> keyUnder(ctx, 1f, 1f))
+                .check("the node's curve still has no keys", ctx -> drawn(ctx).isEmpty())
+                .screenshot("curve_01_empty_identity"));
 
-        s.group("Shift+click away from the curve adds a key where the mouse is: Linear, Auto, selected, the fields show it",
-                g -> {
+        s.group("the first edit carries the line's keys into the node: Shift+click away from the line adds a key where the "
+                + "mouse is — Linear, Auto, selected, the fields show it", g -> {
             g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            EsUiTest.clickPoint(g, "Shift+click at (1, 0.5)", ctx -> point(ctx, 1.0f, 0.5f));
+            EsUiTest.clickPoint(g, "Shift+click at (0.5, 0.2)", ctx -> point(ctx, 0.5f, 0.2f));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
-            g.waitUntil("one key, near (1, 0.5)", ctx -> drawn(ctx).numKeys() == 1
-                            && near(drawn(ctx).key(0), 1.0f, 0.5f))
+            g.waitUntil("the node's curve: three keys, the new one near (0.5, 0.2)", ctx -> drawn(ctx).numKeys() == 3
+                            && near(drawn(ctx).key(1), 0.5f, 0.2f))
+                    .check("between the two of the line it was shown as", ctx -> drawn(ctx).key(0).time == 0f
+                            && drawn(ctx).key(0).value == 0f && drawn(ctx).key(2).time == 1f && drawn(ctx).key(2).value == 1f)
                     .check("Linear, Auto, tangents 0", ctx -> {
-                        RichCurveKey key = drawn(ctx).key(0);
+                        RichCurveKey key = drawn(ctx).key(1);
                         return key.interpMode == RichCurveInterpMode.LINEAR && key.tangentMode == RichCurveTangentMode.AUTO
                                 && key.arriveTangent == 0 && key.leaveTangent == 0;
                     })
-                    .check("selected", ctx -> curveEditor(ctx).selectedKeys().equals(java.util.List.of(drawn(ctx).key(0))))
-                    .waitUntil("the time and value fields shown", ctx -> ctx.exists("#es_curve_time")
-                            && ctx.el("#es_curve_time").element().isDisplayed())
-                    .screenshot("curve_02_one_key");
+                    .check("selected", ctx -> selected(ctx, 1))
+                    .waitUntil("the time and value fields take it, its time in one", ctx ->
+                            ctx.el("#es_curve_time").element().isActive()
+                                    && valueField(ctx).isActive() && timeText(ctx).equals(Float.toString(selectedKey(ctx).time)))
+                    .screenshot("curve_02_first_key");
         });
 
-        s.group("Shift+click on the line adds the key on it: one key is its value everywhere, so at 0.5", g -> {
+        s.group("the line's two keys deleted, the one put in is the curve: a lone key", g -> {
+            EsUiTest.clickPoint(g, "click the first key", ctx -> keyPoint(ctx, 0));
+            g.waitUntil("it alone selected", ctx -> selected(ctx, 0))
+                    .key(GLFW.GLFW_KEY_DELETE, 0)
+                    .waitUntil("two keys", ctx -> drawn(ctx).numKeys() == 2)
+                    // past the double-click time since the click before
+                    .waitMs(300);
+            EsUiTest.clickPoint(g, "click the last key", ctx -> keyPoint(ctx, 1));
+            g.waitUntil("it alone selected", ctx -> selected(ctx, 1))
+                    .key(GLFW.GLFW_KEY_DELETE, 0)
+                    .waitUntil("one key, near (0.5, 0.2)", ctx -> drawn(ctx).numKeys() == 1
+                            && near(drawn(ctx).key(0), 0.5f, 0.2f));
+        });
+
+        s.group("Shift+click on the line adds the key on it: one key is its value everywhere, so at 0.2", g -> {
             g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            EsUiTest.clickPoint(g, "Shift+click on the line at time 0.2", ctx -> point(ctx, 0.2f, drawn(ctx).key(0).value));
+            EsUiTest.clickPoint(g, "Shift+click on the line at time 0.1", ctx -> point(ctx, 0.1f, drawn(ctx).key(0).value));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
             g.waitUntil("two keys, the new one at the line's value", ctx -> drawn(ctx).numKeys() == 2
-                    && Math.abs(drawn(ctx).key(0).time - 0.2f) < 0.03f
+                    && Math.abs(drawn(ctx).key(0).time - 0.1f) < 0.03f
                     && drawn(ctx).key(0).value == drawn(ctx).key(1).value);
         });
 
         s.group("a right click on a key opens Unreal's key menu; Auto makes it cubic and works its tangents out", g -> {
             g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            // below the plot's Time / Value fields, which sit along its top
-            EsUiTest.clickPoint(g, "a third key, higher, at time 1.8", ctx -> point(ctx, 1.8f, 1.0f));
+            EsUiTest.clickPoint(g, "a third key, higher, at time 0.9", ctx -> point(ctx, 0.9f, 1.0f));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
             g.waitUntil("three keys", ctx -> drawn(ctx).numKeys() == 3);
             EsUiTest.rightClickPoint(g, "right-click the middle key", ctx -> keyPoint(ctx, 1));
@@ -167,8 +187,8 @@ public class CurveEditorScenario implements UIScenario {
         s.group("Shift+click works no other key's tangents out, as Unreal's AddNewKey: the Auto key keeps its own", g -> {
             g.step("remember the Auto key's tangent", ctx -> ctx.put(TANGENT, drawn(ctx).key(1).leaveTangent));
             g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
-            // worked out again, its tangent would be the slope to this key: (0.2 - 0.5) / (1.4 - 0.2)
-            EsUiTest.clickPoint(g, "Shift+click at (1.4, 0.2), between it and the last", ctx -> point(ctx, 1.4f, 0.2f));
+            // worked out again, its tangent would be the slope to this key: (0.1 - 0.2) / (0.7 - 0.1)
+            EsUiTest.clickPoint(g, "Shift+click at (0.7, 0.1), between it and the last", ctx -> point(ctx, 0.7f, 0.1f));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
             g.waitUntil("four keys", ctx -> drawn(ctx).numKeys() == 4)
                     .check("the Auto key's tangents as they were", ctx -> {
@@ -181,18 +201,17 @@ public class CurveEditorScenario implements UIScenario {
         });
 
         s.group("a key dragged moves to where it is dropped; Delete deletes it and an undo brings it back", g -> {
-            EsUiTest.drag(g, "drag the last key to (1.5, 1.0)", ctx -> keyPoint(ctx, 2), ctx -> point(ctx, 1.5f, 1.0f));
-            g.waitUntil("moved", ctx -> drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(2), 1.5f, 1.0f))
+            EsUiTest.drag(g, "drag the last key to (0.75, 1.0)", ctx -> keyPoint(ctx, 2), ctx -> point(ctx, 0.75f, 1.0f));
+            g.waitUntil("moved", ctx -> drawn(ctx).numKeys() == 3 && near(drawn(ctx).key(2), 0.75f, 1.0f))
                     // ⚠️ no click to select it: a click this soon after the drop is a double-click (300 ms), which opens
                     // the pop-out — and the drag already selected it alone, as Unreal's does
-                    .waitUntil("it alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
-                            java.util.List.of(drawn(ctx).key(2))));
+                    .waitUntil("it alone selected", ctx -> selected(ctx, 2));
             g.key(GLFW.GLFW_KEY_DELETE, 0)
                     .waitUntil("deleted", ctx -> drawn(ctx).numKeys() == 2)
                     .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .waitUntil("back", ctx -> drawn(ctx).numKeys() == 3)
                     .check("where the drag left it: one undo takes back the delete alone, each gesture its own step",
-                            ctx -> near(drawn(ctx).key(2), 1.5f, 1.0f));
+                            ctx -> near(drawn(ctx).key(2), 0.75f, 1.0f));
         });
 
         s.group("a key is an element of its own: what is under the mouse there is the key, a press beside its centre takes "
@@ -205,27 +224,27 @@ public class CurveEditorScenario implements UIScenario {
                 return hit != null && hit != curveEditor(ctx) && curveEditor(ctx).isAncestorOf(hit);
             });
             EsUiTest.clickPoint(g, "click there", ctx -> beside(keyPoint(ctx, 1)));
-            g.waitUntil("the middle key alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
-                    java.util.List.of(drawn(ctx).key(1))));
+            g.waitUntil("the middle key alone selected", ctx -> selected(ctx, 1));
             EsUiTest.doubleClick(g, "double-click the middle key", ctx -> keyPoint(ctx, 1));
             g.frames(5).checkNotExists("#es_curve_field_window")
-                    .waitUntil("it alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
-                            java.util.List.of(drawn(ctx).key(1))))
-                    .waitUntil("its Value field shown", ctx -> ctx.el("#es_curve_value").element().isDisplayed())
+                    .waitUntil("it alone selected", ctx -> selected(ctx, 1))
+                    .waitUntil("its Value field takes it", ctx -> valueField(ctx).isActive())
                     .step("remember its value and the last undo step", ctx -> {
                         ctx.put(VALUE, drawn(ctx).key(1).value);
                         ctx.put(STEP, lastStep(ctx));
                     })
+                    // the plot's key moves as it is typed; the node's curve is told once, when the typing ends
                     .typeInto("#es_curve_value", "0.8")
                     .waitUntil("at 0.8 as it is typed, the field still taken", ctx -> valueField(ctx).isFocused()
-                            && drawn(ctx).key(1).value == 0.8f)
+                            && selectedKey(ctx).value == 0.8f)
                     .key(Keys.BACKSPACE).key(Keys.BACKSPACE).key(Keys.BACKSPACE)
                     .waitUntil("the field emptied: back where it was", ctx ->
-                            drawn(ctx).key(1).value == (float) ctx.get(VALUE))
+                            selectedKey(ctx).value == (float) ctx.get(VALUE))
                     .type("0.8")
-                    .waitUntil("at 0.8 again", ctx -> drawn(ctx).key(1).value == 0.8f)
+                    .waitUntil("at 0.8 again", ctx -> selectedKey(ctx).value == 0.8f)
                     .key(GLFW.GLFW_KEY_ENTER)
-                    .waitUntil("the typing one step, on top of the one before it", ctx -> oneStepOver(ctx, ctx.get(STEP)));
+                    .waitUntil("the typing one step, on top of the one before it", ctx -> oneStepOver(ctx, ctx.get(STEP)))
+                    .check("the node's curve has it", ctx -> drawn(ctx).key(1).value == 0.8f);
             EsUiTest.clickPoint(g, "click an empty spot", ctx -> viewFraction(ctx, curveEditor(ctx), 0.95f, 0.05f));
             g.waitUntil("the field let go", ctx -> !valueField(ctx).isFocused())
                     .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
@@ -238,8 +257,7 @@ public class CurveEditorScenario implements UIScenario {
             g.waitMs(300).keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
             EsUiTest.clickPoint(g, "Shift+click on the line 10 px right of the first key", ctx -> rightOf(keyPoint(ctx, 0), 10));
             g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
-            g.waitUntil("four keys, the new one alone selected", ctx -> drawn(ctx).numKeys() == 4
-                            && curveEditor(ctx).selectedKeys().equals(java.util.List.of(drawn(ctx).key(1))))
+            g.waitUntil("four keys, the new one alone selected", ctx -> drawn(ctx).numKeys() == 4 && selected(ctx, 1))
                     .check("4 px right of the first key is on the new key too: within half its grab square of both", ctx -> {
                         float[] press = rightOf(keyPoint(ctx, 0), 4);
                         float[] first = keyPoint(ctx, 0);
@@ -249,8 +267,7 @@ public class CurveEditorScenario implements UIScenario {
                                 && Math.abs(press[0] - second[0]) <= half && Math.abs(press[1] - second[1]) <= half;
                     });
             EsUiTest.clickPoint(g, "click 4 px right of the first key", ctx -> rightOf(keyPoint(ctx, 0), 4));
-            g.waitUntil("the first key alone selected", ctx -> curveEditor(ctx).selectedKeys().equals(
-                            java.util.List.of(drawn(ctx).key(0))))
+            g.waitUntil("the first key alone selected", ctx -> selected(ctx, 0))
                     .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .waitUntil("undone: the three keys", ctx -> drawn(ctx).numKeys() == 3);
         });
@@ -263,13 +280,13 @@ public class CurveEditorScenario implements UIScenario {
         s.group("a double-click opens the curve editor over the same curve: a key put in there is the field's and the "
                 + "window stays; Ctrl+S in it saves the tree; an undo takes the key out and closes the window with the "
                 + "Details built again, as Unreal's pop-out goes", g -> {
-            // the undo before re-framed the plot on the curve put back: aim by the view, below the Time / Value fields
+            // the undo before re-framed the plot on the curve put back: aim by the view
             EsUiTest.doubleClick(g, "double-click an empty spot", ctx -> viewFraction(ctx, curveEditor(ctx), 0.15f, 0.75f));
             g.waitUntil("the window", ctx -> ctx.exists("#es_curve_field_panel") && panel(ctx).view.getContentWidth() > 0)
                     .waitUntil("framed on the keys", ctx -> panel(ctx).view.inputMax() < 3.0f)
                     .screenshot("curve_04_editor_window");
-            g.step("middle click on the curve at 1.2 s", ctx -> {
-                float[] at = panelPoint(ctx, 1.2f, drawn(ctx).eval(1.2f));
+            g.step("middle click on the curve at 0.6 s", ctx -> {
+                float[] at = panelPoint(ctx, 0.6f, drawn(ctx).eval(0.6f));
                 ctx.input().moveTo(at[0], at[1]);
                 ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_MIDDLE);
                 ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_MIDDLE);
@@ -301,8 +318,13 @@ public class CurveEditorScenario implements UIScenario {
             }).screenshot("curve_05_presets");
             EsUiTest.clickMenuLeaf(g, "Ease In", "Ease In");
             g.waitUntil("the curve is Ease In's", ctx -> drawn(ctx).equals(preset("Ease In")))
-                    .step("change its last key in place", ctx -> drawn(ctx).lastKey().value = 0.5f)
-                    .check("the library's Ease In as it was", ctx -> builtIn("Ease In").equals(preset("Ease In")));
+                    .step("change its last key in place", ctx -> {
+                        ctx.put(VALUE, drawn(ctx).lastKey().value);
+                        drawn(ctx).lastKey().value = 0.5f;
+                    })
+                    .check("the library's Ease In as it was", ctx -> builtIn("Ease In").equals(preset("Ease In")))
+                    // the node's curve is a copy of the plot's, which Save below keeps
+                    .step("and back", ctx -> drawn(ctx).lastKey().value = ctx.get(VALUE));
         });
 
         s.group("Save keeps a copy in the library — a key changed in place after is not the saved one's", g -> {
@@ -421,6 +443,10 @@ public class CurveEditorScenario implements UIScenario {
         return (TextField) ctx.el("#es_curve_value").element();
     }
 
+    private static String timeText(TestContext ctx) {
+        return ((TextField) ctx.el("#es_curve_time").element()).getValue();
+    }
+
     /** The editor's last undo step, or null for none. */
     static Object lastStep(TestContext ctx) {
         var steps = EsUiTest.editor(ctx).historyView.getUndoStack();
@@ -505,6 +531,29 @@ public class CurveEditorScenario implements UIScenario {
     private static float[] keyPoint(TestContext ctx, int index) {
         RichCurveKey key = drawn(ctx).key(index);
         return point(ctx, key.time, key.value);
+    }
+
+    /**
+     * Whether the plot's selection is the node's key {@code index} alone. The plot edits a copy of the node's curve (an empty
+     * one is shown as the Linear it scores), so its keys are the node's by time and value, not by identity.
+     */
+    private static boolean selected(TestContext ctx, int index) {
+        var keys = curveEditor(ctx).selectedKeys();
+        RichCurveKey kept = drawn(ctx).key(index);
+        return keys.size() == 1 && keys.getFirst().time == kept.time && keys.getFirst().value == kept.value;
+    }
+
+    /** The plot's one selected key — the one its fields type into. */
+    private static RichCurveKey selectedKey(TestContext ctx) {
+        return curveEditor(ctx).selectedKeys().getFirst();
+    }
+
+    /** Whether a key of the plot, not the plot or one of its buttons or fields, is under (time, value). */
+    private static boolean keyUnder(TestContext ctx, float time, float value) {
+        float[] at = point(ctx, time, value);
+        UIElement hit = ctx.requireUI().hitTestAtScreen(at[0], at[1]);
+        return hit != null && hit != curveEditor(ctx) && curveEditor(ctx).isAncestorOf(hit)
+                && !(hit instanceof Button) && !(hit instanceof TextField) && !(hit.getParent() instanceof TextField);
     }
 
     /** Three pixels right of {@code at}: on the key still, not on its centre. */

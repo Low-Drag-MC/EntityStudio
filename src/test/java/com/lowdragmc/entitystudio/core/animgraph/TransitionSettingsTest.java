@@ -277,14 +277,31 @@ class TransitionSettingsTest {
      */
     @Test
     void customWithAnUndrawnCurveIsWarnedAbout() {
-        assertTrue(neverDrawnWarned(Map.of()), "no curve");
-        assertFalse(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear()))),
+        assertTrue(warned(Map.of(), "never drawn"), "no curve");
+        assertFalse(warned(Map.of("curve", RichCurveCodec.toText(CurvePresets.linear())), "never drawn"),
                 "the Linear preset, loaded");
-        assertFalse(neverDrawnWarned(Map.of("curve", RichCurveCodec.toText(DRAWN))), "a drawn one");
+        assertFalse(warned(Map.of("curve", RichCurveCodec.toText(DRAWN)), "never drawn"), "a drawn one");
     }
 
-    /** Whether a Custom transition carrying {@code curve} compiles with the never-drawn warning. */
-    private static boolean neverDrawnWarned(Map<String, Object> curve) {
+    /**
+     * A curve of one key — or of keys all at one time — has no time range to read the blend across: it holds that key's value
+     * the whole way (0 here: the target never shows) and the pose jumps when the blend ends. Legal, as in Unreal, and said.
+     */
+    @Test
+    void customWithKeysAllAtOneTimeIsWarnedAbout() {
+        RichCurve one = new RichCurve();
+        one.addKey(0.5f, 0f);
+        assertTrue(warned(Map.of("curve", RichCurveCodec.toText(one)), "holds at 0.00"), "one key");
+        RichCurve stacked = new RichCurve();
+        stacked.addKey(0.5f, 0.25f);
+        stacked.addKey(0.5f, 0.75f);
+        assertTrue(warned(Map.of("curve", RichCurveCodec.toText(stacked)), "all at one time"), "two keys at one time");
+        assertFalse(warned(Map.of("curve", RichCurveCodec.toText(DRAWN)), "all at one time"), "a drawn one");
+        assertFalse(warned(Map.of(), "all at one time"), "no curve: the never-drawn warning alone");
+    }
+
+    /** Whether a Custom transition carrying {@code curve} compiles with a warning saying {@code said}. */
+    private static boolean warned(Map<String, Object> curve, String said) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -306,7 +323,7 @@ class TransitionSettingsTest {
 
         var result = AnimGraphCompiler.compile(g.build());
         assertTrue(result.success(), () -> "report: " + result.report().messages());
-        return result.report().messages().stream().anyMatch(m -> m.text().contains("never drawn"));
+        return result.report().messages().stream().anyMatch(m -> m.text().contains(said));
     }
 
     // ============================================================ disabled

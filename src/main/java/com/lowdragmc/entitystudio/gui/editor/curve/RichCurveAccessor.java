@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
+import com.lowdragmc.entitystudio.core.curve.CurvePresets;
+import com.lowdragmc.entitystudio.core.curve.ReadAsLinearWhenEmpty;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AlphaBlendOptionAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
@@ -36,6 +38,11 @@ public class RichCurveAccessor extends TypesAccessor<RichCurve> {
             var none = new Configurator("");
             none.setDisplay(false);
             return none;
+        }
+        if (field != null && field.isAnnotationPresent(ReadAsLinearWhenEmpty.class)) {
+            // edited as a copy, so that the Linear shown for an empty curve is not written into it before anybody edits it
+            HeldCurve held = HeldCurve.ofCopy(supplier, consumer).showEmptyAs(CurvePresets::linear);
+            return new CurveFieldConfigurator(name, held::get, held::set);
         }
         return new CurveFieldConfigurator(name, supplier, consumer);
     }
