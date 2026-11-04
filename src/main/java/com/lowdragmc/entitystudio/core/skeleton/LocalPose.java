@@ -104,9 +104,14 @@ public final class LocalPose {
 
     /** Copies one joint's three channels from {@code other}. */
     public void copyJoint(int joint, LocalPose other) {
-        tx[joint] = other.tx[joint]; ty[joint] = other.ty[joint]; tz[joint] = other.tz[joint];
-        rx[joint] = other.rx[joint]; ry[joint] = other.ry[joint]; rz[joint] = other.rz[joint]; rw[joint] = other.rw[joint];
-        sx[joint] = other.sx[joint]; sy[joint] = other.sy[joint]; sz[joint] = other.sz[joint];
+        copyJoint(joint, other, joint);
+    }
+
+    /** Copies joint {@code from} of {@code other} into joint {@code joint} — a pose of another rig, matched by name. */
+    public void copyJoint(int joint, LocalPose other, int from) {
+        tx[joint] = other.tx[from]; ty[joint] = other.ty[from]; tz[joint] = other.tz[from];
+        rx[joint] = other.rx[from]; ry[joint] = other.ry[from]; rz[joint] = other.rz[from]; rw[joint] = other.rw[from];
+        sx[joint] = other.sx[from]; sy[joint] = other.sy[from]; sz[joint] = other.sz[from];
     }
 
     private void blendJoint(LocalPose o, int i, float t) {

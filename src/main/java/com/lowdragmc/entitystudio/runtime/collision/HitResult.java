@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -21,13 +22,13 @@ import java.util.List;
 /**
  * <b>One thing a trace, a sweep or an overlap met</b> — Unreal's {@code FHitResult} (doc 41 §5.2).
  *
- * <p>Three kinds of thing can be met, and this one type says which: a <b>volume</b>
+ * <p>Four kinds of thing can be met, and this one type says which: a <b>volume</b>
  * ({@link #volume()} set — a part of a body), a <b>body</b> (an entity met as its own box:
- * {@link #entity()} set, {@link #volume()} null) or a <b>block</b> ({@link #blockPos()} set,
- * {@link #entity()} null).
+ * {@link #entity()} set, {@link #volume()} null), a <b>block</b> ({@link #blockPos()} set,
+ * {@link #entity()} null) or a <b>rigid body</b> of the level's physics ({@link #physicsBody()} set, no entity).
  *
- * @param entity           the entity met; null for a block
- * @param volume           the volume met; null for a body or a block
+ * @param entity           the entity met; null for a block or a rigid body
+ * @param volume           the volume met; null for a body, a block or a rigid body
  * @param blockPos         the block met; null otherwise
  * @param face             the block face met; null otherwise
  * @param objectType       the object channel of what was met — {@code es:hurt}, {@code es:body}, {@code es:world}
@@ -45,6 +46,7 @@ import java.util.List;
  * @param blocking         whether this one stops the query (Unreal's {@code bBlockingHit})
  * @param startPenetrating whether the shape started inside it
  * @param myVolume         the volume that asked, for a query made with a volume's own shape
+ * @param physicsBody      the rigid body met — a crate — {@code es:physics_body}; null otherwise (doc 56 §19)
  * @implNote From a script (doc 47) it is taken apart by one Break node, Unreal's {@code BreakHitResult}: the
  * components a pin can carry as themselves, and the rest — the places, which are doubles here — as the methods
  * below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than by its constructor: the face
@@ -60,7 +62,16 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                         @ScriptProperty Vector3f impactNormal,
                         @ScriptProperty float time, double distance, Vec3 traceStart, Vec3 traceEnd,
                         @ScriptProperty boolean blocking, @ScriptProperty boolean startPenetrating,
-                        @Nullable ColliderComponent myVolume) {
+                        @Nullable ColliderComponent myVolume, @ScriptProperty @Nullable PhysicsBody physicsBody) {
+
+    /** A meeting with anything but a rigid body. */
+    public HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
+                     @Nullable Direction face, String objectType, Vec3 location, Vec3 impactPoint, Vector3f normal,
+                     Vector3f impactNormal, float time, double distance, Vec3 traceStart, Vec3 traceEnd, boolean blocking,
+                     boolean startPenetrating, @Nullable ColliderComponent myVolume) {
+        this(entity, volume, blockPos, face, objectType, location, impactPoint, normal, impactNormal, time, distance,
+                traceStart, traceEnd, blocking, startPenetrating, myVolume, null);
+    }
 
     /** A meeting with no travelling shape — a ray, an overlap: the two normals are one. */
     public HitResult(@Nullable Entity entity, @Nullable ColliderComponent volume, @Nullable BlockPos blockPos,
@@ -88,6 +99,13 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                 from, at, blocking, false, myVolume);
     }
 
+    /** The same, for a rigid body of the level's physics found where it is. */
+    public static HitResult found(PhysicsBody body, Vec3 from, boolean blocking) {
+        Vec3 at = body.position();
+        return new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, at, at, new Vector3f(),
+                new Vector3f(), 1f, at.distanceTo(from), from, at, blocking, false, null, body);
+    }
+
     /**
      * <b>A hit put together by a script</b> — Unreal's {@code MakeHitResult}, the struct's own Make
      * ({@code GameplayStatics.h:1101}): for what takes a hit when nothing was struck. A volume given without an actor
@@ -109,6 +127,7 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
      * @param blockPos         the block met; none otherwise
      * @param traceStart       where the query started
      * @param traceEnd         where it was going
+     * @param physicsBody      the rigid body met; none otherwise
      */
     @ScriptCallable(name = "makeHitResult", pure = true)
     public static HitResult make(boolean blocking, boolean startPenetrating, float time, float distance,
@@ -116,15 +135,23 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                                  @ScriptPin(defaultValue = "0, 1, 0") Vector3f normal,
                                  @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal, @Nullable Entity actor,
                                  @Nullable ColliderComponent component, @Nullable BlockPos blockPos,
-                                 Vector3f traceStart, Vector3f traceEnd) {
+                                 Vector3f traceStart, Vector3f traceEnd, @Nullable PhysicsBody physicsBody) {
         Entity met = actor != null ? actor : component != null ? component.host() : null;
         String type = component != null ? component.objectType()
                 : met != null ? Body.profileOf(met).objectType()
-                : blockPos != null ? CollisionChannels.WORLD_ID : "";
+                : blockPos != null ? CollisionChannels.WORLD_ID
+                : physicsBody != null ? CollisionChannels.PHYSICS_BODY_ID : "";
         Direction face = blockPos == null ? null : Direction.getNearest(impactNormal.x, impactNormal.y, impactNormal.z);
         return new HitResult(met, component, blockPos == null ? null : blockPos.immutable(), face, type,
                 place(location), place(impactPoint), new Vector3f(normal), new Vector3f(impactNormal), time, distance,
-                place(traceStart), place(traceEnd), blocking, startPenetrating, null);
+                place(traceStart), place(traceEnd), blocking, startPenetrating, null,
+                met == null && component == null && blockPos == null ? physicsBody : null);
+    }
+
+    /** Whether what was met is a rigid body of the level's physics — a crate. */
+    @ScriptProperty
+    public boolean isPhysicsBody() {
+        return physicsBody != null;
     }
 
     /** Whether what was met is an entity's own box rather than one of its parts. */
@@ -208,7 +235,7 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
     public HitResult reversed() {
         return new HitResult(entity, myVolume, blockPos, face, objectType, location, impactPoint,
                 new Vector3f(normal).negate(), new Vector3f(impactNormal).negate(), time, distance, traceStart,
-                traceEnd, blocking, startPenetrating, volume);
+                traceEnd, blocking, startPenetrating, volume, physicsBody);
     }
 
     // ---- reading a multi answer ----
@@ -266,6 +293,7 @@ public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
     @Override
     public String toString() {
         String what = blockPos != null ? "block " + blockPos.toShortString()
+                : physicsBody != null ? physicsBody.toString()
                 : entity == null ? "nothing"
                 : entity.getName().getString() + (volume == null ? " (body)" : "/" + partName());
         return "HitResult[" + what + " at " + time + (blocking ? " blocking" : "")

@@ -128,14 +128,16 @@ public final class CollisionBenchGameTest {
         double tick = micros(started, TICKS);
         long tickBytes = (allocated() - allocated) / TICKS;
 
+        // ⚠️ where it ran goes in the report: a test's place is anywhere in the world, and a cast millions of blocks out
+        // walks the tree with a wider margin (doc 56 §19.9) — 1.4 µs near spawn is 6 µs eight million blocks out
         EntityStudio.LOGGER.info(String.format(Locale.ROOT,
-                "[es] collision bench, %d volumes on one body: a ray across a row %.2f us / %d B volumes only "
-                        + "(%.1f met), %.2f us / %d B with bodies and blocks (%.1f met); a 1-block sphere %.2f us"
+                "[es] collision bench, %d volumes on one body, %.0f blocks out: a ray across a row %.2f us / %d B volumes"
+                        + " only (%.1f met), %.2f us / %d B with bodies and blocks (%.1f met); a 1-block sphere %.2f us"
                         + " / %d B (%.1f found); one meeting nothing, bodies and blocks asked, %.2f us / %d B;"
                         + " a tick of the body placing them %.1f us / %d B",
-                SIDE * SIDE, volumesOnly, volumesOnlyBytes, met / (double) QUERIES, whole, wholeBytes,
-                metAll / (double) QUERIES, overlap, overlapBytes, found / (double) QUERIES, miss, missBytes,
-                tick, tickBytes));
+                SIDE * SIDE, Math.max(Math.abs(middle.x), Math.abs(middle.z)), volumesOnly, volumesOnlyBytes,
+                met / (double) QUERIES, whole, wholeBytes, metAll / (double) QUERIES, overlap, overlapBytes,
+                found / (double) QUERIES, miss, missBytes, tick, tickBytes));
         helper.succeed();
     }
 

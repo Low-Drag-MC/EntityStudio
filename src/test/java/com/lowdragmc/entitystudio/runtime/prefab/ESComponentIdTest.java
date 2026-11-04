@@ -33,7 +33,7 @@ class ESComponentIdTest {
     @BeforeAll
     static void register() {
         HeadlessAccessors.registerAll();
-        ESComponents.register(ESComponentType.of(Multi.TYPE, Multi::new).allowMultiple());
+        ESComponents.register(ESComponentType.of(Multi.TYPE, Multi::new));
     }
 
     private static ESObject withTags(int count) {

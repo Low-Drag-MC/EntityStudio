@@ -140,7 +140,8 @@ public final class AttackReports {
          */
         @Override
         public void hit(Hit hit, int sourceIndex) {
-            if (!posed.getAsBoolean()) {
+            // a crate is not reported: the server finds it in its own sweep, where it is simulated
+            if (!posed.getAsBoolean() || hit.result().physicsBody() != null) {
                 return;
             }
             pending.add(encode(sourceIndex, hit.result(), hit.fraction()));

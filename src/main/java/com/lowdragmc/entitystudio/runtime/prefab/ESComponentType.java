@@ -124,7 +124,7 @@ public final class ESComponentType {
     private final Supplier<ESComponent> factory;
     private String displayName;
     private String category = MISCELLANEOUS;
-    private boolean allowsMultiple;
+    private boolean allowsMultiple = true;
     private boolean clientOnly;
     private List<String> companions = List.of();
     private List<Preset> presets = List.of();
@@ -183,15 +183,15 @@ public final class ESComponentType {
     }
 
     /**
-     * Lets one object carry several of these — Unity's default, which we invert.
+     * One of these to an object at most — Unity's {@code [DisallowMultipleComponent]}. An object takes
+     * several of a kind otherwise, as in Unity (and Unreal, which never refuses one).
      *
-     * <p>Ours defaults to unique because that is what {@link ESObject#addComponent} has always
-     * enforced for everybody. The difference is that it is now a property of the kind of component
-     * rather than a rule written into the tree, so a type that genuinely wants several can say so
-     * instead of the framework deciding for it.
+     * <p>For a kind a second of which would be ignored or would fight the first: the one mover a body
+     * moves by, the one box Minecraft pushes, the one camera an object is looked through — not for a
+     * kind that would merely be odd twice.
      */
-    public ESComponentType allowMultiple() {
-        this.allowsMultiple = true;
+    public ESComponentType disallowMultiple() {
+        this.allowsMultiple = false;
         return this;
     }
 

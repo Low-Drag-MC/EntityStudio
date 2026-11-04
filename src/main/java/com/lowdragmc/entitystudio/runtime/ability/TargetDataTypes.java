@@ -202,6 +202,11 @@ public final class TargetDataTypes {
         if (hit.blockPos() != null) {
             out.putLong("block", hit.blockPos().asLong());
         }
+        // a crate by its number on the network, as Unreal sends a physics actor by its own; one nobody else has is
+        // sent as only where it was met
+        if (hit.physicsBody() != null && hit.physicsBody().networkId() >= 0) {
+            out.putInt("physicsBody", hit.physicsBody().networkId());
+        }
         if (hit.face() != null) {
             out.putByte("face", (byte) hit.face().get3DDataValue());
         }
@@ -228,7 +233,10 @@ public final class TargetDataTypes {
                 in.getString("objectType"), readVec(in, "location"), readVec(in, "impactPoint"),
                 readVecf(in, "normal"), readVecf(in, "impactNormal"), in.getFloat("time"),
                 in.getDouble("distance"), readVec(in, "traceStart"), readVec(in, "traceEnd"),
-                in.getBoolean("blocking"), in.getBoolean("startPenetrating"), null);
+                in.getBoolean("blocking"), in.getBoolean("startPenetrating"), null,
+                in.contains("physicsBody", Tag.TAG_INT)
+                        ? com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.byNetworkId(level, in.getInt("physicsBody"))
+                        : null);
     }
 
     /**

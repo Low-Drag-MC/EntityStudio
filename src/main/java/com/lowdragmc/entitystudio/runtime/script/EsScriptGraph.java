@@ -62,13 +62,13 @@ import java.util.List;
  * KilaGraph or this project branches on {@code instanceof BlueprintGraph}, so the change costs
  * nothing elsewhere.
  *
- * <h2>Variables are KilaGraph's here, unlike the Event Graph</h2>
+ * <h2>Variables are KilaGraph's here</h2>
  *
- * <p>{@code EsEventGraph} suppresses the blackboard because the ABP variable table is the single
- * source and two tables that can drift is a bug shape. A script has no second table: KilaGraph's
- * own variables <b>are</b> the script's variables, and the ones declared exposed are the rows the
- * script component shows in the Inspector — one table, read from both ends. So the blackboard
- * stays, and {@code SetVarNode} stays in the library.
+ * <p>KilaGraph's own variables <b>are</b> the script's variables, and the ones declared exposed are the rows the
+ * script component shows in the Inspector — one table, read from both ends. So the blackboard stays, and
+ * {@code SetVarNode} stays in the library. An Animation Blueprint's Event Graph is a script graph too
+ * ({@code EsEventGraph}, doc 14 §8) whose variables are the blueprint's parameter block, which KilaGraph's
+ * {@code SetVarNode} does not write — so there it is ES's {@code Set Variable} instead.
  */
 public class EsScriptGraph extends BlueprintGraph {
 
@@ -115,97 +115,114 @@ public class EsScriptGraph extends BlueprintGraph {
      */
     @Override
     protected CustomGraphModelImpl createGraphModel() {
-        class ScriptGraphModel extends KGGraphModel implements com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel {
-            ScriptGraphModel() {
-                super(EsScriptGraph.this);
-            }
+        return new ScriptGraphModel(this);
+    }
 
-            @Override
-            public Class<?> memberGraphType() {
-                return EsScriptGraph.this.getClass();
+    /**
+     * A script graph's model — KilaGraph's, with what every graph of a script's kind adds: its members aimed by its
+     * kind, the variable types it may declare, callers that write down what they mirror, and member pins that take a
+     * tree reference. An Animation Blueprint's Event Graph has one too, with its own variable table
+     * ({@code EsEventGraphModel}).
+     */
+    public static class ScriptGraphModel extends KGGraphModel
+            implements com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel {
+
+        private final EsScriptGraph graph;
+
+        public ScriptGraphModel(EsScriptGraph graph) {
+            super(graph);
+            this.graph = graph;
+        }
+
+        @Override
+        public Class<?> memberGraphType() {
+            return graph.getClass();
+        }
+
+        @Override
+        public List<TypeHandle> getVariableSupportTypes() {
+            List<TypeHandle> types = new ArrayList<>(super.getVariableSupportTypes());
+            for (TypeHandle handle : variableTypes()) {
+                addOnce(types, handle);
+            }
+            for (TypeHandle extra : graph.extraVariableTypes()) {
+                addOnce(types, extra);
+            }
+            return types;
+        }
+
+        /** The types a variable may be beyond KilaGraph's own. */
+        protected List<TypeHandle> variableTypes() {
+            List<TypeHandle> types = new ArrayList<>();
+            // an object of the tree, a component of one, and a reference into each asset
+            // library — all of them exposable, each with its own Inspector row (ScriptVariableKinds)
+            types.add(EsScriptTypeHandles.OBJECT);
+            types.add(EsScriptTypeHandles.COMPONENT);
+            types.addAll(EsAssetTypeHandles.all());
+            // a tag, a set of tags, a query — each editable on the variable and exposable
+            types.addAll(EsTagTypeHandles.all());
+            // a colour, Unreal's LinearColor variable (doc 49)
+            types.add(TypeHandles.HDR_COLOR);
+            return types;
+        }
+
+        @Override
+        public Class<? extends VariableDeclarationModel> getVariableDeclarationModelType() {
+            return graph.variableDeclarationType();
+        }
+
+        private static void addOnce(List<TypeHandle> types, TypeHandle handle) {
+            if (!types.contains(handle)) {
+                types.add(handle);
             }
         }
-        return new ScriptGraphModel() {
-            @Override
-            public List<TypeHandle> getVariableSupportTypes() {
-                List<TypeHandle> types = new ArrayList<>(super.getVariableSupportTypes());
-                // an object of the tree, a component of one, and a reference into each asset
-                // library — all of them exposable, each with its own Inspector row (ScriptVariableKinds)
-                addOnce(types, EsScriptTypeHandles.OBJECT);
-                addOnce(types, EsScriptTypeHandles.COMPONENT);
-                for (TypeHandle asset : EsAssetTypeHandles.all()) {
-                    addOnce(types, asset);
-                }
-                // a tag, a set of tags, a query — each editable on the variable and exposable
-                for (TypeHandle tag : EsTagTypeHandles.all()) {
-                    addOnce(types, tag);
-                }
-                // a colour, Unreal's LinearColor variable (doc 49)
-                addOnce(types, TypeHandles.HDR_COLOR);
-                for (TypeHandle extra : extraVariableTypes()) {
-                    addOnce(types, extra);
-                }
-                return types;
-            }
 
-            @Override
-            public Class<? extends VariableDeclarationModel> getVariableDeclarationModelType() {
-                return variableDeclarationType();
-            }
+        /**
+         * Before the graph is written out, every node whose pins mirror a declaration on
+         * <b>another</b> node writes that declaration down — a caller of a {@code Custom Script Event}
+         * and a caller of an rpc entry alike. A load builds one node at a time and each defines
+         * itself as it arrives, so without this a caller saved before what it names comes back
+         * with no parameter pins and drops every wire and constant on them. See
+         * {@link EventParams#mirrorCallers} and {@link EsScriptNodes#mirrorRpcCallers}.
+         */
+        @Override
+        public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+            EventParams.mirrorCallers(this);
+            EsScriptNodes.mirrorRpcCallers(this);
+            MemberNodes.mirror(this);
+            return super.serializeNBT(provider);
+        }
 
-            private void addOnce(List<TypeHandle> types, TypeHandle handle) {
-                if (!types.contains(handle)) {
-                    types.add(handle);
-                }
+        /**
+         * KilaGraph's rules, and one of ours: on a member's node, a pin typed as a component class — its
+         * target, or a parameter — also takes an object, or a component of any kind, of the tree, which is
+         * resolved when the node runs ({@link MemberTargets#acceptsTreeReference}). What every
+         * {@code target} pin here always took, now that a target pin says which kind it wants.
+         *
+         * <p>⚠️ Only there: a hand-written node's component pin — Is Component Enabled's — wants the
+         * component itself and resolves nothing, so an object wired into it would arrive as the wrong type.
+         */
+        @Override
+        public boolean canAssignTo(PortModel destination, PortModel source) {
+            // a colour wired with a vector or a number, read on arrival (doc 49)
+            if (PinTypes.colorWire(destination.getDataTypeHandle(), source.getDataTypeHandle())) {
+                return true;
             }
+            if (destination.getNodeModel() instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNodes.MemberNode<?>
+                    && destination.getPortDataType() instanceof Class<?> to
+                    && source.getPortDataType() instanceof Class<?> from
+                    && MemberTargets.acceptsTreeReference(to, from)) {
+                return true;
+            }
+            return super.canAssignTo(destination, source);
+        }
 
-            /**
-             * Before the graph is written out, every node whose pins mirror a declaration on
-             * <b>another</b> node writes that declaration down — a caller of a {@code Custom Script Event}
-             * and a caller of an rpc entry alike. A load builds one node at a time and each defines
-             * itself as it arrives, so without this a caller saved before what it names comes back
-             * with no parameter pins and drops every wire and constant on them. See
-             * {@link EventParams#mirrorCallers} and {@link EsScriptNodes#mirrorRpcCallers}.
-             */
-            @Override
-            public CompoundTag serializeNBT(HolderLookup.Provider provider) {
-                EventParams.mirrorCallers(this);
-                EsScriptNodes.mirrorRpcCallers(this);
-                MemberNodes.mirror(this);
-                return super.serializeNBT(provider);
-            }
-
-            /**
-             * KilaGraph's rules, and one of ours: on a member's node, a pin typed as a component class — its
-             * target, or a parameter — also takes an object, or a component of any kind, of the tree, which is
-             * resolved when the node runs ({@link MemberTargets#acceptsTreeReference}). What every
-             * {@code target} pin here always took, now that a target pin says which kind it wants.
-             *
-             * <p>⚠️ Only there: a hand-written node's component pin — Is Component Enabled's — wants the
-             * component itself and resolves nothing, so an object wired into it would arrive as the wrong type.
-             */
-            @Override
-            public boolean canAssignTo(PortModel destination, PortModel source) {
-                // a colour wired with a vector or a number, read on arrival (doc 49)
-                if (PinTypes.colorWire(destination.getDataTypeHandle(), source.getDataTypeHandle())) {
-                    return true;
-                }
-                if (destination.getNodeModel() instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof MemberNodes.MemberNode<?>
-                        && destination.getPortDataType() instanceof Class<?> to
-                        && source.getPortDataType() instanceof Class<?> from
-                        && MemberTargets.acceptsTreeReference(to, from)) {
-                    return true;
-                }
-                return super.canAssignTo(destination, source);
-            }
-
-            @Override
-            public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
-                warnAboutRetiredPins(tag);
-                super.deserializeNBT(provider, tag);
-            }
-        };
+        @Override
+        public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
+            warnAboutRetiredPins(tag);
+            super.deserializeNBT(provider, tag);
+        }
     }
 
     /**

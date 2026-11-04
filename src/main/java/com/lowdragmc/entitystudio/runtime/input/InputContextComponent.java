@@ -17,7 +17,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * "the thing that reads the player's keyboard", and requiring them to be would put the extension
  * point back where this refactor found it.
  *
- * <p>{@code allowsMultiple}, so a prefab that wants two contexts adds two of these rather than
+ * <p>Several to an object, so a prefab that wants two contexts adds two of these rather than
  * editing a list in an inspector.
  *
  * <h2>It does not push anything itself</h2>

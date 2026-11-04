@@ -13,11 +13,7 @@ dependencies live in.
 ```gradle
 repositories {
     maven { url = "https://maven.firstdark.dev/snapshots" }   // EntityStudio, LDLib2, KilaGraph, Photon
-    mavenCentral()                                              // jglTF, Jackson, jParser
-    maven {                                                     // jBox3D, the collision library
-        url = "https://central.sonatype.com/repository/maven-snapshots"
-        content { includeGroup "com.github.xpenatan.jBox3D" }
-    }
+    mavenCentral()                                              // jglTF, Jackson
 }
 
 dependencies {

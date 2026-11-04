@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -18,13 +20,20 @@ import java.util.List;
  * instance, so it can write in place and this cannot. A node with nothing wired keeps the shared
  * object and pays nothing ({@link #instanceCopy}).
  *
- * <p>Only numbers and flags: a pin is an {@code ExprProgram} over floats, so a field the editor may
- * pin is a {@code float} or a {@code boolean} ({@code SettingsRows}).
+ * <p>Numbers, flags and vectors at the top of a table: a field the editor may pin is a {@code float}, a
+ * {@code boolean} or a {@code Vector3f} ({@code SettingsRows}).
  */
 public final class SettingsPins {
 
-    /** One wired field: the pin that drives it and the field it writes. */
-    public record Entry(ValuePin pin, Field field) {
+    /** One wired field: the pin that drives it — a value's or a vector's — and the field it writes. */
+    public record Entry(@Nullable ValuePin pin, @Nullable VectorPin vector, Field field) {
+        public Entry(ValuePin pin, Field field) {
+            this(pin, null, field);
+        }
+
+        public Entry(VectorPin vector, Field field) {
+            this(null, vector, field);
+        }
     }
 
     public static final SettingsPins NONE = new SettingsPins(List.of());
@@ -47,11 +56,11 @@ public final class SettingsPins {
         try {
             Constructor<?> constructor = settings.getClass().getConstructor();
             Object copy = constructor.newInstance();
-            // shallow: the pins write top-level numbers and flags only, so a nested table is read-only
-            // and can stay shared
+            // shallow but for vectors, which a pin writes into: a nested table is read-only and can stay shared
             for (Field field : settings.getClass().getFields()) {
                 if (!Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())) {
-                    field.set(copy, field.get(settings));
+                    Object value = field.get(settings);
+                    field.set(copy, value instanceof Vector3f vector ? new Vector3f(vector) : value);
                 }
             }
             return copy;
@@ -65,8 +74,12 @@ public final class SettingsPins {
         // indexed: an iterator is an allocation per node per frame, and a frame allocates nothing
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
-            float value = entry.pin().eval(instance);
             try {
+                if (entry.vector() != null) {
+                    entry.vector().eval(instance, (Vector3f) entry.field().get(settings));
+                    continue;
+                }
+                float value = entry.pin().eval(instance);
                 if (entry.field().getType() == boolean.class) {
                     entry.field().setBoolean(settings, value > 0.5f);
                 } else {

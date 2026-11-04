@@ -164,6 +164,10 @@ public final class ESFrameDriver {
         // going on, and the body left wherever the ones that were frozen had put it. The editor's own
         // trees keep the real frame (frameSeconds): its preview is what the pause is for
         float worldDelta = minecraft.isPaused() ? 0f : lastDeltaSeconds;
+        com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(worldDelta);
+        // Rigid Body nodes not evaluated for a while give their physics worlds back — whoever is not drawn is not
+        // updated at all, so this is the one place that sees them (no pose is being evaluated: awaited above)
+        com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation.sweepIdle();
         WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;

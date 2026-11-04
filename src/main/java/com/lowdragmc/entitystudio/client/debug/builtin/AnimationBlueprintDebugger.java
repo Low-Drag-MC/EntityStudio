@@ -7,8 +7,11 @@ import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -79,7 +82,43 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
         }
         machines(instance, into);
         montages(component, into);
+        rigidBodies(component, instance, into);
         variables(instance, into);
+    }
+
+    /**
+     * Each Rigid Body node (doc 56 §18): the asset it simulates, whether it ran this frame, its bodies, the frame's steps
+     * and what they cost, and what of the world is in its simulation.
+     */
+    private static void rigidBodies(AnimationBlueprintComponent component, AnimGraphInstance instance, List<DebugLine> into) {
+        List<RigidBodyNode> nodes = instance.nodesOf(RigidBodyNode.class);
+        if (nodes.isEmpty()) {
+            return;
+        }
+        into.add(new DebugLine("Rigid bodies  " + RigidBodySimulation.liveWorlds() + " worlds", HEADING));
+        for (RigidBodyNode node : nodes) {
+            String ref = node.overrideAssetRef(instance);
+            String asset = !ref.isEmpty() ? shortId(ref) : node.asset(instance) != null
+                    ? shortId(component.physicsAssetRef().ref()) + " (the body's)" : "no physics asset";
+            RigidBodySolver solver = node.solver(instance);
+            if (solver == null) {
+                into.add(new DebugLine("  " + asset + "  not simulated yet", DIM));
+                continue;
+            }
+            RigidBodySolver.Stats stats = solver.stats();
+            boolean running = node.hasEvaluated(instance);
+            StringBuilder text = new StringBuilder("  " + asset + (running ? "" : "  [not running]") + "  "
+                    + stats.simulated() + "/" + stats.bodies() + " simulated · " + stats.steps() + " steps "
+                    + fixed(stats.stepMillis()) + " ms");
+            if (stats.deferred()) {
+                text.append(" deferred");
+            }
+            if (stats.terrainSections() + stats.entityProxies() + stats.bodyCopies() > 0) {
+                text.append(" · world ").append(stats.terrainSections()).append(" sections ")
+                        .append(stats.entityProxies()).append(" entities ").append(stats.bodyCopies()).append(" bodies");
+            }
+            into.add(new DebugLine(text.toString(), running ? WHITE : DIM));
+        }
     }
 
     /**

@@ -3,42 +3,44 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.runtime.collision.Box3DBackend;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
+import com.lowdragmc.entitystudio.runtime.collision.MineBox3DBackend;
+import com.lowdragmc.minebox3d.physics.PhysicsWorld;
+import com.lowdragmc.minebox3d.physics.WorldDef;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * <b>The native query layer, end to end</b> — doc 28 §6.
+ * <b>The native query layer, end to end</b> — doc 28 §6, on MineBox3D since doc 56 §19.
  *
  * <p>A GameTest rather than a unit test, and deliberately: what is being proved is that the natives
  * <i>load in a real Minecraft process</i> and answer, which is exactly the thing a JUnit run on a
- * bare classpath cannot tell us. The maths itself was cross-checked against a hand-written Java
- * implementation in the spike (1000/1000 rays agreed, {@code tools/spike/box3d}); what these add is
- * the wiring: the world's settings, the channel bits reaching the native filter, and the
- * pose-validity switch.
+ * bare classpath cannot tell us — and the wiring: the channel bits reaching the native filter, the
+ * turn of a query shape, the pose-validity switch. Each world here is a physics world of the test's
+ * own ({@link MineBox3DBackend#over}), with nothing else in it; a level's own is
+ * {@link MineBox3DGameTest}'s.
  *
- * <p>⚠️ Every one of these <b>skips rather than fails</b> when the natives are absent. There is no
- * linux-arm64 build upstream, so "no backend" is a supported state of this project and a test suite
- * that went red on it would be reporting the platform, not a defect.
+ * <p>⚠️ Every one of these <b>skips rather than fails</b> when the natives are absent: "no backend"
+ * is a supported state of this project, and a test suite that went red on it would be reporting the
+ * platform, not a defect.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionBackendGameTest {
 
     private CollisionBackendGameTest() {
     }
-
-    // ⚠️ A native-loader probe used to sit here: eight getResourceAsStream calls, logged, no
-    // assertion. It answered which class loader can see runtime64.dll, which decided whether we
-    // extract the natives ourselves — a packaging question, settled. What it left behind was a
-    // "test" that could not fail.
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
 
@@ -51,48 +53,70 @@ public final class CollisionBackendGameTest {
      */
     private static final long ANY = ~0L;
 
-    /** A ray straight down the +X axis from well outside whatever is being tested. */
-    private static final Vector3f FROM_X = new Vector3f(-5f, 0f, 0f);
-    private static final Vector3f ALONG_X = new Vector3f(10f, 0f, 0f);
-
     private static long hurt() {
         CollisionChannels.bootstrap();
         return CollisionChannels.bit(CollisionChannels.HURT_ID);
     }
 
+    /** One volume a cast met. */
+    private record Met(Object owner, Vector3d point, float fraction) {
+    }
+
+    /** The nearest volume a ray meets, or null. */
+    @Nullable
+    private static Met ray(CollisionBackend.World world, double ox, double oy, double oz, float tx, float ty, float tz,
+                           long channel, long target) {
+        Met[] found = {null};
+        world.castAll(null, ox, oy, oz, UPRIGHT, tx, ty, tz, channel, target, (owner, point, normal, fraction) -> {
+            found[0] = new Met(owner, new Vector3d(point), fraction);
+            return true;
+        });
+        return found[0];
+    }
+
+    /** A ray straight down the +X axis from well outside whatever is being tested. */
+    @Nullable
+    private static Met alongX(CollisionBackend.World world, double y, double z, long target) {
+        return ray(world, -5, y, z, 10, 0, 0, ANY, target);
+    }
+
+    /** {@code test} on a query world over a physics world of its own; skipped where the natives are absent. */
+    private static void inWorld(GameTestHelper helper, Consumer<CollisionBackend.World> test) {
+        if (!new MineBox3DBackend().isAvailable()) {
+            helper.succeed();   // see the class note: no natives is a supported state
+            return;
+        }
+        try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef());
+             CollisionBackend.World world = MineBox3DBackend.over(physics)) {
+            test.accept(world);
+        }
+        helper.succeed();
+    }
+
     /**
      * The natives load inside a running server, and a ray finds a sphere sitting on the axis.
      *
-     * <p>The smallest thing that proves the whole chain: loader, world settings, body creation,
-     * transform write, broad phase, narrow phase, and the shape id coming back as <i>our</i> owner
-     * object rather than a native handle.
+     * <p>The smallest thing that proves the whole chain: loader, body creation, transform write,
+     * broad phase, narrow phase, and the shape id coming back as <i>our</i> owner object rather than
+     * a native handle.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRayFindsAVolumeThroughTheNativeBackend(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();   // see the class note: no natives is a supported state
-            return;
-        }
-        try (CollisionBackend.World world = backend.createWorld()) {
-            assertTrue(helper, "a backend that reports available must give a world", world != null);
+        inWorld(helper, world -> {
             Object owner = "the-tail";
             CollisionBackend.Body body = world.add(EsShape.sphere(0.5f), hurt(), hurt(), owner);
-            body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
+            body.setTransform(0, 0, 0, UPRIGHT);
 
-            CollisionBackend.Hit hit = world.castRay(FROM_X, ALONG_X, ANY, hurt());
+            Met hit = alongX(world, 0, 0, hurt());
             assertTrue(helper, "the ray should have found the sphere", hit != null);
             assertEq(helper, "and it is ours, not a native handle", owner, hit.owner());
             // -5 → +5 across a sphere of radius 0.5 at the origin: the surface is at x = -0.5,
             // which is 4.5 of the 10 travelled
             assertEq(helper, "at the sphere's surface", 0.45f, hit.fraction(), 0.02f);
-
-            CollisionBackend.Hit miss = world.castRay(new Vector3f(-5f, 4f, 0f), ALONG_X, ANY, hurt());
-            assertTrue(helper, "and a ray four blocks above it finds nothing", miss == null);
+            assertTrue(helper, "and a ray four blocks above it finds nothing", alongX(world, 4, 0, hurt()) == null);
             body.close();
-        }
-        helper.succeed();
+        });
     }
 
     /**
@@ -106,26 +130,19 @@ public final class CollisionBackendGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aDisabledVolumeIsNotHit(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();
-            return;
-        }
-        try (CollisionBackend.World world = backend.createWorld()) {
+        inWorld(helper, world -> {
             CollisionBackend.Body body = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "x");
-            body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
-            assertTrue(helper, "hit while enabled", world.castRay(FROM_X, ALONG_X, ANY, hurt()) != null);
+            body.setTransform(0, 0, 0, UPRIGHT);
+            assertTrue(helper, "hit while enabled", alongX(world, 0, 0, hurt()) != null);
 
             body.setEnabled(false);
             assertTrue(helper, "and it says so", !body.isEnabled());
-            assertTrue(helper, "no hit while disabled",
-                    world.castRay(FROM_X, ALONG_X, ANY, hurt()) == null);
+            assertTrue(helper, "no hit while disabled", alongX(world, 0, 0, hurt()) == null);
 
             body.setEnabled(true);
-            assertTrue(helper, "and it comes back", world.castRay(FROM_X, ALONG_X, ANY, hurt()) != null);
+            assertTrue(helper, "and it comes back", alongX(world, 0, 0, hurt()) != null);
             body.close();
-        }
-        helper.succeed();
+        });
     }
 
     /**
@@ -138,44 +155,31 @@ public final class CollisionBackendGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void channelsFilterTheQuery(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();
-            return;
-        }
-        CollisionChannels.bootstrap();
-        long hurt = CollisionChannels.bit(CollisionChannels.HURT_ID);
-        long trigger = CollisionChannels.bit(CollisionChannels.TRIGGER_ID);
-        assertTrue(helper, "the two channels must be different bits", hurt != trigger && hurt != 0);
+        inWorld(helper, world -> {
+            long hurt = hurt();
+            long trigger = CollisionChannels.bit(CollisionChannels.TRIGGER_ID);
+            assertTrue(helper, "the two channels must be different bits", hurt != trigger && hurt != 0);
 
-        try (CollisionBackend.World world = backend.createWorld()) {
             CollisionBackend.Body body = world.add(EsShape.sphere(0.5f), hurt, ~0L, "hurt-volume");
-            body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
-
-            assertTrue(helper, "a query for its own channel finds it",
-                    world.castRay(FROM_X, ALONG_X, ANY, hurt) != null);
-            assertTrue(helper, "a query for another channel does not",
-                    world.castRay(FROM_X, ALONG_X, ANY, trigger) == null);
+            body.setTransform(0, 0, 0, UPRIGHT);
+            assertTrue(helper, "a query for its own channel finds it", alongX(world, 0, 0, hurt) != null);
+            assertTrue(helper, "a query for another channel does not", alongX(world, 0, 0, trigger) == null);
 
             // ...and the other direction of the same filter: the volume's own mask decides which
             // kinds of query may find it, which is what a collider's response table writes
-            CollisionBackend.Body picky =
-                    world.add(EsShape.sphere(0.5f), hurt, trigger, "answers-triggers-only");
-            picky.setTransform(new Vector3f(0f, 3f, 0f), UPRIGHT);
-            Vector3f abovePicky = new Vector3f(-5f, 3f, 0f);
+            CollisionBackend.Body picky = world.add(EsShape.sphere(0.5f), hurt, trigger, "answers-triggers-only");
+            picky.setTransform(0, 3, 0, UPRIGHT);
             assertTrue(helper, "a trigger-flavoured query finds a volume that answers triggers",
-                    world.castRay(abovePicky, ALONG_X, trigger, hurt) != null);
+                    ray(world, -5, 3, 0, 10, 0, 0, trigger, hurt) != null);
             assertTrue(helper, "and an attack-flavoured one does not",
-                    world.castRay(abovePicky, ALONG_X,
-                            CollisionChannels.bit(CollisionChannels.ATTACK_ID), hurt) == null);
+                    ray(world, -5, 3, 0, 10, 0, 0, CollisionChannels.bit(CollisionChannels.ATTACK_ID), hurt) == null);
             picky.close();
             body.close();
-        }
-        helper.succeed();
+        });
     }
 
     /**
-     * A box is a hull and a capsule has an axis — the two shapes Minecraft cannot express, tested
+     * A box and a capsule have an orientation — the two shapes Minecraft cannot express, tested
      * where their orientation matters.
      *
      * <p>The capsule is laid along its own local Y and then <b>turned on its side</b>: a ray that
@@ -185,160 +189,149 @@ public final class CollisionBackendGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void shapesHaveAnOrientation(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();
-            return;
-        }
-        try (CollisionBackend.World world = backend.createWorld()) {
+        inWorld(helper, world -> {
             // a capsule 2 blocks long and thin, upright at the origin
-            CollisionBackend.Body body =
-                    world.add(EsShape.capsule(0.15f, 1f), hurt(), hurt(), "tail");
-            body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
+            CollisionBackend.Body body = world.add(EsShape.capsule(0.15f, 1f), hurt(), hurt(), "tail");
+            body.setTransform(0, 0, 0, UPRIGHT);
 
-            // a ray along +X at y = 0.9: inside the upright capsule's straight section
-            assertTrue(helper, "upright, the ray at y=0.9 hits it",
-                    world.castRay(new Vector3f(-5f, 0.9f, 0f), ALONG_X, ANY, hurt()) != null);
+            assertTrue(helper, "upright, the ray at y=0.9 hits it", alongX(world, 0.9, 0, hurt()) != null);
             // ...and one at x = 0.9 along +Z misses, because the capsule is thin across
             assertTrue(helper, "upright, a ray 0.9 to the side misses",
-                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), ANY, hurt())
-                            == null);
+                    ray(world, 0.9, 0, -5, 0, 0, 10, ANY, hurt()) == null);
 
             // now lie it down about Z: its length runs along X
-            Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
-            body.setTransform(new Vector3f(0f, 0f, 0f), onItsSide);
+            body.setTransform(0, 0, 0, new Quaternionf().rotateZ((float) Math.toRadians(90)));
             assertTrue(helper, "on its side, the ray 0.9 to the side now hits",
-                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), ANY, hurt())
-                            != null);
+                    ray(world, 0.9, 0, -5, 0, 0, 10, ANY, hurt()) != null);
             body.close();
-        }
-        helper.succeed();
+        });
     }
 
     /**
      * <b>The shape a query is made <i>with</i> has an orientation too</b> — not just the volumes it
      * is testing against.
      *
-     * <p>⚠️ The reason this test exists: the native cast and overlap calls take a <b>position and
-     * nothing else</b>, so a rotation has to be baked into the proxy's points before the call. Built
-     * from a hull, as this first was, the rotation argument was taken and thrown away and every
-     * swept query answered axis-aligned — green against a test that only ever asked upright.
-     *
-     * <p>So it is asserted both ways with the same stick and the same target: upright it cannot
-     * reach, turned it can. Nothing that ignores the rotation can pass both.
+     * <p>⚠️ The native cast and overlap calls take a <b>position and nothing else</b>, so a rotation
+     * has to be baked into the query shape's points before the call; built from a hull, as the first
+     * backend's was, the rotation argument was taken and thrown away and every swept query answered
+     * axis-aligned — green against a test that only ever asked upright. So it is asserted both ways
+     * with the same stick and the same target: upright it cannot reach, turned it can.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTurnedQueryShapeReachesWhereAnUprightOneCannot(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();
-            return;
-        }
-        try (CollisionBackend.World world = backend.createWorld()) {
+        inWorld(helper, world -> {
             CollisionBackend.Body target = world.add(EsShape.sphere(0.2f), hurt(), hurt(), "head");
-            target.setTransform(new Vector3f(1.2f, 0f, 0f), UPRIGHT);
+            target.setTransform(1.2, 0, 0, UPRIGHT);
 
             // a thin stick 3 blocks long down its own local Y, overlapped at the origin
             EsShape stick = EsShape.box(0.05f, 1.5f, 0.05f);
-            Vector3f atOrigin = new Vector3f(0f, 0f, 0f);
-
             assertTrue(helper, "upright, the stick does not reach 1.2 blocks to the side",
-                    world.overlap(stick, atOrigin, UPRIGHT, ANY, hurt()).isEmpty());
-
+                    world.overlap(stick, 0, 0, 0, UPRIGHT, ANY, hurt()).isEmpty());
             Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
             assertEq(helper, "turned flat, its length now lies across the target",
-                    1, world.overlap(stick, atOrigin, onItsSide, ANY, hurt()).size());
-            assertEq(helper, "and it is ours",
-                    "head", world.overlap(stick, atOrigin, onItsSide, ANY, hurt()).get(0));
+                    List.of("head"), world.overlap(stick, 0, 0, 0, onItsSide, ANY, hurt()));
 
             // the swept form of the same question: the sweep starts clear and moves onto the target
-            CollisionBackend.Hit swept = world.castShape(EsShape.sphere(0.1f),
-                    new Vector3f(-1f, 0f, 0f), UPRIGHT, new Vector3f(4f, 0f, 0f), ANY, hurt());
-            assertTrue(helper, "a sphere swept along +X finds it", swept != null);
-            assertEq(helper, "and reports the target", "head", swept.owner());
+            Object[] swept = {null};
+            world.castAll(EsShape.sphere(0.1f), -1, 0, 0, UPRIGHT, 4, 0, 0, ANY, hurt(),
+                    (owner, point, normal, fraction) -> {
+                        swept[0] = owner;
+                        return true;
+                    });
+            assertEq(helper, "a sphere swept along +X finds it", "head", swept[0]);
             target.close();
-        }
-        helper.succeed();
+        });
     }
 
     /**
-     * <b>Several worlds at once, each answering only about its own bodies.</b>
-     *
-     * <p>⚠️ There is a world <b>per level</b>, so a server holding the overworld, the nether, the end
-     * and whatever a mod pack adds wants one each — and in single player every one of those exists
-     * twice, once per side. Whether the library has a ceiling is not knowable from it:
-     * {@code B3.GetMaxWorldCount()} answers zero, which is no answer. So the ceiling is not relied on
-     * — {@code createWorld} asks each new world whether it came out usable and degrades that level
-     * to no colliders if it did not — and this asserts the part that matters either way: eight of
-     * them coexist, and a body in one is invisible to the others.
+     * <b>Every volume in the way, nearest first, until the sink says stop</b> — what {@code BLOCK} is built
+     * on: the overlaps in front of a blocker are met, nothing behind it is.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void severalWorldsCoexistAndDoNotSeeEachOther(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
-            helper.succeed();
-            return;
-        }
-        int count = 8;
-        java.util.List<CollisionBackend.World> worlds = new java.util.ArrayList<>(count);
-        try {
-            for (int i = 0; i < count; i++) {
-                CollisionBackend.World world = backend.createWorld();
-                assertTrue(helper, "world " + i + " was given", world != null);
-                worlds.add(world);
-                CollisionBackend.Body body =
-                        world.add(EsShape.sphere(0.5f), hurt(), hurt(), "in-world-" + i);
-                body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
+    public static void aCastReportsEveryVolumeNearestFirstTillOneStopsIt(GameTestHelper helper) {
+        inWorld(helper, world -> {
+            // made farthest first, so an order that is the making order is not the answer
+            for (int i = 2; i >= 0; i--) {
+                world.add(EsShape.sphere(0.3f), hurt(), hurt(), "v" + i).setTransform(1 + 2 * i, 0, 0, UPRIGHT);
             }
-            // ⚠️ Every world is asked, not just one: a body leaking between them would show up as
-            // the wrong owner, and asking one world would find its own and prove nothing
-            for (int i = 0; i < count; i++) {
-                CollisionBackend.Hit hit = worlds.get(i).castRay(FROM_X, ALONG_X, ANY, hurt());
-                assertTrue(helper, "world " + i + " finds its own body", hit != null);
-                assertEq(helper, "and only its own", "in-world-" + i, hit.owner());
+            for (EsShape shape : new EsShape[]{null, EsShape.box(0.1f, 0.1f, 0.1f)}) {
+                List<Object> all = new ArrayList<>();
+                world.castAll(shape, -1, 0, 0, UPRIGHT, 10, 0, 0, ANY, hurt(), (owner, point, normal, fraction) -> {
+                    all.add(owner);
+                    return false;
+                });
+                assertEq(helper, "all three, nearest first, " + (shape == null ? "a ray" : "a box"),
+                        List.of("v0", "v1", "v2"), all);
+                List<Object> stopped = new ArrayList<>();
+                world.castAll(shape, -1, 0, 0, UPRIGHT, 10, 0, 0, ANY, hurt(), (owner, point, normal, fraction) -> {
+                    stopped.add(owner);
+                    return "v1".equals(owner);
+                });
+                assertEq(helper, "and none past the one that stopped it", List.of("v0", "v1"), stopped);
             }
-        } finally {
-            for (CollisionBackend.World world : worlds) {
-                world.close();
-            }
-        }
-        helper.succeed();
+        });
     }
 
     /**
-     * <b>Closing a world that still holds bodies, and then closing the bodies.</b>
-     *
-     * <p>Not a query test — a lifetime one, and the failure it guards is not a wrong answer. A
-     * {@code B3Body} handle outlives the world it came from, and {@code Destroy()} on one whose
-     * world is already gone is a use-after-free in native code: the process disappears with no
-     * exception and no crash report. Shutdown is exactly where both orders happen, so both orders
-     * are asserted here rather than left to whichever one the first caller happens to write.
+     * ⭐ <b>A volume twenty million blocks out is where it is put</b>, to the millimetre — what the first
+     * backend's float world needed an origin for, and lost a block to when two groups of bodies were far apart.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void farOutAVolumeIsExactlyWhereItIsPut(GameTestHelper helper) {
+        inWorld(helper, world -> {
+            double x = 20_000_000.37;
+            double z = -19_999_999.81;
+            world.add(EsShape.sphere(0.05f), hurt(), hurt(), "pin").setTransform(x, 64, z, UPRIGHT);
+            Met hit = ray(world, x, 70, z, 0, -10, 0, ANY, hurt());
+            assertTrue(helper, "a ray straight down onto it finds it", hit != null);
+            assertEq(helper, "on its top", 64.05, hit.point().y, 1.0E-3);
+            assertEq(helper, "where it is across", x, hit.point().x, 1.0E-3);
+            assertTrue(helper, "and one a tenth of a block aside misses",
+                    ray(world, x + 0.1, 70, z, 0, -10, 0, ANY, hurt()) == null);
+        });
+    }
+
+    /**
+     * <b>Closing a world that still holds bodies, and then closing the bodies</b> — and the level's physics
+     * closing first, as it may when a level unloads: the two unload handlers run in either order.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aWorldMayBeClosedWithBodiesStillOpen(GameTestHelper helper) {
-        CollisionBackend backend = new Box3DBackend();
-        if (!backend.isAvailable()) {
+        if (!new MineBox3DBackend().isAvailable()) {
             helper.succeed();
             return;
         }
-        CollisionBackend.World world = backend.createWorld();
-        CollisionBackend.Body sphere = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "a");
-        CollisionBackend.Body box = world.add(EsShape.box(0.5f, 0.5f, 0.5f), hurt(), hurt(), "b");
-        sphere.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
-        box.setTransform(new Vector3f(3f, 0f, 0f), UPRIGHT);
-
-        world.close();
-        // the owner is gone; these are what a component's own onDestroy does afterwards, and both
-        // have to be no-ops rather than a second Destroy on a freed body
-        sphere.close();
-        box.close();
-        sphere.close();
-        assertTrue(helper, "a closed world answers nothing rather than reading freed memory",
-                world.castRay(FROM_X, ALONG_X, ANY, hurt()) == null);
-        world.close();
+        try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef())) {
+            CollisionBackend.World world = MineBox3DBackend.over(physics);
+            CollisionBackend.Body sphere = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "a");
+            CollisionBackend.Body box = world.add(EsShape.box(0.5f, 0.5f, 0.5f), hurt(), hurt(), "b");
+            sphere.setTransform(0, 0, 0, UPRIGHT);
+            box.setTransform(3, 0, 0, UPRIGHT);
+            world.close();
+            // the owner is gone; these are what a component's own onDestroy does afterwards
+            sphere.close();
+            box.close();
+            sphere.close();
+            assertTrue(helper, "a closed world answers nothing", alongX(world, 0, 0, hurt()) == null);
+            world.close();
+        }
+        try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef())) {
+            CollisionBackend.World world = MineBox3DBackend.over(physics);
+            CollisionBackend.Body sphere = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "a");
+            sphere.setTransform(0, 0, 0, UPRIGHT);
+            physics.close();
+            sphere.setTransform(1, 0, 0, UPRIGHT);
+            sphere.setEnabled(false);
+            assertTrue(helper, "with the physics gone first, the world answers nothing",
+                    alongX(world, 0, 0, hurt()) == null);
+            assertTrue(helper, "and holds nothing new", !world.add(EsShape.sphere(0.5f), hurt(), hurt(), "c").isEnabled());
+            sphere.close();
+            world.close();
+        }
         helper.succeed();
     }
 }

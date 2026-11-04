@@ -193,6 +193,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         }
         return ESComponentType.of(id, factory)
                 .category(ESComponentType.CONTROL)
+                .disallowMultiple()
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
                 .companions(InputContextComponent.TYPE, ControllerComponent.TYPE);
     }

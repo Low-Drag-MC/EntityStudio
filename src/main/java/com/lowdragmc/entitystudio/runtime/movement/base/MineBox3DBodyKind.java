@@ -160,7 +160,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         if (!EntityCollisions.sweepBox(body.level(), box.x, box.y, box.z,
                 MineBox3DObstacles.rotationOf(box, scratch.axes, scratch.rotation), MineBox3DObstacles.extent(box.e0),
                 MineBox3DObstacles.extent(box.e1), MineBox3DObstacles.extent(box.e2), -up.x() * reach, -up.y() * reach,
-                -up.z() * reach, false, null, scratch.sweep)) {
+                -up.z() * reach, false, null, body, scratch.sweep)) {
             return;
         }
         com.lowdragmc.minebox3d.physics.Shape shape = scratch.sweep.shape();

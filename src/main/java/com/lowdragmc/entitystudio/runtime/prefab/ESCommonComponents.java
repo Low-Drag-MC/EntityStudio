@@ -68,44 +68,47 @@ public final class ESCommonComponents {
         // The renderers hold what to draw and where — facts a server needs and neither of them needs
         // any update to maintain: neither class overrides either hook, so neither is in any list.
         // Drawing is a separate object registered on the client (ComponentDrawers).
+        // One mesh to an object, as Unity's one renderer to a GameObject: a second mesh is a child.
         shipped(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
-                .category(ESComponentType.RENDERING));
+                .category(ESComponentType.RENDERING)
+                .disallowMultiple());
         shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
-                .category(ESComponentType.RENDERING));
+                .category(ESComponentType.RENDERING)
+                .disallowMultiple());
         // The three that draw geometry this mod does not own (doc 38). Both sides for the same reason
         // as the two above. None of them overrides either hook, so none is in any update list — an
         // inventory renderer asks the entity at the draw, not on a tick.
         shipped(ESComponentType.of(ItemRendererComponent.TYPE, ItemRendererComponent::new)
-                .category(ESComponentType.RENDERING)
-                .allowMultiple());
+                .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of(InventoryRendererComponent.TYPE, InventoryRendererComponent::new)
-                .category(ESComponentType.RENDERING)
-                .allowMultiple());
+                .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of(BlockRendererComponent.TYPE, BlockRendererComponent::new)
-                .category(ESComponentType.RENDERING)
-                .allowMultiple());
+                .category(ESComponentType.RENDERING));
         // A user interface in the world (doc 40). Two-sided for the same reason as every renderer
         // above: the server knows an object carries one and how big it is — which is what a hit
         // query against an interactive one will need — and holds no drawing code. Unreal keeps
-        // UWidgetComponent on the server on the same terms.
-        // ⚠️ allowMultiple: a boss can carry a health bar and a name plate, and they are two
-        // interfaces at two offsets rather than one document with both in it.
+        // UWidgetComponent on the server on the same terms. Several to an object: a boss can carry a
+        // health bar and a name plate, two interfaces at two offsets rather than one document.
         shipped(ESComponentType.of(WorldUIComponent.TYPE, WorldUIComponent::new)
-                .category(ESComponentType.RENDERING)
-                .allowMultiple());
+                .category(ESComponentType.RENDERING));
         // A clip's playhead moves on the display's clock, not the simulation's — so it overrides
         // updateFrame and not updateTick, which is the whole of saying so.
         shipped(ESComponentType.of("animation", AnimationComponent::new)
                 .category(ESComponentType.ANIMATION));
+        // One to an object, as Unreal's one AnimInstance to a skeletal mesh: a prefab animates several objects with
+        // one each, and an entity carries several prefabs
         shipped(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
                 .category(ESComponentType.ANIMATION)
+                .disallowMultiple()
                 // after movement: what a graph is about is how the body is moving, and reading it
                 // before it was decided is a frame of lag that looks like animation blending
                 .tickOrder(ESComponentType.TickOrder.ANIMATION)
                 // and the same on the frame pass, where it is the pose evaluation
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));
+        // ⚠️ The mover, the body's one: whatever moves the body asks for it, and a second would move it twice
         shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)
                 .category(ESComponentType.MOVEMENT)
+                .disallowMultiple()
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
         // ⚠️ Registered like any other even though no author ever places one: it arrives on the
         // built-in tree TemporaryMovers lends to a body with no mover of its own, and a component
@@ -117,6 +120,7 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent::new)
                 .category(ESComponentType.MOVEMENT)
+                .disallowMultiple()
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
         // How much room the body takes up, per stance — the one box Minecraft moves and pushes,
         // sized by the prefab rather than by the host's class (doc 28 §3). Does not tick: the mover
@@ -124,7 +128,8 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent::new)
-                .category(ESComponentType.MOVEMENT));
+                .category(ESComponentType.MOVEMENT)
+                .disallowMultiple());
         // A query volume — layer two, and any number of them (doc 28 §2). Ticks on both sides,
         // after the pose it follows, and never takes part in walking: terrain collision is the one
         // body_shape box going through Entity.move and no collider is in it.
@@ -190,26 +195,31 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.ControllerComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .disallowMultiple());
         // Unreal's AAIController, UPathFollowingComponent and UNavMoverComponent (doc 50 §5.5): an AI asks for a
         // move, path following follows the path, and the nav mover — an input producer, asked inside the mover's
         // tick like the two above — moves the body along it. Each brings the others: none of them moves a body
-        // alone, and nothing on screen would say which one is missing.
+        // alone, and nothing on screen would say which one is missing. One of each to a body, as one controller
+        // possesses a pawn: a second would follow a second path
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent::new)
                 .category(ESComponentType.CONTROL)
+                .disallowMultiple()
                 .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent::new)
                 .category(ESComponentType.CONTROL)
+                .disallowMultiple()
                 .companions(com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent::new)
                 .category(ESComponentType.CONTROL)
+                .disallowMultiple()
                 .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE));
         // Unreal's UNavigationInvokerComponent (doc 50 §5.11): navigation built round a body that follows no path itself
         shipped(ESComponentType.of(
@@ -228,15 +238,18 @@ public final class ESCommonComponents {
                 .category(ESComponentType.CONTROL));
         // Unreal's UAIPerceptionComponent and UAIPerceptionStimuliSourceComponent (doc 50 §6): what a body perceives,
         // and a body that is not a living one made something perceived. Neither brings the other — every living body is
-        // a source of sight already, as Unreal's pawns are
+        // a source of sight already, as Unreal's pawns are. One of each to a body: what it perceives is the body's, and
+        // a source registers the body, so a second stopping would take the first's registration with it
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .disallowMultiple());
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .disallowMultiple());
         // Unreal's UStateTreeComponent (doc 52): a state tree run on the body — one component for AI and not, its context
         // the body, everything else a node needs found on the body as external data
         shipped(ESComponentType.of(
@@ -252,28 +265,30 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)
-                .category(ESComponentType.CONTROL)
-                .allowMultiple());
+                .category(ESComponentType.CONTROL));
         // The camera you look through while you look through this prefab, and the arm it can hang off —
         // Unreal's UCameraComponent and USpringArmComponent. Registered on both dists for the reason
         // every component here is: a type a dedicated server does not know is discarded on load, and it
         // would take the whole object under it with it. Read by client/camera/ESCameraDriver.
+        // One of each to an object, as Unity's camera: both are where their object is, and the arm finds its camera
+        // under it
         shipped(ESComponentType.of(
                         CameraComponent.TYPE,
                         CameraComponent::new)
-                .category(ESComponentType.RENDERING));
+                .category(ESComponentType.RENDERING)
+                .disallowMultiple());
         shipped(ESComponentType.of(
                         SpringArmComponent.TYPE,
                         SpringArmComponent::new)
-                .category(ESComponentType.RENDERING));
+                .category(ESComponentType.RENDERING)
+                .disallowMultiple());
         // Declares an input context, and does nothing else — the client reconciles what is declared
-        // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab
+        // (see InputContextComponent). Several to an object, because contexts are additive: a prefab
         // contributing two of them means two, and picking one would be a silent loss.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.input.InputContextComponent::new)
-                .category(ESComponentType.CONTROL)
-                .allowMultiple());
+                .category(ESComponentType.CONTROL));
         // The gameplay funnel — tags this round, attributes and effects and abilities after it.
         // One per body, both sides: the server decides, every copy holds what it is told plus what
         // its own animation windows put there (doc 33 §4.6). Does not tick yet; the effect layer
@@ -281,7 +296,8 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
         // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
         // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
         shipped(ESComponentType.of(
@@ -295,21 +311,31 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
         // What makes a prefab a target actor class — Unreal's three native ones. Both sides: a class that does its
-        // work on the server is spawned there too.
+        // work on the server is spawned there too. One to an object: it is the class
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
+        // Bones pulled toward the animation while they simulate — Unreal's UPhysicalAnimationComponent (doc 56 §20). Both
+        // sides: the bodies run wherever the pose source's physics is asked for.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent::new)
+                .category(ESComponentType.ANIMATION));
         // A push or a pull on everything within a radius — Unreal's URadialForceComponent. Both sides: the
         // server's copy pushes, a client's is the same prefab drawing its effects.
         shipped(ESComponentType.of(
@@ -321,6 +347,7 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent::new)
-                .category(ESComponentType.GAMEPLAY));
+                .category(ESComponentType.GAMEPLAY)
+                .disallowMultiple());
     }
 }

@@ -608,6 +608,14 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.collision.TraceResults.class,
             com.lowdragmc.entitystudio.runtime.collision.OverlapResults.class,
             ESEntityRuntime.class, GameplayTagLibrary.class,
+            com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.class,
+            com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.JointAnglesInDegrees.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.BodyTarget.class,
+            com.lowdragmc.entitystudio.core.physics.SpringSetting.class,
+            com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings.class,
+            com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.class,
             com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.PredictedMovement.class,
@@ -1146,9 +1154,10 @@ public final class ScriptMembersGameTest {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel make = GraphAuthoring.addFunction(model, HitResult.class, "makeHitResult", new Vector2f());
         assertEq(helper, "titled as Unreal's is", "Make Hit Result", make.getTitle().getString());
-        assertEq(helper, "Unreal's pins, in its order, and the block ours has",
+        assertEq(helper, "Unreal's pins, in its order, and the block and the rigid body ours has",
                 List.of("blocking", "startPenetrating", "time", "distance", "location", "impactPoint", "normal",
-                        "impactNormal", "actor", "component", "blockPos", "traceStart", "traceEnd"), inputs(make));
+                        "impactNormal", "actor", "component", "blockPos", "traceStart", "traceEnd", "physicsBody"),
+                inputs(make));
         assertEq(helper, "its normals start up, as Unreal's start along its up", new Vector3f(0f, 1f, 0f),
                 constant(make, "impactNormal"));
         NodeModel split = GraphAuthoring.addBreak(model, HitResult.class, new Vector2f());
@@ -1192,12 +1201,13 @@ public final class ScriptMembersGameTest {
         // the same Make from Java: a block, and a volume
         Vector3f zero = new Vector3f();
         HitResult block = HitResult.make(true, false, 1f, 0f, zero, zero, new Vector3f(0f, 1f, 0f),
-                new Vector3f(-1f, 0f, 0f), null, null, new BlockPos(4, 5, 6), zero, zero);
+                new Vector3f(-1f, 0f, 0f), null, null, new BlockPos(4, 5, 6), zero, zero, null);
         assertEq(helper, "a block's object type is the world's", CollisionChannels.WORLD_ID, block.objectType());
         assertEq(helper, "and its face is the one the impact normal leaves by", Direction.WEST, block.face());
         assertTrue(helper, "a block, not a body", block.isBlock() && !block.isBody());
         ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(1f));
-        HitResult volume = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero);
+        HitResult volume = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero,
+                null);
         assertEq(helper, "a volume's object type is its own", CollisionChannels.ATTACK_ID, volume.objectType());
         assertTrue(helper, "and no face", volume.face() == null);
         // ⭐ a volume given without an actor was met on its body, as a query's hit on one is — Unreal's handle takes
@@ -1205,7 +1215,8 @@ public final class ScriptMembersGameTest {
         Pig victim = pig(helper, new BlockPos(3, 2, 1));
         ColliderComponent hurt = ColliderGameTest.mounted(helper, victim, collider -> {
         });
-        HitResult onItsBody = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, hurt, null, zero, zero);
+        HitResult onItsBody = HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, hurt, null, zero, zero,
+                null);
         assertTrue(helper, "a volume on a body was met on that body: " + onItsBody.entity(),
                 onItsBody.entity() == victim);
         assertEq(helper, "as the volume's kind of thing", hurt.objectType(), onItsBody.objectType());

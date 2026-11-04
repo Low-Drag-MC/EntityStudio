@@ -1,17 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.DriveSettings;
+import com.lowdragmc.entitystudio.core.physics.JointAngles;
+import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RadialPushes;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -21,7 +27,10 @@ import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import com.lowdragmc.minebox3d.physics.ConstraintJointDef;
 import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.ConstraintMotion;
+import com.lowdragmc.minebox3d.physics.MassData;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
 import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
@@ -34,7 +43,9 @@ import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
@@ -69,22 +80,48 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         @Nullable
         ModelPose modelPose();
 
-        /** Where model space is in the world. */
-        void modelToWorld(Matrix4d dest);
+        /**
+         * Where model space is in the world, {@code partialTicks} between the last two ticks — 1 for the last tick's place,
+         * what a tick's work asks; what a frame draws asks the frame's. ⚠️ In the world, not in the tree's frame: a tree
+         * on an entity is posed relative to it.
+         */
+        void modelToWorld(Matrix4d dest, float partialTicks);
+
+        /**
+         * A joint broke by itself, pulled past its threshold — UE's {@code OnConstraintBroken}: the asset's constraint
+         * index, and its joint name. After the tick's steps, on the scene's thread. Not for one broken on purpose.
+         */
+        default void constraintBroken(int constraintIndex, String jointName) {
+        }
+
+        /** The entity these bodies are the body of — never met by them (doc 56 §20.9) — or null, as in an editor. */
+        @Nullable
+        default Entity hostEntity() {
+            return null;
+        }
     }
 
     /** How far (blocks) the source may get from the world pulls' anchor before it is moved along */
     private static final double REANCHOR = 64;
+    /** Further than this (blocks) between two ticks is a teleport, not a move (as the Rigid Body node's) */
+    private static final double TELEPORT = 8;
     /** A target that moves less than this (squared speed, or a turn's cosine off 1) leaves a sleeping body asleep */
     private static final float MOVED = 1e-6f;
 
-    private record Push(int body, Vector3f amount, @Nullable Vector3d at) {
+    /** A force for the next tick; a torque's amount turns, about the world's axes */
+    private record Push(int body, Vector3f amount, @Nullable Vector3d at, boolean torque) {
     }
 
-    /** A body pulled toward where the animation has it (UE's physical animation, doc 56 §7.2), by a drive joint of its own */
+    /**
+     * A body pulled toward where the animation has it (UE's physical animation, doc 56 §7.2), by a drive joint of its own —
+     * one owner's: two owners on one body are two joints, both pulling, as two UE components' constraints are
+     */
     private static final class Pull {
+        final Object owner;
         final int body;
         final PhysicalAnimationSettings data;
+        /** UE's {@code StrengthMultiplyer}, the owner's */
+        final float strength;
         final ConstraintJoint joint;
         /** The body above it the pull is relative to (local); -1 for the world */
         final int above;
@@ -93,9 +130,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         final Quaternionf lastTurn = new Quaternionf();
         boolean aimed;
 
-        Pull(int body, PhysicalAnimationSettings data, ConstraintJoint joint, int above) {
+        Pull(Object owner, int body, PhysicalAnimationSettings data, float strength, ConstraintJoint joint, int above) {
+            this.owner = owner;
             this.body = body;
             this.data = data;
+            this.strength = strength;
             this.joint = joint;
             this.above = above;
         }
@@ -128,17 +167,31 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     private ModelPose animation;
     /** Forces asked for, paid as impulses at the next tick's start (a force lasts a tick, as UE's lasts a frame) */
     private final List<Push> forces = new ArrayList<>();
+    /** The pulls on the bodies as made: gone with them, put on again by their owners when the bodies are made again */
     private final List<Pull> pulls = new ArrayList<>();
+    /** UE's {@code OnSkelMeshPhysicsCreated}: told each time the bodies are made */
+    private final List<Runnable> onPhysicsCreated = new ArrayList<>();
     /** What a world-mode pull is anchored to: a static body where the source was when the first pull was made */
     @Nullable
     private Body anchor;
     private final Vector3d anchorAt = new Vector3d();
-    /** UE's {@code SetStrengthMultiplyer} */
-    private float pullStrength = 1;
     /** UE's {@code bUpdateJointsFromAnimation}: joints with an angular position drive aim at the animation's angle */
     private boolean updateJointsFromAnimation;
     /** By joint, the turn last aimed at, so a new one can wake its bodies */
     private float[] jointAims = new float[0];
+    /** Where the source was at the last tick, to tell a teleport by; unknown till a tick has seen it */
+    private final Matrix4d lastPlace = new Matrix4d();
+    private boolean placeKnown;
+    /** UE's component {@code BodyInstance.bEnableGravity}: off, no body falls; kept while the bodies are made again */
+    private boolean gravityEnabled = true;
+    /** UE's {@code PhysMaterialOverride}, kept while the bodies are made again */
+    @Nullable
+    private PhysicalMaterial materialOverride;
+    /**
+     * Whether the bodies in the level meet entities as the asset's say, all but the host's own (doc 56 §20.9); off, none
+     * does — UE's {@code Ragdoll} profile, which ignores pawns
+     */
+    private boolean meetEntities;
 
     private final Matrix4d modelToWorld = new Matrix4d();
     private final Matrix4d worldToModel = new Matrix4d();
@@ -156,6 +209,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /** By joint, where the physics has it in model space this blend (UE's {@code WorldBoneTMs}), and whether it is worked out */
     private Matrix4f[] places = new Matrix4f[0];
     private boolean[] placed = new boolean[0];
+    /** By joint, where the animation alone has it in model space this blend — a switched-off body's bone, as UE leaves it */
+    private Matrix4f[] animationPlaces = new Matrix4f[0];
+    private boolean[] animationPlaced = new boolean[0];
     private final Vector3f placeAt = new Vector3f();
     private final Quaternionf placeTurn = new Quaternionf();
     private final Vector3f placeScale = new Vector3f();
@@ -233,6 +289,14 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         builtOn = null;
         animation = null;
         forces.clear();
+        placeKnown = false;
+    }
+
+    /** Its level unloaded: the bodies went with it, and the next call that needs them asks for a scene again. */
+    @Override
+    public void sceneClosed() {
+        term();
+        scene = null;
     }
 
     /**
@@ -261,7 +325,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         settings.simulate = simulatePhysics;
         settings.constraintProfile = constraintProfile;
         settings.materials = materials;
-        host.modelToWorld(modelToWorld);
+        settings.meetEntities = meetEntities;
+        settings.hostEntity = host.hostEntity();
+        // at the pose drawn: where the frame drew it
+        host.modelToWorld(modelToWorld, scene.partialTick());
         instance = PhysicsAssetInstance.create(scene.world(), asset, skeleton, pose, modelToWorld, settings);
         builtOn = skeleton;
         blendWeights = new float[instance.bodyCount()];
@@ -272,9 +339,33 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         Arrays.fill(bodyOfJoint, -1);
         for (int i = 0; i < instance.bodyCount(); i++) {
             bodyOfJoint[instance.boneOf(i)] = i;
+            if (!gravityEnabled) {
+                gravity(instance, i, false);
+            }
+        }
+        if (materialOverride != null) {
+            instance.setMaterialOverride(materialOverride);
         }
         scene.add(this);
+        // ⚠️ told last: a listener asks for the bodies again (to pull them), and must find them made
+        for (Runnable created : List.copyOf(onPhysicsCreated)) {
+            created.run();
+        }
         return instance;
+    }
+
+    /**
+     * UE's {@code RegisterOnPhysicsCreatedDelegate}: {@code created} runs each time the bodies are made — the first time,
+     * and again after {@link #term}, another asset, a level left and come back to — so what was asked of the old ones (a
+     * pull) can be asked of the new.
+     */
+    public void registerOnPhysicsCreated(Runnable created) {
+        onPhysicsCreated.add(created);
+    }
+
+    /** UE's {@code UnregisterOnPhysicsCreatedDelegate}. */
+    public void unregisterOnPhysicsCreated(Runnable created) {
+        onPhysicsCreated.remove(created);
     }
 
     // ---- which bodies simulate (UE's names) ------------------------------------------------------------------------
@@ -315,17 +406,17 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code SetAllBodiesBelowSimulatePhysics}: the bodies at and under a bone. */
-    public void setAllBodiesBelowSimulatePhysics(String bone, boolean simulate, boolean includeSelf) {
+    public void setAllBodiesBelowSimulatePhysics(@Nullable String bone, boolean simulate, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
-            forEachBelow(running, bone, includeSelf, i -> setBody(running, i, simulate));
+            forEachBodyBelow(running, bone, includeSelf, false, i -> setBody(running, i, simulate));
         }
     }
 
     /** UE's {@code SetBodySimulatePhysics}. */
-    public void setBodySimulatePhysics(String bone, boolean simulate) {
+    public void setBodySimulatePhysics(@Nullable String bone, boolean simulate) {
         PhysicsAssetInstance running = bodies();
-        int body = running == null ? -1 : running.indexOf(bone);
+        int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0) {
             setBody(running, body, simulate);
         }
@@ -382,23 +473,102 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /** UE's {@code SetAllBodiesBelowPhysicsBlendWeight}. */
-    public void setAllBodiesBelowPhysicsBlendWeight(String bone, float weight, boolean skipCustomPhysicsType,
+    public void setAllBodiesBelowPhysicsBlendWeight(@Nullable String bone, float weight, boolean skipCustomPhysicsType,
                                                     boolean includeSelf) {
-        blendPhysics = false;
+        PhysicsAssetInstance running = bodies();
+        if (running != null && forEachBodyBelow(running, bone, includeSelf, skipCustomPhysicsType,
+                i -> blendWeights[i] = clamp(weight)) > 0) {
+            blendPhysics = false;
+        }
+    }
+
+    /**
+     * UE's {@code AccumulateAllBodiesBelowPhysicsBlendWeight}: each body at and under a bone takes {@code add} more of the
+     * physics, up to all of it; a negative one less, with no floor (UE's — a weight below 0 takes none).
+     */
+    public void accumulateAllBodiesBelowPhysicsBlendWeight(@Nullable String bone, float add, boolean skipCustomPhysicsType) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null && forEachBodyBelow(running, bone, true, skipCustomPhysicsType,
+                i -> blendWeights[i] = Math.min(blendWeights[i] + add, 1)) > 0) {
+            blendPhysics = false;
+        }
+    }
+
+    /** UE's {@code SetEnablePhysicsBlending}: simulating bodies taken whole (on), or each by its own weight (off). */
+    public void setEnablePhysicsBlending(boolean blend) {
+        blendPhysics = blend;
+    }
+
+    public boolean isPhysicsBlendingEnabled() {
+        return blendPhysics;
+    }
+
+    /** How much of a bone's body the pose takes now (UE's {@code PhysicsBlendWeight}); 0 for none. */
+    public float bodyBlendWeight(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body < 0 ? 0 : blendWeights[body];
+    }
+
+    /**
+     * UE's {@code SetAllBodiesBelowPhysicsDisabled}: the bodies at and under a bone out of the simulation where they are —
+     * not moving or touching, and drawn as the animation has them — or back in, each put where its bone is drawn now
+     * (UE puts them there whenever it switches them on).
+     */
+    public void setAllBodiesBelowPhysicsDisabled(@Nullable String bone, boolean disabled, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
-            forEachBelow(running, bone, includeSelf, i -> {
-                if (!skipCustomPhysicsType || running.bodySource(i).physicsType == PhysicsType.DEFAULT) {
-                    blendWeights[i] = clamp(weight);
+            forEachBodyBelow(running, bone, includeSelf, false, i -> {
+                running.setDisabled(i, disabled);
+                if (!disabled) {
+                    putAtBone(running, i);
                 }
             });
         }
     }
 
-    public float bodyBlendWeight(String bone) {
+    /** Whether a bone's body is out of the simulation (UE's {@code IsPhysicsDisabled}); false for none. */
+    public boolean isPhysicsDisabled(@Nullable String bone) {
         PhysicsAssetInstance running = instance;
-        int body = running == null ? -1 : running.indexOf(bone);
-        return body < 0 ? 0 : blendWeights[body];
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 && running.isDisabled(body);
+    }
+
+    /**
+     * UE's {@code TermBodiesBelow}: the bodies at and under a bone gone, with the joints that hold them and the pulls on
+     * them — their bones the animation's from then on, until the bodies are made again ({@link #term}).
+     */
+    public void termBodiesBelow(String parentBone) {
+        PhysicsAssetInstance running = instance;
+        if (running == null) {
+            return;
+        }
+        forEachBodyBelow(running, parentBone, true, false, i -> {
+            pulls.removeIf(pull -> {
+                if (pull.body != i) {
+                    return false;
+                }
+                if (pull.joint.isValid()) {
+                    pull.joint.destroy(true);
+                }
+                return true;
+            });
+            running.terminateBody(i);
+            blendWeights[i] = 0;
+        });
+    }
+
+    /** A body put where its bone is drawn now, as UE puts one switched back on ({@code ETeleportType::TeleportPhysics}). */
+    private void putAtBone(PhysicsAssetInstance running, int body) {
+        ModelPose pose = host.modelPose();
+        int joint = running.boneOf(body);
+        if (pose == null || joint >= pose.size()) {
+            return;
+        }
+        host.modelToWorld(modelToWorld, 1f);
+        Matrix4d bone = modelToWorld.mul(new Matrix4d(pose.matrix(joint)), new Matrix4d());
+        running.body(body).setTransform(bone.m30(), bone.m31(), bone.m32(),
+                new Matrix4f(bone).getNormalizedRotation(new Quaternionf()));
     }
 
     // ---- pushing ---------------------------------------------------------------------------------------------------
@@ -407,32 +577,65 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     public void addImpulse(Vector3fc impulse, @Nullable String bone, boolean velocityChange) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
-        if (body >= 0 && running.isSimulating(body)) {
+        if (body >= 0) {
+            impulse(running, body, impulse, velocityChange);
+        }
+    }
+
+    private void impulse(PhysicsAssetInstance running, int body, Vector3fc impulse, boolean velocityChange) {
+        if (pushable(running, body)) {
             Body b = running.body(body);
             float scale = velocityChange ? b.mass() : 1;
             b.applyLinearImpulseToCenter(impulse.x() * scale, impulse.y() * scale, impulse.z() * scale);
         }
     }
 
+    /** UE pushes only what simulates; a body gone or out of the simulation takes nothing. */
+    private static boolean pushable(PhysicsAssetInstance running, int body) {
+        return running.isSimulating(body) && !running.isDisabled(body);
+    }
+
     /** UE's {@code AddImpulseAtLocation}: at a point in the world, so it turns the body too. */
     public void addImpulseAtLocation(Vector3fc impulse, Vector3dc location, @Nullable String bone) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
-        if (body >= 0 && running.isSimulating(body)) {
+        if (body >= 0 && pushable(running, body)) {
             running.body(body).applyLinearImpulse(impulse.x(), impulse.y(), impulse.z(), location.x(), location.y(), location.z());
         }
     }
 
-    /** UE's {@code AddImpulseToAllBodiesBelow}. */
+    /** UE's {@code AddVelocityChangeImpulseAtLocation}: a change of speed at a point in the world, its mass aside. */
+    public void addVelocityChangeImpulseAtLocation(Vector3fc impulse, Vector3dc location, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && pushable(running, body)) {
+            float mass = running.body(body).mass();
+            running.body(body).applyLinearImpulse(impulse.x() * mass, impulse.y() * mass, impulse.z() * mass,
+                    location.x(), location.y(), location.z());
+        }
+    }
+
+    /** UE's {@code AddImpulseToAllBodiesBelow}; a bone named null with {@code includeSelf} is every body. */
     public void addImpulseToAllBodiesBelow(Vector3fc impulse, @Nullable String bone, boolean velocityChange, boolean includeSelf) {
         PhysicsAssetInstance running = bodies();
-        if (running == null) {
+        if (running != null) {
+            forEachBodyBelow(running, bone, includeSelf, false, i -> impulse(running, i, impulse, velocityChange));
+        }
+    }
+
+    /**
+     * UE's {@code AddAngularImpulseInRadians}: a turning impulse, N·m·s about the world's axes; {@code velocityChange} takes
+     * it as a change of spin, radians a second, whatever turns it hard.
+     */
+    public void addAngularImpulseInRadians(Vector3fc impulse, @Nullable String bone, boolean velocityChange) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body < 0 || !pushable(running, body)) {
             return;
         }
-        String from = bone != null ? bone : rootBone(running);
-        if (from != null) {
-            forEachBelow(running, from, includeSelf, i -> addImpulse(impulse, running.bodySource(i).bone, velocityChange));
-        }
+        Body b = running.body(body);
+        Vector3f amount = velocityChange ? worldInertia(running, body).transform(new Vector3f(impulse)) : new Vector3f(impulse);
+        b.applyAngularImpulse(amount.x, amount.y, amount.z);
     }
 
     /** UE's {@code AddForce}: for the next tick; {@code accelerationChange} takes it as an acceleration, its mass aside. */
@@ -440,18 +643,138 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0) {
-            float scale = accelerationChange ? running.body(body).mass() : 1;
-            forces.add(new Push(body, new Vector3f(force).mul(scale), null));
+            force(running, body, force, accelerationChange);
         }
     }
 
-    /** UE's {@code AddForceAtLocation}. */
+    private void force(PhysicsAssetInstance running, int body, Vector3fc force, boolean accelerationChange) {
+        if (!running.isLive(body)) {
+            return;
+        }
+        float scale = accelerationChange ? massOf(running, body) : 1;
+        forces.add(new Push(body, new Vector3f(force).mul(scale), null, false));
+    }
+
+    /** UE's {@code AddForceAtLocation}: for the next tick, at a point in the world. */
     public void addForceAtLocation(Vector3fc force, Vector3dc location, @Nullable String bone) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0) {
-            forces.add(new Push(body, new Vector3f(force), new Vector3d(location)));
+            forces.add(new Push(body, new Vector3f(force), new Vector3d(location), false));
         }
+    }
+
+    /** UE's {@code AddForceAtLocationLocal}: the force and the point both in the body's own frame, as it is now. */
+    public void addForceAtLocationLocal(Vector3fc force, Vector3fc location, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            Body b = running.body(body);
+            Vector3f worldForce = b.rotation(new Quaternionf()).transform(new Vector3f(force));
+            Vector3d at = b.toWorld(location.x(), location.y(), location.z(), new Vector3d());
+            forces.add(new Push(body, worldForce, at, false));
+        }
+    }
+
+    /** UE's {@code AddForceToAllBodiesBelow}; a bone named null with {@code includeSelf} is every body. */
+    public void addForceToAllBodiesBelow(Vector3fc force, @Nullable String bone, boolean accelerationChange, boolean includeSelf) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            forEachBodyBelow(running, bone, includeSelf, false, i -> force(running, i, force, accelerationChange));
+        }
+    }
+
+    /**
+     * UE's {@code AddTorqueInRadians}: a turning force, N·m about the world's axes, for the next tick;
+     * {@code accelerationChange} takes it as a change of spin a second, whatever turns it hard.
+     */
+    public void addTorqueInRadians(Vector3fc torque, @Nullable String bone, boolean accelerationChange) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            Vector3f amount = accelerationChange ? worldInertia(running, body).transform(new Vector3f(torque))
+                    : new Vector3f(torque);
+            forces.add(new Push(body, amount, null, true));
+        }
+    }
+
+    /**
+     * UE's {@code AddRadialImpulse}: everything within {@code radius} of {@code origin} pushed away from it (pulled with a
+     * negative strength), through each body's centre — {@code strength} shared out by mass, so all of it moves alike, or
+     * with {@code velocityChange} a change of speed for each. Linear falloff fades to nothing at the edge.
+     */
+    public void addRadialImpulse(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
+                                 boolean velocityChange) {
+        PhysicsAssetInstance running = bodies();
+        if (running == null) {
+            return;
+        }
+        // UE: shared by the mass of every body, simulating or not — only what simulates is pushed
+        float perMass = strength / Math.max(totalMass(running), 1e-4f);
+        Vector3d centre = new Vector3d();
+        Vector3f push = new Vector3f();
+        for (int i = 0; i < running.bodyCount(); i++) {
+            if (!pushable(running, i)) {
+                continue;
+            }
+            Body b = running.body(i);
+            float each = velocityChange ? strength : perMass * b.mass();
+            if (radial(b.worldCenter(centre), origin, radius, each, falloff, push)) {
+                float scale = velocityChange ? b.mass() : 1;
+                b.applyLinearImpulseToCenter(push.x * scale, push.y * scale, push.z * scale);
+            }
+        }
+    }
+
+    /** UE's {@code AddRadialForce}: {@link #addRadialImpulse} as a force for the next tick. */
+    public void addRadialForce(Vector3dc origin, float radius, float strength, RadialForceComponent.Falloff falloff,
+                               boolean accelerationChange) {
+        PhysicsAssetInstance running = bodies();
+        if (running == null) {
+            return;
+        }
+        float perMass = strength / Math.max(totalMass(running), 1e-4f);
+        Vector3d centre = new Vector3d();
+        for (int i = 0; i < running.bodyCount(); i++) {
+            if (!running.isLive(i) || !running.isSimulating(i)) {
+                continue;
+            }
+            Body b = running.body(i);
+            float each = accelerationChange ? strength : perMass * b.mass();
+            Vector3f push = new Vector3f();
+            if (radial(b.worldCenter(centre), origin, radius, each, falloff, push)) {
+                forces.add(new Push(i, push.mul(accelerationChange ? b.mass() : 1), null, false));
+            }
+        }
+    }
+
+    private static boolean radial(Vector3dc centre, Vector3dc origin, float radius, float strength,
+                                  RadialForceComponent.Falloff falloff, Vector3f dest) {
+        return RadialPushes.push(centre, origin.x(), origin.y(), origin.z(), radius, strength,
+                falloff == RadialForceComponent.Falloff.LINEAR, dest);
+    }
+
+    /** The world's inertia of a body about its centre: its own, turned as the body is. */
+    private static Matrix3f worldInertia(PhysicsAssetInstance running, int body) {
+        MassData data = running.restMass(body, new MassData());
+        Matrix3f turn = new Matrix3f().rotation(running.body(body).rotation(new Quaternionf()));
+        return new Matrix3f(turn).mul(data.inertia).mul(new Matrix3f(turn).transpose());
+    }
+
+    /** A body's mass, kilograms — what it weighs simulating, which UE says of one that follows the animation too. */
+    private static float massOf(PhysicsAssetInstance running, int body) {
+        return running.restMass(body, new MassData()).mass;
+    }
+
+    /** UE's {@code GetMass}: every body there is, kilograms. */
+    private static float totalMass(PhysicsAssetInstance running) {
+        float mass = 0;
+        for (int i = 0; i < running.bodyCount(); i++) {
+            if (running.isLive(i)) {
+                mass += massOf(running, i);
+            }
+        }
+        return mass;
     }
 
     /**
@@ -466,12 +789,15 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
-        host.modelToWorld(modelToWorld);
+        host.modelToWorld(modelToWorld, 1f);
         Matrix4d move = new Matrix4d(modelToWorld).mul(new Matrix4d(before).invertAffine());
         Quaternionf by = new Matrix4f(move).getNormalizedRotation(new Quaternionf());
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         for (int i = 0; i < running.bodyCount(); i++) {
+            if (!running.isLive(i)) {
+                continue;
+            }
             Body body = running.body(i);
             move.transformPosition(body.position(at));
             body.setTransform(at.x, at.y, at.z, new Quaternionf(by).mul(body.rotation(turn)));
@@ -483,34 +809,468 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             move.transformPosition(anchorAt);
             anchor.setTransform(anchorAt.x, anchorAt.y, anchorAt.z, new Quaternionf());
         }
+        lastPlace.set(modelToWorld);
+        placeKnown = true;
     }
+
+    /**
+     * A source further from where the last tick saw it than a move goes ({@link #TELEPORT}) was teleported — a {@code /tp},
+     * a portal, an ender pearl — and its bodies go with it ({@link #teleport}) rather than be dragged there over a tick.
+     */
+    private void noticeTeleport() {
+        host.modelToWorld(modelToWorld, 1f);
+        double dx = modelToWorld.m30() - lastPlace.m30(), dy = modelToWorld.m31() - lastPlace.m31();
+        double dz = modelToWorld.m32() - lastPlace.m32();
+        if (placeKnown && dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT) {
+            teleport(new Matrix4d(lastPlace));
+        }
+        lastPlace.set(modelToWorld);
+        placeKnown = true;
+    }
+
+    /**
+     * The world box of the bodies the pose is taken from — UE's {@code BoundsBodies}, the bodies set to Consider for Bounds —
+     * grown into {@code box} {@code [minX, minY, minZ, maxX, maxY, maxZ]}: what the source is drawn within while it
+     * simulates, which can be far from its entity. False, and the box as it was, while nothing is blended. On the scene's
+     * thread.
+     */
+    public boolean growBounds(double[] box) {
+        PhysicsAssetInstance running = instance;
+        if (running == null || !isBlending()) {
+            return false;
+        }
+        boolean grown = false;
+        for (int i = 0; i < running.bodyCount(); i++) {
+            Body body = running.body(i);
+            if (!running.bodySource(i).considerForBounds || !body.isValid()) {
+                continue;
+            }
+            body.bounds(boundsScratch);
+            for (int axis = 0; axis < 3; axis++) {
+                box[axis] = Math.min(box[axis], boundsScratch[axis]);
+                box[axis + 3] = Math.max(box[axis + 3], boundsScratch[axis + 3]);
+            }
+            grown = true;
+        }
+        return grown;
+    }
+
+    private final float[] boundsScratch = new float[6];
 
     /** UE's {@code WakeAllRigidBodies}. */
     public void wakeAllRigidBodies() {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
             for (int i = 0; i < running.bodyCount(); i++) {
-                running.body(i).setAwake(true);
+                if (running.isLive(i)) {
+                    running.body(i).setAwake(true);
+                }
             }
+        }
+    }
+
+    /** UE's {@code PutAllRigidBodiesToSleep}. */
+    public void putAllRigidBodiesToSleep() {
+        PhysicsAssetInstance running = instance;
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    running.body(i).setAwake(false);
+                }
+            }
+        }
+    }
+
+    /** UE's {@code WakeRigidBody}: a bone's body, null for the root's. */
+    public void wakeRigidBody(@Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            running.body(body).setAwake(true);
+        }
+    }
+
+    /** UE's {@code PutRigidBodyToSleep}: a bone's body, null for the root's. */
+    public void putRigidBodyToSleep(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            running.body(body).setAwake(false);
+        }
+    }
+
+    /**
+     * UE's {@code IsAnyRigidBodyAwake}: a simulating body moving, or able to — UE's following ones are never awake (Chaos
+     * calls a body asleep unless it is dynamic); false while there are no bodies.
+     */
+    public boolean isAnyRigidBodyAwake() {
+        PhysicsAssetInstance running = instance;
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (pushable(running, i) && running.body(i).isAwake()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ---- how fast (UE's names; blocks and radians a second, the world's axes) --------------------------------------
+
+    /** UE's {@code SetPhysicsLinearVelocity}: a bone's body, null for the root's; added to what it has with {@code addToCurrent}. */
+    public void setPhysicsLinearVelocity(Vector3fc velocity, boolean addToCurrent, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0) {
+            linearVelocity(running, body, velocity, addToCurrent);
+        }
+    }
+
+    private static void linearVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
+        if (!pushable(running, body)) {
+            return;
+        }
+        Body b = running.body(body);
+        Vector3f v = addToCurrent ? b.linearVelocity(new Vector3f()).add(velocity) : new Vector3f(velocity);
+        b.setLinearVelocity(v.x, v.y, v.z);
+    }
+
+    /** UE's {@code SetAllPhysicsLinearVelocity}. */
+    public void setAllPhysicsLinearVelocity(Vector3fc velocity, boolean addToCurrent) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    linearVelocity(running, i, velocity, addToCurrent);
+                }
+            }
+        }
+    }
+
+    /** UE's {@code SetAllBodiesBelowLinearVelocity}: each body at and under a bone set to {@code velocity}. */
+    public void setAllBodiesBelowLinearVelocity(@Nullable String bone, Vector3fc velocity, boolean includeSelf) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null && (bone == null || running.indexOf(bone) >= 0)) {
+            forEachBodyBelow(running, bone, includeSelf, false, i -> linearVelocity(running, i, velocity, false));
+        }
+    }
+
+    /** UE's {@code GetPhysicsLinearVelocity} / {@code GetBoneLinearVelocity}: a bone's body, null for the root's; zero for none. */
+    public Vector3f physicsLinearVelocity(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 && running.isLive(body) ? running.body(body).linearVelocity(new Vector3f()) : new Vector3f();
+    }
+
+    /** UE's {@code GetPhysicsLinearVelocityAtPoint}: how fast the body's material moves at a point in the world. */
+    public Vector3f physicsLinearVelocityAtPoint(Vector3dc point, @Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 && running.isLive(body)
+                ? running.body(body).pointVelocity(point.x(), point.y(), point.z(), new Vector3f()) : new Vector3f();
+    }
+
+    /** UE's {@code SetPhysicsAngularVelocityInRadians}: a bone's body, null for the root's. */
+    public void setPhysicsAngularVelocityInRadians(Vector3fc velocity, boolean addToCurrent, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0) {
+            angularVelocity(running, body, velocity, addToCurrent);
+        }
+    }
+
+    private static void angularVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
+        if (!pushable(running, body)) {
+            return;
+        }
+        Body b = running.body(body);
+        Vector3f w = addToCurrent ? b.angularVelocity(new Vector3f()).add(velocity) : new Vector3f(velocity);
+        b.setAngularVelocity(w.x, w.y, w.z);
+    }
+
+    /** UE's {@code SetAllPhysicsAngularVelocityInRadians}: every body, each about its own centre. */
+    public void setAllPhysicsAngularVelocityInRadians(Vector3fc velocity, boolean addToCurrent) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    angularVelocity(running, i, velocity, addToCurrent);
+                }
+            }
+        }
+    }
+
+    /** UE's {@code GetPhysicsAngularVelocityInRadians}: a bone's body, null for the root's; zero for none. */
+    public Vector3f physicsAngularVelocityInRadians(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 && running.isLive(body) ? running.body(body).angularVelocity(new Vector3f()) : new Vector3f();
+    }
+
+    // ---- gravity, mass and what the bodies are made of (UE's body instance) -----------------------------------------
+
+    /**
+     * UE's {@code SetEnableGravity} on a skeletal mesh: every body falls or not — but a body whose asset has gravity off
+     * stays off — and {@link #isGravityEnabled} says so from then on.
+     */
+    public void setEnableGravity(boolean enable) {
+        gravityEnabled = enable;
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                gravity(running, i, enable && running.bodySource(i).enableGravity);
+            }
+        }
+    }
+
+    /** UE's {@code IsGravityEnabled}: what {@link #setEnableGravity} last said, true to begin with. */
+    public boolean isGravityEnabled() {
+        return gravityEnabled;
+    }
+
+    /** UE's {@code SetEnableBodyGravity}: a bone's body, null for the root's. */
+    public void setEnableBodyGravity(boolean enable, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0) {
+            gravity(running, body, enable);
+        }
+    }
+
+    /** UE's {@code IsBodyGravityEnabled}: a bone's body, null for the root's; false for none. */
+    public boolean isBodyGravityEnabled(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 && running.isLive(body) && running.bodyInstance(body).enableGravity;
+    }
+
+    /** UE's {@code SetEnableGravityOnAllBodiesBelow}. */
+    public void setEnableGravityOnAllBodiesBelow(boolean enable, @Nullable String bone, boolean includeSelf) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            forEachBodyBelow(running, bone, includeSelf, false, i -> gravity(running, i, enable));
+        }
+    }
+
+    private static void gravity(PhysicsAssetInstance running, int body, boolean enable) {
+        if (running.isLive(body) && running.bodyInstance(body).enableGravity != enable) {
+            running.bodyInstance(body).enableGravity = enable;
+            running.applyBody(body);
+        }
+    }
+
+    // ⚠️ What a body weighs and where it balances are the asset's whether it simulates or follows the animation (UE's
+    // bodies keep their mass; Box3D's following ones weigh nothing), and the bodies are made to answer, as UE's are there.
+
+    /** UE's {@code GetMass}: every body's, kilograms; 0 while there can be none. */
+    public float mass() {
+        PhysicsAssetInstance running = bodies();
+        return running == null ? 0 : totalMass(running);
+    }
+
+    /**
+     * UE's {@code GetBoneMass}: a bone's body's, null for the root's — and with {@code scaleMass} times its mass scale
+     * once more, as UE has it (its mass has the scale already); 0 for none.
+     */
+    public float boneMass(@Nullable String bone, boolean scaleMass) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body < 0 || !running.isLive(body)) {
+            return 0;
+        }
+        return massOf(running, body) * (scaleMass ? running.bodyInstance(body).massScale : 1);
+    }
+
+    /**
+     * UE's {@code GetSkeletalCenterOfMass}: where all of it balances in the world, each body's centre weighed by its mass
+     * times its mass scale (UE's); zero while there can be no bodies.
+     */
+    public Vector3d skeletalCenterOfMass() {
+        PhysicsAssetInstance running = bodies();
+        Vector3d sum = new Vector3d(), centre = new Vector3d();
+        MassData data = new MassData();
+        double mass = 0;
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    running.restMass(i, data);
+                    double weight = data.mass * running.bodyInstance(i).massScale;
+                    sum.fma(weight, running.body(i).toWorld(data.centerX, data.centerY, data.centerZ, centre));
+                    mass += weight;
+                }
+            }
+        }
+        return mass > 0 ? sum.div(mass) : sum;
+    }
+
+    /** UE's {@code GetCenterOfMass}: a bone's body's in the world, null for the root's; zero for none. */
+    public Vector3d centerOfMass(@Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body < 0 || !running.isLive(body)) {
+            return new Vector3d();
+        }
+        MassData data = running.restMass(body, new MassData());
+        return running.body(body).toWorld(data.centerX, data.centerY, data.centerZ, new Vector3d());
+    }
+
+    /**
+     * UE's {@code SetCenterOfMass}: a bone's body's centre of mass moved by {@code offset} in its own frame from where its
+     * shapes put it (the asset's nudge, replaced); null for the root's.
+     */
+    public void setCenterOfMass(Vector3fc offset, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            running.bodyInstance(body).centerOfMassNudge.set(offset);
+            running.applyBody(body);
+        }
+    }
+
+    /** UE's {@code SetMassScale}: a bone's body, null for the root's — its mass from its shapes times {@code scale}. */
+    public void setMassScale(@Nullable String bone, float scale) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            running.bodyInstance(body).massScale = scale;
+            running.applyBody(body);
+        }
+    }
+
+    /** UE's {@code GetMassScale}: a bone's body's, null for the root's; 0 for none. */
+    public float massScale(@Nullable String bone) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : bodyOf(running, bone);
+        return body >= 0 ? running.bodyInstance(body).massScale : 0;
+    }
+
+    /** UE's {@code SetAllMassScale}. */
+    public void setAllMassScale(float scale) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    running.bodyInstance(i).massScale = scale;
+                    running.applyBody(i);
+                }
+            }
+        }
+    }
+
+    /**
+     * UE's {@code SetMassOverrideInKg}: a bone's body, null for the root's, weighs {@code kilograms} — or with
+     * {@code overrideMass} off, what its shapes and material make it again.
+     */
+    public void setMassOverrideInKg(@Nullable String bone, float kilograms, boolean overrideMass) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            PhysicsBody instance = running.bodyInstance(body);
+            instance.overrideMass = overrideMass;
+            instance.massKg = kilograms;
+            running.applyBody(body);
+        }
+    }
+
+    /**
+     * UE's {@code GetInertiaTensor}: how hard a bone's body (null for the root's) turns about each of its own axes,
+     * kg·block²; zero for none. Ours is the body's own inertia's diagonal — UE's is about its principal axes.
+     */
+    public Vector3f inertiaTensor(@Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body < 0 || !running.isLive(body)) {
+            return new Vector3f();
+        }
+        MassData data = running.restMass(body, new MassData());
+        return new Vector3f(data.inertia.m00, data.inertia.m11, data.inertia.m22);
+    }
+
+    /**
+     * UE's {@code ScaleByMomentOfInertia}: {@code vector} times a bone's body's inertia in the world (null for the root's)
+     * — the torque that turns it that fast a second; zero for none.
+     */
+    public Vector3f scaleByMomentOfInertia(Vector3fc vector, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body < 0 || !running.isLive(body)) {
+            return new Vector3f();
+        }
+        return worldInertia(running, body).transform(new Vector3f(vector));
+    }
+
+    /** UE's {@code SetUseCCD}: a bone's body swept when fast (Continuous Collision), null for the root's. */
+    public void setUseCcd(boolean use, @Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int body = running == null ? -1 : bodyOf(running, bone);
+        if (body >= 0 && running.isLive(body)) {
+            running.bodyInstance(body).useCcd = use;
+            running.applyBody(body);
+        }
+    }
+
+    /** UE's {@code SetAllUseCCD}. */
+    public void setAllUseCcd(boolean use) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (running.isLive(i)) {
+                    running.bodyInstance(i).useCcd = use;
+                    running.applyBody(i);
+                }
+            }
+        }
+    }
+
+    /**
+     * UE's {@code SetPhysMaterialOverride}: what every body touches with — friction and bounce — or each one's own again
+     * for null; kept while the bodies are made again.
+     */
+    public void setPhysMaterialOverride(@Nullable PhysicalMaterial material) {
+        materialOverride = material;
+        PhysicsAssetInstance running = instance;
+        if (running != null) {
+            running.setMaterialOverride(material);
+        }
+    }
+
+    /** Whether the bodies meet entities (doc 56 §20.9); off by default, as UE's {@code Ragdoll} profile. */
+    public boolean meetsEntities() {
+        return meetEntities;
+    }
+
+    /**
+     * The bodies in the level meet entities as the asset says each does — stopping them, stood on and pushed by them — all
+     * but the host's own entity, whose box would push them out of itself; or none does. The running bodies too, where they
+     * are. UE's skeletal mesh collision profile blocking pawns, or its {@code Ragdoll} default ignoring them.
+     */
+    public void setMeetEntities(boolean meet) {
+        meetEntities = meet;
+        PhysicsAssetInstance running = instance;
+        if (running != null) {
+            running.setMeetEntities(meet);
         }
     }
 
     // ---- pulled toward the animation (UE's physical animation) ---------------------------------------------------
 
     /**
-     * A body pulled toward where the animation has it, by {@code data} — what UE's {@code UPhysicalAnimationComponent::
-     * ApplyPhysicalAnimationSettings} does, the way Physics Control does it (doc 56 §7.2): a drive joint on the body itself,
-     * to the world (world mode: position and orientation) or to the nearest body above it (local mode: the orientation
-     * only, that body not pushed back — UE's target is kinematic). Null, or settings that pull nothing, take the pull away.
+     * {@code owner}'s pull on a bone's body toward where the animation has it, {@code data} scaled by {@code strength} — the
+     * drive UE's {@code UPhysicalAnimationComponent} puts on a body, made the way Physics Control makes it (doc 56 §7.2): a
+     * drive joint on the body itself, to the world (world mode: position and orientation) or to the nearest body above it
+     * (local mode: the orientation only, that body not pushed back — UE's target is kinematic). Null, or settings that pull
+     * nothing, let it go. On the bodies as they are: made again, they are pulled only as their owners ask again
+     * ({@link #registerOnPhysicsCreated}).
      */
-    public void setPhysicalAnimation(String bone, @Nullable PhysicalAnimationSettings data) {
+    public void setPhysicalAnimation(Object owner, String bone, @Nullable PhysicalAnimationSettings data, float strength) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : running.indexOf(bone);
         if (body < 0) {
             return;
         }
-        Pull old = pullOf(body);
-        if (old != null && old.data.equals(data)) {
+        Pull old = pullOf(owner, body);
+        boolean pulling = pulls(data) && running.isLive(body);
+        if (old != null && pulling && old.data.equals(data) && old.strength == strength) {
             return;
         }
         if (old != null) {
@@ -520,116 +1280,112 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             pulls.remove(old);
         }
-        if (data == null || !pulls(data)) {
+        if (!pulling) {
             return;
         }
         int above = data.local ? bodyAbove(running, body) : -1;
         Body from = above >= 0 ? running.body(above) : anchor(running);
         ConstraintJointDef def = new ConstraintJointDef().bodies(from, running.body(body)).collideConnected(true);
-        pullSettings(data, def.settings);
-        Pull pull = new Pull(body, data.copy(), running.world().createJoint(def), above);
-        pulls.add(pull);
+        pullSettings(data, strength, def.settings);
+        pulls.add(new Pull(owner, body, data.copy(), strength, running.world().createJoint(def), above));
         running.body(body).setAwake(true);
     }
 
-    /** UE's {@code ApplyPhysicalAnimationSettingsBelow}; a bone named null with {@code includeSelf} is every body. */
-    public void applyPhysicalAnimationSettingsBelow(@Nullable String bone, @Nullable PhysicalAnimationSettings data,
-                                                    boolean includeSelf) {
-        PhysicsAssetInstance running = bodies();
-        if (running != null) {
-            forEachBodyBelow(running, bone, includeSelf, i -> setPhysicalAnimation(running.bodySource(i).bone, data));
-        }
-    }
-
-    /**
-     * UE's {@code ApplyPhysicalAnimationProfileBelow}: each body at and under a bone (null: every one) pulled as the asset's
-     * profile has it; one the profile leaves out let go with {@code clearNotFound}, else left as it is.
-     */
-    public void applyPhysicalAnimationProfileBelow(@Nullable String bone, @Nullable String profile, boolean includeSelf,
-                                                   boolean clearNotFound) {
-        PhysicsAssetInstance running = bodies();
-        if (running == null) {
-            return;
-        }
-        forEachBodyBelow(running, bone, includeSelf, i -> {
-            PhysicalAnimationSettings data = profile == null ? null : running.bodySource(i).physicalAnimation.get(profile);
-            if (data != null || clearNotFound) {
-                setPhysicalAnimation(running.bodySource(i).bone, data);
+    /** Every pull of {@code owner}'s let go — UE's {@code ReleasePhysicsEngine}. */
+    public void releasePhysicalAnimation(Object owner) {
+        pulls.removeIf(pull -> {
+            if (pull.owner != owner) {
+                return false;
             }
+            if (pull.joint.isValid()) {
+                pull.joint.destroy(true);
+            }
+            return true;
         });
     }
 
+    /** How {@code owner} pulls a bone's body now; null for not at all, or no body. */
     @Nullable
-    public PhysicalAnimationSettings physicalAnimation(String bone) {
+    public PhysicalAnimationSettings physicalAnimation(Object owner, String bone) {
         PhysicsAssetInstance running = instance;
-        Pull pull = running == null ? null : pullOf(running.indexOf(bone));
+        int body = running == null ? -1 : running.indexOf(bone);
+        Pull pull = body < 0 ? null : pullOf(owner, body);
         return pull == null ? null : pull.data;
     }
 
-    /** UE's {@code SetStrengthMultiplyer}: every pull's springs scaled by it. */
-    public void setPhysicalAnimationStrength(float multiplier) {
-        if (multiplier == pullStrength) {
-            return;
+    /** A bone's body in one of the asset's physical animation profiles; null when the profile leaves it out. */
+    @Nullable
+    public PhysicalAnimationSettings physicalAnimationProfile(String bone, String profile) {
+        PhysicsAsset of = asset;
+        if (of == null) {
+            return null;
         }
-        pullStrength = Math.max(0, multiplier);
-        ConstraintJointSettings settings = new ConstraintJointSettings();
-        for (Pull pull : pulls) {
-            if (pull.joint.isValid()) {
-                pullSettings(pull.data, settings);
-                pull.joint.setSettings(settings);
-                pull.joint.wakeBodies();
+        for (PhysicsBody body : of.bodies) {
+            if (body.bone.equals(bone)) {
+                return body.physicalAnimation.get(profile);
             }
         }
+        return null;
+    }
+
+    /** Whether the settings pull at all: none pulls nothing, nor do springs of no strength. */
+    public static boolean pulls(@Nullable PhysicalAnimationSettings data) {
+        return data != null && (data.orientation.springConstant() > 0 || data.orientation.damperConstant() > 0
+                || !data.local && (data.position.springConstant() > 0 || data.position.damperConstant() > 0));
+    }
+
+    /**
+     * UE's {@code ForEachBodyBelow}: the bone of each body at and under {@code bone} — null, with {@code includeSelf}, every
+     * body — made now if they can be; none while they cannot.
+     */
+    public void forEachBoneBelow(@Nullable String bone, boolean includeSelf, Consumer<String> action) {
+        PhysicsAssetInstance running = bodies();
+        if (running != null) {
+            forEachBodyBelow(running, bone, includeSelf, false, i -> action.accept(running.bodySource(i).bone));
+        }
+    }
+
+    public boolean updatesJointsFromAnimation() {
+        return updateJointsFromAnimation;
     }
 
     /** UE's {@code bUpdateJointsFromAnimation}: a joint whose angular drive pulls to a position aims at the animation's angle. */
     public void setUpdateJointsFromAnimation(boolean update) {
-        if (update == updateJointsFromAnimation) {
-            return;
-        }
+        // UE just stops aiming: each joint keeps the target the animation last gave it, and what gameplay changed
         updateJointsFromAnimation = update;
-        if (!update && instance != null) {
-            // the profiles' own targets back
-            instance.setProfile(constraintProfile, true);
-        }
-    }
-
-    private boolean pulls(PhysicalAnimationSettings data) {
-        return data.orientation.springConstant() > 0 || data.orientation.damperConstant() > 0
-                || !data.local && (data.position.springConstant() > 0 || data.position.damperConstant() > 0);
     }
 
     /** Free on every axis; the orientation drive, and in world mode the position's, as the settings write them. */
-    private void pullSettings(PhysicalAnimationSettings data, ConstraintJointSettings s) {
+    private static void pullSettings(PhysicalAnimationSettings data, float strength, ConstraintJointSettings s) {
         s.linearMotionX = s.linearMotionY = s.linearMotionZ = ConstraintMotion.FREE;
         s.swing1Motion = s.swing2Motion = s.twistMotion = ConstraintMotion.FREE;
         s.angularDriveMode = AngularDriveMode.SLERP;
-        drive(s.slerpDrive, data.orientation, data.maxAngularForce);
+        drive(s.slerpDrive, data.orientation, data.maxAngularForce, strength);
         for (ConstraintDrive linear : List.of(s.linearDriveX, s.linearDriveY, s.linearDriveZ)) {
             if (data.local) {
                 linear.positionDrive = false;
                 linear.velocityDrive = false;
             } else {
-                drive(linear, data.position, data.maxLinearForce);
+                drive(linear, data.position, data.maxLinearForce, strength);
             }
         }
         s.parentInverseMassScale = 0;
     }
 
     /** UE's {@code SetMotorStrength}: the strength scales the force limit too. */
-    private void drive(ConstraintDrive drive, SpringSetting spring, float maxForce) {
-        drive.stiffness = Math.max(0, spring.springConstant()) * pullStrength;
-        drive.damping = Math.max(0, spring.damperConstant()) * pullStrength;
+    private static void drive(ConstraintDrive drive, SpringSetting spring, float maxForce, float strength) {
+        drive.stiffness = Math.max(0, spring.springConstant()) * strength;
+        drive.damping = Math.max(0, spring.damperConstant()) * strength;
         drive.positionDrive = drive.stiffness > 0;
         drive.velocityDrive = drive.damping > 0;
         drive.accelerationMode = spring.perUnitMass();
-        drive.maxForce = Math.max(0, maxForce) * pullStrength;
+        drive.maxForce = Math.max(0, maxForce) * strength;
     }
 
     @Nullable
-    private Pull pullOf(int body) {
+    private Pull pullOf(Object owner, int body) {
         for (Pull pull : pulls) {
-            if (pull.body == body) {
+            if (pull.owner == owner && pull.body == body) {
                 return pull;
             }
         }
@@ -653,7 +1409,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     /** The static body world-mode pulls hang from, where the source is (a float target stays precise near it). */
     private Body anchor(PhysicsAssetInstance running) {
         if (anchor == null || !anchor.isValid()) {
-            host.modelToWorld(modelToWorld);
+            host.modelToWorld(modelToWorld, 1f);
             modelToWorld.getTranslation(anchorAt);
             anchor = running.world().createBody(new BodyDef().type(BodyType.STATIC).position(anchorAt).name("physical animation"));
         }
@@ -738,7 +1494,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         for (int i = 0; i < running.jointCount(); i++) {
             ConstraintJoint joint = running.joint(i);
-            ConstraintProfile p = running.appliedProfile(i);
+            ConstraintProfile p = running.runningProfile(i);
             boolean driven = p.angularDriveMode == com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP
                     ? p.slerpDrive.positionDrive : p.twistDrive.positionDrive || p.swingDrive.positionDrive;
             if (joint == null || !joint.isValid() || !driven) {
@@ -761,6 +1517,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             jointAims[o + 1] = a.y;
             jointAims[o + 2] = a.z;
             jointAims[o + 3] = a.w;
+            // into what the joint runs on, as UE's ProfileInstance holds it: a motor changed later keeps this target
+            p.orientationTarget.set(a);
             joint.setDriveTargets(p.linearPositionTarget.x, p.linearPositionTarget.y, p.linearPositionTarget.z,
                     p.linearVelocityTarget.x, p.linearVelocityTarget.y, p.linearVelocityTarget.z, a,
                     (float) Math.toRadians(p.angularVelocityTarget.x), (float) Math.toRadians(p.angularVelocityTarget.y),
@@ -777,6 +1535,214 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
+    // ---- the joints (UE's names; a joint is known by UE's JointName, its child bone's unless renamed) --------------
+
+    /** UE's {@code JointName}: the constraint's name, or its child bone's when it has none. */
+    public static String jointName(PhysicsConstraint constraint) {
+        return constraint.name.isEmpty() ? constraint.childBone : constraint.name;
+    }
+
+    /** UE's {@code SetConstraintProfile}: one joint, by name; null is its default profile. */
+    public void setConstraintProfile(String joint, @Nullable String profile, boolean defaultIfNotFound) {
+        PhysicsAssetInstance running = bodies();
+        for (int i = 0; running != null && i < running.jointCount(); i++) {
+            if (jointName(running.jointSource(i)).equals(joint)) {
+                running.setJointProfile(i, profile, defaultIfNotFound);
+            }
+        }
+    }
+
+    /** UE's {@code FindConstraintBoneName}: the joint name of the asset's constraint {@code index}; null for none. */
+    @Nullable
+    public String findConstraintBoneName(int index) {
+        PhysicsAsset of = asset;
+        return of == null || index < 0 || index >= of.constraints.size() ? null : jointName(of.constraints.get(index));
+    }
+
+    /**
+     * UE's {@code SetAllMotorsAngularPositionDrive}: every joint's angular drive pulls toward its target orientation or
+     * not — twist and swing each, slerp when either is on; with {@code skipCustomPhysicsType} the joints whose child body is
+     * the asset's Simulated or Kinematic are left alone.
+     */
+    public void setAllMotorsAngularPositionDrive(boolean swing, boolean twist, boolean skipCustomPhysicsType) {
+        motors(skipCustomPhysicsType, null, false, (p, on) -> {
+            p.twistDrive.positionDrive = on ? twist : !twist;
+            p.swingDrive.positionDrive = on ? swing : !swing;
+            p.slerpDrive.positionDrive = on ? twist || swing : !(twist || swing);
+        });
+    }
+
+    /**
+     * UE's {@code SetNamedMotorsAngularPositionDrive}: {@link #setAllMotorsAngularPositionDrive} for the joints whose child
+     * bone is named; with {@code setOthersToComplement} the rest the other way round.
+     */
+    public void setNamedMotorsAngularPositionDrive(boolean swing, boolean twist, Collection<String> bones,
+                                                   boolean setOthersToComplement) {
+        motors(false, bones, setOthersToComplement, (p, on) -> {
+            p.twistDrive.positionDrive = on ? twist : !twist;
+            p.swingDrive.positionDrive = on ? swing : !swing;
+            p.slerpDrive.positionDrive = on ? twist || swing : !(twist || swing);
+        });
+    }
+
+    /** UE's {@code SetAllMotorsAngularVelocityDrive}: as the position drive, toward the target spin. */
+    public void setAllMotorsAngularVelocityDrive(boolean swing, boolean twist, boolean skipCustomPhysicsType) {
+        motors(skipCustomPhysicsType, null, false, (p, on) -> {
+            p.twistDrive.velocityDrive = on ? twist : !twist;
+            p.swingDrive.velocityDrive = on ? swing : !swing;
+            p.slerpDrive.velocityDrive = on ? twist || swing : !(twist || swing);
+        });
+    }
+
+    /** UE's {@code SetNamedMotorsAngularVelocityDrive}. */
+    public void setNamedMotorsAngularVelocityDrive(boolean swing, boolean twist, Collection<String> bones,
+                                                   boolean setOthersToComplement) {
+        motors(false, bones, setOthersToComplement, (p, on) -> {
+            p.twistDrive.velocityDrive = on ? twist : !twist;
+            p.swingDrive.velocityDrive = on ? swing : !swing;
+            p.slerpDrive.velocityDrive = on ? twist || swing : !(twist || swing);
+        });
+    }
+
+    /**
+     * UE's {@code SetAllMotorsAngularDriveParams}: every joint's angular drives — slerp, twist and swing — on
+     * {@code spring}, the most force they use {@code forceLimit} (0 for no limit). ⚠️ UE's takes a stiffness and a
+     * damping; ours the asset's spring, a frequency and damping ratio or a physical stiffness and damping (doc 56 §17.2).
+     */
+    public void setAllMotorsAngularDriveParams(SpringSetting spring, float forceLimit, boolean skipCustomPhysicsType) {
+        motors(skipCustomPhysicsType, null, false, (p, on) -> {
+            for (DriveSettings drive : List.of(p.slerpDrive, p.twistDrive, p.swingDrive)) {
+                drive.spring.set(spring);
+                drive.maxForce = Math.max(0, forceLimit);
+            }
+        });
+    }
+
+    @FunctionalInterface
+    private interface MotorChange {
+        /** {@code named}: the joint is one asked for (always, for all of them); off, the complement's */
+        void apply(ConstraintProfile running, boolean named);
+    }
+
+    private void motors(boolean skipCustomPhysicsType, @Nullable Collection<String> bones, boolean complement,
+                        MotorChange change) {
+        PhysicsAssetInstance running = bodies();
+        if (running == null) {
+            return;
+        }
+        for (int i = 0; i < running.jointCount(); i++) {
+            String child = running.jointSource(i).childBone;
+            if (skipCustomPhysicsType) {
+                int body = running.indexOf(child);
+                if (body >= 0 && running.bodySource(body).physicsType != PhysicsType.DEFAULT) {
+                    continue;
+                }
+            }
+            boolean named = bones == null || bones.contains(child);
+            if (!named && !complement) {
+                continue;
+            }
+            change.apply(running.runningProfile(i), named);
+            running.applyJoint(i);
+        }
+    }
+
+    /**
+     * UE's {@code BreakConstraint}: the joint named {@code bone} broken — its child body simulating first if it was not, and
+     * every body under a broken joint let go into the physics with its own joint's drives off (UE's
+     * {@code UpdateMeshForBrokenConstraints}) — then {@code impulse} at {@code hitLocation} on the bone's body. ⚠️ UE's
+     * leaves a slerp drive on there (it turns off twist and swing only); ours turns every drive off.
+     */
+    public void breakConstraint(Vector3fc impulse, Vector3dc hitLocation, String bone) {
+        PhysicsAssetInstance running = bodies();
+        int joint = running == null ? -1 : running.jointIndexOf(bone);
+        if (joint < 0 || running.joint(joint) == null) {
+            return;
+        }
+        int child = running.indexOf(running.jointSource(joint).childBone);
+        if (child >= 0 && !running.isSimulating(child)) {
+            setBody(running, child, true);
+        }
+        running.breakJoint(joint);
+        for (int j = 0; j < running.jointCount(); j++) {
+            if (running.joint(j) == null) {
+                forEachBodyBelow(running, running.jointSource(j).childBone, true, false, i -> {
+                    if (!running.isSimulating(i)) {
+                        setBody(running, i, true);
+                    }
+                    int own = running.jointIndexOf(running.bodySource(i).bone);
+                    if (own >= 0 && running.joint(own) != null) {
+                        ConstraintProfile p = running.runningProfile(own);
+                        for (DriveSettings drive : List.of(p.linearDriveX, p.linearDriveY, p.linearDriveZ, p.slerpDrive,
+                                p.twistDrive, p.swingDrive)) {
+                            drive.positionDrive = false;
+                            drive.velocityDrive = false;
+                        }
+                        running.applyJoint(own);
+                    }
+                });
+            }
+        }
+        addImpulseAtLocation(impulse, hitLocation, bone);
+    }
+
+    /**
+     * UE's {@code SetAngularLimits}: the joint named {@code bone} held to {@code swing1}, {@code twist} (either way) and
+     * {@code swing2} degrees — 0 locks that axis, 180 or more frees it.
+     */
+    public void setAngularLimits(String bone, float swing1, float twist, float swing2) {
+        PhysicsAssetInstance running = bodies();
+        int joint = running == null ? -1 : running.jointIndexOf(bone);
+        if (joint < 0 || running.joint(joint) == null) {
+            return;
+        }
+        ConstraintProfile p = running.runningProfile(joint);
+        p.swing1Motion = limit(swing1);
+        p.swing1Limit = swing1;
+        p.twistMotion = limit(twist);
+        p.lowerTwistLimit = -twist;
+        p.upperTwistLimit = twist;
+        p.swing2Motion = limit(swing2);
+        p.swing2Limit = swing2;
+        running.applyJoint(joint);
+    }
+
+    private static JointMotion limit(float degrees) {
+        return degrees == 0 ? JointMotion.LOCKED : degrees >= 180 ? JointMotion.FREE : JointMotion.LIMITED;
+    }
+
+    /**
+     * UE's {@code GetCurrentJointAngles}: the joint named {@code bone}'s angles now, radians into {@code out}, as its limits
+     * measure them; false, and {@code out} as it was, for none or a broken one.
+     */
+    public boolean currentJointAngles(String bone, JointAngles out) {
+        PhysicsAssetInstance running = instance;
+        int joint = running == null ? -1 : running.jointIndexOf(bone);
+        return joint >= 0 && running.jointAngles(joint, out);
+    }
+
+    /**
+     * UE's {@code GetBodyTargetTransform}: where {@code owner}'s pull aims a bone's body, in the world — where the animation
+     * has the bone as of the last tick — or, for a body it does not pull, where its bone is drawn; false, and {@code dest}
+     * as it was, for no body.
+     */
+    public boolean bodyTargetTransform(Object owner, String bone, Matrix4d dest) {
+        PhysicsAssetInstance running = instance;
+        int body = running == null ? -1 : running.indexOf(bone);
+        if (body < 0) {
+            return false;
+        }
+        Pull pull = pullOf(owner, body);
+        ModelPose pose = pull != null && animation != null ? animation : host.modelPose();
+        int joint = running.boneOf(body);
+        if (pose == null || joint >= pose.size()) {
+            return false;
+        }
+        host.modelToWorld(dest, pose == animation ? 1f : scene == null ? 1f : scene.partialTick());
+        dest.mul(new Matrix4d(pose.matrix(joint)));
+        return true;
+    }
+
     // ---- each tick and each frame ----------------------------------------------------------------------------------
 
     /** Whether anything is simulated into the pose now. */
@@ -786,7 +1752,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             return false;
         }
         for (int i = 0; i < running.bodyCount(); i++) {
-            if (running.isSimulating(i) && (blendPhysics || blendWeights[i] > 0)) {
+            if (running.isSimulating(i) && !running.isDisabled(i) && (blendPhysics || blendWeights[i] > 0)) {
                 return true;
             }
         }
@@ -806,13 +1772,16 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null || skeleton == null) {
             return;
         }
+        noticeTeleport();
         for (Push push : forces) {
-            Body body = running.body(push.body);
-            Vector3f impulse = push.amount.mul(tickSeconds);
-            if (!running.isSimulating(push.body)) {
+            if (!pushable(running, push.body)) {
                 continue;
             }
-            if (push.at == null) {
+            Body body = running.body(push.body);
+            Vector3f impulse = push.amount.mul(tickSeconds);
+            if (push.torque) {
+                body.applyAngularImpulse(impulse.x, impulse.y, impulse.z);
+            } else if (push.at == null) {
                 body.applyLinearImpulseToCenter(impulse.x, impulse.y, impulse.z);
             } else {
                 body.applyLinearImpulse(impulse.x, impulse.y, impulse.z, push.at.x, push.at.y, push.at.z);
@@ -827,7 +1796,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             animation = new ModelPose(skeleton.jointCount());
         }
         animation.computeFrom(skeleton, local);
-        host.modelToWorld(modelToWorld);
+        host.modelToWorld(modelToWorld, 1f);
         if (follow) {
             running.setKinematicTargets(animation, modelToWorld, tickSeconds);
         }
@@ -841,9 +1810,33 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     @Override
     public void afterTick() {
-        if (instance != null) {
-            instance.afterStep();
+        PhysicsAssetInstance running = instance;
+        if (running == null) {
+            return;
         }
+        running.afterStep(joint -> brokenJoints.add(running.jointSource(joint)));
+        if (brokenJoints.isEmpty()) {
+            return;
+        }
+        // ⚠️ told once the step's work is done: a listener may take the bodies away (its entity removed)
+        List<PhysicsConstraint> told = List.copyOf(brokenJoints);
+        brokenJoints.clear();
+        for (PhysicsConstraint source : told) {
+            host.constraintBroken(assetIndexOf(source), jointName(source));
+        }
+    }
+
+    private final List<PhysicsConstraint> brokenJoints = new ArrayList<>();
+
+    /** The asset's index of one of its constraints — by identity: two alike are still two. */
+    private int assetIndexOf(PhysicsConstraint source) {
+        PhysicsAsset of = asset;
+        for (int i = 0; of != null && i < of.constraints.size(); i++) {
+            if (of.constraints.get(i) == source) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -866,24 +1859,31 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 || !isBlending()) {
             return;
         }
-        host.modelToWorld(modelToWorld);
+        float partial = scene.partialTick();
+        host.modelToWorld(modelToWorld, partial);
         modelToWorld.invertAffine(worldToModel);
         worldToModelF.set(worldToModel).getNormalizedRotation(toModel);
-        float partial = scene.partialTick();
         if (places.length != pose.size()) {
             places = new Matrix4f[pose.size()];
+            animationPlaces = new Matrix4f[pose.size()];
             for (int i = 0; i < places.length; i++) {
                 places[i] = new Matrix4f();
+                animationPlaces[i] = new Matrix4f();
             }
             placed = new boolean[pose.size()];
+            animationPlaced = new boolean[pose.size()];
         }
         Arrays.fill(placed, false);
+        Arrays.fill(animationPlaced, false);
         for (int i = 0; i < pose.size(); i++) {
             int parent = skeleton.joint(i).parent();
             local.getTranslation(i, at);
             local.getRotation(i, turn);
             local.getScale(i, scale);
             int body = bodyOfJoint[i];
+            if (body >= 0 && !running.isLive(body)) {
+                body = -1;
+            }
             if (body >= 0) {
                 running.readBody(body, partial, bodyAt, bodyTurn);
                 worldToModel.transformPosition(bodyAt);
@@ -891,7 +1891,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 places[i].translationRotate((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z, modelTurn);
                 placed[i] = true;
             }
-            float weight = body < 0 || !running.isSimulating(body) ? 0 : blendPhysics ? 1 : blendWeights[body];
+            boolean off = body >= 0 && running.isDisabled(body);
+            float weight = body < 0 || !running.isSimulating(body) || off ? 0 : blendPhysics ? 1 : blendWeights[body];
             if (weight > 0) {
                 physicsAt.set((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z);
                 if (parent >= 0) {
@@ -903,10 +1904,30 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 turn.nlerp(modelTurn, weight);
             }
             Matrix4f m = pose.matrix(i).translationRotateScale(at, turn, scale);
-            if (parent >= 0) {
+            if (off) {
+                // UE (PhysAnim.cpp:258-272): a body switched off leaves its bone where the animation has it in the model,
+                // not hanging off a parent the physics moved — though it is still the place its own children hang from
+                m.set(animationPlace(skeleton, local, i));
+            } else if (parent >= 0) {
                 pose.matrix(parent).mulAffine(m, m);
             }
         }
+    }
+
+    /** Where the animation alone has a joint in model space; worked out once a blend, as {@link #place} is. */
+    private Matrix4f animationPlace(Skeleton skeleton, LocalPose local, int joint) {
+        if (!animationPlaced[joint]) {
+            int parent = skeleton.joint(joint).parent();
+            local.getTranslation(joint, placeAt);
+            local.getRotation(joint, placeTurn);
+            local.getScale(joint, placeScale);
+            Matrix4f own = animationPlaces[joint].translationRotateScale(placeAt, placeTurn, placeScale);
+            if (parent >= 0) {
+                animationPlace(skeleton, local, parent).mulAffine(own, own);
+            }
+            animationPlaced[joint] = true;
+        }
+        return animationPlaces[joint];
     }
 
     /** UE's {@code UpdateWorldBoneTM}: a bone with no body placed by the animation on its parent's place, from the model's root. */
@@ -947,30 +1968,30 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         return first < 0 ? null : running.bodySource(first).bone;
     }
 
-    /** {@link #forEachBelow}, with UE's {@code NAME_None} and {@code bIncludeSelf}: every body. */
-    private void forEachBodyBelow(PhysicsAssetInstance running, @Nullable String bone, boolean includeSelf, IntConsumer action) {
-        if (bone != null) {
-            forEachBelow(running, bone, includeSelf, action);
-        } else if (includeSelf) {
-            for (int i = 0; i < running.bodyCount(); i++) {
-                action.accept(i);
-            }
-        }
-    }
-
-    /** UE's {@code ForEachBodyBelow}: the bodies on the bone and every bone under it in the rig. */
-    private void forEachBelow(PhysicsAssetInstance running, String bone, boolean includeSelf, IntConsumer action) {
+    /**
+     * UE's {@code ForEachBodyBelow}: the bodies on the bone and every bone under it in the rig, the asset's Simulated and
+     * Kinematic ones left out with {@code skipCustomPhysicsType}; a bone named null with {@code includeSelf} and nothing
+     * skipped is every body, otherwise none (UE's {@code NAME_None} is no bone). Bodies gone are left out. How many it did.
+     */
+    private int forEachBodyBelow(PhysicsAssetInstance running, @Nullable String bone, boolean includeSelf,
+                                 boolean skipCustomPhysicsType, IntConsumer action) {
         Skeleton skeleton = builtOn;
-        int top = skeleton == null ? -1 : skeleton.indexOf(bone);
-        if (top < 0) {
-            return;
+        boolean every = bone == null && includeSelf && !skipCustomPhysicsType;
+        int top = bone == null || skeleton == null ? -1 : skeleton.indexOf(bone);
+        if (!every && top < 0) {
+            return 0;
         }
+        int done = 0;
         for (int i = 0; i < running.bodyCount(); i++) {
             int joint = running.boneOf(i);
-            if (joint == top ? includeSelf : isBelow(skeleton, joint, top)) {
-                action.accept(i);
+            if (!running.isLive(i) || !every && !(joint == top ? includeSelf : isBelow(skeleton, joint, top))
+                    || skipCustomPhysicsType && running.bodySource(i).physicsType != PhysicsType.DEFAULT) {
+                continue;
             }
+            action.accept(i);
+            done++;
         }
+        return done;
     }
 
     private static boolean isBelow(Skeleton skeleton, int joint, int above) {

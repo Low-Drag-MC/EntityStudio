@@ -573,6 +573,17 @@ public final class AnimGraphCompiler {
                         node.stringOption("bone", ""), settings, settingsPins(index, node, settings, visited),
                         vectorPin(index, node, "lookAtLocation", 1f, 0f, 0f, visited), nextStateSlot());
             }
+            case NodeTypeIds.RIGID_BODY -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings();
+                SettingsOptions.read(node, "", settings);
+                int overrideLane = assetReferenceLane(index, node, "overridePhysicsAsset",
+                        "a Rigid Body's Override Physics Asset pin", visited);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode(
+                        skeletalControlLinks(index, node, visited, building), settings,
+                        settingsPins(index, node, settings, visited),
+                        overrideLane >= 0 ? "" : node.stringOption("overridePhysicsAsset", ""), overrideLane,
+                        nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {
@@ -651,6 +662,8 @@ public final class AnimGraphCompiler {
                 }
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode(inputIndex);
             }
+            case NodeTypeIds.POSE_SNAPSHOT -> new com.lowdragmc.entitystudio.core.animgraph.nodes.PoseSnapshotNode(
+                    node.stringOption("snapshotName", ""));
             default -> {
                 report.error(node.id(), "not a pose node: " + node.typeId());
                 yield new BindPoseNode();
@@ -769,6 +782,12 @@ public final class AnimGraphCompiler {
                 continue;
             }
             try {
+                if (field.getType() == org.joml.Vector3f.class) {
+                    org.joml.Vector3f authored = (org.joml.Vector3f) field.get(settings);
+                    entries.add(new SettingsPins.Entry(
+                            vectorPin(index, node, field.getName(), authored.x, authored.y, authored.z, visited), field));
+                    continue;
+                }
                 float authored = field.getType() == boolean.class
                         ? (field.getBoolean(settings) ? 1f : 0f) : field.getFloat(settings);
                 entries.add(new SettingsPins.Entry(valuePin(index, node, field.getName(), authored, visited), field));
@@ -1076,7 +1095,7 @@ public final class AnimGraphCompiler {
                 }
             });
             states[i] = new CompiledState(name, poseRoot, transitions, players.toArray(new PhasedPlayer[0]),
-                    stateNode.id());
+                    stateNode.id(), compileStateNotifies(stateNode));
         }
         return new CompiledStateMachine(states, entryTarget, machineName);
     }
@@ -1154,6 +1173,15 @@ public final class AnimGraphCompiler {
         NotifyEvent interrupt = transitionNotify(wire.stringAttr("interruptNotify", ""));
         return start == null && end == null && interrupt == null ? CompiledTransition.Notifies.NONE
                 : new CompiledTransition.Notifies(start, end, interrupt);
+    }
+
+    /** A state's — Unreal's {@code StateEntered}, {@code StateLeft}, {@code StateFullyBlended}, baked as a transition's are. */
+    private CompiledState.Notifies compileStateNotifies(IRNode state) {
+        NotifyEvent entered = transitionNotify(state.stringOption("enteredNotify", ""));
+        NotifyEvent left = transitionNotify(state.stringOption("leftNotify", ""));
+        NotifyEvent fullyBlended = transitionNotify(state.stringOption("fullyBlendedNotify", ""));
+        return entered == null && left == null && fullyBlended == null ? CompiledState.Notifies.NONE
+                : new CompiledState.Notifies(entered, left, fullyBlended);
     }
 
     @Nullable

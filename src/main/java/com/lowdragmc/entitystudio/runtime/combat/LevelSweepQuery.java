@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -54,10 +55,13 @@ public final class LevelSweepQuery implements AttackWindow.Query {
                                 double toX, double toY, double toZ) {
         Vec3 from = new Vec3(fromX, fromY, fromZ);
         Vec3 to = new Vec3(toX, toY, toZ);
-        List<HitResult> met = filtered(Collision.sweep(level, shape, rotation, from, to)).world(false).multi(hits);
-        // ⚠️ The blocks along the blade's middle only (doc 41 §16.1 #7), not against its shape as a sweep meets
-        // them: a blade skimming the floor is not stopped by it, only one whose middle goes into a block — what
-        // keeps a blade reaching past its middle from cutting through a wall is the sight rule
+        // a crate the blade's shape meets is struck, and stops nothing: as a wall, it stops only the blade's middle
+        List<HitResult> met = filtered(Collision.sweep(level, shape, rotation, from, to)).world(false)
+                .physicsBodiesBlock(false).multi(hits);
+        // ⚠️ The blocks — and crates — along the blade's middle only (doc 41 §16.1 #7, doc 56 §19.8), not against its
+        // shape as a sweep meets them: a blade skimming the floor, or a crate at the feet, is not stopped by it, only one
+        // whose middle goes into it — what keeps a blade reaching past its middle from cutting through a wall is the
+        // sight rule
         for (HitResult wall : filtered(Collision.trace(level, from, to)).bodies(false).volumes(false).multi(walls)) {
             int at = 0;
             while (at < met.size() && met.get(at).time() <= wall.time()) {
@@ -84,15 +88,17 @@ public final class LevelSweepQuery implements AttackWindow.Query {
         for (OverlapResult found : filtered(Collision.overlap(level, shape, rotation, at)).world(false).multi(overlaps)) {
             Entity entity = found.entity();
             Vec3 point = found.volume() != null ? found.volume().worldPositionAbsolute()
-                    : entity != null ? centreOf(entity.getBoundingBox()) : at;
-            Vector3f normal = new Vector3f((float) (point.x - x), (float) (point.y - y), (float) (point.z - z));
+                    : entity != null ? centreOf(entity.getBoundingBox())
+                    : found.physicsBody() != null ? found.physicsBody().position() : at;
+            // back at the blade, as a sweep's normal faces: from it, a push along the reversed normal pulled a crate in
+            Vector3f normal = new Vector3f((float) (x - point.x), (float) (y - point.y), (float) (z - point.z));
             if (normal.lengthSquared() > 1.0E-12f) {
                 normal.normalize();
             } else {
                 normal.set(0f, 1f, 0f);
             }
             hits.add(new HitResult(entity, found.volume(), found.blockPos(), null, found.objectType(), at, point,
-                    normal, 0f, 0.0, at, at, found.blocking(), true, null));
+                    normal, new Vector3f(normal), 0f, 0.0, at, at, found.blocking(), true, null, found.physicsBody()));
         }
         return hits;
     }
@@ -100,6 +106,21 @@ public final class LevelSweepQuery implements AttackWindow.Query {
     @Override
     public void asking(@Nullable ColliderComponent source) {
         this.source = source;
+    }
+
+    @Override
+    public boolean rigidBodyBetween(Vec3 from, Vec3 to) {
+        double length = from.distanceTo(to);
+        if (length < 1.0E-6) {
+            return false;
+        }
+        for (HitResult met : filtered(Collision.trace(level, from, to)).world(false).bodies(false).volumes(false)
+                .multi(walls)) {
+            if (met.isPhysicsBody() && met.blocking() && met.distance() < length - LineOfSight.SLACK) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private <Q extends CollisionQuery<Q>> Q filtered(Q query) {

@@ -123,6 +123,12 @@ public final class ScriptContext {
         return new ScriptContext(owner, component, 0f, extra, null, null, clock, null, null);
     }
 
+    /** The same, its waits coming back through {@code latentHost} — an Animation Blueprint's run, Unreal's AnimInstance. */
+    public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
+                                        @Nullable Object extra, @Nullable LatentHost latentHost) {
+        return new ScriptContext(owner, component, 0f, extra, latentHost, null, clock, null, null);
+    }
+
     /**
      * @param owner        the object the script runs on — the component's object, or the animated
      *                     object for a notify

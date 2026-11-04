@@ -23,6 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.ElementRenameColorCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.UndoableGraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.WireCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.util.RenameColorConfigurableHelper;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
@@ -32,12 +33,15 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * The Unreal-style state machine canvas (design decision: option B) — the {@link BoxGraphCanvas} over a state machine's
@@ -178,7 +182,58 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
 
     @Override
     protected void showNode(AbstractNodeModel node) {
-        inspect(RenameColorConfigurableHelper.build(node, host));
+        IConfigurable named = RenameColorConfigurableHelper.build(node, host);
+        inspect(node instanceof StateNodeModel state ? IConfigurable.create(father -> {
+            named.buildConfigurator(father);
+            father.addConfigurator(stateNotifies(state));
+        }) : named);
+    }
+
+    /** Unreal's state node's Events: StateEntered, StateLeft, StateFullyBlended — a notify name each. */
+    private ConfiguratorGroup stateNotifies(StateNodeModel state) {
+        return collapsed("es.state.notifies",
+                stateNotify(state, "es.state.entered_notify", StateNodeModel::enteredNotify,
+                        StateNodeModel::setEnteredNotify),
+                stateNotify(state, "es.state.left_notify", StateNodeModel::leftNotify,
+                        StateNodeModel::setLeftNotify),
+                stateNotify(state, "es.state.fully_blended_notify", StateNodeModel::fullyBlendedNotify,
+                        StateNodeModel::setFullyBlendedNotify));
+    }
+
+    private StringConfigurator stateNotify(StateNodeModel state, String key, Function<StateNodeModel, String> read,
+                                           BiConsumer<StateNodeModel, String> write) {
+        UUID uid = state.getUid();
+        var row = new StringConfigurator(key, () -> read.apply(state),
+                name -> host.dispatchCommand(new SetStateNotifyCommand(uid, write, name)), "", false);
+        row.textField.setId(key.replace('.', '_'));
+        row.setTips(key + ".tips");
+        return row;
+    }
+
+    /** One of a state's notify names, undoable as a rename is — by the state's id, as undo rebuilds the model. */
+    private static final class SetStateNotifyCommand extends UndoableGraphCommand {
+        private static final Component NAME = Component.translatable("es.state.notifies");
+        private final UUID state;
+        private final BiConsumer<StateNodeModel, String> write;
+        private final String name;
+
+        SetStateNotifyCommand(UUID state, BiConsumer<StateNodeModel, String> write, String name) {
+            this.state = state;
+            this.write = write;
+            this.name = name;
+        }
+
+        @Override
+        public Component getCommandName() {
+            return NAME;
+        }
+
+        @Override
+        public void execute() {
+            if (graphModel.getModel(state) instanceof StateNodeModel target) {
+                write.accept(target, name);
+            }
+        }
     }
 
     @Override

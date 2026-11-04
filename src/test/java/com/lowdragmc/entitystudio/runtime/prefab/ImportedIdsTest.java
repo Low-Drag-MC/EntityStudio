@@ -61,7 +61,7 @@ class ImportedIdsTest {
 
     @BeforeAll
     static void register() {
-        ESComponents.register(ESComponentType.of(Rig.TYPE, Rig::new).allowMultiple());
+        ESComponents.register(ESComponentType.of(Rig.TYPE, Rig::new));
     }
 
     private static final String SOURCE = "0c5e2a71-3f5b-4d2c-9a1e-7b6f8e9d0a1b";

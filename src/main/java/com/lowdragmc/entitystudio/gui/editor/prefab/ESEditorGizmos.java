@@ -49,6 +49,11 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 AnimDynamicsGizmo.KIND, new AnimDynamicsGizmo());
+        // and a Rigid Body node's bodies, where its simulation has them (doc 56 §18)
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                RigidBodyGizmo.KIND, new RigidBodyGizmo());
         // ⚠️ A World UI does draw itself, and still has nothing to look at for what its settings
         // mean: its size is interface pixels over Pixels Per Block, its place an alignment, and a
         // mostly transparent canvas shows only the part the interface filled in.

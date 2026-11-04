@@ -55,6 +55,8 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected boolean world = true;
     protected boolean bodies = true;
     protected boolean volumes = true;
+    protected boolean physicsBodies = true;
+    protected boolean physicsBodiesBlock = true;
     protected boolean preciseFirst = true;
     @Nullable
     protected Predicate<Entity> filter;
@@ -177,6 +179,24 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     /** Whether volumes take part — on by default. */
     public Q volumes(boolean volumes) {
         this.volumes = volumes;
+        return self();
+    }
+
+    /**
+     * Whether the rigid bodies of the level's physics take part — crates, on {@code es:physics_actor}'s table — on by
+     * default, as Unreal's queries meet physics actors (doc 56 §19).
+     */
+    public Q physicsBodies(boolean physicsBodies) {
+        this.physicsBodies = physicsBodies;
+        return self();
+    }
+
+    /**
+     * Whether a rigid body this query blocks on stops it — on by default. Off, it is met as an overlap and the query goes
+     * on: an attack window's blade, which a crate stops only along its middle line, as a wall does (doc 41 §16.1 #7).
+     */
+    public Q physicsBodiesBlock(boolean block) {
+        this.physicsBodiesBlock = block;
         return self();
     }
 
@@ -391,5 +411,32 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         }
         CollisionProfile blocks = CollisionProfiles.get(CollisionProfiles.WORLD);
         return blocks == null ? ChannelResponse.IGNORE : agree(CollisionChannels.WORLD_ID, blocks.responses());
+    }
+
+    /** What the level's rigid bodies answer, or {@code IGNORE} when they are left out. */
+    protected ChannelResponse physicsBodyResponse() {
+        if (!physicsBodies) {
+            return ChannelResponse.IGNORE;
+        }
+        CollisionProfile actor = CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR);
+        ChannelResponse response = actor == null || !actor.enabled().isOn() ? ChannelResponse.IGNORE
+                : agree(CollisionChannels.PHYSICS_BODY_ID, actor.responses());
+        if (response == ChannelResponse.BLOCK && !physicsBodiesBlock) {
+            return ignoreTouches ? ChannelResponse.IGNORE : ChannelResponse.OVERLAP;
+        }
+        return response;
+    }
+
+    /**
+     * The object types the backend is asked for, rigid bodies and volumes each in only when they take part — nothing
+     * when neither does.
+     */
+    protected long backendMaskAsked(ChannelResponse bodies) {
+        long bodyBit = CollisionChannels.bit(CollisionChannels.PHYSICS_BODY_ID);
+        long mask = backendMask();
+        if (bodies == ChannelResponse.IGNORE) {
+            mask &= ~bodyBit;
+        }
+        return volumes ? mask : mask & bodyBit;
     }
 }

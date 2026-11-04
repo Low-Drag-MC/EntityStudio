@@ -136,7 +136,9 @@ public final class LatentFunctionsGameTest {
                 && custom.getNode() instanceof MemberNodes.CallFunction call && call.member() == null);
 
         assertTrue(helper, "offered in a script", offers(EsScriptGraph.class, ref));
-        assertTrue(helper, "not in an event graph, whose run cannot wait", !offers(EsEventGraph.class, ref));
+        // Unreal offers a latent call in every ubergraph, an Animation Blueprint's event graph too
+        // (EdGraphSchema_K2.cpp:713-718); its blueprint is the host its wait comes back through (doc 14 §8)
+        assertTrue(helper, "and in an event graph, whose blueprint hosts the wait", offers(EsEventGraph.class, ref));
         helper.succeed();
     }
 

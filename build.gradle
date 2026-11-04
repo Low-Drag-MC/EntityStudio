@@ -9,7 +9,7 @@ plugins {
 version = mod_version
 group = mod_group_id
 
-ext.minebox3d_version = '0.3.1'
+ext.minebox3d_version = '0.3.5'
 
 // Enable the Jar-in-Jar system for your mod
 jarJar.enable()
@@ -476,12 +476,6 @@ repositories {
         name "firstdarkdev"
         url "https://maven.firstdark.dev/snapshots"
     }
-    maven { // jBox3D — the Box3D bindings (doc 28 §6). SNAPSHOT-only upstream: there is no release
-        // on Maven Central yet, so this is the source of the pinned build below.
-        name = 'sonatypeSnapshots'
-        url "https://central.sonatype.com/repository/maven-snapshots"
-        content { includeGroup "com.github.xpenatan.jBox3D" }
-    }
     maven { // spark, Iris and Sodium — dev runs only, never shipped
         name "modrinth"
         url "https://api.modrinth.com/maven"
@@ -577,44 +571,6 @@ dependencies {
     jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: "[2.13,3.0)")
     jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-core', version: "[2.13,3.0)")
     jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-annotations', version: "[2.13,3.0)")
-    // Box3D, through xpenatan's bindings (Apache-2.0 over MIT upstream) — the collision narrow
-    // phase and, later, the physics-bone solver (doc 28 §6/§7).
-    //
-    // ⚠️ THREE traps, all of them found by the spike in tools/spike/box3d:
-    //  1. the `core` artifact is a STUB — every method body is `return null`. The real implementation
-    //     is `shared-jni`, and it is deliberately the only one here: putting both on the classpath is
-    //     two copies of every class, and the loser silently answers null to every query.
-    //  2. the natives live in `desktop-jni`; the jParser loader that extracts them needs its own
-    //     per-platform runtime artifact as well.
-    //  3. there is no release upstream, only a rolling snapshot whose version string is literally
-    //     "-SNAPSHOT". Pinned to the timestamped build so a purge upstream cannot change what we
-    //     compiled against; doc 28 §6.5 says to vendor these into the repo before anything ships.
-    //
-    // ⚠️ The versions are HERE and not in gradle.properties, which by project rule is a local file
-    // that is never committed: a build-breaking version pin has to travel with the build script.
-    // ⚠️ Literally "-SNAPSHOT": the upstream version has an EMPTY base, and a snapshot repository
-    // only resolves that string — the timestamped file name behind it is Maven's business. Which is
-    // also why doc 28 §6.5 says to vendor these jars before anything ships: the build we compile
-    // against can be replaced upstream at any time.
-    def jbox3d = '-SNAPSHOT'
-    def jparser = '1.2.8'
-    libraries("com.github.xpenatan.jBox3D:shared-jni:${jbox3d}")
-    libraries("com.github.xpenatan.jBox3D:desktop-jni:${jbox3d}")
-    libraries("com.github.xpenatan.jParser:runtime-desktop-jni_windows_x64:${jparser}")
-    libraries("com.github.xpenatan.jParser:runtime-desktop-jni_linux_x64:${jparser}")
-    libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_x64:${jparser}")
-    libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_arm64:${jparser}")
-    // ⚠️⚠️⚠️ And bundled. `libraries` is compile + dev runs only, so every build before this one shipped
-    // without Box3D and died on the first collider with NoClassDefFoundError — nothing in dev can see it.
-    // jarJar takes no transitives, so this is the whole closure, listed: shared-jni's three jParser jars
-    // (its POM), and desktop-jni's natives with the per-platform jParser glue beside them.
-    ['shared-jni', 'desktop-jni'].each { artifact ->
-        jarJar(group: 'com.github.xpenatan.jBox3D', name: artifact) { version { require jbox3d } }
-    }
-    ['api-core', 'loader-core', 'runtime-jni', 'runtime-desktop-jni_windows_x64', 'runtime-desktop-jni_linux_x64',
-     'runtime-desktop-jni_mac_x64', 'runtime-desktop-jni_mac_arm64'].each { artifact ->
-        jarJar(group: 'com.github.xpenatan.jParser', name: artifact) { version { require jparser } }
-    }
 
     // KilaGraph — no `all` classifier is published; see the LDLib2 note above. `require` for the
     // same reason: Photon depends on KilaGraph, so a preference here would lose to it.
@@ -631,8 +587,9 @@ dependencies {
             require "${photon_version}"
         }
     }
-    // MineBox3D — the rigid-body physics (doc 56 §16), its native library inside its own jar. The version lives here,
-    // not in gradle.properties, for jBox3D's reason above.
+    // MineBox3D — the rigid-body physics and the collision queries (doc 56 §16, §19), its native library inside its own
+    // jar. The version lives here, not in gradle.properties, which by project rule is a local file that is never
+    // committed: a build-breaking version pin has to travel with the build script.
     jarJar(api(group: 'com.lowdragmc.minebox3d', name: "minebox3d-${minecraft_version}")) {
         version {
             require minebox3d_version

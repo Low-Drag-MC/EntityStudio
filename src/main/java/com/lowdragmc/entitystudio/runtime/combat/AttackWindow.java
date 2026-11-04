@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.combat.HitLedger;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -160,6 +161,11 @@ public final class AttackWindow {
          * them, as Unreal leaves a component's ignored actors out of its moves; null for an inline shape.
          */
         default void asking(@Nullable ColliderComponent source) {
+        }
+
+        /** Whether a rigid body that stops the swing stands between two points, short of the second. */
+        default boolean rigidBodyBetween(Vec3 from, Vec3 to) {
+            return false;
         }
     }
 
@@ -381,6 +387,12 @@ public final class AttackWindow {
                 direction(said.impactNormal(), found.impactNormal()), unit(said.time()), from.distanceTo(point),
                 from, point, found.blocking(), found.startPenetrating(), tracked.source.collider());
         if (lineOfSight && !seen(result)) {
+            return Verdict.REFUSED;
+        }
+        // ⚠️ nor a crate between where this side last had the blade and the point: a crate the client does not have —
+        // one nobody synced is the server's alone — let its report cut through what this side's own sweep stops at
+        if (tracked.primed && query.rigidBodyBetween(new Vec3(tracked.previous.x, tracked.previous.y, tracked.previous.z),
+                point)) {
             return Verdict.REFUSED;
         }
         Hit hit = new Hit(result, info, tracked.source.collider(), tracked.source.bone(), unit(report.fraction()),
@@ -878,7 +890,8 @@ public final class AttackWindow {
         if (entity instanceof PartEntity<?> part) {
             return part.getParent();
         }
-        return entity != null ? entity : result.volume();
+        // a crate is hit as itself: the hit is the script's to act on (doc 56 §19.4 #1)
+        return entity != null ? entity : result.volume() != null ? result.volume() : result.physicsBody();
     }
 
     /**
@@ -897,16 +910,19 @@ public final class AttackWindow {
             return true;
         }
         Vec3 from = sightFrom != null ? sightFrom : attacker.getEyePosition();
-        if (clear(attacker.level(), from, result.impactPoint())) {
+        // a crate struck does not hide itself: a blade starting inside one reports its middle
+        PhysicsBody struck = result.physicsBody();
+        if (clear(attacker.level(), from, result.impactPoint(), struck)) {
             return true;
         }
         Vec3 centre = result.entity() != null ? result.entity().getBoundingBox().getCenter()
-                : result.volume() != null ? result.volume().worldPositionAbsolute() : null;
-        return centre != null && clear(attacker.level(), from, centre);
+                : result.volume() != null ? result.volume().worldPositionAbsolute()
+                : struck != null ? struck.position() : null;
+        return centre != null && clear(attacker.level(), from, centre, struck);
     }
 
-    /** Whether no block stands between two points — the one rule perception's sight uses too ({@link LineOfSight}). */
-    private static boolean clear(Level level, Vec3 from, Vec3 to) {
-        return LineOfSight.clear(level, from, to);
+    /** Whether nothing stands between two points — the one rule perception's sight uses too ({@link LineOfSight}). */
+    private static boolean clear(Level level, Vec3 from, Vec3 to, @Nullable PhysicsBody struck) {
+        return LineOfSight.clear(level, from, to, struck);
     }
 }

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
@@ -1749,6 +1750,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient boolean framePrepared;
     /** Whether this frame's update ran, so {@link #afterFrame} has something to deliver. */
     private transient boolean frameDispatchPending;
+    /** Whether this frame's pose was evaluated — Unreal's {@code bDoEvaluation}, which Post Evaluate waits on. */
+    private transient boolean frameEvaluated;
     private transient float frameStep;
     private transient boolean frameUpdate;
     @Nullable
@@ -1767,6 +1770,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void prepareFrame(float seconds, @Nullable ESUpdateRate rate) {
         framePrepared = false;
         frameDispatchPending = false;
+        frameEvaluated = false;
         maintainLayers();
         EntityAnimator current = animator;
         if (owner == null) {
@@ -1785,6 +1789,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         bindGraphToTree(current);
+        announceInitialized(current.instance());
         frameRate = rate;
         frameUpdate = rate == null || rate.shouldUpdate();
         // the size bracket the skeletal controls' LOD thresholds are compared against; a preview,
@@ -1830,8 +1835,167 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         frameDispatchPending = false;
         EntityAnimator current = animator;
         if (current != null) {
+            // Unreal's Post Evaluate Animation, the base's then its layers', only on a frame that evaluated
+            // (SkeletalMeshComponent.cpp:2824-2834, :3320) — then the notifies the walk queued
+            if (frameEvaluated) {
+                AnimGraphInstance instance = current.instance();
+                postEvaluate(instance);
+                for (AnimGraphInstance layer : layerInstances.values()) {
+                    postEvaluate(layer);
+                }
+            }
             current.dispatchNotifies(frameStep);
         }
+    }
+
+    private static void postEvaluate(AnimGraphInstance instance) {
+        if (instance.eventGraph() != null) {
+            instance.eventGraph().postEvaluate(instance);
+        }
+    }
+
+    // ---- the Event Graph's other entries: Unreal's Initialize, Begin Play, Linked Layers Initialized ----
+
+    /** Whether this animator's instance has run Initialize Animation, and Linked Animation Layers Initialized */
+    private boolean initializeAnnounced;
+    private boolean layersAnnounced;
+
+    /**
+     * Initialize Animation once the instance is bound to its tree — before its first update, as Unreal's comes before
+     * its graph is updated — then Linked Animation Layers Initialized once its layers are first linked. On the thread
+     * that prepares the frame: a client's, as the Event Graph's every run is.
+     */
+    private void announceInitialized(AnimGraphInstance instance) {
+        EventGraphRunner graph = instance.eventGraph();
+        boolean initialized = false;
+        if (!initializeAnnounced) {
+            initializeAnnounced = true;
+            initialized = true;
+            if (graph != null) {
+                graph.initialize(instance);
+            }
+        }
+        // the layers built since: after the base's own and bound to the tree by now, as Unreal's
+        // InitializeGroupedLayers follows the base's Initialize (AnimInstance.cpp:431-443)
+        if (!layersToInitialize.isEmpty()) {
+            List<AnimGraphInstance> fresh = List.copyOf(layersToInitialize);
+            layersToInitialize.clear();
+            initialized = true;
+            for (AnimGraphInstance layer : fresh) {
+                if (layer.eventGraph() != null) {
+                    layer.eventGraph().initialize(layer);
+                }
+            }
+        }
+        // once, right after — whether every layer could be linked yet or not, as Unreal's
+        if (!layersAnnounced) {
+            layersAnnounced = true;
+            if (graph != null) {
+                graph.linkedLayersInitialized(instance);
+            }
+        }
+        // and Begin Play straight after, before the first update, as Unreal starts an instance made at runtime
+        // (SkeletalMeshComponent.cpp:1287-1294) — not left to the next tick, with updates run in between
+        if (initialized && mayPlay(instance)) {
+            beginPlay(instance);
+        }
+    }
+
+    /** Begin Play for the instance and its layers — each once; the ones begun already are left alone. */
+    private void beginPlay(AnimGraphInstance instance) {
+        if (instance.eventGraph() != null) {
+            instance.eventGraph().beginPlay(instance);
+        }
+        for (AnimGraphInstance layer : layerInstances.values()) {
+            if (layer.eventGraph() != null) {
+                layer.eventGraph().beginPlay(layer);
+            }
+        }
+    }
+
+    /** Layers built and linked whose Initialize Animation is owed — run by {@link #announceInitialized}. */
+    private final List<AnimGraphInstance> layersToInitialize = new ArrayList<>(0);
+
+    /** A layer let go: its Event Graph retired — its waits, tasks and bindings — then its nodes. */
+    private void dropLayer(AnimGraphInstance layer) {
+        layersToInitialize.remove(layer);
+        retireEventGraph(layer);
+        layer.releaseNodes();
+    }
+
+    /**
+     * Begin Play on the client's copy in a level — Unreal's, from the skeletal mesh component's — then, every tick,
+     * what the graph listens to looked for again; the layers' too. Not in an editor's preview, nor on a server, which
+     * runs no Event Graph.
+     */
+    private void playEventGraphs() {
+        EntityAnimator current = animator;
+        if (current == null || !initializeAnnounced || !mayPlay(current.instance())) {
+            return;
+        }
+        AnimGraphInstance instance = current.instance();
+        // a component switched back on plays again from here
+        beginPlay(instance);
+        tickEventGraph(instance);
+        for (AnimGraphInstance layer : layerInstances.values()) {
+            tickEventGraph(layer);
+        }
+    }
+
+    /** Whether its Event Graphs play: on a client, in a level, played — and bound to their tree. */
+    private boolean mayPlay(AnimGraphInstance instance) {
+        var level = level();
+        return level != null && level.isClientSide() && inPlay() && instance.host() != null;
+    }
+
+    private static void tickEventGraph(AnimGraphInstance instance) {
+        if (instance.eventGraph() != null) {
+            instance.eventGraph().tick(instance);
+        }
+    }
+
+    /** Switched back on: the Event Graphs it retired as it went off take waits again ({@link EventGraphRunner#reopen}). */
+    @Override
+    public void onEnable() {
+        super.onEnable();
+        EntityAnimator current = animator;
+        if (current == null) {
+            return;
+        }
+        reopenEventGraph(current.instance());
+        for (AnimGraphInstance layer : layerInstances.values()) {
+            reopenEventGraph(layer);
+        }
+    }
+
+    private static void reopenEventGraph(AnimGraphInstance instance) {
+        if (instance.eventGraph() != null) {
+            instance.eventGraph().reopen(instance);
+        }
+    }
+
+    /** What the Event Graphs started let go — waits, tasks, bindings, timers. */
+    private void retireEventGraphs() {
+        EntityAnimator current = animator;
+        if (current == null) {
+            return;
+        }
+        retireEventGraph(current.instance());
+        for (AnimGraphInstance layer : layerInstances.values()) {
+            retireEventGraph(layer);
+        }
+    }
+
+    private static void retireEventGraph(AnimGraphInstance instance) {
+        if (instance.eventGraph() != null) {
+            instance.eventGraph().retire(instance);
+        }
+    }
+
+    /** In a level, played — not a prefab open in an editor (a script component's rule). */
+    private boolean inPlay() {
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        return isActive() && tree != null && !tree.isEditor() && (tree.host() != null || tree.isPlaced());
     }
 
     /**
@@ -1851,6 +2015,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         long started = StudioProfiler.begin();
+        // what advanceFrame decides to evaluate by, for Post Evaluate
+        frameEvaluated = frameRate == null || frameRate.shouldEvaluate();
         boolean posed = current.advanceFrame(frameStep, frameRate);
         StudioProfiler.endEval(started);
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
@@ -2441,6 +2607,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         lastFailureSignature = null;
         dropAnimator();
         animator = new EntityAnimator(binding, vars);
+        initializeAnnounced = false;
+        layersAnnounced = false;
         animator.instance().setMontagePlayer(montages);
         montages.setNotifySink(animator.instance().notifyDispatcher());
         if (source == null) {
@@ -2451,6 +2619,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the links lived on the OLD instance's node states, and the cached implementations were
         // bound to the old skeleton; both have to be redone against what we just built
         layerInstances.clear();
+        layersToInitialize.clear();
         layerIr.clear();
         layersDirty = !linkableLayerRefs().isEmpty();
         poseVersion++;
@@ -2504,7 +2673,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         endTickNotifyStates();
         montages.setNotifySink(null);
+        retireEventGraphs();
+        releaseNodes();
         animator = null;
+    }
+
+    /** The Rigid Body nodes' worlds let go, the running instance's and its layers' — made again if they run again. */
+    private void releaseNodes() {
+        EntityAnimator current = animator;
+        if (current != null) {
+            current.instance().releaseNodes();
+        }
+        for (AnimGraphInstance layer : layerInstances.values()) {
+            layer.releaseNodes();
+        }
     }
 
     /** Ends what the tick's dispatcher still has open — a server's montage windows. */
@@ -2525,6 +2707,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             current.instance().endNotifyStates();
         }
         endTickNotifyStates();
+        retireEventGraphs();
+        releaseNodes();
         super.onDisable();
     }
 
@@ -2581,7 +2765,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return false;
         }
         List<String> refs = linkableLayerRefs();
-        layerInstances.keySet().removeIf(ref -> !refs.contains(ref));
+        layerInstances.entrySet().removeIf(entry -> {
+            if (refs.contains(entry.getKey())) {
+                return false;
+            }
+            dropLayer(entry.getValue());
+            return true;
+        });
         base.linkLayers(null);   // back to Self first, so a removed overlay really goes away
         if (refs.isEmpty()) {
             return true;
@@ -2590,6 +2780,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean complete = true;
         for (String ref : refs) {
             AnimGraphInstance impl = layerInstances.get(ref);
+            boolean built = impl == null;
             if (impl == null) {
                 impl = buildLayerInstance(ref, skeleton);
                 if (impl == null) {
@@ -2604,7 +2795,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             } catch (IllegalArgumentException e) {
                 // a skeleton mismatch is an authoring mistake, not a reason to take the frame — and
                 // this runs inside advance(), so throwing here would stop the entity rendering
-                layerInstances.remove(ref);
+                dropLayer(layerInstances.remove(ref));
                 if (!ref.equals(lastEmptyLayerRef)) {
                     lastEmptyLayerRef = ref;
                     EntityStudio.LOGGER.warn("blueprint '{}': layer overlay '{}' cannot be linked: {}",
@@ -2625,6 +2816,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // makes the second mistake of a session silent
                 lastEmptyLayerRef = null;
             }
+            // a linked instance runs its own Initialize Animation — owed until the base is bound and has run its own
+            if (built && impl.eventGraph() != null) {
+                layersToInitialize.add(impl);
+            }
         }
         return complete;
     }
@@ -2641,7 +2836,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             CompoundTag current = assets().get(ESAssetKinds.BLUEPRINT_IR, entry.getKey());
             if (current != null && current != entry.getValue()) {
                 SharedBindings.invalidateIfChanged(entry.getKey(), resolvedSkeletonKey, current);
-                layerInstances.remove(entry.getKey());
+                AnimGraphInstance dropped = layerInstances.remove(entry.getKey());
+                if (dropped != null) {
+                    dropLayer(dropped);
+                }
                 layersDirty = true;
                 layerRetryCooldown = 0;
             }
@@ -3099,6 +3297,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Override
     public void updateTick(float deltaSeconds) {
+        playEventGraphs();
         playDueMontages();
         tickMontages(deltaSeconds);
         // ⚠️⚠️⚠️ <b>This is how the SERVER learns which variables replicate, and it needs its own
@@ -3208,6 +3407,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // every skeletal control that reads or writes in World space reads this — Unreal's
         // GetComponentTransform(), cached for the worker by the game thread
         instance.setRigToWorld(animDynamicsMatrix);
+        preUpdateRigidBodies(instance, tree, host, deltaSeconds);
         if (instance.animDynamicsNodes().isEmpty()) {
             return;
         }
@@ -3298,6 +3498,227 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         return groundProbe;
     }
+
+    /**
+     * <b>The Rigid Body nodes' game-thread half</b> — Unreal's {@code FAnimNode_RigidBody::PreUpdate} (doc 56 §18), for
+     * the running graph and its layers: the asset each simulates (its own, else this pose source's), where the rig is —
+     * from a whole block near it, as a float far out is centimetres off — gravity and the world's clock, and once a tick
+     * where the rig was at the tick, which is what the simulation space's moving is measured from.
+     */
+    private void preUpdateRigidBodies(AnimGraphInstance instance, @Nullable PrefabInstance tree,
+                                      @Nullable net.minecraft.world.entity.Entity host, float deltaSeconds) {
+        // this frame's radial pushes, taken whether or not a node is here to use them (Unreal resets them every tick)
+        rigidBodyRadial = radialForNodes(tree);
+        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class);
+        boolean any = !nodes.isEmpty();
+        for (AnimGraphInstance layer : instance.linkedInstances()) {
+            any |= !layer.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class).isEmpty();
+        }
+        if (!any) {
+            return;
+        }
+        // ⚠️ Clients only (doc 56 §18.4): a server poses a body for its colliders while a move plays, and in a single
+        // player game it shares the client's installed solver — unfed, a node passes its pose through and makes nothing
+        if (tree != null && tree.level() != null && !tree.level().isClientSide) {
+            return;
+        }
+        // switched off — on this body (Unreal's bDisableRigidBodyAnimNode) or on this machine (p.RigidBodyNode): the
+        // animation passes through and the physics is let go
+        if (!allowsRigidBodyAnimNode() || !com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.enabled()) {
+            forEachRigidBody(instance, com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode::disable);
+            return;
+        }
+        boolean inLevel = tree != null && tree.level() != null;
+        boolean sample;
+        double sampleTime;
+        if (inLevel) {
+            net.minecraft.world.phys.Vec3 origin = tree.levelOrigin(FrameTime.partialTicks());
+            rigidBodyAnchor.set(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
+            tree.hostToWorld(rigidBodyMatrix, FrameTime.partialTicks(),
+                    rigidBodyAnchor.x, rigidBodyAnchor.y, rigidBodyAnchor.z).mul(animDynamicsModelToActor);
+            rigidBodyTime = FrameTime.worldSeconds();
+            // an entity moves per tick: its place at the tick, once; a tree standing by itself moves when moved
+            sample = host == null || host.tickCount != rigidBodySampledTick;
+            sampleTime = host == null ? rigidBodyTime : host.tickCount * (double) TICK_SECONDS;
+        } else {
+            rigidBodyAnchor.zero();
+            rigidBodyMatrix.set(animDynamicsModelToActor);
+            rigidBodyTime += deltaSeconds;
+            sample = deltaSeconds > 0f;
+            sampleTime = rigidBodyTime;
+        }
+        boolean jumped = false;
+        if (sample && host != null && inLevel) {
+            rigidBodySampledTick = host.tickCount;
+            net.minecraft.world.phys.Vec3 at = tree.levelOrigin(1f);
+            rigidBodySampleAnchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
+            tree.hostToWorld(rigidBodySampleMatrix, 1f,
+                    rigidBodySampleAnchor.x, rigidBodySampleAnchor.y, rigidBodySampleAnchor.z).mul(animDynamicsModelToActor);
+            // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
+            // move further than MineBox3D's entity proxies take for one is one (EntityProxies teleportDistance)
+            jumped = rigidBodyLastSample != null && rigidBodyLastSample.distanceToSqr(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
+            rigidBodyLastSample = at;
+        } else {
+            rigidBodySampleAnchor.set(rigidBodyAnchor);
+            rigidBodySampleMatrix.set(rigidBodyMatrix);
+        }
+        // and the jumps ES's own movement says it made, however short (a teleport effect)
+        var mover = hostMover();
+        int teleports = mover == null ? Integer.MIN_VALUE : mover.teleports();
+        jumped |= teleports != rigidBodyTeleports && rigidBodyTeleports != Integer.MIN_VALUE
+                && teleports != Integer.MIN_VALUE;
+        rigidBodyTeleports = teleports;
+        rigidBodyGravity.set(0f, -gravityOf(tree), 0f);
+        rigidBodyFrameSeconds = deltaSeconds;
+        feedRigidBodies(instance, sample, sampleTime, jumped);
+        for (AnimGraphInstance layer : instance.linkedInstances()) {
+            feedRigidBodies(layer, sample, sampleTime, jumped);
+        }
+    }
+
+    /** Blocks a host moves in one tick past which it is taken to have been teleported. */
+    private static final double TELEPORT_DISTANCE = 8.0;
+
+    /**
+     * Resets the physics of this body's Rigid Body nodes at their next evaluation — Unreal's
+     * {@code ResetAnimInstanceDynamics}: after moving the body somewhere by hand, so what hangs off it is not dragged
+     * across the gap.
+     *
+     * @param type TeleportPhysics carries the bodies along with the body as they hang now; ResetPhysics puts them back
+     *             to the animation, still
+     */
+    @com.lowdragmc.entitystudio.core.script.ScriptCallable(category = "es_physics")
+    public void resetAnimInstanceDynamics(com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType type) {
+        AnimGraphInstance instance = instance();
+        if (instance != null) {
+            forEachRigidBody(instance, (node, at) -> node.resetDynamics(at, type));
+        }
+    }
+
+    /**
+     * Keeps the pose as it is drawn now under a name, for this blueprint's Pose Snapshot nodes of that name — Unreal's
+     * {@code SavePoseSnapshot}: a body that lay as a ragdoll keeps where it lies, and its getting up blends out of it.
+     * One per name; saving again replaces it.
+     *
+     * @param snapshotName the name the Pose Snapshot node reads
+     */
+    @com.lowdragmc.entitystudio.core.script.ScriptCallable(category = "es_animation")
+    public void savePoseSnapshot(String snapshotName) {
+        AnimGraphInstance instance = instance();
+        com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot snapshot = snapshotPose();
+        if (instance != null && snapshot.isValid()) {
+            instance.savePoseSnapshot(snapshot.named(snapshotName == null ? "" : snapshotName));
+        }
+    }
+
+    /** Every Rigid Body node of the running graph and its linked layers, with the instance it runs in. */
+    private static void forEachRigidBody(AnimGraphInstance instance, java.util.function.BiConsumer<
+            com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode, AnimGraphInstance> action) {
+        for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
+            action.accept(node, instance);
+        }
+        for (AnimGraphInstance layer : instance.linkedInstances()) {
+            for (var node : layer.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
+                action.accept(node, layer);
+            }
+        }
+    }
+
+    private void feedRigidBodies(AnimGraphInstance instance, boolean sample, double sampleTime, boolean jumped) {
+        for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
+            if (jumped) {
+                node.teleported(instance);
+            }
+            // Unreal's GetPhysicsAssetToBeUsed: the node's own, else the mesh's when it says so
+            String ref = node.overrideAssetRef(instance);
+            com.lowdragmc.entitystudio.core.physics.PhysicsAsset asset = !ref.isEmpty()
+                    ? assets().get(ESAssetKinds.PHYSICS_ASSET, ref)
+                    : node.settings().defaultToSkeletalMeshPhysicsAsset && !physicsAssetRef().isEmpty()
+                    ? assets().get(ESAssetKinds.PHYSICS_ASSET, physicsAssetRef().ref()) : null;
+            node.preUpdate(instance, asset, materialsOf(asset), rigidBodyAnchor, rigidBodyMatrix, rigidBodyGravity,
+                    rigidBodyTime);
+            if (sample) {
+                node.sampleMotion(instance, rigidBodySampleAnchor, rigidBodySampleMatrix, sampleTime);
+            }
+            node.radialForces(instance, rigidBodyRadial);
+            PrefabInstance tree = tree();
+            net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
+            node.gatherWorld(instance, tree == null ? null : tree.level(), host, FrameTime.partialTicks(),
+                    rigidBodyFrameSeconds);
+        }
+    }
+
+    /** This frame's radial pushes on this body, as a Rigid Body node takes them: the last tick's and this one's. */
+    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce> radialForNodes(
+            @Nullable PrefabInstance tree) {
+        net.minecraft.world.level.Level level = tree == null ? null : tree.level();
+        java.util.List<RadialPush> pushes = takePendingRadialForces();
+        if (pushes.isEmpty() || level == null) {
+            return java.util.List.of();
+        }
+        long now = level.getGameTime();
+        double time = FrameTime.worldSeconds();
+        java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce> forces =
+                new java.util.ArrayList<>();
+        for (RadialPush push : pushes) {
+            // asked for while nothing drew it: stale by now, as Unreal's would have been reset
+            if (now - push.tick() <= 1) {
+                forces.add(new com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce(
+                        push.origin().x(), push.origin().y(), push.origin().z(), push.radius(), push.strength(),
+                        push.falloff() == com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff.LINEAR,
+                        push.ignoreMass(), push.impulse(), time));
+            }
+        }
+        return forces;
+    }
+
+    /** An asset's physical materials by reference, looked up once per asset object (a re-save is a new one). */
+    private java.util.Map<String, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial> materialsOf(
+            @Nullable com.lowdragmc.entitystudio.core.physics.PhysicsAsset asset) {
+        if (asset == null) {
+            return java.util.Map.of();
+        }
+        var known = rigidBodyMaterials.get(asset);
+        if (known != null) {
+            return known;
+        }
+        var found = new java.util.HashMap<String, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial>();
+        for (var body : asset.bodies) {
+            String ref = body.physicalMaterial;
+            if (ref != null && !ref.isEmpty() && !found.containsKey(ref)) {
+                var material = assets().get(ESAssetKinds.PHYSICAL_MATERIAL, ref);
+                if (material != null) {
+                    found.put(ref, material);
+                }
+            }
+        }
+        if (rigidBodyMaterials.size() > 8) {
+            rigidBodyMaterials.clear();   // re-saved assets are new objects: the old ones go
+        }
+        var materials = java.util.Map.copyOf(found);
+        rigidBodyMaterials.put(asset, materials);
+        return materials;
+    }
+
+    private final transient org.joml.Vector3d rigidBodyAnchor = new org.joml.Vector3d();
+    private final transient org.joml.Matrix4f rigidBodyMatrix = new org.joml.Matrix4f();
+    private final transient org.joml.Vector3d rigidBodySampleAnchor = new org.joml.Vector3d();
+    private final transient org.joml.Matrix4f rigidBodySampleMatrix = new org.joml.Matrix4f();
+    private final transient org.joml.Vector3f rigidBodyGravity = new org.joml.Vector3f();
+    /** Unreal's {@code WorldTimeSeconds}: the world's clock in a level, a preview's own off it */
+    private transient double rigidBodyTime;
+    private transient float rigidBodyFrameSeconds;
+    private transient java.util.List<com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.RadialForce>
+            rigidBodyRadial = java.util.List.of();
+    private transient int rigidBodySampledTick = Integer.MIN_VALUE;
+    /** The host mover's teleport count as last seen; MIN_VALUE before it has been */
+    private transient int rigidBodyTeleports = Integer.MIN_VALUE;
+    @Nullable
+    private transient net.minecraft.world.phys.Vec3 rigidBodyLastSample;
+    /** By asset object, its physical materials by reference */
+    private final transient java.util.Map<com.lowdragmc.entitystudio.core.physics.PhysicsAsset,
+            java.util.Map<String, com.lowdragmc.entitystudio.core.physics.PhysicalMaterial>> rigidBodyMaterials =
+            new java.util.IdentityHashMap<>();
 
     private static final float TICK_SECONDS = 1f / 20f;
     private final transient org.joml.Matrix4f animDynamicsMatrix = new org.joml.Matrix4f();

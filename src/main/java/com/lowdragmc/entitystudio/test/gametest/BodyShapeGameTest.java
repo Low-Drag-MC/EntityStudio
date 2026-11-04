@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -88,6 +89,31 @@ public final class BodyShapeGameTest {
         assertEq(helper, "and the eyes moved with it", 2.0f, pig.getEyeHeight(), 1e-4f);
         assertEq(helper, "the bounding box itself is the new size",
                 2.4f, (float) (pig.getBoundingBox().maxY - pig.getBoundingBox().minY), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * The box's physics collision (doc 56 §20.9) reaches MineBox3D: off, the host meets no rigid body — Unreal's capsule
+     * switched as a ragdoll takes over — on again when the shape switches off, and off again with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePhysicsCollisionSwitchReachesTheHost(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        var tree = MoverPrefabs.giveBody(pig, () -> body(dragon()));
+        BodyShapeComponent shape = tree.root().getComponent(BodyShapeComponent.class);
+        assertTrue(helper, "on to begin with", shape.isPhysicsCollisionEnabled() && EntityShapes.hasPhysicsCollision(pig));
+        shape.setPhysicsCollisionEnabled(false);
+        // what MineBox3D does with it (no proxy, its moves through the bodies) is MineBox3D's own GameTests'
+        assertTrue(helper, "off: MineBox3D counts it out",
+                !EntityShapes.hasPhysicsCollision(pig) && EntityShapes.isExcluded(pig));
+        shape.setEnabled(false);
+        assertTrue(helper, "the shape switched off, the pig's own again", EntityShapes.hasPhysicsCollision(pig));
+        shape.setEnabled(true);
+        assertTrue(helper, "and off again with it", !EntityShapes.hasPhysicsCollision(pig));
+        shape.setPhysicsCollisionEnabled(true);
+        assertTrue(helper, "on again", EntityShapes.hasPhysicsCollision(pig) && !EntityShapes.isExcluded(pig));
         helper.succeed();
     }
 

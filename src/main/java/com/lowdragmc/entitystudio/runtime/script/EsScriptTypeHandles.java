@@ -57,6 +57,12 @@ public final class EsScriptTypeHandles {
     /** One thing an overlap found — Unreal's {@code FOverlapResult}. */
     public static final TypeHandle OVERLAP_RESULT = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.collision.OverlapResult.class, "Overlap Result");
+    /**
+     * A rigid body of the level's physics — what a hit on a crate names and {@code Add Impulse At Location} pushes; the
+     * physics half of Unreal's primitive component pin (doc 56 §19).
+     */
+    public static final TypeHandle PHYSICS_BODY = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.class, "Physics Body");
     /** A borrowed collision switch — what {@code Borrow Collision} hands back and {@code Return Collision} takes (doc 41 §4.3). */
     public static final TypeHandle COLLISION_LEASE = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class, "Collision Lease");
@@ -160,6 +166,7 @@ public final class EsScriptTypeHandles {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.HDR_COLOR);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
+        TypeHandleHelpers.setCustomColor(PHYSICS_BODY, 0xFFE0C06F);
         TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
         TypeHandleHelpers.setCustomColor(SWITCH_OFF_CONDITION, 0xFFE0A66B);

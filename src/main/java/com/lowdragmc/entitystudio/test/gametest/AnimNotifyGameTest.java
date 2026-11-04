@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.notify.UnknownNotify;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
@@ -36,6 +37,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -713,6 +715,108 @@ public final class AnimNotifyGameTest {
         frame(instance, 0.4f);   // past 0.5: the crossfade completes
         assertEq(helper, "the End notify reached its own entry when the blend finished",
                 22f, instance.getParam(speed), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A <b>state's</b> Entered, Left and Fully Blended notifies — Unreal's {@code StateEntered} / {@code StateLeft} /
+     * {@code StateFullyBlended}, in its order beside the transition's: the start state entered on the first update
+     * ({@code AnimNode_StateMachine.cpp:451}); taking the transition, the state left, then the one entered, then the
+     * transition's Start ({@code :1305-1306}, {@code :1406}); the crossfade completing, its End, then the state fully
+     * blended ({@code :555-556}) — and the start state never "fully blended", having had no crossfade into it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStatesNotifiesFireInUnrealsOrder(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        NodeModel smNode = ESGameTestHelpers.addStateMachineNode(helper, main, "a", "b",
+                (ruleImpl, result) -> {
+                    NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+                    NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
+                    setInputConstant(gt, "b", 0.25f);
+                    wire(ruleImpl, stateTime, "out", gt, "a");
+                    wire(ruleImpl, gt, "out", result, "in");
+                    setOption(result, "duration", 0.5f);
+                    setOption(result, "startNotify", "Go");
+                    setOption(result, "endNotify", "Got");
+                });
+        wire(main.graphModel, smNode, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+        for (var node : ((SubgraphNodeModel) smNode).getSubgraphModel().getNodeModels()) {
+            if (node instanceof StateNodeModel state) {
+                String name = state.getTitle().getString();
+                state.setEnteredNotify(name + "In");
+                state.setLeftNotify(name + "Out");
+                state.setFullyBlendedNotify(name + "Full");
+            }
+        }
+        AnimationBlueprint authored = withFloatVariable(new AnimationBlueprint(main), "Speed");
+        // and one heard where an author hears it
+        setSpeed(authored, addHandler(authored, "BFull"), 33f);
+        // saved and opened again: the names are the state's own, not the session's
+        AnimationBlueprint blueprint = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(authored));
+
+        AnimGraphInstance instance = running(helper, blueprint, "state notifies",
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        List<String> heard = new ArrayList<>();
+        instance.addNotifyListener(fire -> heard.add(fire.name()));
+
+        frame(instance, 0.1f);
+        assertEq(helper, "the start state entered on the first update, and only that", List.of("AIn"), heard);
+        frame(instance, 0.2f);   // state_time 0.3 > 0.25: the transition is taken
+        assertEq(helper, "left, entered, then the transition's Start", List.of("AIn", "AOut", "BIn", "Go"), heard);
+        frame(instance, 0.2f);   // 0.2 of a 0.5 crossfade
+        assertEq(helper, "nothing half way through the blend", 4, heard.size());
+        frame(instance, 0.4f);   // past 0.5: the crossfade completes
+        assertEq(helper, "the transition's End, then the state fully blended",
+                List.of("AIn", "AOut", "BIn", "Go", "Got", "BFull"), heard);
+        assertEq(helper, "which reached its On Anim Notify", 33f, instance.getParam(instance.paramIndex("Speed")),
+                EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The same on a <b>hard cut</b> — a transition of 0 seconds, which Unreal builds and completes on the one update:
+     * left, entered, the transition's Start, its End, and fully blended, all at once and in that order.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHardCutFiresEveryStateNotifyAtOnce(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        NodeModel smNode = ESGameTestHelpers.addStateMachineNode(helper, main, "a", "b",
+                (ruleImpl, result) -> {
+                    NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+                    NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
+                    setInputConstant(gt, "b", 0.25f);
+                    wire(ruleImpl, stateTime, "out", gt, "a");
+                    wire(ruleImpl, gt, "out", result, "in");
+                    setOption(result, "duration", 0f);
+                    setOption(result, "startNotify", "Go");
+                    setOption(result, "endNotify", "Got");
+                });
+        wire(main.graphModel, smNode, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+        for (var node : ((SubgraphNodeModel) smNode).getSubgraphModel().getNodeModels()) {
+            if (node instanceof StateNodeModel state) {
+                String name = state.getTitle().getString();
+                state.setEnteredNotify(name + "In");
+                state.setLeftNotify(name + "Out");
+                state.setFullyBlendedNotify(name + "Full");
+            }
+        }
+        AnimationBlueprint blueprint = withFloatVariable(new AnimationBlueprint(main), "Speed");
+        AnimGraphInstance instance = running(helper, blueprint, "state notifies, hard cut",
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        List<String> heard = new ArrayList<>();
+        instance.addNotifyListener(fire -> heard.add(fire.name()));
+
+        frame(instance, 0.1f);
+        frame(instance, 0.2f);   // taken, and complete on the same update
+        assertEq(helper, "every one of them, at once and in Unreal's order",
+                List.of("AIn", "AOut", "BIn", "Go", "Got", "BFull"), heard);
+        frame(instance, 0.2f);
+        assertEq(helper, "and nothing after", 6, heard.size());
         helper.succeed();
     }
 

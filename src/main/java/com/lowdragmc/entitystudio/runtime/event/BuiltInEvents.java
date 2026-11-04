@@ -70,6 +70,8 @@ final class BuiltInEvents {
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
         // state trees (doc 52)
         ESEvents.register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
+        // a pose source's physics (doc 56 §20)
+        ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_CONSTRAINT_BROKEN);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

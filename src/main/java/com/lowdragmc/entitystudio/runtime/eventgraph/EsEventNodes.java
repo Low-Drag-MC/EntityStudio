@@ -95,6 +95,54 @@ public final class EsEventNodes {
     }
 
     /**
+     * Runs once as the blueprint's instance is built, before its first update — Unreal's {@code Event Blueprint
+     * Initialize Animation}. In an editor's preview too, as Unreal's.
+     */
+    @NodeAttribute(name = "es_event_initialize_animation", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class InitializeAnimation extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs after each frame's pose was evaluated, on the game thread — Unreal's {@code Event Blueprint Post Evaluate
+     * Animation}.
+     */
+    @NodeAttribute(name = "es_event_post_evaluate_animation", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class PostEvaluateAnimation extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs once, after Initialize Animation, as its linked layers are first linked — Unreal's {@code Event Blueprint
+     * Linked Animation Layers Initialized}, the place Unreal asks linked layer operations to be made from.
+     */
+    @NodeAttribute(name = "es_event_linked_layers_initialized", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class LinkedAnimationLayersInitialized extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * What the four notify entries have in common, for {@link EsEventGraph#notifyHandlers} to index
      * them by: which name they listen for and which moment they are entered on.
      */

@@ -363,6 +363,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes;
 
     /**
+     * Lets go of what this instance's nodes hold outside the heap — the Rigid Body nodes' physics worlds (doc 56 §18). By
+     * whoever drops the instance or switches it off; a node that runs again makes its world again. The linked layers' are
+     * their own instances' to let go.
+     */
+    public void releaseNodes() {
+        for (var node : nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class)) {
+            node.release(this);
+        }
+    }
+
+    /**
      * <b>Every node of one type in this graph</b>, collected once per type and kept — the general
      * form of {@link #animDynamicsNodes()}, for the editor's gizmos and readouts (an Observe Bone's
      * triad, later an IK goal), which ask every frame and must not walk the tree to answer.
@@ -1385,6 +1396,36 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public int paramIndex(String name) {
         return binding.graph().params().slotOf(name);
+    }
+
+    // ---- pose snapshots (UE's PoseSnapshots on the anim instance)
+
+    /** Saved by name; replaced whole on a save, so an evaluation on another thread reads one map */
+    private volatile java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> poseSnapshots =
+            java.util.Map.of();
+
+    /** Keeps {@code snapshot} under its name for the Pose Snapshot node — UE's {@code SavePoseSnapshot}, one per name. */
+    public synchronized void savePoseSnapshot(com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot snapshot) {
+        java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> next =
+                new java.util.HashMap<>(poseSnapshots);
+        next.put(snapshot.snapshotName(), snapshot);
+        poseSnapshots = java.util.Map.copyOf(next);
+    }
+
+    /** The snapshot saved under {@code name}, or null — UE's {@code GetPoseSnapshot}. */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot poseSnapshot(String name) {
+        return poseSnapshots.get(name);
+    }
+
+    /** UE's {@code RemovePoseSnapshot}. */
+    public synchronized void removePoseSnapshot(String name) {
+        if (poseSnapshots.containsKey(name)) {
+            java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot> next =
+                    new java.util.HashMap<>(poseSnapshots);
+            next.remove(name);
+            poseSnapshots = java.util.Map.copyOf(next);
+        }
     }
 
     // ---- the reference lane (design doc 14 §7.4)

@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -9,22 +13,62 @@ import java.util.Objects;
  * How one body is pulled toward the animation in one physical animation profile — UE's {@code FPhysicalAnimationData},
  * its strengths written as springs (doc 56 §17.2). A spring of no frequency or stiffness pulls nothing.
  */
+@ScriptStruct
+@ScriptClass(category = "es_physics", threadSafe = true)
 public final class PhysicalAnimationSettings {
 
-    /** Pull the orientation only, relative to the parent body (UE's local simulation); otherwise also the position, in the world */
+    /**
+     * Pulls the orientation only, relative to the body above it — UE's local simulation; off, the position too, in the
+     * world.
+     */
     @Configurable(name = "es.physics.animation.local", tips = "es.physics.animation.local.tips")
+    @ScriptProperty(name = "isLocalSimulation", readOnly = true)
     public boolean local = true;
+    /** How hard it turns toward the animation — UE's orientation and angular velocity strengths. */
+    @ScriptProperty(readOnly = true)
     public final SpringSetting orientation = new SpringSetting();
-    /** World mode only */
+    /** How hard it moves toward the animation, in the world only — UE's position and velocity strengths. */
+    @ScriptProperty(readOnly = true)
     public final SpringSetting position = new SpringSetting();
-    /** N; 0 for no limit */
+    /** The most force the position pull uses, N; 0 for no limit. */
     @Configurable(name = "es.physics.animation.max_linear_force", tips = "es.physics.animation.max_linear_force.tips")
     @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ScriptProperty(readOnly = true)
     public float maxLinearForce;
-    /** N·m; 0 for no limit */
+    /** The most torque the orientation pull uses, N·m; 0 for no limit. */
     @Configurable(name = "es.physics.animation.max_angular_force", tips = "es.physics.animation.max_angular_force.tips")
     @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ScriptProperty(readOnly = true)
     public float maxAngularForce;
+
+    /**
+     * How a body is pulled toward the animation, for a script to hand on — UE's Make of {@code FPhysicalAnimationData},
+     * its strengths written as the asset writes them: springs.
+     *
+     * @param isLocalSimulation pull the orientation only, relative to the body above it; off, the position too, in the
+     *                          world
+     * @param orientation       how hard it turns toward the animation
+     * @param position          how hard it moves toward the animation, in the world only
+     * @param maxLinearForce    the most force the position pull uses, N; 0 for no limit
+     * @param maxAngularForce   the most torque the orientation pull uses, N·m; 0 for no limit
+     * @return the settings
+     */
+    @ScriptCallable(pure = true)
+    public static PhysicalAnimationSettings makePhysicalAnimationSettings(boolean isLocalSimulation, SpringSetting orientation,
+                                                                          SpringSetting position, float maxLinearForce,
+                                                                          float maxAngularForce) {
+        PhysicalAnimationSettings settings = new PhysicalAnimationSettings();
+        settings.local = isLocalSimulation;
+        if (orientation != null) {
+            settings.orientation.set(orientation);
+        }
+        if (position != null) {
+            settings.position.set(position);
+        }
+        settings.maxLinearForce = Math.max(0, maxLinearForce);
+        settings.maxAngularForce = Math.max(0, maxAngularForce);
+        return settings;
+    }
 
     public PhysicalAnimationSettings set(PhysicalAnimationSettings other) {
         local = other.local;

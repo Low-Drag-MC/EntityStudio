@@ -58,7 +58,6 @@ public final class ESClientComponents {
                         PhotonFxPlayerComponent.TYPE,
                         PhotonFxPlayerComponent::new)
                 .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
-                .allowMultiple()
                 .clientOnly());
         ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
                 Icons.GRADIENT);

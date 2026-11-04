@@ -479,7 +479,7 @@ public final class EntityMovementTarget implements IMovementTarget {
         }
         // and the rigid bodies, swept as exactly (doc 58 §16)
         obstacles.setExtra(com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles.at(level, x0, y0, z0,
-                carriedWith));
+                carriedWith, entity));
     }
 
     /**

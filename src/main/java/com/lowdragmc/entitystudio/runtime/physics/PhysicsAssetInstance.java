@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.physics.BodyPairRule;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.DriveSettings;
+import com.lowdragmc.entitystudio.core.physics.JointAngles;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.LimitSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyBatch;
@@ -40,6 +42,7 @@ import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import com.lowdragmc.minebox3d.physics.SwingLimitShape;
 import com.lowdragmc.minebox3d.physics.WorldEvents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4d;
@@ -56,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 
 /**
  * <b>A physics asset made real in a MineBox3D world</b> (doc 56 §17.4): a rigid body per asset body at its bone, a
@@ -83,6 +87,24 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         public String constraintProfile;
         /** Physical materials by asset reference; null or unknown references get the default one */
         public Function<String, PhysicalMaterial> materials = ref -> null;
+        /** A body set to Continuous Collision gets it (UE's Rigid Body node's {@code bAllowCCD}, off there) */
+        public boolean allowCcd = true;
+        /**
+         * No two bodies a constraint joins meet, whatever its profile says — UE's Rigid Body node's
+         * {@code bForceDisableCollisionBetweenConstraintBodies}, here for this instance and not written into the asset
+         */
+        public boolean disableJoinedCollision;
+        /**
+         * The bodies meet entities as the asset's say; off, none does — a ragdoll in the level, as UE's {@code Ragdoll}
+         * profile ignores pawns: entities walk through it, and nothing of theirs pushes it
+         */
+        public boolean meetEntities = true;
+        /**
+         * The entity the bodies never meet, though they meet entities: the one they are the body of, whose box would push
+         * them out of itself (doc 56 §20.9); null for none
+         */
+        @Nullable
+        public Entity hostEntity;
     }
 
     private final PhysicsWorld world;
@@ -92,6 +114,24 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final List<Body> bodies = new ArrayList<>();
     /** By body: the asset's body, its skeleton joint, the bone's scale */
     private final List<PhysicsBody> bodySources = new ArrayList<>();
+    /**
+     * By body, what it runs on — UE's {@code FBodyInstance}: a copy of the asset's body that gameplay changes (gravity,
+     * mass, damping, continuous collision) without touching the asset. An edit of the asset's body starts it again from the
+     * asset.
+     */
+    private final List<PhysicsBody> bodyInstances = new ArrayList<>();
+    /** By body: gone (UE's {@code TermBody}); its bone is the animation's from then on */
+    private final boolean[] terminated;
+    /** By body: out of the simulation where it is (UE's {@code SetPhysicsDisabled}) */
+    private final boolean[] disabled;
+    /**
+     * By body: what its shapes weigh at density 1, body space — kept because Box3D weighs only a moving body, where UE's
+     * bodies that follow the animation weigh what they would simulating ({@link #restMass})
+     */
+    private final List<MassData> shapeMass = new ArrayList<>();
+    /** UE's {@code SetPhysMaterialOverride}: every body's material; null for each one's own */
+    @Nullable
+    private PhysicalMaterial materialOverride;
     private final int[] jointOf;
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
@@ -100,9 +140,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final List<PhysicsBody> builtBodies = new ArrayList<>();
     private final List<PhysicsConstraint> builtJoints = new ArrayList<>();
     /**
-     * By joint, the settings it runs on now. ⚠️ Not {@code source.profile(profile)}: a joint the named profile does not have
-     * keeps what it had (UE's {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}), which may be another
-     * profile's, and a joint is looked up by its source here, not asked of the asset again.
+     * By joint, the settings it runs on now — UE's {@code ProfileInstance}, a copy of the profile applied that gameplay
+     * changes (motors, limits). ⚠️ Not {@code source.profile(profile)}: a joint the named profile does not have keeps what
+     * it had (UE's {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}), which may be another profile's, and a
+     * joint is looked up by its source here, not asked of the asset again.
      */
     private final Map<PhysicsConstraint, ConstraintProfile> applied = new IdentityHashMap<>();
     @Nullable
@@ -143,8 +184,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             float scale = source.skipScaleFromAnimation
                     ? worldScale * scaleOf(skeleton.bindComponentTransform(joint, bind, scratch))
                     : scaleOf(bone);
-            bodies.add(createBody(source, bone, scale, joint));
+            PhysicsBody instance = source.copy();
+            bodies.add(createBody(instance, bone, scale, joint));
             bodySources.add(source);
+            bodyInstances.add(instance);
             builtBodies.add(source.copy());
             joints.add(joint);
             scales.add(scale);
@@ -172,12 +215,14 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             this.joints.add(world.createJoint(def));
             jointSources.add(source);
             builtJoints.add(source.copy());
-            applied.put(source, chosen);
+            applied.put(source, chosen.copy());
         }
 
         pairs = bodies.isEmpty() ? null : new BodyPairTable(bodies.toArray(Body[]::new));
         applyPairs();
 
+        terminated = new boolean[bodies.size()];
+        disabled = new boolean[bodies.size()];
         simulating = new boolean[bodies.size()];
         for (int i = 0; i < bodies.size(); i++) {
             simulating[i] = bodies.get(i).type() == BodyType.DYNAMIC;
@@ -204,18 +249,51 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Vector3d position = boneToWorld.getTranslation(new Vector3d());
         Quaternionf rotation = new Quaternionf();
         new Matrix4f(boneToWorld).getNormalizedRotation(rotation);
-        BodyDef def = new BodyDef().type(simulated ? BodyType.DYNAMIC : BodyType.KINEMATIC)
+        // made moving whatever it will be: Box3D weighs only a moving body's shapes, and what a following one weighs is
+        // read off it too (UE's kinematic bodies keep their mass)
+        BodyDef def = new BodyDef().type(BodyType.DYNAMIC)
                 .position(position.x, position.y, position.z).rotation(rotation)
                 .damping(source.linearDamping, source.angularDamping)
                 .gravityScale(source.enableGravity ? source.gravityScale : 0)
-                .bullet(source.useCcd).name(source.bone).userData(bodies.size());
+                .bullet(source.useCcd && settings.allowCcd).name(source.bone).userData(bodies.size());
         def.sleepThreshold = sleep(source, material);
         Body body = world.createBody(def);
-        createShapes(body, source, material, scale);
+        createShapes(body, source, surface(source), scale);
+        shapeMass.add(body.massData(new MassData()));
         if (simulated) {
             weigh(body, source, material, scale);
+        } else {
+            body.setType(BodyType.KINEMATIC);
         }
         return body;
+    }
+
+    /**
+     * Body {@code index}'s mass, centre of mass (body space) and inertia — what it weighs simulating, which is what UE
+     * says of a body that follows the animation too; a simulating one's as it runs (its inertia conditioned).
+     */
+    public MassData restMass(int index, MassData out) {
+        if (simulating[index] && !terminated[index]) {
+            return bodies.get(index).massData(out);
+        }
+        MassData shapes = shapeMass.get(index);
+        out.set(shapes.mass, shapes.centerX, shapes.centerY, shapes.centerZ);
+        out.inertia.set(shapes.inertia);
+        PhysicsBody instance = bodyInstances.get(index);
+        weighed(out, instance, material(instance), scaleOf[index]);
+        return out;
+    }
+
+    /**
+     * What MineBox3D's level does around a body (it reads them in the level's own world; a private world's streamer and
+     * proxies read them too, and the Rigid Body node sets its own over these): no blocks streamed in for a body that meets
+     * none, no entity proxies made for one that meets none. Otherwise its type's default — a moving body's.
+     */
+    private void levelFlags(Body body, PhysicsBody source) {
+        LevelBodies.setNeedsTerrain(body, source.collideBlocks ? null : Boolean.FALSE);
+        boolean meets = settings.meetEntities && source.collideEntities;
+        LevelBodies.setPushedByEntities(body, meets ? null : Boolean.FALSE);
+        LevelBodies.setIgnoredEntity(body, meets ? settings.hostEntity : null);
     }
 
     private static float sleep(PhysicsBody source, PhysicalMaterial material) {
@@ -226,7 +304,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         };
     }
 
-    private static void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
+    private void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
+        levelFlags(body, source);
         for (PhysicsShape shape : source.shapes) {
             ShapeDef shapeDef = new ShapeDef().density(shape.contributeToMass ? 1 : 0);
             shapeDef.baseMaterial.friction = material.friction;
@@ -234,12 +313,18 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             shapeDef.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
             shapeDef.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
             boolean collides = source.collisionEnabled && shape.collisionEnabled;
-            shapeDef.filter(BODY_CATEGORY, collides ? mask(source) : 0, 0);
+            shapeDef.filter(BODY_CATEGORY, collides ? mask(source, settings.meetEntities) : 0, 0);
             shapeDef.enableCustomFiltering = true;
             body.createShape(shapeDef, geometry(shape, scale));
         }
     }
 
+    /** What a body's shapes touch with: the override when there is one (UE's {@code UpdatePhysicalMaterials}). */
+    private PhysicalMaterial surface(PhysicsBody source) {
+        return materialOverride != null ? materialOverride : material(source);
+    }
+
+    /** The body's own material — what it weighs and sleeps by, whatever touches with an override (UE's per-bone bodies). */
     private PhysicalMaterial material(PhysicsBody source) {
         PhysicalMaterial material = source.physicalMaterial == null ? null : settings.materials.apply(source.physicalMaterial);
         return material == null ? new PhysicalMaterial() : material;
@@ -250,12 +335,14 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * made with Box3D's default filter is in every category, so it meets these bodies whatever they say; the level's rigid
      * bodies are told apart only once they have a category of their own.
      */
-    private static long mask(PhysicsBody source) {
+    private static long mask(PhysicsBody source, boolean meetEntities) {
         long mask = BODY_CATEGORY;
         if (source.collideBlocks) {
             mask |= CollisionCategories.TERRAIN;
         }
-        if (source.collideEntities) {
+        // ⚠️ entities' own moves meet a shape whose mask takes ENTITY in (MineBox3D EntityCollisions.FILTER), and so do
+        // their proxies' contacts: out of the mask, an entity walks through and pushes nothing
+        if (meetEntities && source.collideEntities) {
             mask |= CollisionCategories.ENTITY;
         }
         if (source.collideRigidBodies) {
@@ -270,8 +357,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * inertia grown for it as UE grows it.
      */
     private static void weigh(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
+        body.setMassData(weighed(body.massData(new MassData()), source, material, scale));
+    }
+
+    /** {@link #weigh}'s sums on what a body's shapes weigh, {@code data}, which it changes. */
+    private static MassData weighed(MassData data, PhysicsBody source, PhysicalMaterial material, float scale) {
         float mass = source.mass(material.density, material.raiseMassToPower, scale);
-        MassData data = body.massData(new MassData());
         if (data.mass > 0) {
             data.inertia.scale(mass / data.mass);
         } else {
@@ -287,7 +378,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         data.inertia.m00 += mass * nudge.x * nudge.x;
         data.inertia.m11 += mass * nudge.y * nudge.y;
         data.inertia.m22 += mass * nudge.z * nudge.z;
-        body.setMassData(data);
+        return data;
     }
 
     /**
@@ -446,7 +537,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             if (joint == null || !joint.isValid() || chosen == null) {
                 continue;
             }
-            applied.put(source, chosen);
+            // ⚠️ a copy: what runs is changed by gameplay (motors, limits), and the asset is every body's
+            applied.put(source, chosen.copy());
             toJoint(chosen, settings);
             joint.setSettings(settings);
             joint.setCollideConnected(!chosen.disableCollision);
@@ -465,6 +557,11 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * bones, or a body's scale rule changed: those are made again by whoever owns this, from the pose then.
      */
     public boolean refresh() {
+        for (boolean gone : terminated) {
+            if (gone) {
+                return false;
+            }
+        }
         List<PhysicsBody> nowBodies = new ArrayList<>();
         for (PhysicsBody source : asset.bodies) {
             if (skeleton.indexOf(source.bone) >= 0 && !source.shapes.isEmpty()) {
@@ -517,6 +614,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (now.equals(was)) {
             return;
         }
+        // what gameplay changed of it starts again from the asset's
+        bodyInstances.set(index, now.copy());
         Body body = bodies.get(index);
         PhysicalMaterial material = material(now);
         if (!now.shapes.equals(was.shapes) || !Objects.equals(now.physicalMaterial, was.physicalMaterial)
@@ -525,29 +624,48 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             for (Shape shape : List.copyOf(body.shapes())) {
                 shape.destroy(false);
             }
-            createShapes(body, now, material, scaleOf[index]);
+            createShapes(body, now, surface(now), scaleOf[index]);
+            if (!now.shapes.equals(was.shapes)) {
+                weighShapes(index);
+            }
         }
         body.setLinearDamping(now.linearDamping);
         body.setAngularDamping(now.angularDamping);
         body.setGravityScale(now.enableGravity ? now.gravityScale : 0);
-        body.setBullet(now.useCcd);
+        body.setBullet(now.useCcd && settings.allowCcd);
         body.setSleepThreshold(sleep(now, material));
         reweigh(index);
         body.setAwake(true);
         builtBodies.set(index, now.copy());
     }
 
+    /** What body {@code index}'s shapes weigh now, kept; a following body is made moving for a moment to be weighed. */
+    private void weighShapes(int index) {
+        Body body = bodies.get(index);
+        boolean following = body.type() != BodyType.DYNAMIC;
+        if (following) {
+            body.setType(BodyType.DYNAMIC);
+        }
+        body.applyMassFromShapes();
+        shapeMass.set(index, body.massData(new MassData()));
+        if (following) {
+            body.setType(BodyType.KINEMATIC);
+        }
+    }
+
     /** Whether which pairs it keeps apart changed. */
     private boolean refreshJoint(int index, PhysicsConstraint now) {
         PhysicsConstraint was = builtJoints.get(index);
-        applied.remove(jointSources.get(index));
+        ConstraintProfile had = applied.remove(jointSources.get(index));
         jointSources.set(index, now);
-        ConstraintProfile chosen = now.profile(profile);
-        applied.put(now, chosen);
         if (now.equals(was)) {
+            applied.put(now, had != null ? had : now.profile(profile).copy());
             return false;
         }
-        ConstraintProfile before = was.profile(profile);
+        ConstraintProfile chosen = now.profile(profile);
+        // what gameplay changed of it starts again from the asset's
+        applied.put(now, chosen.copy());
+        ConstraintProfile before = had != null ? had : was.profile(profile);
         ConstraintJoint joint = joints.get(index);
         if (joint != null && joint.isValid()) {
             int child = indexOf(now.childBone), parent = indexOf(now.parentBone);
@@ -585,11 +703,11 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** Body {@code index}'s mass worked out again from its shapes, if it simulates, and its inertia conditioned. */
     private void reweigh(int index) {
-        if (index < 0 || !simulating[index]) {
+        if (index < 0 || !simulating[index] || terminated[index]) {
             return;
         }
         Body body = bodies.get(index);
-        PhysicsBody source = bodySources.get(index);
+        PhysicsBody source = bodyInstances.get(index);
         // ⚠️ from the shapes again: weighing what was weighed adds the nudge and the inertia stretch a second time
         body.applyMassFromShapes();
         weigh(body, source, material(source), scaleOf[index]);
@@ -601,7 +719,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * bounds and the anchors of the joints that hold it in place.
      */
     private void condition(int index) {
-        PhysicsBody source = bodySources.get(index);
+        PhysicsBody source = bodyInstances.get(index);
         Body body = bodies.get(index);
         if (!simulating[index] || !source.inertiaConditioning) {
             return;
@@ -673,6 +791,14 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 pairs.setCollides(i, j, collide.test(bodySources.get(i).bone, bodySources.get(j).bone));
             }
         }
+        if (settings.disableJoinedCollision) {
+            for (PhysicsConstraint source : jointSources) {
+                int child = indexOf(source.childBone), parent = indexOf(source.parentBone);
+                if (child >= 0 && parent >= 0 && child != parent) {
+                    pairs.setCollides(Math.min(child, parent), Math.max(child, parent), false);
+                }
+            }
+        }
         pairs.apply();
     }
 
@@ -696,7 +822,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * stops is held still until its bone moves it.
      */
     public void setSimulating(int index, boolean simulate) {
-        if (simulating[index] == simulate) {
+        if (simulating[index] == simulate || terminated[index]) {
             return;
         }
         simulating[index] = simulate;
@@ -725,7 +851,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             kinematicChanged = false;
             List<Integer> following = new ArrayList<>();
             for (int i = 0; i < bodies.size(); i++) {
-                if (!simulating[i]) {
+                if (!simulating[i] && !terminated[i] && !disabled[i]) {
                     following.add(i);
                 }
             }
@@ -759,6 +885,11 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * projection). Returns how many joints broke.
      */
     public int afterStep() {
+        return afterStep(null);
+    }
+
+    /** {@link #afterStep()}, each joint that broke handed to {@code onBroken} by its index. */
+    public int afterStep(@Nullable IntConsumer onBroken) {
         int broken = 0;
         for (WorldEvents.JointEvent event : world.events().jointEvents()) {
             int i = joints.indexOf(event.joint());
@@ -767,6 +898,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 joints.get(i).destroy(true);
                 joints.set(i, null);
                 broken++;
+                if (onBroken != null) {
+                    onBroken.accept(i);
+                }
             }
         }
         Vector3d a = new Vector3d(), b = new Vector3d();
@@ -777,11 +911,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 continue;
             }
             ConstraintProfile chosen = appliedTo(jointSources.get(i));
-            // the anchors put together: right for a joint locked in place, which is what a ragdoll's are
+            // the anchors put together: right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out
+            // of the simulation (a body switched off, or parked off loaded ground): it holds nothing, and its body stays
             boolean locked = chosen.linearXMotion == JointMotion.LOCKED && chosen.linearYMotion == JointMotion.LOCKED
                     && chosen.linearZMotion == JointMotion.LOCKED;
-            if (!chosen.projection || !locked || joint.linearSeparation() <= chosen.projectionLinearTolerance
-                    || joint.bodyB().type() != BodyType.DYNAMIC) {
+            if (!chosen.projection || !locked || joint.bodyB().type() != BodyType.DYNAMIC || !joint.bodyA().isEnabled()
+                    || !joint.bodyB().isEnabled() || joint.linearSeparation() <= chosen.projectionLinearTolerance) {
                 continue;
             }
             Body child = joint.bodyB();
@@ -793,6 +928,214 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             child.setTransform(at.x, at.y, at.z, child.rotation(q));
         }
         return broken;
+    }
+
+    // ---- what gameplay changes as it runs (UE's body and constraint instances) --------------------------------------
+
+    /** Whether body {@code index} is still there — not gone by {@link #terminateBody}. */
+    public boolean isLive(int index) {
+        return !terminated[index];
+    }
+
+    /**
+     * Body {@code index} gone, with every joint that holds it — UE's {@code TermBody} as {@code TermBodiesBelow} does it:
+     * its bone is the animation's from then on, until the bodies are made again.
+     */
+    public void terminateBody(int index) {
+        if (terminated[index]) {
+            return;
+        }
+        Body body = bodies.get(index);
+        for (int j = 0; j < joints.size(); j++) {
+            ConstraintJoint joint = joints.get(j);
+            if (joint != null && (!joint.isValid() || joint.bodyA() == body || joint.bodyB() == body)) {
+                if (joint.isValid()) {
+                    joint.destroy(true);
+                }
+                joints.set(j, null);
+            }
+        }
+        if (body.isValid()) {
+            body.destroy();
+        }
+        terminated[index] = true;
+        simulating[index] = false;
+        kinematicChanged = true;
+    }
+
+    /** Whether body {@code index} is out of the simulation (UE's {@code IsPhysicsDisabled}). */
+    public boolean isDisabled(int index) {
+        return disabled[index];
+    }
+
+    /**
+     * Body {@code index} out of the simulation where it is — no moving, no touching, not followed to the animation — or
+     * back in: UE's {@code SetPhysicsDisabled}. Whoever owns the bodies puts one let back where its bone is.
+     */
+    public void setDisabled(int index, boolean off) {
+        if (disabled[index] == off || terminated[index]) {
+            return;
+        }
+        disabled[index] = off;
+        bodies.get(index).setEnabled(!off);
+        kinematicChanged = true;
+    }
+
+    /** What body {@code index} runs on — UE's {@code FBodyInstance}; {@link #applyBody} hands a change of it over. */
+    public PhysicsBody bodyInstance(int index) {
+        return bodyInstances.get(index);
+    }
+
+    /**
+     * Body {@code index} takes its {@link #bodyInstance} now: damping, gravity, continuous collision, and its mass weighed
+     * again if it simulates. Woken when it falls now (UE wakes a body whose gravity is switched on).
+     */
+    public void applyBody(int index) {
+        if (terminated[index]) {
+            return;
+        }
+        PhysicsBody instance = bodyInstances.get(index);
+        Body body = bodies.get(index);
+        float gravity = instance.enableGravity ? instance.gravityScale : 0;
+        boolean falls = gravity != 0 && body.gravityScale() == 0;
+        body.setLinearDamping(instance.linearDamping);
+        body.setAngularDamping(instance.angularDamping);
+        body.setGravityScale(gravity);
+        body.setBullet(instance.useCcd && settings.allowCcd);
+        reweigh(index);
+        if (falls) {
+            body.setAwake(true);
+        }
+    }
+
+    /**
+     * UE's {@code SetPhysMaterialOverride} on a skeletal mesh: what every body touches with — friction and bounce — is
+     * {@code material}, or each one's own again for null; what they weigh is their own material's still, as UE leaves the
+     * bones' bodies' mass.
+     */
+    public void setMaterialOverride(@Nullable PhysicalMaterial material) {
+        if (material == materialOverride) {
+            return;
+        }
+        materialOverride = material;
+        remakeShapes();
+    }
+
+    @Nullable
+    public PhysicalMaterial materialOverride() {
+        return materialOverride;
+    }
+
+    /** {@link Settings#meetEntities} from now on, each body's shapes made again where it is. */
+    public void setMeetEntities(boolean meet) {
+        if (settings.meetEntities == meet) {
+            return;
+        }
+        settings.meetEntities = meet;
+        remakeShapes();
+    }
+
+    private void remakeShapes() {
+        for (int i = 0; i < bodies.size(); i++) {
+            if (terminated[i]) {
+                continue;
+            }
+            Body body = bodies.get(i);
+            PhysicsBody instance = bodyInstances.get(i);
+            for (Shape shape : List.copyOf(body.shapes())) {
+                shape.destroy(false);
+            }
+            createShapes(body, instance, surface(instance), scaleOf[i]);
+            reweigh(i);
+        }
+    }
+
+    /**
+     * The joint UE knows as {@code name} — its {@code JointName}, the child bone's unless renamed — or -1 for none
+     * (UE's {@code FindConstraintIndex}).
+     */
+    public int jointIndexOf(String name) {
+        for (int i = 0; i < jointSources.size(); i++) {
+            PhysicsConstraint source = jointSources.get(i);
+            if (name.equals(source.name.isEmpty() ? source.childBone : source.name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Joint {@code index} broken now — UE's {@code TermConstraint}; false when it already was. Its bodies are woken. */
+    public boolean breakJoint(int index) {
+        ConstraintJoint joint = joints.get(index);
+        if (joint == null) {
+            return false;
+        }
+        if (joint.isValid()) {
+            joint.destroy(true);
+        }
+        joints.set(index, null);
+        return true;
+    }
+
+    /**
+     * The settings joint {@code index} runs on, to change as gameplay does — UE's {@code ProfileInstance}, which its motor
+     * and limit functions change; {@link #applyJoint} hands a change over. Another profile applied replaces it.
+     */
+    public ConstraintProfile runningProfile(int index) {
+        return applied.computeIfAbsent(jointSources.get(index), source -> source.profile(profile).copy());
+    }
+
+    /** Joint {@code index} runs on its {@link #runningProfile} now, its bodies woken; nothing for a broken one. */
+    public void applyJoint(int index) {
+        ConstraintJoint joint = joints.get(index);
+        if (joint == null || !joint.isValid()) {
+            return;
+        }
+        ConstraintProfile p = runningProfile(index);
+        ConstraintJointSettings s = new ConstraintJointSettings();
+        toJoint(p, s);
+        joint.setSettings(s);
+        joint.setCollideConnected(!p.disableCollision);
+        joint.setForceThreshold(p.linearBreakable ? p.linearBreakThreshold : Float.MAX_VALUE);
+        joint.setTorqueThreshold(p.angularBreakable ? p.angularBreakThreshold : Float.MAX_VALUE);
+        joint.wakeBodies();
+    }
+
+    /**
+     * UE's {@code SetConstraintProfile} for one joint: the named profile, or its default for null; a profile the joint
+     * does not have leaves it as it runs, or with {@code defaultIfNotFound} puts it back to its default.
+     */
+    public void setJointProfile(int index, @Nullable String name, boolean defaultIfNotFound) {
+        PhysicsConstraint source = jointSources.get(index);
+        ConstraintProfile chosen = name == null ? source.profile : source.profiles.get(name);
+        if (chosen == null && defaultIfNotFound) {
+            chosen = source.profile;
+        }
+        if (chosen == null) {
+            return;
+        }
+        boolean pairsChange = chosen.disableCollision != runningProfile(index).disableCollision;
+        applied.put(source, chosen.copy());
+        applyJoint(index);
+        if (pairsChange) {
+            applyPairs();
+        }
+    }
+
+    /**
+     * Joint {@code index}'s angles now, as its limits measure them — UE's {@code GetCurrentTwist} / {@code Swing1} /
+     * {@code Swing2}, radians; false, and {@code out} as it was, for a broken joint.
+     */
+    public boolean jointAngles(int index, JointAngles out) {
+        ConstraintJoint joint = joints.get(index);
+        if (joint == null || !joint.isValid()) {
+            return false;
+        }
+        PhysicsConstraint source = jointSources.get(index);
+        Quaternionf parent = joint.bodyA().rotation(new Quaternionf()).mul(source.parentRotation);
+        Quaternionf child = joint.bodyB().rotation(new Quaternionf()).mul(source.childRotation);
+        out.set(parent, child);
+        return true;
     }
 
     // ---- reading ---------------------------------------------------------------------------------------------------
@@ -812,6 +1155,11 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /** The skeleton joint body {@code index} is on. */
     public int boneOf(int index) {
         return jointOf[index];
+    }
+
+    /** The scale body {@code index}'s shapes and joint frames were made at. */
+    public float bodyScale(int index) {
+        return scaleOf[index];
     }
 
     /** The body on a bone, -1 for none. */

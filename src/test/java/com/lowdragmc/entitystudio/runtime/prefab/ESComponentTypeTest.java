@@ -32,7 +32,7 @@ class ESComponentTypeTest {
         }
     }
 
-    /** Declared {@code allowMultiple}; {@link Pair} is the same class under a second id. */
+    /** Several to an object, the default; {@link Pair} is the same class under a second id. */
     static final class Twin extends ESComponent {
         @Override
         public String type() {
@@ -105,10 +105,10 @@ class ESComponentTypeTest {
     void aSecondDifferentDeclarationIsIgnoredRatherThanMerged() {
         ESComponentType first = ESComponents.register(ESComponentType.of("es_test_conflict", Probe::new));
         ESComponentType second = ESComponents.register(
-                ESComponentType.of("es_test_conflict", Probe::new).allowMultiple());
+                ESComponentType.of("es_test_conflict", Probe::new).disallowMultiple());
 
         assertSame(first, second, "the first declaration is the one that stands");
-        assertFalse(second.allowsMultiple(), "and the second one did not quietly take effect");
+        assertTrue(second.allowsMultiple(), "and the second one did not quietly take effect");
     }
 
     @Test
@@ -189,15 +189,23 @@ class ESComponentTypeTest {
 
     // ---- how many may share an object ----
 
+    /** Declared {@code disallowMultiple}, by every test that registers it. */
+    static final class Single extends ESComponent {
+        @Override
+        public String type() {
+            return "es_test_single";
+        }
+    }
+
     @Test
-    void oneKindPerObjectIsStillTheDefault() {
-        ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+    void aKindThatDisallowsSeveralGetsOne() {
+        ESComponents.register(ESComponentType.of("es_test_single", Single::new).disallowMultiple());
         ESObject object = new ESObject("o");
-        Probe first = object.addComponent(new Probe());
-        Probe second = object.addComponent(new Probe());
+        Single first = object.addComponent(new Single());
+        Single second = object.addComponent(new Single());
 
         assertEquals(1, object.components().size());
-        assertSame(first, object.getComponent(Probe.class));
+        assertSame(first, object.getComponent(Single.class));
         assertFalse(object.components().contains(second), "refused, and handed back unattached");
     }
 
@@ -211,12 +219,12 @@ class ESComponentTypeTest {
      */
     @Test
     void aRefusedAddDoesNotClaimTheShapeChanged() {
-        ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        ESComponents.register(ESComponentType.of("es_test_single", Single::new).disallowMultiple());
         ESObject object = new ESObject("o");
-        object.addComponent(new Probe());
+        object.addComponent(new Single());
         int settled = object.structureEpoch();
 
-        object.addComponent(new Probe());
+        object.addComponent(new Single());
 
         assertEquals(settled, object.structureEpoch(), "nothing was added, so nothing changed");
     }
@@ -233,16 +241,14 @@ class ESComponentTypeTest {
     }
 
     /**
-     * <b>A kind that says several are fine gets several.</b>
-     *
-     * <p>The rule used to be written into {@code ESObject.addComponent} for every kind there will
-     * ever be, which is Unity's convention inverted — there,
-     * {@code [DisallowMultipleComponent]} is the opt-in. The default is unchanged; what changed is
-     * that the kind decides rather than the tree.
+     * <b>A kind that says nothing gets several</b> — Unity's convention, where
+     * {@code [DisallowMultipleComponent]} is the opt-in ({@link ESComponentType#disallowMultiple()}).
+     * It used to be one of each, written into {@code ESObject.addComponent} for every kind there will
+     * ever be.
      */
     @Test
-    void aKindThatAllowsSeveralGetsSeveral() {
-        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowMultiple());
+    void aKindThatSaysNothingGetsSeveral() {
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new));
         ESObject object = new ESObject("o");
 
         Twin first = object.addComponent(new Twin());
@@ -255,7 +261,7 @@ class ESComponentTypeTest {
 
     @Test
     void bothOfThemTickAndBothOfThemAreFound() {
-        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowMultiple());
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new));
         ESObject object = new ESObject("o");
         object.addComponent(new Twin());
         object.addComponent(new Twin());

@@ -2364,6 +2364,13 @@ public abstract class MovementComponent extends ESComponent
 
     /** Set by {@code InstantMoveEffect.Context.teleportTo}: this tick's instant effects moved the body. */
     private boolean teleported;
+    /** How many times a teleport effect has moved the body — what a Rigid Body node tells a jump by (doc 56 §18) */
+    private int teleports;
+
+    /** How many times an instant effect has teleported the body on this side, ever: a change is a jump. */
+    public int teleports() {
+        return teleports;
+    }
 
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
@@ -2386,6 +2393,7 @@ public abstract class MovementComponent extends ESComponent
                     env.blackboard.invalidate(
                             com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
                     teleported = true;
+                    teleports++;
                     return true;
                 }
 

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRefType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
@@ -16,7 +17,8 @@ import java.util.function.Supplier;
 /**
  * Makes an {@link ESComponentRef} field render as the "drag a component here" reference row — the
  * companion of {@link ESObjectRefAccessor}, so a component that wants to point at another
- * component (not merely its object) declares a field and gets the row.
+ * component (not merely its object) declares a field and gets the row. Which kind it takes comes off the field's
+ * {@link ESComponentRefType}.
  */
 @LDLRegisterClient(name = "es_component_ref", registry = "ldlib2:configurator_accessor")
 public class ESComponentRefAccessor extends TypesAccessor<ESComponentRef> {
@@ -36,9 +38,10 @@ public class ESComponentRefAccessor extends TypesAccessor<ESComponentRef> {
         Supplier<ESObject> root = () -> owner instanceof ESComponent component && component.owner() != null
                 ? component.owner().root()
                 : null;
-        return InspectorFields.componentRef(name,
-                () -> supplier.get() == null ? new ESComponentRef() : supplier.get(),
-                component -> consumer.accept(new ESComponentRef(component)),
-                root);
+        Supplier<ESComponentRef> getter = () -> supplier.get() == null ? new ESComponentRef() : supplier.get();
+        Consumer<ESComponent> setter = component -> consumer.accept(new ESComponentRef(component));
+        ESComponentRefType kind = field == null ? null : field.getAnnotation(ESComponentRefType.class);
+        return kind == null ? InspectorFields.componentRef(name, getter, setter, root)
+                : InspectorFields.componentRef(name, kind.value(), getter, setter, root);
     }
 }

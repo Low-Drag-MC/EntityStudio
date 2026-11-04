@@ -207,6 +207,19 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         return (S) new State(binding.skeleton().jointCount());
     }
 
+    /**
+     * Unreal's {@code UpdateComponentPose_AnyThread}: the source's update. Rigid Body overrides it to hold the incoming
+     * pose still (its Freeze Incoming Pose On Start).
+     */
+    protected void updateSource(AnimGraphInstance instance, S state, float weight, float dt) {
+        source.update(instance, weight, dt);
+    }
+
+    /** Unreal's {@code EvaluateComponentPose_AnyThread}: the source's pose, whatever this node then decides. */
+    protected void evaluateSource(AnimGraphInstance instance, S state, LocalPose out) {
+        source.evaluate(instance, out);
+    }
+
     // ---- the base
 
     @Override
@@ -256,7 +269,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         instance.peekRootMotion(s.branchRootMotion);
         // the source runs whatever this node decides — Unreal's UpdateComponentPose_AnyThread is
         // unconditional (:75), and a control gated off must not freeze the animation below it
-        source.update(instance, weight, dt);
+        updateSource(instance, s, weight, dt);
         instance.rootMotionSince(s.branchRootMotion, weight);
         s.deltaSeconds = dt;
         s.blendWeight = weight;
@@ -289,8 +302,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
 
     @Override
     public final void evaluate(AnimGraphInstance instance, LocalPose out) {
-        source.evaluate(instance, out);
         S s = state(instance);
+        evaluateSource(instance, s, out);
         s.evaluated = false;
         if (s.actualAlpha < RELEVANCY_EPS || !s.valid) {
             return;

@@ -333,6 +333,17 @@ public class ClientCommands {
                     source.sendSystemMessage(Component.literal("[es] her preview plays the snow sword's walk; any of its "
                             + "clips fits her (attacks, run, jump…): pick one in her Details -> Preview Animation"));
                 }
+                if (!built.character().isEmpty()) {
+                    source.sendSystemMessage(Component.literal("[es] walk about as her:  /es mount @s body "
+                            + built.character() + " replace  then F5 — the snow sword's keys and moves; her blueprint's "
+                            + "Rigid Body node simulates her asset in World Space, so her skirt, sleeves, hair and charms "
+                            + "trail as she goes and are pushed by blocks, other creatures and rigid bodies. Or spawn one "
+                            + "to look at:  /es spawn " + built.character()));
+                    source.sendSystemMessage(Component.literal("[es] worn, in third person: G falls down as a ragdoll "
+                            + "and gets up again, V shoves her, H strikes her left arm — flung, pulled back by a Physical "
+                            + "Animation, the animation's again after 3 s. Seen on your own client only: down, mobs push "
+                            + "her about but go through her, as the server moving them has no ragdoll of her"));
+                }
                 return 1;
             }
             // the file on disk first — an example is built from the model as it is now, not as it

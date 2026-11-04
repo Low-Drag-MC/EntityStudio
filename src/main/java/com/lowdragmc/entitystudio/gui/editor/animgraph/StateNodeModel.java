@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortCapacity;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.NodeDefinitionScope;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -12,8 +13,18 @@ import net.minecraft.network.chat.Component;
  * exit; double-click dives). Fixed transition ports replace variable mirroring — both accept
  * multiple wires (a state can have many incoming and outgoing transitions). The node's name
  * (renamable inline) is the state name. Discriminator {@code es_state}.
+ *
+ * <p>It also carries the three notifies Unreal's state node does ({@code StateEntered}, {@code StateLeft},
+ * {@code StateFullyBlended}) — names, delivered to the Event Graph's On Anim Notify as a transition's are.
  */
 public class StateNodeModel extends SubgraphNodeModel {
+
+    @Persisted
+    private String enteredNotify = "";
+    @Persisted
+    private String leftNotify = "";
+    @Persisted
+    private String fullyBlendedNotify = "";
 
     @Override
     protected void onDefineNode(NodeDefinitionScope<? extends NodeModel> scope) {
@@ -23,5 +34,29 @@ public class StateNodeModel extends SubgraphNodeModel {
         var out = scope.nodeModel.addOutputPort("out", AnimTypeHandles.TRANSITION, null, null, null);
         out.setTitle(Component.translatable("es.node.port.transition_out"));
         out.setPortCapacity(PortCapacity.MULTIPLE);
+    }
+
+    public String enteredNotify() {
+        return enteredNotify;
+    }
+
+    public void setEnteredNotify(String name) {
+        enteredNotify = name == null ? "" : name;
+    }
+
+    public String leftNotify() {
+        return leftNotify;
+    }
+
+    public void setLeftNotify(String name) {
+        leftNotify = name == null ? "" : name;
+    }
+
+    public String fullyBlendedNotify() {
+        return fullyBlendedNotify;
+    }
+
+    public void setFullyBlendedNotify(String name) {
+        fullyBlendedNotify = name == null ? "" : name;
     }
 }

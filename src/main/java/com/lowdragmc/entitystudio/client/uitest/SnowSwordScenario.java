@@ -208,6 +208,7 @@ public class SnowSwordScenario implements UIScenario {
         warArts(s);
         steering(s);
         blows(s);
+        crates(s);
         aiming(s);
         sideBlows(s);
         block(s);
@@ -992,6 +993,67 @@ public class SnowSwordScenario implements UIScenario {
                     pig.discard();
                 }
             });
+        });
+    }
+
+    // ---- a crate: a rigid body of the level's physics (doc 56 §19) ----
+
+    private static final String CRATE = "es.snow.crate";
+    private static final String CRATE_FROM = "es.snow.crate_from";
+
+    /**
+     * ⭐ <b>Its first light swing pushes a crate it strikes</b> — the hit is only a hit, and the sword's own Shove script
+     * pushes the crate away from the blade ({@code SnowSwordExample.shoveScript}, doc 56 §19.4 #1). A crate of the level's
+     * physics, synced, so its client sees it go too.
+     */
+    private static void crates(ScenarioBuilder s) {
+        s.group("its first light swing pushes a crate it strikes", g -> {
+            startRecording(g);
+            g.server("put a crate where the blade comes down", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
+                var physics = com.lowdragmc.minebox3d.mc.LevelPhysics.of(sc.level());
+                var crate = physics.createBody(new com.lowdragmc.minebox3d.physics.BodyDef()
+                        .type(com.lowdragmc.minebox3d.physics.BodyType.DYNAMIC)
+                        .position(player.getX() - Math.sin(radians) * PIG_AHEAD, player.getY() + 0.5,
+                                player.getZ() + Math.cos(radians) * PIG_AHEAD)
+                        .name("es_test:crate"));
+                crate.createShape(new com.lowdragmc.minebox3d.physics.ShapeDef().density(200),
+                        com.lowdragmc.minebox3d.physics.Geometry.Box.of(0.5f, 0.5f, 0.5f));
+                com.lowdragmc.minebox3d.mc.LevelBodies.setSynced(crate, true);
+                // only the Shove moves it: a body walking into it would push it off as well
+                com.lowdragmc.minebox3d.mc.LevelBodies.setPushedByEntities(crate, false);
+                sc.put(CRATE, crate);
+            });
+            g.settleMs(1000).server("where it rests", sc -> {
+                var crate = sc.<com.lowdragmc.minebox3d.physics.Body>get(CRATE);
+                sc.put(CRATE_FROM, crate.position(new org.joml.Vector3d()));
+            });
+            tap(g, "tap", LIGHT);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.5f);
+            g.timeoutMs(10_000).waitUntil("the crate is pushed off, away from the body", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                var crate = ctx.<com.lowdragmc.minebox3d.physics.Body>get(CRATE);
+                var player = ctx.mc().player;
+                if (server == null || player == null || !crate.isValid()) {
+                    return false;
+                }
+                org.joml.Vector3d from = ctx.get(CRATE_FROM);
+                org.joml.Vector3d now = server.submit(() -> crate.position(new org.joml.Vector3d())).join();
+                double away = Math.hypot(now.x - player.getX(), now.z - player.getZ())
+                        - Math.hypot(from.x - player.getX(), from.z - player.getZ());
+                ctx.log("the crate went " + String.format("%.2f", away) + " further off");
+                return away > 0.3;
+            });
+            g.screenshot("73_snow_crate_pushed");
+            settle(g);
+        });
+        s.teardownServer("the crate away", sc -> {
+            Object crate = sc.get(CRATE);
+            if (crate instanceof com.lowdragmc.minebox3d.physics.Body body && body.isValid()) {
+                body.destroy();
+            }
         });
     }
 

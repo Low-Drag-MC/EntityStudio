@@ -508,10 +508,9 @@ public class ESObjectInspector implements IConfigurable {
      * <p>⚠️ <b>The bar itself listens for MOUSE_DOWN and folds the group.</b> Anything put on it must
      * stop that event, or pressing the switch also folds away the component you were about to look at.
      *
-     * <p>The ids are keyed by component type, and for a kind that declares
-     * {@link ESComponentType#allowMultiple()} the second and later of that kind on the object take
-     * an ordinal ({@code _2}, {@code _3}…) — a script, an input context, an FX player. The first keeps
-     * the bare id, so a test of a single component reads as before.
+     * <p>The ids are keyed by component type, and for a kind an object has several of the second and
+     * later take an ordinal ({@code _2}, {@code _3}…) — a script, an input context, an FX player. The
+     * first keeps the bare id, so a test of a single component reads as before.
      *
      * <p>The bar opens with the kind's icon, the way Unity's component header does: the same picture
      * the Add Component library and the Hierarchy row show for it, so a component is recognised by
@@ -756,8 +755,8 @@ public class ESObjectInspector implements IConfigurable {
      *
      * <p>Asked of the object rather than added blindly, so adding a second producer to a prefab that
      * already declares an input context does not declare it twice. {@code addComponent} would refuse
-     * a duplicate of a unique type anyway, but a type that {@code allowsMultiple} would not, and the
-     * author would get a second empty row they did not ask for.
+     * a duplicate of a type that {@code disallowMultiple}s anyway, but most types take several, and
+     * the author would get a second empty row they did not ask for.
      */
     private List<String> missingCompanions(ESComponentType type) {
         if (type.companions().isEmpty()) {

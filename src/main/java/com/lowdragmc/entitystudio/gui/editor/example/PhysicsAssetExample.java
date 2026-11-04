@@ -108,24 +108,31 @@ public final class PhysicsAssetExample {
     private PhysicsAssetExample() {
     }
 
-    /** What was written: each asset's reference, and the animation yunling plays ("" with the snow sword missing). */
-    public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped) {
+    /**
+     * What was written: each asset's reference, the animation yunling plays, and the character she walks about as ("" for
+     * both with the snow sword missing).
+     */
+    public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character) {
     }
+
+    /** Where her character goes: the prefab's name and the library folder of what it is made of. */
+    public static final String CHARACTER_FOLDER = "physics_yunling";
 
     public static Installed install(String name) {
         String[] walk = new String[1];
-        String yunling = installYunling(name + "Yunling", walk);
+        String[] character = new String[1];
+        String yunling = installYunling(name + "Yunling", walk, character);
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
-            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "");
+            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0]);
         } catch (IllegalStateException skipped) {
-            return new Installed(yunling, "", walk[0], skipped.getMessage());
+            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0]);
         }
     }
 
     // ---- yunling ----
 
-    private static String installYunling(String name, String[] walk) {
+    private static String installYunling(String name, String[] walk, String[] character) {
         SnowSwordExample.Registered snow = snowSword();
         // her file faces −Z as the snow sword's does; at the snow sword's scale its clips' bone lengths are hers
         ImportSettings settings = snow == null ? ImportSettings.DEFAULT.facingAuthoredForward()
@@ -135,7 +142,14 @@ public final class PhysicsAssetExample {
         AssetLookup.invalidate();
         PhysicsAsset asset = yunling(skeletonOf(registered.model()), meshesOf(registered.model()));
         walk[0] = snow == null ? "" : heldWalk(snow, name + "Walk");
-        return write(name, asset, registered.ref(), walk[0]);
+        String assetRef = write(name, asset, registered.ref(), walk[0]);
+        // and her walking about (doc 56 §18): the snow sword's character on her body, her asset simulated by its
+        // blueprint's Rigid Body node
+        character[0] = snow == null ? "" : SnowSwordExample.install(SnowSwordExample.SOURCE, name,
+                CHARACTER_FOLDER + "/" + name.toLowerCase(java.util.Locale.ROOT), CHARACTER_FOLDER,
+                new SnowSwordExample.OtherModel(registered.model(), assetRef,
+                        root -> YunlingKeys.addTo(root, name, CHARACTER_FOLDER))).prefabRef().toString();
+        return assetRef;
     }
 
     @Nullable

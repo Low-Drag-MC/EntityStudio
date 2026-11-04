@@ -302,6 +302,13 @@ public final class CollisionChannels {
     /** <b>Notices, does nothing.</b> An aura, a trigger region, a detection cone. */
     public static final String TRIGGER_ID = "es:trigger";
 
+    /**
+     * <b>A rigid body of the level's physics</b> — a crate, a ragdoll — Unreal's {@code PhysicsBody}. Not a volume of
+     * ours: MineBox3D's simulated bodies are met as it, answering with {@code es:physics_actor}'s table (doc 56 §19); a
+     * kinematic deck or a static platform is not one.
+     */
+    public static final String PHYSICS_BODY_ID = "es:physics_body";
+
     /** <b>Line of sight</b> — what a radial damage asks as to be stopped by a wall. Unreal's {@code Visibility}. */
     public static final String VISIBILITY_ID = "es:visibility";
 
@@ -329,6 +336,8 @@ public final class CollisionChannels {
         register(HURT_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
         register(ATTACK_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
         register(TRIGGER_ID, Kind.OBJECT, ChannelResponse.OVERLAP);
+        // Unreal's engine channels answer Block unless a profile says otherwise: a blade not told about crates stops at one
+        register(PHYSICS_BODY_ID, Kind.OBJECT, ChannelResponse.BLOCK);
         register(VISIBILITY_ID, Kind.TRACE, ChannelResponse.IGNORE);
         register(VANILLA_AIM_ID, Kind.TRACE, ChannelResponse.OVERLAP);
         if (canonical(LEGACY_VANILLA_HIT_ID).equals(LEGACY_VANILLA_HIT_ID)) {

@@ -381,6 +381,59 @@ public final class AnimGraphGameTest {
     }
 
     /**
+     * <b>A Rigid Body node's settings arrive, and a vector setting is a pin</b> (doc 56 §18) — its External Force is a port
+     * from the start, as Unreal's {@code PinShownByDefault} is, and wired to a vector variable the instance reads the
+     * variable while the compiled node keeps its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRigidBodyNodesSettingsArriveAndItsForceIsAVectorPin(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var windVar = blueprint.addVariable(VarType.VECTOR);
+        blueprint.renameVariable(windVar, "Wind");
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.write(windVar, VarType.VECTOR, new float[]{1f, 2f, 3f});
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "a");
+        var body = addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode.class, new Vector2f(200, 0));
+        assertTrue(helper, "External Force is a pin from the start", inputPort(body, "externalForce") != null);
+        assertTrue(helper, "and World Alpha, hidden by default, is not", inputPort(body, "simSpaceWorldAlpha") == null);
+        setOption(body, "simulationSpace", "WorldSpace");
+        setOption(body, "simSpaceWorldAlpha", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false, 0.5f));
+        setOption(body, "baseBoneRef", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(body, "allowCCD", true);
+        setOption(body, "overridePhysicsAsset", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false,
+                "physics/braid.esphysics"));
+        NodeModel wind = addNode(main.graphModel, GetVariableEditorNodes.GetVector.class, new Vector2f(0, 200));
+        setOption(wind, "var", "Wind");
+        wire(main.graphModel, player, "pose", body, "source");
+        wire(main.graphModel, wind, "out", body, "externalForce");
+        wire(main.graphModel, body, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "rigid body");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
+        instance.update(1f / 20f);
+        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode.class);
+        assertTrue(helper, "the graph has its Rigid Body", nodes.size() == 1);
+        var node = nodes.get(0);
+        var settings = (com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings) node.instanceSettings(instance);
+        assertTrue(helper, "the instance reads the wind: " + settings.externalForce,
+                settings.externalForce.equals(new org.joml.Vector3f(1f, 2f, 3f), 1e-4f));
+        assertTrue(helper, "and the compiled node's own force is untouched: " + node.settings().externalForce,
+                node.settings().externalForce.length() < 1e-6f);
+        assertTrue(helper, "the space arrived (an enum, by name)", settings.simulationSpace
+                == com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationSpace.WorldSpace);
+        assertEq(helper, "World Alpha arrived", 0.5f, settings.simSpaceWorldAlpha, 1e-4f);
+        assertEq(helper, "the base bone arrived", "spine", settings.baseBoneRef.name());
+        assertTrue(helper, "Allow CCD arrived", settings.allowCCD);
+        assertEq(helper, "the override asset arrived", "physics/braid.esphysics", node.overrideAssetRef(instance));
+        helper.succeed();
+    }
+
+    /**
      * <b>Promoting a setting keeps the wires the node already had</b>.
      *
      * <p>⚠️⚠️ Pinning re-defines the node, and a re-define rebuilds its whole port list. A wire that
@@ -710,7 +763,9 @@ public final class AnimGraphGameTest {
                 // ⚠️ Unreal does pin these two (AngularOffsets, ControlPoints: PinHiddenByDefault) —
                 // as arrays, and a pin here is an ExprProgram over floats, which has no lane for a list
                 Map.entry("limits", "a list; Unreal pins its AngularOffsets array, and a pin here cannot carry one"),
-                Map.entry("controlPoints", "the same, for Unreal's ControlPoints"));
+                Map.entry("controlPoints", "the same, for Unreal's ControlPoints"),
+                // ⚠️ Unreal pins it (PinShownByDefault): a name, and a pin here is an ExprProgram over numbers
+                Map.entry("snapshotName", "a name; Unreal pins the Pose Snapshot's, and a pin here cannot carry one"));
 
         List<String> undecided = new java.util.ArrayList<>();
         int settings = 0;

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -75,7 +76,7 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
         if (level == null || findsNothing() || !finite(at)) {
             return out;   // an editor preview has no world to ask; nowhere and a name nothing registered meet nothing
         }
-        if (volumes) {
+        if (volumes || physicsBodies) {
             collectVolumes(out);
         }
         if (bodies) {
@@ -95,12 +96,19 @@ public final class OverlapQuery extends CollisionQuery<OverlapQuery> {
     }
 
     private void collectVolumes(List<OverlapResult> out) {
-        CollisionWorld collisionWorld = CollisionWorld.existing(level);
+        ChannelResponse bodies = physicsBodyResponse();
+        long mask = backendMaskAsked(bodies);
+        CollisionWorld collisionWorld = mask == 0L ? null
+                : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
         if (collisionWorld == null) {
             return;
         }
-        for (Object owner : collisionWorld.overlap(shape, at.x, at.y, at.z, rotation,
-                backendCategory(), backendMask())) {
+        for (Object owner : collisionWorld.overlap(shape, at.x, at.y, at.z, rotation, backendCategory(), mask)) {
+            if (owner instanceof PhysicsBody body) {
+                out.add(new OverlapResult(null, null, null, CollisionChannels.PHYSICS_BODY_ID,
+                        bodies == ChannelResponse.BLOCK, body));
+                continue;
+            }
             if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
                 continue;
             }

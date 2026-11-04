@@ -44,6 +44,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -285,8 +287,8 @@ public class ColliderComponent extends ESComponent {
     // ---- a volume no object carries: an attack window's own Shape (doc 41 §7.2) ----
 
     /**
-     * Where a volume that no object carries is put: its parent's matrix, measured from the collision
-     * world's origin — a bone's, for a window's Shape.
+     * Where a volume that no object carries is put: its parent's matrix, measured from the origin it is
+     * given — a bone's, for a window's Shape.
      */
     @FunctionalInterface
     public interface Placement {
@@ -1363,27 +1365,27 @@ public class ColliderComponent extends ESComponent {
     /** The filter {@link #volume} was made with — a change remakes the volume. */
     private transient long registeredChannel;
     private transient long registeredMask;
-    /** The world's origin generation this volume was placed in — see {@link CollisionWorld#generation()}. */
-    private transient int registeredGeneration = -1;
     /** The per-axis scale {@link #volume} was made at — zero before it was made. */
     private final transient Vector3f registeredScale = new Vector3f();
     /** The shape {@link #volume} was made with: the authored one at {@link #registeredScale}. */
     private final transient EsShape placedShape = new EsShape();
-    /**
-     * The world itself, by identity: a level's world can be closed and a new one made for it (a backend
-     * swapped), and the new one counts its generations from the start again.
-     */
+    /** The world itself, by identity: a level's world can be closed and a new one made for it (a backend swapped). */
     @Nullable
     private transient CollisionWorld registeredWorld;
     /** The shape the volume was made with — edited in place, it has to be made again. */
     private final transient EsShape registeredShape = new EsShape();
     private final transient Matrix4f world = new Matrix4f();
+    /**
+     * Where the last tick's placement was measured from — the tree's own place in the level, so that {@link #position}
+     * is a few blocks in a float however far out the tree stands.
+     */
+    private final transient Vector3d placedOrigin = new Vector3d();
     private final transient Vector3f position = new Vector3f();
     private final transient Quaternionf orientation = new Quaternionf();
     private final transient Matrix4f local = new Matrix4f();
     private final transient Quaternionf localTurn = new Quaternionf();
-    /** What was last handed to the backend, so a volume that has not moved costs no native call. */
-    private final transient Vector3f writtenPosition = new Vector3f(Float.NaN, Float.NaN, Float.NaN);
+    /** What was last handed to the backend, in the level, so a volume that has not moved costs no native call. */
+    private final transient Vector3d writtenPosition = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
     private final transient Quaternionf writtenOrientation = new Quaternionf();
 
     /**
@@ -1420,9 +1422,10 @@ public class ColliderComponent extends ESComponent {
         List<Contact> now = new ArrayList<>(2);
         // ⚠️ Not precise-first: Unreal meets every component on its own here, and an entity's body
         // stepping aside the moment one of its blades lights up would end its overlap with every
-        // trigger it stands in and begin it again through the blade
+        // trigger it stands in and begin it again through the blade. Rigid bodies are not pairs: an overlap event is
+        // between two entities
         for (OverlapResult found : Collision.overlapVolume(this).ignoreBlocks().world(false)
-                .preciseFirst(false).multi()) {
+                .preciseFirst(false).physicsBodies(false).multi()) {
             Entity other = found.entity();
             ColliderComponent otherVolume = found.volume();
             if (other == null) {
@@ -1701,7 +1704,7 @@ public class ColliderComponent extends ESComponent {
         // ⚠️ Switched on is enough, in the world or not: a volume the tick could not place is still drawn
         // where it is — never where the last placement left it, which froze a blade's outline in the air
         // at the end of every swing. Switched off is never drawn, so it is never worked out.
-        drawnThisFrame = isCollisionEnabled() && placeInWorld(world, FrameTime.partialTicks());
+        drawnThisFrame = isCollisionEnabled() && placeInWorld(world, FrameTime.partialTicks(), drawnOrigin);
         if (drawnThisFrame) {
             world.getTranslation(drawnPosition);
             world.getUnnormalizedRotation(drawnOrientation);
@@ -1713,6 +1716,7 @@ public class ColliderComponent extends ESComponent {
     }
 
     private transient boolean drawnThisFrame;
+    private final transient Vector3d drawnOrigin = new Vector3d();
     private final transient Vector3f drawnPosition = new Vector3f();
     private final transient Quaternionf drawnOrientation = new Quaternionf();
 
@@ -1733,9 +1737,8 @@ public class ColliderComponent extends ESComponent {
         if (!drawnThisFrame) {
             return worldPositionAbsolute();
         }
-        CollisionWorld collisionWorld = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
-        return collisionWorld == null ? new Vec3(drawnPosition.x, drawnPosition.y, drawnPosition.z)
-                : collisionWorld.absolute(drawnPosition);
+        return new Vec3(drawnOrigin.x + drawnPosition.x, drawnOrigin.y + drawnPosition.y,
+                drawnOrigin.z + drawnPosition.z);
     }
 
     /** How it is turned where it is drawn — see {@link #drawnPositionAbsolute()}. Live and reused. */
@@ -1776,11 +1779,6 @@ public class ColliderComponent extends ESComponent {
             wantMask = ~0L;
         }
         CollisionWorld world = CollisionWorld.of(level);
-        PrefabInstance tree = tree();
-        if (tree != null) {
-            Vec3 at = tree.levelOrigin(1f);
-            world.anchorNear(at.x, at.y, at.z);
-        }
         Vector3f wantScale = worldScale(new Vector3f());
         boolean sameScale = registeredScale.x > 0f && close(wantScale.x, registeredScale.x)
                 && close(wantScale.y, registeredScale.y) && close(wantScale.z, registeredScale.z);
@@ -1788,8 +1786,8 @@ public class ColliderComponent extends ESComponent {
         // would otherwise stand for this collider for good
         boolean sameWorld = volume != null && registeredWorld == world && registeredIn == level
                 && (!volume.isDead() || !world.canHold());
-        if (sameWorld && registeredGeneration == world.generation() && registeredChannel == wantChannel
-                && registeredMask == wantMask && sameScale && shape.sameAs(registeredShape)) {
+        if (sameWorld && registeredChannel == wantChannel && registeredMask == wantMask && sameScale
+                && shape.sameAs(registeredShape)) {
             return;
         }
         if (wantChannel == 0L) {
@@ -1815,11 +1813,10 @@ public class ColliderComponent extends ESComponent {
         registeredWorld = world;
         registeredChannel = wantChannel;
         registeredMask = wantMask;
-        registeredGeneration = world.generation();
         registeredScale.set(wantScale);
         shape.scaled(wantScale, placedShape);
         shape.scaled(1f, registeredShape);
-        writtenPosition.set(Float.NaN, Float.NaN, Float.NaN);
+        writtenPosition.set(Double.NaN, Double.NaN, Double.NaN);
         Body.volumesChanged(host());
     }
 
@@ -1936,7 +1933,7 @@ public class ColliderComponent extends ESComponent {
             outOfWorld = on ? OutOfWorld.BODY_OFF : OutOfWorld.SWITCHED_OFF;
             return;
         }
-        if (!placeInWorld(world, 1f)) {
+        if (!placeInWorld(world, 1f, placedOrigin)) {
             volume.setEnabled(false);
             inWorld = false;
             // ⚠️ only the pose can refuse here: both callers return before this without a level, and with one
@@ -1959,14 +1956,17 @@ public class ColliderComponent extends ESComponent {
             outOfWorld = OutOfWorld.NOT_A_NUMBER;
             return;
         }
+        double x = placedOrigin.x + position.x;
+        double y = placedOrigin.y + position.y;
+        double z = placedOrigin.z + position.z;
         // ⚠️ Not moved, not written: the native write is the biggest cost this layer has (doc 41
         // §13.1), and a volume standing still — a trigger, a body at rest — would otherwise pay it
         // every tick. `!(… <=)` so that the NaN a new volume's written position is reset to forces the
         // write: a volume made again in place is still in the world
-        if (!inWorld || !(writtenPosition.distanceSquared(position) <= 1.0E-10f)
+        if (!inWorld || !(writtenPosition.distanceSquared(x, y, z) <= 1.0E-10)
                 || Math.abs(writtenOrientation.dot(orientation)) < 1f - 1.0E-9f) {
-            volume.setTransform(position, orientation);
-            writtenPosition.set(position);
+            volume.setTransform(x, y, z, orientation);
+            writtenPosition.set(x, y, z);
             writtenOrientation.set(orientation);
         }
         volume.setEnabled(true);
@@ -2011,8 +2011,11 @@ public class ColliderComponent extends ESComponent {
         return Float.isFinite(q.x) && Float.isFinite(q.y) && Float.isFinite(q.z) && Float.isFinite(q.w);
     }
 
-    /** This collider's matrix in collision-world space, or false when it has nowhere honest to be. */
-    private boolean placeInWorld(Matrix4f dest, float partialTicks) {
+    /**
+     * This collider's matrix <b>measured from {@code origin}</b> — its tree's place in the level, written there, since a
+     * float measured from the level's zero is a block out far from spawn — or false when it has nowhere honest to be.
+     */
+    private boolean placeInWorld(Matrix4f dest, float partialTicks, Vector3d origin) {
         ESObject owner = owner();
         PrefabInstance tree = tree();
         if (tree == null || tree.level() == null || owner == null && placement == null) {
@@ -2021,18 +2024,15 @@ public class ColliderComponent extends ESComponent {
         if (owner != null && owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
             return false;   // a reference pose is a matrix, not a place
         }
-        // measured from the world's origin, not the level's zero: a float far from spawn is a block out
-        CollisionWorld collisionWorld = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
-        double ox = collisionWorld == null ? 0 : collisionWorld.originX();
-        double oy = collisionWorld == null ? 0 : collisionWorld.originY();
-        double oz = collisionWorld == null ? 0 : collisionWorld.originZ();
+        Vec3 at = tree.levelOrigin(partialTicks);
         if (placement != null) {
-            if (!placement.place(dest, partialTicks, ox, oy, oz)) {
-                return false;
+            if (!placement.place(dest, partialTicks, at.x, at.y, at.z)) {
+                return false;   // ⚠️ the origin kept too: with this one, the last place read as somewhere it never was
             }
         } else {
-            owner.levelMatrix(dest, partialTicks, ox, oy, oz);
+            owner.levelMatrix(dest, partialTicks, at.x, at.y, at.z);
         }
+        origin.set(at.x, at.y, at.z);
         turn(localTurn);
         local.translationRotateScale(offset.x, offset.y, offset.z,
                 localTurn.x, localTurn.y, localTurn.z, localTurn.w, 1f, 1f, 1f);
@@ -2111,24 +2111,24 @@ public class ColliderComponent extends ESComponent {
         return inWorld ? null : outOfWorld;
     }
 
-    /** Where this volume was last put, <b>measured from its collision world's origin</b>. Live and reused. */
+    /** Where this volume was last put, <b>measured from {@link #placedOrigin()}</b>. Live and reused. */
     public Vector3f worldPosition() {
         return position;
     }
 
+    /** What {@link #worldPosition()} is measured from: its tree's place in the level as of the last placement. Live. */
+    public Vector3dc placedOrigin() {
+        return placedOrigin;
+    }
+
     /** Where this volume is <b>in the level</b>, in full precision. */
     public Vec3 worldPositionAbsolute() {
-        CollisionWorld world = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
-        return world == null ? new Vec3(position.x, position.y, position.z) : world.absolute(position);
+        return new Vec3(placedOrigin.x + position.x, placedOrigin.y + position.y, placedOrigin.z + position.z);
     }
 
     /** The same, into a caller's vector. */
-    public org.joml.Vector3d worldPositionAbsolute(org.joml.Vector3d dest) {
-        CollisionWorld world = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
-        if (world == null) {
-            return dest.set(position.x, position.y, position.z);
-        }
-        return dest.set(position.x + world.originX(), position.y + world.originY(), position.z + world.originZ());
+    public Vector3d worldPositionAbsolute(Vector3d dest) {
+        return dest.set(placedOrigin.x + position.x, placedOrigin.y + position.y, placedOrigin.z + position.z);
     }
 
     /** How it is turned, in level space. Live and reused. */
@@ -2169,7 +2169,6 @@ public class ColliderComponent extends ESComponent {
         registeredWorld = null;
         registeredChannel = 0L;
         registeredMask = 0L;
-        registeredGeneration = -1;
         registeredScale.zero();
         inWorld = false;
         outOfWorld = OutOfWorld.NOT_RUNNING;

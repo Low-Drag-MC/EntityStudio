@@ -140,6 +140,12 @@ public final class NodeTypeIds {
      */
     public static final String ORIENTATION_WARPING = "anim.orientation_warping";
     /**
+     * A physics asset's bodies simulated on the pose (Unreal's Rigid Body, doc 56 §18). {@code RigidBodySettings}' fields;
+     * option {@code overridePhysicsAsset} naming an asset, a pin when wired from a reference variable; the shared skeletal
+     * control options.
+     */
+    public static final String RIGID_BODY = "anim.rigid_body";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.
@@ -147,6 +153,8 @@ public final class NodeTypeIds {
     public static final String LINKED_ANIM_LAYER = "anim.linked_anim_layer";
     /** The pose a layer's caller passed in. Option {@code index}; only legal inside a LAYER body. */
     public static final String LAYER_INPUT_POSE = "anim.layer_input_pose";
+    /** UE's Pose Snapshot node, its Named Snapshot mode. Option {@code snapshotName}. */
+    public static final String POSE_SNAPSHOT = "anim.pose_snapshot";
 
     // state machine graphs
     public static final String STATE = "sm.state";

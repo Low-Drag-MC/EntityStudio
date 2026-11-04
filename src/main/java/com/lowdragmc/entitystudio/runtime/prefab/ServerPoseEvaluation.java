@@ -11,8 +11,9 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  */
 public enum ServerPoseEvaluation {
     /**
-     * {@code AlwaysTickPose}: montages advance, nothing is posed, bones stay in the bind pose.
-     * The default, and {@code ACharacter}'s.
+     * {@code OnlyTickMontagesWhenNotRendered}, as a server renders nothing: montages advance, nothing is posed, bones
+     * stay in the bind pose. The default — not {@code ACharacter}'s, which is {@code AlwaysTickPose}
+     * ({@code Character.cpp:125}) and runs the graph, bones aside; see the note under the last constant for why not.
      */
     NEVER,
     /**

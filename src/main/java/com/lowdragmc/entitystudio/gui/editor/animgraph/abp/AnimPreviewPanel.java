@@ -402,6 +402,11 @@ public class AnimPreviewPanel extends UIElement {
         // edit is the subject, and one object may carry only one pose source. So the driver TAKES
         // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
+        if (component.physicsAssetRef().isEmpty() && subject.kind() == PreviewSubject.Kind.SOURCE_MODEL) {
+            // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed; a model
+            // has no field for one here, so it is the asset made to preview this model (its editor's record), if any
+            component.setPhysicsAssetRef(com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of(physicsAssetOf(subject)));
+        }
         component.putNotifyService(PreviewPhotonFx.class, effects);
         if (effects != null) {
             LivePhotonFx.of(built.tree()).bindLevel(effects.level());
@@ -431,6 +436,18 @@ public class AnimPreviewPanel extends UIElement {
             // compile silently binds without it
             onDriverBuilt.accept(component);
         }
+    }
+
+    /** The physics asset whose editor previews {@code subject}, or {@code ""}: the first the library lists. */
+    private static String physicsAssetOf(PreviewSubject subject) {
+        for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE)) {
+            var path = com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(entry.getKey());
+            if (subject.equals(com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.previewSubject(path))) {
+                return entry.getKey();
+            }
+        }
+        return "";
     }
 
     /** The wireframe ground plane and the owner's overlay, inside the scene's render pass. */

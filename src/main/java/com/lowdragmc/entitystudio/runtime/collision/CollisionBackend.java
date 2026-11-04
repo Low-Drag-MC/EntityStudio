@@ -1,49 +1,32 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
  * <b>Where the collision maths happens</b>, behind an interface this project owns.
  *
- * <p>The implementation is Box3D (doc 28 §6) and nothing above this line knows that. Two reasons,
+ * <p>The implementation is MineBox3D (doc 56 §19) and nothing above this line knows that. Two reasons,
  * and neither is taste:
  *
  * <ul>
  *   <li><b>{@code core} may not name a native type.</b> {@code core/movement} and {@code core/state}
  *       are replayed packages and the architecture guard keeps them clean; a shape that carried a
- *       {@code B3Capsule} could not be authored there.</li>
- *   <li><b>The natives may not load.</b> There is no linux-arm64 build upstream, and a JNI failure
- *       is a dead process rather than an exception. A body whose colliders cannot be tested must
- *       degrade — no hits, one warning — rather than take the game with it.</li>
+ *       MineBox3D geometry could not be authored there.</li>
+ *   <li><b>The natives may not load.</b> A JNI failure is a dead process rather than an exception. A
+ *       body whose colliders cannot be tested must degrade — no hits, one warning — rather than take the
+ *       game with it.</li>
  * </ul>
  *
- * <p>⚠️ <b>Everything here is main-thread.</b> Transforms may be computed in parallel (the pose
- * evaluation already is), but the world is native, mutable and not concurrent: the write happens
+ * <p>⚠️ <b>Everything here is on the level's thread.</b> Transforms may be computed in parallel (the
+ * pose evaluation already is), but the world is native, mutable and not concurrent: the write happens
  * once the frame has joined. See {@code CollisionWorld}.
  */
 public interface CollisionBackend {
-
-    /**
-     * <b>Every call into a backend holds this.</b>
-     *
-     * <p>⚠️ <b>Measured, not assumed, and it is a correction.</b> The design said each world could be
-     * used from the thread that owns it, on the reading that a physics library keeps its state per
-     * world. Box3D does not: a single-player game — one process, a client level on the render thread
-     * and a server level on the server thread, one world each — took the JVM down with an access
-     * violation inside {@code b2CreateWorld}, and then again inside {@code SetTransform} on two
-     * different worlds at once. Whatever is shared (the world table at least, and evidently more) is
-     * not guarded on the native side.
-     *
-     * <p>The cost is nothing this layer will notice: a query world is a few hundred kinematic bodies
-     * written once a tick and asked a question when somebody swings, not a solver running flat out.
-     * {@code CollisionWorld}'s per-thread rule stays as well — it catches the <i>logic</i> error of
-     * writing a volume from a worker, which a lock would silently make "work" while still being a
-     * body placed from the wrong pose.
-     */
-    Object NATIVE = new Object();
 
     /** Whether this backend can actually answer anything — false for the degraded one. */
     boolean isAvailable();
@@ -54,12 +37,10 @@ public interface CollisionBackend {
     }
 
     /**
-     * A world of query volumes, one per level per side.
+     * The query volumes of one level on one side.
      *
-     * <p>Never stepped: the broad-phase tree is updated when a body's transform is written, so a
-     * cast is answerable without simulating anything. That is what makes the query world free when
-     * nobody is fighting, and what keeps contact solving — the one part of a physics engine with
-     * persistent state — out of a path that has to agree between two machines.
+     * <p>Positions are level positions in doubles: the world measures each shape from its own body, so
+     * a volume a million blocks out is as exact as one at spawn.
      */
     interface World extends AutoCloseable {
 
@@ -73,7 +54,7 @@ public interface CollisionBackend {
         Body add(EsShape shape, long categoryBits, long maskBits, Object owner);
 
         /**
-         * Casts a ray, nearest hit first, against everything both filters admit.
+         * Everything the shape overlaps where it stands.
          *
          * <p>⚠️ <b>Two masks, and a query that passes only one of them is half a filter.</b> A hit
          * needs both directions to agree, exactly as Unreal's does:
@@ -93,38 +74,24 @@ public interface CollisionBackend {
          * @param targetMask   which channels of volume to consider — an attack looking for
          *                     {@code es:hurt}
          */
-        @Nullable
-        Hit castRay(Vector3f origin, Vector3f translation, long queryChannel, long targetMask);
-
-        /**
-         * Sweeps a shape along {@code translation} — what an attack window does between two poses,
-         * so a fast swing cannot step over a body. Filtered as {@link #castRay}.
-         */
-        @Nullable
-        Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation, Vector3f translation,
-                      long queryChannel, long targetMask);
-
-        /** Everything the shape overlaps where it stands. Filtered as {@link #castRay}. */
-        java.util.List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
+        java.util.List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
                                        long queryChannel, long targetMask);
 
         /**
-         * Casts and reports <b>every</b> volume in the way, letting the caller decide per hit
-         * whether the cast stops there.
+         * Casts from {@code origin} along {@code translation} and reports <b>every</b> volume in the
+         * way, nearest first, letting the caller decide per hit whether the cast stops there. Filtered
+         * as {@link #overlap}.
          *
          * <p>⚠️ This is what {@code BLOCK} needs and what a nearest-hit cast cannot give. Whether a
          * volume blocks is a property of <i>that volume's response to this query</i>, and two
          * volumes on the same channel may answer differently — so no filter mask can separate them
          * and the decision has to be made per hit, with the owner in hand.
          *
-         * <p>{@code shape} may be null for a bare ray. Hits arrive roughly nearest-first and the
-         * cast is clipped as the sink accepts them, so a sink that stops on the first blocker sees
-         * only what was in front of it.
-         *
-         * <p>⚠️ The sink runs <b>inside</b> the native call. It must not query this world again.
+         * <p>{@code shape} may be null for a bare ray. A volume the cast starts inside is met at
+         * fraction 0. The sink must not query this world again.
          */
-        void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
-                     Vector3f translation, long queryChannel, long targetMask, CastSink sink);
+        void castAll(@Nullable EsShape shape, double ox, double oy, double oz, Quaternionf rotation,
+                     float tx, float ty, float tz, long queryChannel, long targetMask, CastSink sink);
 
         @Override
         void close();
@@ -136,11 +103,13 @@ public interface CollisionBackend {
 
         /**
          * @param owner    whatever was handed to {@code add} — a collider component
+         * @param point    where, in the level; live, copy to keep
+         * @param normal   the surface's, out of what was met; live, copy to keep
          * @param fraction how far along the cast, {@code [0, 1]}
          * @return whether this hit <b>stops</b> the cast. False carries on past it, which is what
          *         an overlapping volume does.
          */
-        boolean hit(Object owner, Vector3f point, Vector3f normal, float fraction);
+        boolean hit(Object owner, Vector3d point, Vector3f normal, float fraction);
     }
 
     /**
@@ -154,7 +123,8 @@ public interface CollisionBackend {
      */
     interface Body extends AutoCloseable {
 
-        void setTransform(Vector3f position, Quaternionf rotation);
+        /** Where the volume is, in the level. */
+        void setTransform(double x, double y, double z, Quaternionf rotation);
 
         void setEnabled(boolean enabled);
 
@@ -164,11 +134,15 @@ public interface CollisionBackend {
         void close();
     }
 
-    /** What a query found: whose volume, where, and how far along the cast. */
-    record Hit(Object owner, Vector3f point, Vector3f normal, float fraction) {
-    }
-
-    /** Opens a world, or returns null when this backend has none to give. */
+    /** Opens the query world of {@code level}, on its thread, or returns null when this backend has none to give. */
     @Nullable
-    World createWorld();
+    World createWorld(Level level);
+
+    /**
+     * Whether {@code level} has rigid bodies of its own physics for a query to meet, asked on its thread — so that a
+     * level where no collider was ever placed still has its crates found. False off the level's thread.
+     */
+    default boolean hasRigidBodies(Level level) {
+        return false;
+    }
 }

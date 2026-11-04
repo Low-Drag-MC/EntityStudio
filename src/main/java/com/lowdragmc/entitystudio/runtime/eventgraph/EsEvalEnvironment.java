@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.runtime.script.BindableRunEnvironment;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
@@ -30,7 +32,7 @@ import java.util.OptionalLong;
  * one starts from nothing on every call. One that has to remember goes in the graph itself.
  */
 public final class EsEvalEnvironment extends EvaluationEnvironment
-        implements com.lowdragmc.entitystudio.runtime.script.ScriptRunEnvironment,
+        implements BindableRunEnvironment,
         com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope.Holder {
 
     @Nullable
@@ -158,46 +160,76 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
         return memberCalls;
     }
 
-    /** What the blueprint's own functions are called on — Unreal's AnimInstance as self; pointed at each run's instance. */
+    /**
+     * What the blueprint's own functions are called on — Unreal's AnimInstance as self, and the host its graph's waits
+     * come back through; pointed at each run's instance. The execution's, which hands it over ({@link #hostedBy}).
+     */
     @Nullable
     private AnimationBlueprintRun blueprintRun;
     @Nullable
-    private com.lowdragmc.entitystudio.runtime.script.ScriptContext context;
+    private ScriptContext context;
     @Nullable
     private Object contextHost;
     @Nullable
     private Object contextBlueprint;
+    /** The context a runner bound for the run under way — a wait come back, an event — or null for the update's own */
+    @Nullable
+    private ScriptContext bound;
+
+    /** The blueprint run this environment's runs are hosted by. */
+    void hostedBy(AnimationBlueprintRun run) {
+        this.blueprintRun = run;
+        this.context = null;
+    }
+
+    @Override
+    public void bind(@Nullable ScriptContext context) {
+        this.bound = context;
+    }
+
+    @Override
+    @Nullable
+    public ScriptContext context() {
+        return eventSource != null ? eventSource.context() : bound;
+    }
 
     /**
-     * The run as a script member sees it: the blueprint's object and component, and the blueprint's run as its extra —
-     * what a member aimed at "the mover this blueprint animates", or at the blueprint itself, reads. Made again only
-     * when the object or the component changes, so a frame allocates nothing for it; its time owed is read from the
-     * environment ({@link #deltaSeconds}) each time it is asked, so Delta Seconds is this update's.
+     * The run as a script member sees it: the one a runner bound, else the update's — the blueprint's object and
+     * component, the blueprint's run as the latent host, which is what a member aimed at "the mover this blueprint
+     * animates", or at the blueprint itself, reads. The update's is made again only when the object or the component
+     * changes, so a frame allocates nothing for it; its time owed is read from the environment ({@link #deltaSeconds})
+     * each time it is asked, so Delta Seconds is this update's.
      */
     @Override
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.script.ScriptContext scriptContext() {
+    public ScriptContext scriptContext() {
         if (eventSource != null) {
             return eventSource.scriptContext();
         }
-        AnimGraphInstance bound = instance;
-        if (bound == null) {
+        return bound != null ? bound : updateContext();
+    }
+
+    /** The update's context, or null with no instance bound. */
+    @Nullable
+    ScriptContext updateContext() {
+        AnimGraphInstance boundInstance = instance;
+        if (boundInstance == null) {
             return null;
         }
         if (blueprintRun == null) {
-            blueprintRun = new AnimationBlueprintRun();
+            blueprintRun = new AnimationBlueprintRun(null);
         }
-        blueprintRun.bind(bound);
-        Object host = bound.host();
-        Object blueprint = bound.blueprint();
+        blueprintRun.bind(boundInstance);
+        Object host = boundInstance.host();
+        Object blueprint = boundInstance.blueprint();
         if (host != contextHost || blueprint != contextBlueprint || context == null) {
             contextHost = host;
             contextBlueprint = blueprint;
-            context = com.lowdragmc.entitystudio.runtime.script.ScriptContext.clocked(
+            context = ScriptContext.clocked(
                     host instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObject object ? object : null,
                     blueprint instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponent component
                             ? component : null,
-                    this::deltaSeconds, blueprintRun);
+                    this::deltaSeconds, null, blueprintRun);
         }
         return context;
     }

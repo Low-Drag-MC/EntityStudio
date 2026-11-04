@@ -13,6 +13,7 @@ public final class ESClientConfig {
 
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
+    private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
@@ -34,7 +35,24 @@ public final class ESClientConfig {
                         "Takes effect on the next world load.")
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
         builder.pop();
+        builder.comment("Physics").push("physics");
+        RIGID_BODY_NODES = builder
+                .comment("Whether animation blueprints' Rigid Body nodes simulate: hair, clothes and charms swinging.",
+                        "",
+                        "Off, every one passes its animation through and holds no physics — what a slow machine",
+                        "or a crowded scene may want. Unreal's p.RigidBodyNode. Takes effect at once.")
+                .define("rigidBodyNodes", true);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Whether Rigid Body nodes simulate on this machine — on until the file says otherwise. */
+    public static boolean rigidBodyNodes() {
+        try {
+            return RIGID_BODY_NODES.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true;   // not loaded yet
+        }
     }
 
     private ESClientConfig() {

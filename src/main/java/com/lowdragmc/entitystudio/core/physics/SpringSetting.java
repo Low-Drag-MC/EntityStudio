@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.physics;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -10,6 +14,8 @@ import java.util.Objects;
  * how fast it springs back and how many times it swings before it stops — or, in physical mode, a stiffness and a damper
  * in physical units, which heavier bodies follow more slowly (UE's acceleration mode off).
  */
+@ScriptStruct
+@ScriptClass(category = "es_physics", threadSafe = true)
 public final class SpringSetting {
 
     public enum Mode {
@@ -17,23 +23,29 @@ public final class SpringSetting {
         PHYSICAL
     }
 
+    /** Which pair it is written in: a frequency and damping ratio, or a physical stiffness and damping. */
     @Configurable(name = "es.physics.spring.mode", tips = "es.physics.spring.mode.tips")
+    @ScriptProperty(readOnly = true)
     public Mode mode = Mode.FREQUENCY;
-    /** Hz */
+    /** Frequency mode: how many times a second it springs back (Hz). */
     @Configurable(name = "es.physics.spring.frequency", tips = "es.physics.spring.frequency.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.1)
+    @ScriptProperty(readOnly = true)
     public float frequency;
-    /** 1 stops without swinging past; less swings, more is sluggish */
+    /** Frequency mode: 1 stops without swinging past, less swings, more is sluggish. */
     @Configurable(name = "es.physics.spring.damping_ratio", tips = "es.physics.spring.damping_ratio.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
+    @ScriptProperty(readOnly = true)
     public float dampingRatio = 1;
-    /** N/m, or N·m/rad for an angle */
+    /** Physical mode: N per block, or N·m per radian for an angle. */
     @Configurable(name = "es.physics.spring.stiffness", tips = "es.physics.spring.stiffness.tips")
     @ConfigNumber(range = {0, 10000000}, wheel = 1)
+    @ScriptProperty(readOnly = true)
     public float stiffness;
-    /** N·s/m, or N·m·s/rad */
+    /** Physical mode: N·s per block, or N·m·s per radian. */
     @Configurable(name = "es.physics.spring.damping", tips = "es.physics.spring.damping.tips")
     @ConfigNumber(range = {0, 1000000}, wheel = 0.1)
+    @ScriptProperty(readOnly = true)
     public float damping;
 
     public SpringSetting() {
@@ -49,6 +61,29 @@ public final class SpringSetting {
         spring.mode = Mode.PHYSICAL;
         spring.stiffness = stiffness;
         spring.damping = damping;
+        return spring;
+    }
+
+    /**
+     * A spring for a script to hand on, as the physics asset writes one: a frequency and a damping ratio, which move any
+     * mass alike, or in Physical mode a stiffness and a damping in physical units, which heavier bodies follow more slowly.
+     *
+     * @param mode         which pair it is written in
+     * @param frequency    Frequency mode: how many times a second it springs back
+     * @param dampingRatio Frequency mode: 1 stops without swinging past, less swings, more is sluggish
+     * @param stiffness    Physical mode: N per block, or N·m per radian for an angle
+     * @param damping      Physical mode: N·s per block, or N·m·s per radian
+     * @return the spring
+     */
+    @ScriptCallable(pure = true)
+    public static SpringSetting makeSpringSetting(Mode mode, float frequency, float dampingRatio, float stiffness,
+                                                  float damping) {
+        SpringSetting spring = new SpringSetting();
+        spring.mode = mode == null ? Mode.FREQUENCY : mode;
+        spring.frequency = Math.max(0, frequency);
+        spring.dampingRatio = Math.max(0, dampingRatio);
+        spring.stiffness = Math.max(0, stiffness);
+        spring.damping = Math.max(0, damping);
         return spring;
     }
 

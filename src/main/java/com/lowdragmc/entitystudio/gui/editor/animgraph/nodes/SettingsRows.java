@@ -183,16 +183,18 @@ final class SettingsRows {
                     + "." + field.getName() + ": " + type);
         }
         if (SettingsOptions.isPinnable(field)) {
-            // ⚠️ Numbers and flags at the top of the table only: a pin is an ExprProgram over floats,
-            // and SettingsPins writes the instance's copy one top-level field at a time
-            if (!prefix.isEmpty() || (type != float.class && type != boolean.class)) {
+            // ⚠️ Numbers, flags and vectors at the top of the table only: a pin is an expression, and
+            // SettingsPins writes the instance's copy one top-level field at a time
+            if (!prefix.isEmpty() || (type != float.class && type != boolean.class && type != Vector3f.class)) {
                 throw new IllegalStateException(owner.getClass().getSimpleName() + "." + field.getName()
-                        + " is marked pinnable but only a top-level float or boolean can be a pin");
+                        + " is marked pinnable but only a top-level float, boolean or vector can be a pin");
             }
             pinnable.put(id, field);
             context.addOption(id, handle)
                     .withDisplayName(Component.translatable(configurableOf(field).name()))
-                    .withCodec(type == float.class ? PinnableValue.codec(Codec.FLOAT) : PinnableValue.codec(Codec.BOOL))
+                    .withCodec(type == float.class ? PinnableValue.codec(Codec.FLOAT)
+                            : type == boolean.class ? PinnableValue.codec(Codec.BOOL)
+                            : PinnableValue.codec(net.minecraft.util.ExtraCodecs.VECTOR3F))
                     .withDefaultValue(new PinnableValue<>(field.isAnnotationPresent(PinShownByDefault.class), initial))
                     .showInInspectorOnly().withoutConfigurator().build();
             return;
@@ -242,9 +244,12 @@ final class SettingsRows {
     void definePinnedPorts(IPortDefinitionContext context) {
         for (var entry : pinnable.entrySet()) {
             Field field = entry.getValue();
+            Object fallback = defaultOf(field, defaults);
             PinnableOptions.definePort(context, node, entry.getKey(),
-                    field.getType() == boolean.class ? TypeHandles.BOOL : TypeHandles.FLOAT,
-                    defaultOf(field, defaults), Component.translatable(configurableOf(field).name()));
+                    field.getType() == boolean.class ? TypeHandles.BOOL
+                            : field.getType() == Vector3f.class ? AnimTypeHandles.VECTOR : TypeHandles.FLOAT,
+                    fallback instanceof Vector3f v ? new Vector3f(v) : fallback,
+                    Component.translatable(configurableOf(field).name()));
         }
     }
 

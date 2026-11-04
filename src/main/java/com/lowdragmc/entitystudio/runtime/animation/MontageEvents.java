@@ -27,9 +27,9 @@ import java.util.function.Function;
  * below it: the same player its unwired montage nodes act on.
  *
  * <p>⚠️ <b>More than Unreal hands a Blueprint</b>: {@code OnPlayMontageNotifyBegin/End} are not
- * {@code BlueprintAssignable} there (a Blueprint reaches them through {@code Play Montage}'s own pins), and
- * Unreal has no section-changed delegate at all. Both are here because the entries existed before this
- * framework and graphs use them.
+ * {@code BlueprintAssignable} there (a Blueprint reaches them through {@code Play Montage}'s own pins); they are here
+ * because the entries existed before this framework and graphs use them. A section changing is Unreal's own
+ * {@code OnMontageSectionChanged} ({@code AnimInstance.h:776-778}).
  */
 public final class MontageEvents {
 

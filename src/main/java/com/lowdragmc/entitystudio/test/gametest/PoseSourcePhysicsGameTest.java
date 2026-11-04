@@ -43,7 +43,7 @@ public final class PoseSourcePhysicsGameTest {
     }
 
     /** All a pose source is to its physics: a rig, the animation's pose, the pose drawn, where it stands. */
-    private static final class Rig implements PoseSourcePhysics.Host {
+    static final class Rig implements PoseSourcePhysics.Host {
         final Skeleton skeleton;
         final LocalPose animation;
         final ModelPose drawn;
@@ -90,18 +90,36 @@ public final class PoseSourcePhysicsGameTest {
         }
 
         @Override
-        public void modelToWorld(Matrix4d dest) {
+        public void modelToWorld(Matrix4d dest, float partialTicks) {
             dest.set(place);
+        }
+
+        /** The joints that broke by themselves, by the asset's index and name, as the source was told */
+        final java.util.List<String> broken = new java.util.ArrayList<>();
+
+        @Override
+        public void constraintBroken(int constraintIndex, String jointName) {
+            broken.add(constraintIndex + ":" + jointName);
+        }
+
+        /** The entity it is the body of, or none */
+        @Nullable
+        net.minecraft.world.entity.Entity entity;
+
+        @Nullable
+        @Override
+        public net.minecraft.world.entity.Entity hostEntity() {
+            return entity;
         }
     }
 
-    private static PhysicsAsset assetOf(PhysicsTestModels.Model model) {
+    static PhysicsAsset assetOf(PhysicsTestModels.Model model) {
         GeneratorSettings settings = new GeneratorSettings();
         settings.minBoneSize = 0.05f;
         return PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
     }
 
-    private static void run(PreviewPhysicsScene scene, Rig rig, float seconds) {
+    static void run(PreviewPhysicsScene scene, Rig rig, float seconds) {
         for (float t = 0; t < seconds; t += FRAME) {
             scene.advance(FRAME);
             rig.evaluate();
@@ -299,9 +317,9 @@ public final class PoseSourcePhysicsGameTest {
             rig.physics.setScene(scene);
             rig.physics.setPhysicsAsset(assetOf(model));
             rig.physics.setSimulatePhysics(true);
-            rig.physics.applyPhysicalAnimationSettingsBelow(null, pull(false, 5), true);
-            assertTrue(helper, "every body pulled", rig.physics.physicalAnimation("head") != null
-                    && rig.physics.physicalAnimation("braid_5") != null);
+            pullBelow(rig, null, pull(false, 5), 1);
+            assertTrue(helper, "every body pulled", rig.physics.physicalAnimation(PULLER, "head") != null
+                    && rig.physics.physicalAnimation(PULLER, "braid_5") != null);
             run(scene, rig, 1);
             Vector3d head = rig.boneInWorld("head"), tip = rig.boneInWorld("braid_5");
             ModelPose animated = animated(rig);
@@ -316,7 +334,7 @@ public final class PoseSourcePhysicsGameTest {
                     rig.boneInWorld("head").distance(rig.inWorld(animated, "head")) < 0.08);
 
             // UE's strength multiplier at 0: nothing holds them
-            rig.physics.setPhysicalAnimationStrength(0);
+            pullBelow(rig, null, pull(false, 5), 0);
             run(scene, rig, 0.5f);
             assertTrue(helper, "let go, it falls: " + rig.boneInWorld("head"),
                     rig.inWorld(animated, "head").y - rig.boneInWorld("head").y > 0.5);
@@ -340,9 +358,10 @@ public final class PoseSourcePhysicsGameTest {
                 rig.physics.setSimulatePhysics(false);
                 rig.physics.setBodySimulatePhysics("braid_5", true);
                 if (pulled == 1) {
-                    rig.physics.applyPhysicalAnimationSettingsBelow("braid_5", pull(true, 6), true);
-                    assertTrue(helper, "the link is pulled, nothing else", rig.physics.physicalAnimation("braid_5") != null
-                            && rig.physics.physicalAnimation("braid_4") == null);
+                    pullBelow(rig, "braid_5", pull(true, 6), 1);
+                    assertTrue(helper, "the link is pulled, nothing else",
+                            rig.physics.physicalAnimation(PULLER, "braid_5") != null
+                                    && rig.physics.physicalAnimation(PULLER, "braid_4") == null);
                 }
                 // made hanging as bound; then the animation turns it 50° back from the link above
                 raise(rig, "braid_5", 50);
@@ -366,7 +385,7 @@ public final class PoseSourcePhysicsGameTest {
             rig.physics.setSimulatePhysics(false);
             rig.physics.setBodySimulatePhysics("braid_4", true);
             rig.physics.setBodySimulatePhysics("braid_5", true);
-            rig.physics.applyPhysicalAnimationSettingsBelow("braid_5", pull(true, 6), true);
+            pullBelow(rig, "braid_5", pull(true, 6), 1);
             PhysicsAssetInstance bodies = rig.physics.instance();
             Body above = bodies.body(bodies.indexOf("braid_4"));
             Quaternionf aboveTurn = above.rotation(new Quaternionf());
@@ -536,6 +555,14 @@ public final class PoseSourcePhysicsGameTest {
     }
 
     /** A pull of {@code hertz}, critically damped: orientation only (local), or orientation and position (world). */
+    /** Whose the pulls in these tests are: a physical animation component's would be its own */
+    static final Object PULLER = new Object();
+
+    /** The bodies at and under {@code bone} (null: every one) pulled by {@link #PULLER}, {@code strength} times. */
+    static void pullBelow(Rig rig, @Nullable String bone, PhysicalAnimationSettings data, float strength) {
+        rig.physics.forEachBoneBelow(bone, true, each -> rig.physics.setPhysicalAnimation(PULLER, each, data, strength));
+    }
+
     private static PhysicalAnimationSettings pull(boolean local, float hertz) {
         PhysicalAnimationSettings settings = new PhysicalAnimationSettings();
         settings.local = local;

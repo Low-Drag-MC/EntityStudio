@@ -140,7 +140,7 @@ public final class ColliderGameTest {
     @Nullable
     private static Object nearest(CollisionWorld world, Vec3 from, Vec3 to, long queryChannel, long target) {
         Object[] met = {null};
-        // stopping at each one clips the cast there, so the last one reported is the nearest
+        // nearest first, and the first stops the cast
         world.castAll(null, from, Collision.NO_TURN, to, queryChannel, target, (owner, point, normal, fraction) -> {
             met[0] = owner;
             return true;
@@ -1014,10 +1014,10 @@ public final class ColliderGameTest {
 
     /**
      * ⭐⭐ <b>A level's world made again takes its volumes in</b> — what switching the backend does to a live
-     * level. The new world counts its origin's generations from the start, as the old one did.
+     * level.
      *
-     * <p>⚠️⚠️ Matched by level and generation, a collider kept the closed world's volume, called itself in
-     * the world — so its body stepped aside, precise first — and could be found by nothing.
+     * <p>⚠️⚠️ Matched by level alone, a collider kept the closed world's volume, called itself in the
+     * world — so its body stepped aside, precise first — and could be found by nothing.
      */
     @GameTest(template = "empty", batch = "collider_world_swap")
     @PrefixGameTestTemplate(false)
@@ -1030,10 +1030,6 @@ public final class ColliderGameTest {
         var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
         assertTrue(helper, "the server has a Nether", nether != null);
         CollisionWorld.unload(nether);
-        // ⚠️ an empty world is the one whose origin moves — to wherever it is next asked about, which
-        // must never be not-a-number: it would stay while anything was in the world, and put all of it nowhere
-        assertTrue(helper, "an empty world takes no origin from not-a-number",
-                !CollisionWorld.of(nether).anchorNear(Double.NaN, 64.0, 0.0));
         Pig pig = net.minecraft.world.entity.EntityType.PIG.create(nether);
         try {
             assertTrue(helper, "a pig could be made", pig != null);

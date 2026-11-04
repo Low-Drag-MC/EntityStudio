@@ -7,7 +7,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.Collection;
 import java.util.List;
@@ -29,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Not rebuilt per query. The broad-phase tree is what makes "what did this ray hit" cost a
  * descent rather than a scan over every volume in the level, and a tree is only worth having if it
  * survives between questions. A body's transform is written when it moves; the tree updates itself
- * on that write, and nothing is ever stepped (see {@link Box3DBackend}).
+ * on that write. The volumes live in the level's own MineBox3D world ({@link MineBox3DBackend}).
  *
  * <p>Both sides have one. Hits are decided by the server, so a server that had no volumes would be
  * a server that could not answer the only question that matters; a client has one because it
@@ -69,24 +68,24 @@ public final class CollisionWorld {
     /**
      * The backend this machine has, decided once.
      *
-     * <p>{@link Box3DBackend} when its natives loaded, and {@link NoCollisionBackend} when they did
-     * not — which is a supported state rather than a failure, because the bindings ship no
-     * linux-arm64 build and that is an ordinary machine to run a server on.
+     * <p>{@link MineBox3DBackend} when its natives loaded, and {@link NoCollisionBackend} when they did
+     * not — which is a supported state rather than a failure: a platform with no native build is an
+     * ordinary machine to run a server on.
      *
-     * <p>⚠️ The same when the binding's <b>classes</b> are missing, not just its natives: a jar built
+     * <p>⚠️ The same when the library's <b>classes</b> are missing, not just its natives: a jar built
      * without them shipped once, and the {@code NoClassDefFoundError} took the game down on the first
      * collider instead of turning collision queries off.
      */
     public static synchronized CollisionBackend backend() {
         if (backend == null) {
             try {
-                Box3DBackend box3d = new Box3DBackend();
-                backend = box3d.isAvailable() ? box3d
-                        : new NoCollisionBackend("no Box3D native loaded for this platform");
+                MineBox3DBackend minebox = new MineBox3DBackend();
+                backend = minebox.isAvailable() ? minebox
+                        : new NoCollisionBackend("no MineBox3D native loaded for this platform");
             } catch (LinkageError missing) {
-                EntityStudio.LOGGER.error("[es] the Box3D binding is missing from this build; collision queries are off",
+                EntityStudio.LOGGER.error("[es] MineBox3D is missing from this build; collision queries are off",
                         missing);
-                backend = new NoCollisionBackend("the Box3D binding is missing from this build");
+                backend = new NoCollisionBackend("MineBox3D is missing from this build");
             }
         }
         return backend;
@@ -124,49 +123,13 @@ public final class CollisionWorld {
     private int volumes;
     private boolean closed;
 
-    /**
-     * <b>Where this world measures from.</b> Everything the backend is told is relative to it.
-     *
-     * <h2>⚠️ Why it cannot just be the level's zero</h2>
-     *
-     * <p>Box3D is {@code float} throughout — {@code B3Vec3} is three of them and there is not one
-     * {@code double} in its API, because the library it ports is float by design. A float's
-     * resolution is relative to its magnitude: a ten-thousandth of a block near spawn, 6 cm at a
-     * million out, a <b>whole block</b> at eleven million, two at the world border.
-     *
-     * <p>A collider is <i>smaller than a block</i>. Placed on a one-block grid it can be a whole
-     * diameter from where it belongs, a swing of 20 cm either does not move it or teleports it a
-     * block, and two code paths that round the same coordinate independently disagree by more than
-     * the volume's own size. That is not a wrong answer occasionally — past eight million blocks it
-     * is a coin toss, and Minecraft's border is thirty.
-     *
-     * <p>Measured from a point near the bodies instead, every number handed over is a few tens of
-     * blocks and accurate to a micrometre.
-     */
-    private double originX;
-    private double originY;
-    private double originZ;
-    private boolean originSet;
-
-    /**
-     * How far from the origin a body can be before its precision is worth worrying about.
-     *
-     * <p>A million blocks, because that is where a float's step reaches 6 cm — still smaller than
-     * any hurt box, and thirty times better than the block-sized step this whole arrangement exists
-     * to escape. Inside a hundred thousand it is 8 mm; inside a thousand, a hundredth of a
-     * millimetre. So <b>one origin covers essentially any amount of play</b>, and the question of
-     * moving it barely arises.
-     */
-    private static final double GOOD_RANGE = 1_000_000.0;
-
     private CollisionWorld(Level level) {
         this.level = level;
         this.thread = Thread.currentThread();
         CollisionBackend chosen = backend();
-        CollisionBackend.World made = chosen.createWorld();
-        // ⚠️ The backend is allowed to answer null for "not me" and Box3D does when its natives are
-        // missing. It should not be reachable — backend() only picks Box3D when it says it is
-        // available — but a null here would be an NPE at the first query rather than a level with
+        CollisionBackend.World made = chosen.createWorld(level);
+        // ⚠️ The backend is allowed to answer null for "not me" — MineBox3D's does when the level's
+        // physics cannot be had. A null here would be an NPE at the first query rather than a level with
         // no volumes, which is the answer this project already has a name for.
         this.world = made != null ? made : new NoCollisionBackend.EmptyWorld();
         this.holds = made != null && chosen.isAvailable();
@@ -187,6 +150,16 @@ public final class CollisionWorld {
     @Nullable
     public static CollisionWorld existing(Level level) {
         return WORLDS.get(level);
+    }
+
+    /**
+     * The world a query asks: {@link #existing}, or — for one that meets rigid bodies, in a level whose physics has some
+     * — one made now: a crate is there to be cut whether or not a collider ever was.
+     */
+    @Nullable
+    static CollisionWorld forQuery(Level level, boolean rigidBodies) {
+        CollisionWorld found = WORLDS.get(level);
+        return found != null || !rigidBodies || !backend().hasRigidBodies(level) ? found : of(level);
     }
 
     /**
@@ -220,82 +193,6 @@ public final class CollisionWorld {
     OverlapLedger overlaps() {
         return overlaps;
     }
-
-    // ---- the origin ----
-
-    public double originX() {
-        return originX;
-    }
-
-    public double originY() {
-        return originY;
-    }
-
-    public double originZ() {
-        return originZ;
-    }
-
-    /**
-     * Makes sure the origin is somewhere useful for {@code at}, and answers whether it moved.
-     *
-     * <h2>⚠️ It moves only while the world is empty</h2>
-     *
-     * <p>The obvious design — follow whatever is furthest away — has a hole in it. Moving the origin
-     * puts <b>every volume already written</b> into the wrong frame, and they are only put right
-     * when their own components next write them, which for a component that has already ticked is
-     * the <i>next</i> tick. For that one tick every hurt box in the level would be thousands of
-     * blocks from its body: far worse than the imprecision it was trying to avoid.
-     *
-     * <p>So the origin is chosen when there is nothing to invalidate, and after that it stays. That
-     * is not a compromise in practice: from one origin, a float still resolves 8 mm a hundred
-     * thousand blocks away and 6 cm at a million, and everything with a prefab on it is near a
-     * player. An empty world re-anchors freely, which is what happens when the last body in a
-     * dimension goes and play resumes somewhere else entirely.
-     *
-     * <p>Snapped to a coarse grid so that a body wandering near a boundary cannot make it twitch.
-     */
-    public boolean anchorNear(double x, double y, double z) {
-        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
-            // ⚠️ an origin of NaN stays while anything is in the world, and puts every volume nowhere
-            return false;
-        }
-        boolean near = originSet
-                && Math.abs(x - originX) < GOOD_RANGE
-                && Math.abs(y - originY) < GOOD_RANGE
-                && Math.abs(z - originZ) < GOOD_RANGE;
-        if (near) {
-            return false;
-        }
-        if (originSet && volumes > 0) {
-            // ⚠️ Two groups of bodies a million blocks apart, which one origin cannot serve. The far
-            // one keeps working with a coarser grid rather than everything being wrenched at once.
-            WarnOnce.warn("collision-origin-spread",
-                    "[es] a collider or query {} blocks from this level's collision origin — it "
-                            + "works, but less precisely. One origin cannot serve two groups this "
-                            + "far apart.", (long) Math.max(Math.abs(x - originX),
-                            Math.max(Math.abs(y - originY), Math.abs(z - originZ))));
-            return false;
-        }
-        originX = Math.floor(x / 1024.0) * 1024.0;
-        originY = Math.floor(y / 1024.0) * 1024.0;
-        originZ = Math.floor(z / 1024.0) * 1024.0;
-        originSet = true;
-        generation++;
-        return true;
-    }
-
-    /**
-     * Bumped whenever the origin moves.
-     *
-     * <p>What a collider compares against to notice that everything it wrote is now in the wrong
-     * frame — the same way it notices a changed channel — so it rebuilds instead of sitting in the
-     * old one.
-     */
-    public int generation() {
-        return generation;
-    }
-
-    private int generation;
 
     /** How many volumes this level is holding. Nothing in production reads it; a test and a debug overlay do. */
     public int volumeCount() {
@@ -379,10 +276,7 @@ public final class CollisionWorld {
         if (closed || !holds || !onOurThread("placing a collider")) {
             return DEAD;
         }
-        Volume volume;
-        synchronized (CollisionBackend.NATIVE) {
-            volume = new Volume(this, world.add(shape, categoryBits, maskBits, owner), owner);
-        }
+        Volume volume = new Volume(this, world.add(shape, categoryBits, maskBits, owner), owner);
         volumes++;
         live.add(volume);
         return volume;
@@ -405,39 +299,16 @@ public final class CollisionWorld {
         if (closed || !onOurThread("overlapping a shape")) {
             return List.of();
         }
-        anchorNear(x, y, z);
-        scratchStart.set((float) (x - originX), (float) (y - originY), (float) (z - originZ));
-        if (!scratchStart.isFinite() || !rotation.isFinite()) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !rotation.isFinite()) {
             return List.of();   // nowhere is met by nothing, and the native side is not asked
         }
         long started = System.nanoTime();
         try {
-            synchronized (CollisionBackend.NATIVE) {
-                return world.overlap(shape, scratchStart, rotation, queryChannel, targetMask);
-            }
+            return world.overlap(shape, x, y, z, rotation, queryChannel, targetMask);
         } finally {
             stats.queries++;
             stats.queryNanos += System.nanoTime() - started;
         }
-    }
-
-    /**
-     * Room for the origin-relative start and travel of one query. Fields rather than locals so
-     * that a sweep asked every tick allocates nothing; safe because every query is on this world's
-     * one thread ({@link #onOurThread}) and the two are consumed before the call returns.
-     */
-    private final Vector3f scratchStart = new Vector3f();
-    private final Vector3f scratchTravel = new Vector3f();
-
-    /** A level-absolute point in this world's frame. */
-    public Vector3f relative(Vec3 at, Vector3f dest) {
-        return dest.set((float) (at.x - originX), (float) (at.y - originY),
-                (float) (at.z - originZ));
-    }
-
-    /** Where a point in this world's frame really is. */
-    public Vec3 absolute(Vector3f at) {
-        return new Vec3(at.x + originX, at.y + originY, at.z + originZ);
     }
 
     /**
@@ -456,10 +327,9 @@ public final class CollisionWorld {
      * caller holding both ends as doubles — an attack window sweeping every tick, which must not
      * make two {@link Vec3}s per source per tick to say where it went.
      *
-     * <p>⚠️ The travel is subtracted as doubles before narrowing. Casting each end to a float first
-     * and taking the difference is the origin's mistake at one remove: two eleven-million-block
-     * numbers rounded to a one-block grid give a length that can be a block out on a swing of
-     * twenty centimetres.
+     * <p>⚠️ The travel is subtracted as doubles before narrowing: each end narrowed first, two
+     * eleven-million-block numbers rounded to a one-block grid give a length that can be a block out on
+     * a swing of twenty centimetres.
      */
     public void castAll(@Nullable EsShape shape, double fromX, double fromY, double fromZ,
                         Quaternionf rotation, double toX, double toY, double toZ,
@@ -467,17 +337,16 @@ public final class CollisionWorld {
         if (closed || !onOurThread("casting through a world")) {
             return;
         }
-        anchorNear(fromX, fromY, fromZ);
-        scratchStart.set((float) (fromX - originX), (float) (fromY - originY), (float) (fromZ - originZ));
-        scratchTravel.set((float) (toX - fromX), (float) (toY - fromY), (float) (toZ - fromZ));
-        if (!scratchStart.isFinite() || !scratchTravel.isFinite() || !rotation.isFinite()) {
+        float tx = (float) (toX - fromX);
+        float ty = (float) (toY - fromY);
+        float tz = (float) (toZ - fromZ);
+        if (!Double.isFinite(fromX) || !Double.isFinite(fromY) || !Double.isFinite(fromZ) || !Float.isFinite(tx)
+                || !Float.isFinite(ty) || !Float.isFinite(tz) || !rotation.isFinite()) {
             return;
         }
         long started = System.nanoTime();
         try {
-            synchronized (CollisionBackend.NATIVE) {
-                world.castAll(shape, scratchStart, rotation, scratchTravel, queryChannel, targetMask, sink);
-            }
+            world.castAll(shape, fromX, fromY, fromZ, rotation, tx, ty, tz, queryChannel, targetMask, sink);
         } finally {
             stats.queries++;
             stats.queryNanos += System.nanoTime() - started;
@@ -490,11 +359,9 @@ public final class CollisionWorld {
         }
         closed = true;
         // ⚠️ Not conditional on the thread. This runs from the unload event, which is the level's
-        // thread; refusing it if it somehow were not would leak the native world instead, which is
-        // the worse of the two failures.
-        synchronized (CollisionBackend.NATIVE) {
-            world.close();
-        }
+        // thread; refusing it if it somehow were not would leak the volumes instead, which is the
+        // worse of the two failures.
+        world.close();
         volumes = 0;
         live.clear();
         EntityStudio.LOGGER.debug("[es] collision world released for {}", level.dimension().location());
@@ -535,14 +402,12 @@ public final class CollisionWorld {
             return body == null;
         }
 
-        /** Where the volume is now, in level space. */
-        public void setTransform(Vector3f position, Quaternionf rotation) {
+        /** Where the volume is now, in the level. */
+        public void setTransform(double x, double y, double z, Quaternionf rotation) {
             if (closed || body == null || !owner.onOurThread("moving a collider")) {
                 return;
             }
-            synchronized (CollisionBackend.NATIVE) {
-                body.setTransform(position, rotation);
-            }
+            body.setTransform(x, y, z, rotation);
             owner.stats.transforms++;
         }
 
@@ -556,9 +421,7 @@ public final class CollisionWorld {
             if (closed || body == null || !owner.onOurThread("enabling a collider")) {
                 return;
             }
-            synchronized (CollisionBackend.NATIVE) {
-                body.setEnabled(enabled);
-            }
+            body.setEnabled(enabled);
             this.enabled = enabled;
         }
 
@@ -575,9 +438,7 @@ public final class CollisionWorld {
             if (closed || body == null || !owner.onOurThread("reading a collider")) {
                 return false;
             }
-            synchronized (CollisionBackend.NATIVE) {
-                return body.isEnabled();
-            }
+            return body.isEnabled();
         }
 
         @Override
@@ -587,14 +448,10 @@ public final class CollisionWorld {
             }
             closed = true;
             if (body != null) {
-                synchronized (CollisionBackend.NATIVE) {
-                    body.close();
-                }
+                body.close();
             }
-            // ⚠️ Not while the world is closing. close() zeroes the count and then walks its bodies,
-            // so counting each of them out again drives it negative — and a negative count reads as
-            // "empty" to anchorNear, which would let the origin move under a level that still has
-            // volumes in it if the world were ever reopened. Cheap to get right, invisible to spot.
+            // ⚠️ Not while the world is closing: close() zeroes the count and then walks its bodies, so
+            // counting each of them out again would drive it negative
             if (owner != null && !owner.closed) {
                 owner.volumes--;
                 owner.live.remove(this);

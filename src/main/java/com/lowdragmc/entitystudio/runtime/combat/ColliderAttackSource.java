@@ -86,7 +86,7 @@ public final class ColliderAttackSource implements AttackWindow.Source {
 
     /**
      * This sample against the pose that carries the volume, if one does: the rig and the volume measured from the
-     * collision world's origin, as the volume itself was placed ({@code ColliderComponent.placeInWorld}).
+     * origin the volume itself was placed from ({@link ColliderComponent#placedOrigin()}).
      *
      * <p>⚠️ Asking the rig where it is in the level allocates a little ({@code PrefabInstance.hostToWorld} reads the
      * host's position and turn into new objects), exactly as the volume's own placement does each tick.
@@ -110,9 +110,9 @@ public final class ColliderAttackSource implements AttackWindow.Source {
             return;
         }
         Vector3f relative = collider.worldPosition();
-        double originX = position.x - relative.x;
-        double originY = position.y - relative.y;
-        double originZ = position.z - relative.z;
+        double originX = collider.placedOrigin().x();
+        double originY = collider.placedOrigin().y();
+        double originZ = collider.placedOrigin().z();
         rigObject.levelMatrix(rig, 1f, originX, originY, originZ);
         volume.translation(relative).rotate(collider.worldRotation());
         follow.capture(pose.poseSkeleton(), pose.modelPose(), joint, rig, volume, originX, originY, originZ);

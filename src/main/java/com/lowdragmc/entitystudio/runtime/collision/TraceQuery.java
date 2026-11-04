@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -170,7 +171,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         if (shape == null && length < NO_LENGTH) {
             return out;
         }
-        if (volumes) {
+        if (volumes || physicsBodies) {
             collectVolumes(out, length);
         }
         if (bodies) {
@@ -192,20 +193,27 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         return Boolean.compare(a.blocking(), b.blocking());   // an overlap before a block at the same time
     };
 
-    /** One volume the cast met, as the backend reported it — judged only once the cast has returned. */
-    private record Met(ColliderComponent volume, Vector3f point, Vector3f normal, float fraction) {
+    /** One volume or rigid body the cast met, as the backend reported it — judged only once the cast has returned. */
+    private record Met(Object owner, Vec3 point, Vector3f normal, float fraction) {
     }
 
     private void collectVolumes(List<HitResult> out, double length) {
-        CollisionWorld collisionWorld = CollisionWorld.existing(level);
+        ChannelResponse bodies = physicsBodyResponse();
+        long category = backendCategory();
+        long mask = backendMaskAsked(bodies);
+        CollisionWorld collisionWorld = mask == 0L ? null
+                : CollisionWorld.forQuery(level, bodies != ChannelResponse.IGNORE);
         if (collisionWorld == null) {
             return;
         }
-        long category = backendCategory();
-        long mask = backendMask();
-        List<ColliderComponent> initial = new ArrayList<>(0);
+        List<Object> initial = new ArrayList<>(0);
         for (Object owner : collisionWorld.overlap(shape == null ? POINT : shape, from.x, from.y, from.z, rotation,
                 category, mask)) {
+            if (owner instanceof PhysicsBody body) {
+                initial.add(body);
+                out.add(initialOverlap(body, bodies == ChannelResponse.BLOCK));
+                continue;
+            }
             if (!(owner instanceof ColliderComponent volume) || volume == myVolume || !volumeTakesPart(volume)) {
                 continue;
             }
@@ -225,17 +233,20 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
         List<Met> met = new ArrayList<>(2);
         collisionWorld.castAll(shape, from.x, from.y, from.z, rotation, to.x, to.y, to.z, category, mask,
                 (owner, point, normal, fraction) -> {
-                    if (owner instanceof ColliderComponent volume && volume != myVolume) {
-                        met.add(new Met(volume, new Vector3f(point), new Vector3f(normal), fraction));
+                    // a rigid body of several shapes is met once, where the cast first meets it
+                    if (owner instanceof ColliderComponent volume && volume != myVolume
+                            || owner instanceof PhysicsBody body && met.stream().noneMatch(m -> m.owner() == body)) {
+                        met.add(new Met(owner, new Vec3(point.x, point.y, point.z), new Vector3f(normal), fraction));
                     }
-                    return false;   // never stop the traversal: the tree's order is not the ray's
+                    return false;   // every volume is judged once the cast is done
                 });
         for (Met each : met) {
-            ColliderComponent volume = each.volume();
-            if (initial.contains(volume) || !volumeTakesPart(volume)) {
+            if (initial.contains(each.owner())) {
                 continue;
             }
-            ChannelResponse response = agree(volume.objectType(), volume.responses());
+            ColliderComponent volume = each.owner() instanceof ColliderComponent part ? part : null;
+            ChannelResponse response = volume == null ? bodies
+                    : volumeTakesPart(volume) ? agree(volume.objectType(), volume.responses()) : ChannelResponse.IGNORE;
             if (response == ChannelResponse.IGNORE) {
                 continue;
             }
@@ -245,22 +256,38 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
             Vector3f impactNormal;
             if (shape == null) {
                 // Unreal's line trace: Location is the ImpactPoint and Normal the ImpactNormal (HitResult.h:40,
-                // :56). Both from the fraction, in doubles — the backend's point is a float measured from the
-                // origin, and a normal taken between it and the location was the float noise between the two
+                // :56) — the location from the fraction, so that the two are the same point
                 impact = location;
                 impactNormal = each.normal();
                 normal = new Vector3f(impactNormal);
-            } else {
+            } else if (volume != null) {
                 // a sweep's Normal is the contact's, into the swept shape; its ImpactNormal the face it ran
                 // into — worked out for a sphere or a capsule only, as Unreal does (CollisionConversions.cpp:115–138)
-                impact = collisionWorld.absolute(each.point());
+                impact = each.point();
                 normal = each.normal();
                 impactNormal = shape.kind == EsShape.Kind.BOX ? new Vector3f(normal) : surfaceOf(volume, normal);
+            } else {
+                // a rigid body's shape is MineBox3D's, so its face is the one the cast reports
+                impact = each.point();
+                normal = each.normal();
+                impactNormal = new Vector3f(normal);
             }
-            out.add(new HitResult(volume.host(), volume, null, null, volume.objectType(), location, impact, normal,
-                    impactNormal, each.fraction(), each.fraction() * length, from, to,
-                    response == ChannelResponse.BLOCK, false, myVolume));
+            boolean blocking = response == ChannelResponse.BLOCK;
+            out.add(volume != null
+                    ? new HitResult(volume.host(), volume, null, null, volume.objectType(), location, impact, normal,
+                            impactNormal, each.fraction(), each.fraction() * length, from, to, blocking, false, myVolume)
+                    : new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, location, impact, normal,
+                            impactNormal, each.fraction(), each.fraction() * length, from, to, blocking, false, myVolume,
+                            (PhysicsBody) each.owner()));
         }
+    }
+
+    /** A rigid body the query starts inside: met where it starts — a ray's facing back along it, a sweep's facing out of it. */
+    private HitResult initialOverlap(PhysicsBody body, boolean blocking) {
+        Vec3 impact = shape == null ? from : body.position();
+        Vector3f normal = shape == null ? backwards() : away(from, impact);
+        return new HitResult(null, null, null, null, CollisionChannels.PHYSICS_BODY_ID, from, impact, normal,
+                new Vector3f(normal), 0f, 0.0, from, to, blocking, true, myVolume, body);
     }
 
     /**

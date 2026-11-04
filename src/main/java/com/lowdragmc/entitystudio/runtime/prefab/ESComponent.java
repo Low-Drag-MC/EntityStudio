@@ -166,8 +166,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
             // ⚠️ Only a REGISTERED answer is remembered, and that condition is the whole point. An
             // unregistered type is not a settled answer, it is "nothing has declared this yet" — and
             // a component built before its own type was declared would otherwise keep saying that
-            // for ever: no index, so never drawn and never animated; ticks=true and
-            // allowsMultiple=false, which are the wrong answers to two questions the tree asks.
+            // for ever: no index, so never drawn and never animated; ticks and duplicates as the
+            // defaults guess, not as the kind declares — two questions the tree asks.
             // Every one of those failures is silent, which is what makes it worth a branch.
             if (resolved.isRegistered()) {
                 cachedType = resolved;

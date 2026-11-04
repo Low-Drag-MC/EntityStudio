@@ -23,7 +23,7 @@ import java.util.OptionalLong;
  * context. Without that seam every node one level down would answer zero, silently — the lesson
  * {@code EsEvalEnvironment} records from the Event Graph.
  */
-public final class EsScriptEnv extends EvaluationEnvironment implements ScriptRunEnvironment {
+public final class EsScriptEnv extends EvaluationEnvironment implements BindableRunEnvironment {
 
     @Nullable
     private ScriptContext context;

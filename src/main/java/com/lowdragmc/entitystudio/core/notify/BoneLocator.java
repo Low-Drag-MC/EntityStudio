@@ -36,9 +36,9 @@ public interface BoneLocator {
      *
      * <p>For a caller that is going to compare the answer against another world position at the
      * size of a hurt box: a float holds a level position to a whole block eleven million blocks
-     * out, and no subtraction afterwards puts back what the conversion threw away — the reason the
-     * collision world has an origin ({@code CollisionWorld.originX}) and {@code PrefabInstance
-     * .hostToWorld} takes one. A locator that owns the host's double position answers exactly; this
+     * out, and no subtraction afterwards puts back what the conversion threw away — the reason a
+     * collider is placed from its tree's own position and {@code PrefabInstance.hostToWorld} takes
+     * an origin. A locator that owns the host's double position answers exactly; this
      * default, for one that does not, subtracts after the fact and is only as good as the float it
      * started from.
      */

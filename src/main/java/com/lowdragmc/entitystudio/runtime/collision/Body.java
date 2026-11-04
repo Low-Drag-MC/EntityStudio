@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -444,6 +445,8 @@ public final class Body {
                         (window, hit) -> window.equals(hit.window()));
         if (withTarget) {
             builder.param("target", Entity.class, "es.event.param.target", Hit::target);
+            // a crate has no entity to be the target: it is this pin, and pushing it is the graph's to do (doc 56 §19)
+            builder.param("physicsBody", PhysicsBody.class, "es.event.param.physics_body", Hit::physicsBody);
         }
         return builder
                 .param("attacker", Entity.class, "es.event.param.attacker", Hit::attacker)

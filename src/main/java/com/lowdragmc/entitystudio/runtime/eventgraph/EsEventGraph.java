@@ -3,12 +3,14 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.AssertNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.world.FindStructureNode;
 import com.lowdragmc.kilagraph.graph.core.IThreadSafeNode;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
@@ -23,30 +25,27 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
- * The blueprint's <b>Event Graph</b> — Unreal's {@code Blueprint Update Animation}: it runs once per
- * update, before the pose graph, and works out the variables that graph reads.
+ * The blueprint's <b>Event Graph</b> — Unreal's Animation Blueprint event graph: {@code Blueprint Update
+ * Animation} runs once per update, before the pose graph, and works out the variables that graph reads; its other
+ * entries run when the blueprint starts, after the pose is evaluated, on a notify, on an event it is bound to.
  *
- * <p><b>It is a KilaGraph blueprint.</b> EntityStudio used to compile this graph to a flat program
- * of its own; it now hands the whole thing to KilaGraph's interpreter, which after its execution
- * layer was rebuilt costs about 21ns a node with no per-run allocation. What that buys is the part
- * that was never going to be worth writing twice: around sixty arithmetic, comparison, logic and
- * control-flow nodes, plus strings, lists, maps, loops and read-only world access, a node library
- * UI, and a third-party extension point that already has documentation plumbing. What ES keeps is
- * everything animation-shaped — see {@link EsEventNodes}.
- *
- * <p><b>Not a subclass of {@link BlueprintGraph}.</b> LDLib2 matches {@code graphTypes} by exact
- * class identity, so subclassing would inherit none of KilaGraph's nodes anyway; and declaring ES's
- * own nodes against {@code BlueprintGraph} would push them into every other blueprint editor in the
- * game. Composing the two node lists here is both the working option and the polite one.
+ * <p><b>It is a script graph</b> (doc 14 §8), as an ability's graph is: one library, one runner, every script's
+ * nodes — waits, custom events, events bound, timers, every member — with the blueprint as the run's host (Unreal's
+ * AnimInstance, whose latent actions and bound events are its own). What it adds is everything animation-shaped
+ * ({@link EsEventNodes}); what it leaves out is a script's entries its host does not run ({@link #runsHere}) and
+ * KilaGraph's {@code Set Variable}.
  *
  * <p><b>Variables ARE declared here</b> — this graph's blackboard is the blueprint's variable
  * table (design doc 39 §6). It used to be the other way round: the ABP kept a table of its own and
@@ -60,7 +59,7 @@ import java.util.function.Function;
  * float block, and {@code SetVarNode} writes the store. Reading is bridged
  * ({@code EventGraphVariables}); writing is {@code EsEventNodes.SetVariable}.
  */
-public class EsEventGraph extends Graph {
+public class EsEventGraph extends EsScriptGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "event_graph"), EsEventGraph.class);
@@ -99,7 +98,7 @@ public class EsEventGraph extends Graph {
         com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles.init();
         EsEventNodes.init();
         // the script members a blueprint reads — a mover's numbers, the maths — are the same nodes a script places
-        com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.init();
+        MemberNodes.init();
         com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.init();
         com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.init();
         if (initialize) {
@@ -302,109 +301,44 @@ public class EsEventGraph extends Graph {
     }
 
     /**
-     * KilaGraph node groups an Event Graph does not offer, by {@code NodeAttribute.group()} prefix.
+     * ES's Event Graph nodes plus a script's — ES's script nodes and KilaGraph's blueprint library — but KilaGraph's
+     * {@code Set Variable}: a blueprint variable lives in the instance's parameter block, which {@code Set Variable}
+     * does not write (ES's does, {@link EsEventNodes.SetVariable}).
      *
-     * <p><b>Why a blocklist and not an allowlist.</b> The useful majority of KilaGraph's library is
-     * the read-only query half — what block am I standing on, what is in my hand, am I in water —
-     * and that half is exactly what an animation graph wants. Naming the few groups that do not
-     * belong is shorter than naming the many that do, and a group KilaGraph adds later arrives
-     * offered rather than hidden, which is the right default for a library of pure queries.
-     *
-     * <ul>
-     *   <li>{@code ui} — an Event Graph has no UI document and no element tree, so every one of
-     *       these resolves to null or a silent no-op. Offering them is worse than not having them:
-     *       they read like a feature.</li>
-     *   <li>{@code mc/action}, {@code mc/container} — world writes. <b>All 34 nodes under
-     *       {@code mc/action} carry an exec pin</b>, which is Unreal's own test for this
-     *       ({@code AnimBlueprintCompiler.cpp:1117} takes {@code bPureFunctionCall} as a condition
-     *       of thread-safe use). An Event Graph runs every frame, per entity, on a worker — summon
-     *       and setblock are wrong there on all three counts. {@code mc/container} goes with it
-     *       because {@code ContainerActionNodes} declares <i>that</i> group, not {@code mc/action},
-     *       so the two cannot be separated by group; its remaining "what is in this chest" nodes
-     *       are not a question animation asks.</li>
-     *   <li>{@code mc/recipe}, {@code mc/redstone} — no bearing on a pose.</li>
-     *   <li>{@code mc/loot} — rolling a loot table advances RNG, which is a side effect, and is a
-     *       server-side idea besides.</li>
-     * </ul>
-     *
-     * <p><b>Deliberately kept</b>: {@code mc/nbt}. Its two sources hand back a fresh tag
-     * ({@code Entity.saveWithoutId(new CompoundTag())},
-     * {@code BlockEntity.saveWithoutMetadata(...)}), so the three writing nodes mutate a copy and
-     * touch no live game state — reading custom entity data to drive a pose is a real use, and it
-     * costs nothing on the safety axis.
-     */
-    private static final List<String> EXCLUDED_GROUPS =
-            List.of("ui", "mc/action", "mc/container", "mc/recipe", "mc/redstone", "mc/loot");
-
-    /**
-     * Single nodes an Event Graph does not offer whose group is otherwise fine.
-     *
-     * <p>By class rather than by {@code name()} so that a rename upstream breaks the build here
-     * instead of quietly re-admitting the node — the same reason {@link SetVarNode} and
-     * {@link EntryNode} are named by class.
-     *
-     * <ul>
-     *   <li>{@link FindStructureNode} ({@code mc/world}) — a structure search can generate chunks.
-     *       Once a frame, per entity.</li>
-     *   <li>{@link PrintNode} ({@code exec}) — once a frame, per entity, from a worker thread.</li>
-     *   <li>{@link AssertNode} ({@code exec}) — a debug node, and one that throws out of the middle
-     *       of pose evaluation.</li>
-     * </ul>
-     *
-     * <p>⚠️ {@code mc/block}'s {@code MiningNodes} reads like it belongs here and does not:
-     * {@code DestroySpeed} and {@code CanHarvest} are lookups, not mining.
-     */
-    private static final List<Class<? extends Node>> EXCLUDED_NODES =
-            List.of(SetVarNode.class, FindStructureNode.class, PrintNode.class, AssertNode.class);
-
-    /**
-     * ES's own nodes plus the part of KilaGraph's blueprint library an Event Graph offers.
+     * <p>Nothing else is left out: Unreal's Animation Blueprint event graph is an ordinary Blueprint ubergraph — waits,
+     * printing, writing the world are all offered — and what may not leave the game thread keeps the graph on it
+     * ({@link #unsafeNodeName}), as Unreal's keeps an update with such a node off its worker.
      *
      * <p>Also the deserialisation whitelist: LDLib2 resolves a saved node by fully-qualified class
      * name against this list and <b>silently drops</b> anything missing, so a class that can appear
      * in a saved graph has to appear here even if it is hidden from the library panel.
-     *
-     * <p>⚠️ Which is why excluding a node <i>here</i> rather than in
-     * {@link #getLibrarySupportNodes()} is a decision and not a detail: a graph already saved with
-     * one loses it, silently. That is the intent — these nodes never belonged in an Event Graph, so
-     * hiding them from the panel while still loading them would leave the hazard running in every
-     * graph that already had one. If a blocked node ever needs to stay loadable, move it out of
-     * {@link #EXCLUDED_GROUPS} and filter it in {@code getLibrarySupportNodes} instead.
      */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
         List<Class<? extends Node>> cached = supportNodes;
         if (cached == null) {
-            List<Class<? extends Node>> nodes = new ArrayList<>(NODE_REGISTRY.getNodeClasses());
-            for (Class<? extends Node> kilaNode : BlueprintGraph.NODE_REGISTRY.getNodeClasses()) {
-                if (!isExcluded(kilaNode)) {
-                    nodes.add(kilaNode);
-                }
-            }
+            Set<Class<? extends Node>> nodes = new LinkedHashSet<>(NODE_REGISTRY.getNodeClasses());
+            nodes.addAll(super.getSupportNodes());
+            nodes.remove(SetVarNode.class);
             cached = List.copyOf(nodes);
             supportNodes = cached;
         }
         return cached;
     }
 
-    /** Whether this KilaGraph node is one an Event Graph does not offer. */
-    public static boolean isExcluded(Class<? extends Node> nodeClass) {
-        if (EXCLUDED_NODES.contains(nodeClass)) {
+    /**
+     * Whether the blueprint runs this entry or caller of a script's — a component's own beginning, an event it is
+     * bound to; not a component's end or tick (the blueprint's update is its tick, and Unreal's has neither), input,
+     * an rpc, or a notify script's entries (the blueprint's own notify entries are {@link EsEventNodes}'s).
+     */
+    static boolean runsHere(Class<? extends Node> node) {
+        if (node == EsScriptNodes.BeginPlay.class || node == EsDelegateNodes.OnEvent.class) {
             return true;
         }
-        NodeAttribute attribute = nodeClass.getAnnotation(NodeAttribute.class);
-        if (attribute == null) {
+        if (ScriptHostedEntry.class.isAssignableFrom(node) || EsScriptNodes.RpcCaller.class.isAssignableFrom(node)) {
             return false;
         }
-        String group = attribute.group();
-        for (String excluded : EXCLUDED_GROUPS) {
-            // the group is a path, so "ui" has to take "ui/element" with it while leaving a
-            // hypothetical "uiblocks" alone — a startsWith on the bare prefix would not
-            if (group.equals(excluded) || group.startsWith(excluded + "/")) {
-                return true;
-            }
-        }
-        return false;
+        return !EsEventNodes.NotifyEntry.class.isAssignableFrom(node) || NODE_REGISTRY.getNodeClasses().contains(node);
     }
 
     /**
@@ -453,6 +387,20 @@ public class EsEventGraph extends Graph {
     @Nullable
     private volatile String unsafeNode;
 
+    /**
+     * ⚠️ A node of a script's own families — a wait, an event bound, a timer, a custom event called — keeps the graph
+     * on the game thread whatever it says: it was written for scripts, which never leave it, so the default "thread
+     * safe" it answers was never a statement. Its entries are no part of the update, and are not counted; nor are the
+     * member nodes, which answer for their member.
+     */
+    private static boolean scriptOnly(Class<?> node) {
+        return EsScriptGraph.NODE_REGISTRY.getNodeClasses().contains(node)
+                && !NODE_REGISTRY.getNodeClasses().contains(node)
+                && !MemberNodes.CLASSES.contains(node)
+                && !ScriptHostedEntry.class.isAssignableFrom(node)
+                && node != EsLatentNodes.CustomScriptEvent.class;
+    }
+
     @Nullable
     private static String scanForUnsafeNode(GraphModel model) {
         for (var nodeModel : model.getNodeModels()) {
@@ -462,9 +410,9 @@ public class EsEventGraph extends Graph {
             // silence as a yes, which is the shape of a guard that is green because it never looked.
             if (nodeModel instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof IThreadSafeNode node
-                    && !node.isThreadSafe()) {
+                    && (!node.isThreadSafe() || scriptOnly(node.getClass()))) {
                 // a member node is its member — "es_call_function" would not say which one
-                if (node instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.MemberNode<?> member) {
+                if (node instanceof MemberNodes.MemberNode<?> member) {
                     return member.memberRef();
                 }
                 NodeAttribute attribute = node.getClass().getAnnotation(NodeAttribute.class);
@@ -487,16 +435,20 @@ public class EsEventGraph extends Graph {
     }
 
     /**
-     * Hides the fixed entry and KilaGraph's own entry, which would be a second, silent start — and the four member
-     * nodes, whose members are listed in the menu one by one instead ({@code MemberLibrary}).
+     * A script's library — KilaGraph's own entry and the member nodes hidden — without the fixed entry and the script
+     * entries the blueprint does not run ({@link #runsHere}).
      */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
-        return getSupportNodes().stream()
-                .filter(node -> node != EsEventNodes.Entry.class)
-                .filter(node -> node != EntryNode.class)
-                .filter(node -> !com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CLASSES.contains(node))
+        return super.getLibrarySupportNodes().stream()
+                .filter(node -> node != EsEventNodes.Entry.class && runsHere(node))
                 .toList();
+    }
+
+    /** Its variables carry the replicate tick (doc 39 §7). */
+    @Override
+    protected Class<? extends VariableDeclarationModel> variableDeclarationType() {
+        return EsVariableDeclarationModel.class;
     }
 
     @Override

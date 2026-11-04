@@ -990,10 +990,9 @@ public class ESObject implements ESTarget, Destroyable {
      * {@link #addRefusalReason}, which is that rule and which both of them ask.
      *
      * <p><b>Whether a duplicate is a duplicate is the type's business</b>
-     * ({@link ESComponentType#allowMultiple()}), not this method's. It used to be written here, for
-     * everybody — which is Unity's rule inverted, since there {@code [DisallowMultipleComponent]} is
-     * what you opt into. The default is unchanged; what changed is that a kind of component that
-     * genuinely wants several can now say so instead of the tree deciding for it.
+     * ({@link ESComponentType#disallowMultiple()}), not this method's: several of a kind by default,
+     * as in Unity, where {@code [DisallowMultipleComponent]} is what you opt into. It used to be
+     * written here, one of each for everybody.
      *
      * <p>And a duplicate is one by <b>type</b>, not by class. Those differ in both directions: two ids
      * can share a class, and a subclass declaring its parent's id is one kind of component as far as

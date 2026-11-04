@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
@@ -79,6 +80,15 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
         return result.volume();
     }
 
+    /**
+     * The rigid body of the level's physics that was hit — a crate; null for anything else. A hit on one has no
+     * {@link #target()}: nobody takes it, and pushing the crate is the handler's to decide (doc 56 §19.4 #1).
+     */
+    @Nullable
+    public PhysicsBody physicsBody() {
+        return result.physicsBody();
+    }
+
     /** Where, in level space. */
     public Vec3 point() {
         return result.impactPoint();
@@ -96,13 +106,16 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
      * <p>⚠️ A vanilla hit asks the other way: its query is {@code es:vanilla_aim}, which every part
      * blocks so that an arrow stops at the first one it meets — so what it says about a shield is the
      * part's answer to a blade ({@code es:attack}), and a body is never a shield.
+     *
+     * <p>⚠️ Nor is a crate: it stops the blade as a wall does, and the attack's actions still run for it — read as a
+     * shield, an Event To Instigator never came for a blow on a crate.
      */
     public boolean blocked() {
         if (attack.vanilla()) {
             ColliderComponent part = result.volume();
             return part != null && part.responseTo(CollisionChannels.ATTACK_ID) == ChannelResponse.BLOCK;
         }
-        return result.blocking();
+        return result.blocking() && result.physicsBody() == null;
     }
 
     /** The part's surface, for a spark or a sound — {@link GameplayTag#NONE} for a plain body. */

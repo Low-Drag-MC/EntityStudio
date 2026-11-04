@@ -697,8 +697,7 @@ public final class CombatNodesGameTest {
         // ⚠️ By membership, as the lunge below: the blade's sphere reaches the next scene's bodies
         // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
         var world = CollisionWorld.of(fight.attacker().level());
-        String where = " (collision origin " + world.originX() + ", " + world.originY() + ", " + world.originZ()
-                + "; " + world.volumeCount() + " volumes; attacker at " + fight.attacker().position() + ", near pig at "
+        String where = " (" + world.volumeCount() + " volumes; attacker at " + fight.attacker().position() + ", near pig at "
                 + fight.victim().position() + stages + ")";
         assertTrue(helper, "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities") + where,
                 runner.variable("smashEntities") instanceof java.util.List<?> met && met.contains(fight.victim())

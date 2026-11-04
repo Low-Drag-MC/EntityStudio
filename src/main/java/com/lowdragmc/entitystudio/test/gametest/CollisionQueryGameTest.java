@@ -201,22 +201,8 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * <b>Four volumes the broad phase reports <i>out of order</i>, and the one the cast meets
-     * first.</b>
-     *
-     * <h2>⚠️ The fan is the fixture</h2>
-     *
-     * <p>Stacked straight up, Box3D happens to report a vertical ray's hits nearest-first — measured
-     * here for two through twelve volumes, both insertion orders. Fanned sideways it does not: the
-     * tree splits on x, and with four the reported order is
-     * {@code [0.787, 0.831, 0.720, 0.922]} — the <b>nearest</b> volume third. That is not a quirk to
-     * work around, it is the contract: the walk is a plain stack over the tree with no ordering by
-     * distance in it at all.
-     *
-     * <p>So this arrangement is not decoration; it is the only one in which the difference between
-     * "stop when a blocking hit is reported" and "stop at the nearest blocking hit" is visible. The
-     * numbers are asserted below, because a fixture that quietly went back to sorted would leave a
-     * test that cannot fail.
+     * <b>Four volumes fanned sideways down a vertical ray</b> — an arrangement Box3D's tree walk reports out of
+     * order ({@code [0.787, 0.831, 0.720, 0.922]}: the <b>nearest</b> third), which the cast sorts.
      *
      * @return the four volumes, <b>nearest first</b>
      */
@@ -250,22 +236,17 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A blocker hides everything behind it — even when the tree finds it last.</b>
+     * ⭐⭐⭐ <b>A blocker hides everything behind it, and the overlaps in front of it stay.</b>
      *
-     * <p>The truncation used to be done by returning "stop" from the sink, which happens
-     * <b>during</b> the tree walk. That walk is not ordered by distance ({@link #fanned}), so the
-     * cast ended at whichever blocking volume the tree reached first and reported, sorted and
-     * blameless-looking, a list with things in it that were <i>behind</i> the blocker.
-     *
-     * <p>Here the nearest volume is the one that blocks and the tree reports it <b>third</b>. The old
-     * code let the two it had already seen through — an arrow that stops at a shield, and a list
-     * still claiming it grazed two things on the far side of it. Everything is collected and cut by
-     * time now, so the answer is the blocker and nothing else.
+     * <p>The truncation was once done by returning "stop" from the sink <b>during</b> Box3D's tree walk,
+     * which is not ordered by distance ({@link #fanned}): the cast ended at whichever blocking volume the
+     * tree reached first and reported, sorted and blameless-looking, a list with things in it that were
+     * <i>behind</i> the blocker. The cast reports nearest first now, and the query still collects
+     * everything and cuts by time.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aBlockerHidesEverythingBehindItEvenWhenTheTreeFindsItLast(
-            GameTestHelper helper) {
+    public static void aBlockerHidesEverythingBehindIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
@@ -274,7 +255,7 @@ public final class CollisionQueryGameTest {
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         List<ColliderComponent> fan = fanned(helper, body);
 
-        // ---- the premise: the broad phase does NOT hand them over nearest first ----
+        // ---- the cast itself: all four, nearest first, however the tree walked them ----
         List<ColliderComponent> reported = new java.util.ArrayList<>();
         CollisionWorld world = CollisionWorld.existing(body.level());
         world.castAll(null, new Vec3(body.getX(), body.getY() + 9.0, body.getZ()), UPRIGHT,
@@ -285,15 +266,7 @@ public final class CollisionQueryGameTest {
                     reported.add((ColliderComponent) owner);
                     return false;
                 });
-        EntityStudio.LOGGER.info("[es-test] the nearest volume is reported at index {}, and the "
-                        + "second-nearest at index {}",
-                reported.indexOf(fan.get(0)), reported.indexOf(fan.get(1)));
-        assertEq(helper, "the broad phase saw all four", 4, reported.size());
-        assertTrue(helper, "two volumes are reported before the nearest one, which is what makes "
-                        + "the difference between the two truncations visible at all",
-                reported.indexOf(fan.get(0)) >= 2);
-        assertEq(helper, "and the second-nearest is the one it reports first",
-                0, reported.indexOf(fan.get(1)));
+        assertEq(helper, "the cast reports the four nearest first", fan, reported);
 
         assertEq(helper, "with nothing blocking, all four are met", 4, throughTheFan(body).size());
 
@@ -308,13 +281,10 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "and it is that volume", fan.get(0), hits.get(0).volume());
         assertTrue(helper, "reported as blocking", hits.get(0).blocking());
 
-        // ---- (b) ⭐ the blocker is NOT the nearest, and the tree reaches it first ----
+        // ---- (b) ⭐ the blocker is NOT the nearest ----
         //
-        // This is the half that catches a sink which steers the cast. The second-nearest volume is
-        // the first thing the tree reports, so "stop when a blocking hit comes in" ends the walk
-        // before the nearest volume is ever visited — and the answer comes back tidy, sorted, and
-        // missing the thing the cast actually met first. Doc 28's own example: an arrow that stops
-        // at a shield has still passed through the cape in front of it.
+        // Doc 28's own example: an arrow that stops at a shield has still passed through the cape in
+        // front of it.
         fan.get(0).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.OVERLAP);
         fan.get(1).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
         ESGameTestHelpers.tick(body);
@@ -1248,10 +1218,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A query at nowhere meets nothing and moves nothing</b> — a not-a-number point, an infinite end.
+     * ⭐ <b>A query at nowhere meets nothing and moves nothing</b> — a not-a-number point, an infinite end — and
+     * one with a shape of no size or a turn of no direction is asked rather than thrown at.
      *
-     * <p>⚠️⚠️ The first thing placed in an empty world sets its origin; a NaN there stayed while anything was
-     * in the world, and every collider after it came out not-a-number and switched itself off.
+     * <p>⚠️⚠️ MineBox3D refuses all four with an exception, which from a script's zero radius was a failed tick.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1265,10 +1235,13 @@ public final class CollisionQueryGameTest {
                 Collision.overlap(level, EsShape.sphere(1f), UPRIGHT, new Vec3(Double.NaN, here.y, here.z)).multi().isEmpty());
         assertTrue(helper, "nor does a trace to infinity",
                 Collision.trace(level, here, new Vec3(Double.POSITIVE_INFINITY, here.y, here.z)).multi().isEmpty());
-        CollisionWorld world = CollisionWorld.of(level);
-        double originX = world.originX();
-        assertTrue(helper, "and not-a-number never becomes the origin", !world.anchorNear(Double.NaN, 0, 0));
-        assertEq(helper, "which stays where it was", originX, world.originX(), 0.0);
+        CollisionWorld.of(level);
+        Quaternionf none = new Quaternionf(0f, 0f, 0f, 0f);
+        Collision.overlap(level, EsShape.sphere(0f), none, here).world(false).bodies(false).multi();
+        Collision.sweep(level, EsShape.box(Float.NaN, 0.1f, 0.1f), none, here, here.add(1.0, 0.0, 0.0))
+                .world(false).bodies(false).multi();
+        Collision.sweep(level, EsShape.capsule(-1f, Float.POSITIVE_INFINITY), UPRIGHT, here, here.add(0.0, 1.0, 0.0))
+                .world(false).bodies(false).multi();
         helper.succeed();
     }
 

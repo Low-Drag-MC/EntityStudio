@@ -86,6 +86,8 @@ public final class StateMachineNode extends AnimNode {
     static final class State {
         /** The state the machine is in — the target of the newest transition while any are in flight. */
         int current;
+        /** Whether it has updated since it was reset — Unreal's {@code bFirstUpdate}, the start state's entering. */
+        boolean started;
         /** The crossfades in flight, oldest first; {@link #transitionCount} of them are live. */
         Transition[] transitions = new Transition[4];
         int transitionCount;
@@ -209,6 +211,7 @@ public final class StateMachineNode extends AnimNode {
 
     private void resetState(State s) {
         s.current = sm.entryState;
+        s.started = false;
         s.transitionCount = 0;
         java.util.Arrays.fill(s.stateTime, 0f);
         if (s.resumed != null) {
@@ -342,6 +345,11 @@ public final class StateMachineNode extends AnimNode {
         State s = state(instance);
         s.updatedFrame = instance.frame();
         s.clock += dt;
+        if (!s.started) {
+            s.started = true;
+            // the state it starts in is entered too, on its first update (AnimNode_StateMachine.cpp:447-452)
+            queueNotify(instance, sm.states[s.current].notifies.entered(), s.current, weight);
+        }
         if (s.transitionCount > 0) {
             advanceTransitions(instance, s, weight, dt);
         }
@@ -413,6 +421,7 @@ public final class StateMachineNode extends AnimNode {
             // Unreal's End notify is the crossfade completing, not the state changing — and only the
             // newest's, on the update that retires it (AnimNode_StateMachine.cpp:553-555)
             queueNotify(instance, s.transitions[newestFinished].endNotify, s.current, weight);
+            queueNotify(instance, sm.states[s.current].notifies.fullyBlended(), s.current, weight);
         }
         int retiring = newestFinished + 1;
         // the states that leave with them — every one they held but the one the machine is in and
@@ -598,6 +607,9 @@ public final class StateMachineNode extends AnimNode {
         if (s.transitionCount > 0) {
             queueNotify(instance, s.transitions[s.transitionCount - 1].interruptNotify, cur, weight);
         }
+        // then the state left and the one entered, before the transition's own Start (:1305-1306, :1406)
+        queueNotify(instance, sm.states[cur].notifies.left(), cur, weight);
+        queueNotify(instance, sm.states[target].notifies.entered(), target, weight);
         // a target with weight is part of a crossfade still in flight: it keeps playing where it is
         // (SetState's bAlreadyActive, :1218 and :1264), and the crossfade into it is shorter by what
         // it already has (read at :1335, applied in the entry's constructor :69-70)
@@ -631,6 +643,7 @@ public final class StateMachineNode extends AnimNode {
             // entry even for a crossfade of 0 and completes it, so Start and End both happen —
             // there is simply no frame in between for anything to observe.
             queueNotify(instance, tr.notifies.end(), target, weight);
+            queueNotify(instance, sm.states[target].notifies.fullyBlended(), target, weight);
             // register weights at the start position without advancing time — for a target that was
             // just restarted. One that kept its weight was held by the stack, so this frame's update
             // already reached it; Unreal updates a state once a frame (StatesUpdated), and a second

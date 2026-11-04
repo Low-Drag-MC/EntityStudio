@@ -27,10 +27,10 @@ import java.util.Objects;
  * <p>⚠️ A run is started through the {@link Host}, which owns every gate — a switched-off script, a copy that
  * does not run scripts, a graph being replaced — so nothing here decides whether a script may run.
  */
-final class ScriptEventBindings {
+public final class ScriptEventBindings {
 
     /** Whoever runs the entries. */
-    interface Host {
+    public interface Host {
         /**
          * Brings the graph up to date before a firing is run — which may index another graph: the asset was
          * saved over since the last tick, and the first firing after a save runs the saved graph.
@@ -79,12 +79,12 @@ final class ScriptEventBindings {
     private List<Object> subscribedMemos;
     private List<Owed> owed = List.of();
 
-    ScriptEventBindings(Host host) {
+    public ScriptEventBindings(Host host) {
         this.host = host;
     }
 
     /** The entries of a newly resolved graph — or none — replacing whatever was subscribed. */
-    void index(@Nullable EsScriptGraph graph) {
+    public void index(@Nullable EsScriptGraph graph) {
         unbind();
         generation++;
         if (graph == null) {
@@ -115,7 +115,7 @@ final class ScriptEventBindings {
      * under way on it is not owed a second time: the tree changing shape under an open overlap must not tell
      * the script it began twice.
      */
-    void refresh(@Nullable ESObject owner) {
+    public void refresh(@Nullable ESObject owner) {
         if (owner == null || groups.isEmpty()) {
             unbind();
             return;
@@ -185,7 +185,7 @@ final class ScriptEventBindings {
      * what still is.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void tellOwed() {
+    public void tellOwed() {
         if (owed.isEmpty()) {
             return;
         }
@@ -199,7 +199,7 @@ final class ScriptEventBindings {
         }
     }
 
-    void unbind() {
+    public void unbind() {
         for (Bound one : bound) {
             close(one);
         }

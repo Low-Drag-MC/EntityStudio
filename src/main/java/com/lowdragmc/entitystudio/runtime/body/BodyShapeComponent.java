@@ -14,7 +14,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import org.jetbrains.annotations.Nullable;
@@ -105,6 +107,15 @@ public class BodyShapeComponent extends ESComponent {
                     com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
 
     /**
+     * <b>Whether the box meets the level's rigid bodies</b> — crates, ragdolls: it pushes them, and they stop, carry and
+     * push it; off, the two pass through each other. Unreal's capsule with its physics collision on, and off as a game turns
+     * it when the character's ragdoll takes over. Queries are the profile's, not this. On the side it is set on.
+     */
+    @Configurable(name = "es.body.physics_collision", tips = "es.body.physics_collision.tips")
+    @ScriptProperty(getter = "isPhysicsCollisionEnabled", setter = "setPhysicsCollisionEnabled")
+    protected boolean physicsCollision = true;
+
+    /**
      * <b>Whether navigation takes the body's box for something in the way</b> — Unreal's {@code bDynamicObstacle} on a
      * shape (doc 60 §3.1): the ground under it becomes the obstacle area, so a path goes round whenever there is a way
      * round, and it follows the body. Off by default: a body is in nobody's way.
@@ -144,6 +155,18 @@ public class BodyShapeComponent extends ESComponent {
     public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
         if (profile != null && !profile.isBlank()) {
             this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile.strip());
+        }
+    }
+
+    public boolean isPhysicsCollisionEnabled() {
+        return physicsCollision;
+    }
+
+    @ConfigSetter(field = "physicsCollision")
+    public void setPhysicsCollisionEnabled(boolean enabled) {
+        physicsCollision = enabled;
+        if (host != null && isActive()) {
+            EntityShapes.setPhysicsCollision(host, enabled);
         }
     }
 
@@ -405,6 +428,10 @@ public class BodyShapeComponent extends ESComponent {
     public void onEnable() {
         if (host != null) {
             BodyShapes.applyIfChanged(host);
+            // only ever turned off by this: on is the entity's own, which another mod may have its say on
+            if (!physicsCollision) {
+                EntityShapes.setPhysicsCollision(host, false);
+            }
             if (host.level() instanceof ServerLevel server) {
                 // asked every tick whether it is one, so the switch flipped while it runs is followed too
                 obstacle = NavModifierSource.of(host, this::isActive, this::obstacleModifier);
@@ -456,6 +483,9 @@ public class BodyShapeComponent extends ESComponent {
         if (host != null) {
             BodyShapes.applyIfChanged(host);
             BodyShapes.applyStepHeight(host, null);
+            if (!physicsCollision) {
+                EntityShapes.setPhysicsCollision(host, true);
+            }
         }
         if (obstacle != null && obstacleSystem != null) {
             obstacleSystem.removeModifierSource(obstacle);

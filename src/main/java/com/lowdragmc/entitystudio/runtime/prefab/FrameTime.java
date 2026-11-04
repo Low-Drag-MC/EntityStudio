@@ -46,4 +46,19 @@ public final class FrameTime {
         Source installed = source;
         return installed == null ? 1f : installed.partialTicks();
     }
+
+    private static double worldSeconds;
+
+    /**
+     * Unreal's {@code UWorld::TimeSeconds}: the client's frame clock, standing still while the game is paused; 0 on a
+     * machine that draws nothing. What a Rigid Body node tells "not evaluated for a while" by. Render thread.
+     */
+    public static double worldSeconds() {
+        return worldSeconds;
+    }
+
+    /** The client's frame driver, once a frame, with the frame's world time. */
+    public static void advanceWorld(float seconds) {
+        worldSeconds += seconds;
+    }
 }

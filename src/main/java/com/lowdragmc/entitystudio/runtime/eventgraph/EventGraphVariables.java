@@ -36,7 +36,7 @@ import org.joml.Vector4f;
  * <p>A conditional harvest would have worked, and it was deleted for a better reason: <b>nothing
  * writes the store</b>. The blackboard's drag makes a <i>getter</i> ({@code createVariableSetterItem}
  * is what a graph supplies to get a writer, and this one does not); KilaGraph's {@code SetVar} is
- * off the palette ({@code EsEventGraph.EXCLUDED_NODES}); a subgraph's OUTPUT variable lands in that
+ * not an Event Graph node ({@code EsEventGraph.getSupportNodes}); a subgraph's OUTPUT variable lands in that
  * subgraph's own child store. Shipping the other half would have been machinery with no producer —
  * which reads like a feature and is the thing this project keeps having to delete.
  *

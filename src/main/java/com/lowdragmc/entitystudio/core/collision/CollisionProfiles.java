@@ -15,6 +15,7 @@ import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.OVERLAP;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.BODY_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.HURT_ID;
+import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.PHYSICS_BODY_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.TRIGGER_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VANILLA_AIM_ID;
 import static com.lowdragmc.entitystudio.core.collision.CollisionChannels.VISIBILITY_ID;
@@ -57,6 +58,12 @@ public final class CollisionProfiles {
     public static final String TRIGGER = "es:trigger";
     /** The blocks. Not offered to volumes: it is what the level's own block collision answers with. */
     public static final String WORLD = "es:world";
+    /**
+     * A rigid body of the level's physics. Not offered to volumes: it is what MineBox3D's bodies answer with. Unreal's
+     * {@code PhysicsActor}, which blocks everything — save Minecraft's own aim: an arrow meets a crate as MineBox3D
+     * has it, not through us (doc 56 §19.4 #3).
+     */
+    public static final String PHYSICS_ACTOR = "es:physics_actor";
 
     private record Entry(CollisionProfile profile, String source) {
     }
@@ -244,7 +251,7 @@ public final class CollisionProfiles {
 
     /** One row per shipped channel, so a shipped profile never leans on a channel's default. */
     private static ResponseTable rows(ChannelResponse world, ChannelResponse body, ChannelResponse hurt,
-                                      ChannelResponse attack, ChannelResponse trigger,
+                                      ChannelResponse attack, ChannelResponse trigger, ChannelResponse physicsBody,
                                       ChannelResponse visibility, ChannelResponse vanillaAim) {
         Map<String, ChannelResponse> rows = new LinkedHashMap<>();
         rows.put(WORLD_ID, world);
@@ -252,6 +259,7 @@ public final class CollisionProfiles {
         rows.put(HURT_ID, hurt);
         rows.put(ATTACK_ID, attack);
         rows.put(TRIGGER_ID, trigger);
+        rows.put(PHYSICS_BODY_ID, physicsBody);
         rows.put(VISIBILITY_ID, visibility);
         rows.put(VANILLA_AIM_ID, vanillaAim);
         return ResponseTable.of(rows);
@@ -270,20 +278,25 @@ public final class CollisionProfiles {
         register(new CollisionProfile(BLOCK_ALL, CollisionEnabled.QUERY_ONLY, WORLD_ID,
                 ResponseTable.all(BLOCK), "es.collision.preset.block_all.tips"));
         register(new CollisionProfile(BODY, CollisionEnabled.QUERY_ONLY, BODY_ID,
-                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, IGNORE, BLOCK), "es.collision.preset.body.tips"));
+                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK), "es.collision.preset.body.tips"));
         register(new CollisionProfile(VANILLA_BODY, CollisionEnabled.QUERY_ONLY, BODY_ID,
-                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, IGNORE, BLOCK),
+                rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK),
                 "es.collision.preset.vanilla_body.tips"));
         register(new CollisionProfile(HURT_BOX, CollisionEnabled.QUERY_ONLY, HURT_ID,
-                rows(IGNORE, IGNORE, IGNORE, OVERLAP, IGNORE, IGNORE, BLOCK), "es.collision.preset.hurt_box.tips"));
+                rows(IGNORE, IGNORE, IGNORE, OVERLAP, IGNORE, IGNORE, IGNORE, BLOCK),
+                "es.collision.preset.hurt_box.tips"));
         register(new CollisionProfile(SHIELD, CollisionEnabled.QUERY_ONLY, HURT_ID,
-                rows(IGNORE, IGNORE, IGNORE, BLOCK, IGNORE, IGNORE, BLOCK), "es.collision.preset.shield.tips"));
+                rows(IGNORE, IGNORE, IGNORE, BLOCK, IGNORE, IGNORE, IGNORE, BLOCK), "es.collision.preset.shield.tips"));
+        // a crate stops a blade swung as itself, as one met by the attack channel does (doc 56 §19.4 #2)
         register(new CollisionProfile(ATTACK_VOLUME, CollisionEnabled.NO_COLLISION, ATTACK_ID,
-                rows(IGNORE, OVERLAP, OVERLAP, IGNORE, OVERLAP, IGNORE, IGNORE),
+                rows(IGNORE, OVERLAP, OVERLAP, IGNORE, OVERLAP, BLOCK, IGNORE, IGNORE),
                 "es.collision.preset.attack_volume.tips"));
         register(new CollisionProfile(TRIGGER, CollisionEnabled.QUERY_ONLY, TRIGGER_ID,
-                rows(IGNORE, OVERLAP, IGNORE, OVERLAP, IGNORE, IGNORE, IGNORE), "es.collision.preset.trigger.tips"));
+                rows(IGNORE, OVERLAP, IGNORE, OVERLAP, IGNORE, OVERLAP, IGNORE, IGNORE),
+                "es.collision.preset.trigger.tips"));
         register(new CollisionProfile(WORLD, CollisionEnabled.QUERY_ONLY, WORLD_ID,
-                rows(BLOCK, BLOCK, IGNORE, BLOCK, IGNORE, BLOCK, BLOCK), "es.collision.preset.world.tips"));
+                rows(BLOCK, BLOCK, IGNORE, BLOCK, IGNORE, BLOCK, BLOCK, BLOCK), "es.collision.preset.world.tips"));
+        register(new CollisionProfile(PHYSICS_ACTOR, CollisionEnabled.QUERY_ONLY, PHYSICS_BODY_ID,
+                rows(BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE), "es.collision.preset.physics_actor.tips"));
     }
 }

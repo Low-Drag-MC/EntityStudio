@@ -536,6 +536,11 @@ public final class MemberTargets {
             if (owner.isInstance(wired)) {
                 return wired;
             }
+            // unwired, a component of the very kind running the graph is that one — Unreal's self: an Animation
+            // Blueprint's own montages, not the first blueprint found on its object
+            if (wired == null && context != null && !anyKind(owner) && owner.isInstance(context.component())) {
+                return context.component();
+            }
             ESObject at = anyKind(owner) ? null : searchedFrom(wired, context);
             return at == null ? null : cache.componentBelow(at, owner);
         }

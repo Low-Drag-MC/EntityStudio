@@ -342,7 +342,31 @@ public class StateMachineScenario implements UIScenario {
                     throw new IllegalStateException("no state to select");
                 })
                 .check("the graph inspector filled", StateMachineScenario::graphInspectorHasContent)
-                .screenshot("23_sm_state_selected"));
+                .screenshot("23_sm_state_selected")
+                // Unreal's state node Events (StateEntered / StateLeft / StateFullyBlended); when they fire is
+                // AnimNotifyGameTest's — here only whether the rows write them down
+                .settleMs(300).step("type the state's three notify names", ctx -> {
+                    ctx.el("#es_state_notifies_group").as(ConfiguratorGroup.class).setCollapse(false);
+                    ctx.el("#es_state_entered_notify").as(TextField.class).setText("In", true);
+                    ctx.el("#es_state_left_notify").as(TextField.class).setText("Out", true);
+                    ctx.el("#es_state_fully_blended_notify").as(TextField.class).setText("Full", true);
+                })
+                .check("all three reached the state in the IR, each under its own key", ctx -> {
+                    ABPEditorView view = EsUiTest.blueprintView(ctx);
+                    ctx.require("a blueprint is open", view != null);
+                    for (IRGraph nested : AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
+                        for (var node : nested.nodes()) {
+                            if ("sm.state".equals(node.typeId()) && !node.stringOption("enteredNotify", "").isEmpty()) {
+                                ctx.log(node.stringOption("name", "") + ": " + node.options());
+                                return "In".equals(node.stringOption("enteredNotify", ""))
+                                        && "Out".equals(node.stringOption("leftNotify", ""))
+                                        && "Full".equals(node.stringOption("fullyBlendedNotify", ""));
+                            }
+                        }
+                    }
+                    return false;
+                })
+                .screenshot("23b_sm_state_notifies"));
 
         s.group("the drawn frame is the transition-drag zone", g -> {
             EsUiTest.hoverPoint(g, "hover the state's frame band",

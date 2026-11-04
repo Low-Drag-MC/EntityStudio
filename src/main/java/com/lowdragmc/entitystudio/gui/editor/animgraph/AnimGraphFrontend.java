@@ -104,7 +104,9 @@ public final class AnimGraphFrontend {
             }
             if (nodeModel instanceof StateNodeModel stateNode) {
                 String name = stateNode.getTitle() == null ? "State" : stateNode.getTitle().getString();
-                nodes.add(new IRNode(stateNode.getUid(), "sm.state", Map.of("name", name)));
+                nodes.add(new IRNode(stateNode.getUid(), "sm.state", Map.of("name", name,
+                        "enteredNotify", stateNode.enteredNotify(), "leftNotify", stateNode.leftNotify(),
+                        "fullyBlendedNotify", stateNode.fullyBlendedNotify())));
                 translated.add(stateNode.getUid());
                 GraphModel body = stateNode.getSubgraphModel();
                 if (body != null) {

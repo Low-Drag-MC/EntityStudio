@@ -35,9 +35,10 @@ class ComponentAddRefusalTest {
 
     @BeforeAll
     static void registerTypes() {
-        ESComponents.register("refusal_twin_a", () -> new Twin("refusal_twin_a"));
-        ESComponents.register("refusal_twin_b", () -> new Twin("refusal_twin_b"));
-        ESComponents.register("refusal_base", Base::new);
+        // one to an object: the refusal is what these are about
+        ESComponents.register(ESComponentType.of("refusal_twin_a", () -> new Twin("refusal_twin_a")).disallowMultiple());
+        ESComponents.register(ESComponentType.of("refusal_twin_b", () -> new Twin("refusal_twin_b")).disallowMultiple());
+        ESComponents.register(ESComponentType.of("refusal_base", Base::new).disallowMultiple());
     }
 
     /** The contract the Inspector relies on: the reason is exactly "the add will not happen". */

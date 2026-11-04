@@ -79,4 +79,51 @@ public interface EventGraphRunner {
      */
     default void onNotify(AnimGraphInstance instance, NotifyFire fire) {
     }
+
+    /**
+     * The instance is built — Unreal's {@code Blueprint Initialize Animation} ({@code AnimInstance.cpp:432}), once,
+     * before its first update. Game thread.
+     */
+    default void initialize(AnimGraphInstance instance) {
+    }
+
+    /**
+     * What owns the instance started running — Unreal's {@code Blueprint Begin Play}, from the skeletal mesh
+     * component's {@code BeginPlay} ({@code SkeletalMeshComponent.cpp:1458-1470}): in a level, not in an editor's
+     * preview. Game thread.
+     */
+    default void beginPlay(AnimGraphInstance instance) {
+    }
+
+    /**
+     * Once a game tick on the game thread — what the graph listens to looked for again, so a source that arrives late
+     * is heard.
+     */
+    default void tick(AnimGraphInstance instance) {
+    }
+
+    /** The frame's pose was evaluated — Unreal's {@code Blueprint Post Evaluate Animation} ({@code AnimInstance.cpp:1115}). Game thread. */
+    default void postEvaluate(AnimGraphInstance instance) {
+    }
+
+    /**
+     * Its linked layers are linked — Unreal's {@code Blueprint Linked Animation Layers Initialized}
+     * ({@code AnimInstance.cpp:440-443}). Game thread.
+     */
+    default void linkedLayersInitialized(AnimGraphInstance instance) {
+    }
+
+    /**
+     * The instance is going, or what owns it switched off: what its graph started — waits, tasks, bindings, timers —
+     * let go. Game thread.
+     */
+    default void retire(AnimGraphInstance instance) {
+    }
+
+    /**
+     * What owns the instance switched back on after {@link #retire}: its graph takes waits and bindings again — and,
+     * in a level, plays again from {@link #beginPlay}, as a script component switched back on does. Game thread.
+     */
+    default void reopen(AnimGraphInstance instance) {
+    }
 }

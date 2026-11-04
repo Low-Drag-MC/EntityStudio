@@ -102,7 +102,7 @@ class PrefabEditingTest {
     @BeforeAll
     static void register() {
         ESComponents.register(ESComponentType.of(Stats.TYPE, Stats::new));
-        ESComponents.register(ESComponentType.of(Marker.TYPE, Marker::new).allowMultiple());
+        ESComponents.register(ESComponentType.of(Marker.TYPE, Marker::new));
     }
 
     private static final ResourceLocation SWORD = id("sword");

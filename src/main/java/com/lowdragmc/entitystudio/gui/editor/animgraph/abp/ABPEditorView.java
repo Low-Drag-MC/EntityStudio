@@ -244,6 +244,10 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
                     && custom.getNode() instanceof AnimDynamicsEditorNode chain) {
                 return chain.boundBone();
             }
+            if (model instanceof ICustomNodeModel custom && custom.getNode()
+                    instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode) {
+                return com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo.FOCUS;
+            }
         }
         return "";
     }

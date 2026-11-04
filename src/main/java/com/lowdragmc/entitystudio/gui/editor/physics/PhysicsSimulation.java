@@ -423,11 +423,10 @@ public final class PhysicsSimulation {
             physics.wakeAllRigidBodies();
         }
         physics.setUpdateJointsFromAnimation(OPTIONS.updateJointsFromAnimation);
-        if (pullingBack) {
-            physics.applyPhysicalAnimationSettingsBelow(null, PULL_BACK, true);
-        } else {
-            physics.applyPhysicalAnimationProfileBelow(null, state.animationProfile(), true, true);
-        }
+        // the pulls are the editor's own, as UE's PhAT has a physical animation component of its own
+        String profile = state.animationProfile();
+        physics.forEachBoneBelow(null, true, bone -> physics.setPhysicalAnimation(this, bone, pullingBack ? PULL_BACK
+                : profile == null ? null : physics.physicalAnimationProfile(bone, profile), 1));
         keepHolds(physics);
     }
 

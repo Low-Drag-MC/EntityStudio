@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -26,8 +27,12 @@ import java.util.function.BooleanSupplier;
 public final class EsScriptRunner {
 
     private final EsScriptGraph graph;
-    private final EsScriptEnv environment = new EsScriptEnv();
+    /** The environment, as the executor holds it and as each run binds into it — one object */
+    private final EvaluationEnvironment environment;
+    private final BindableRunEnvironment binding;
     private final GraphExecutor executor;
+    /** What it is said to be when it gives up */
+    private final String whatItRuns;
 
     /** One complaint per runner: a graph that throws does it on every pull, twenty times a second. */
     private boolean failed;
@@ -76,9 +81,25 @@ public final class EsScriptRunner {
     /** @see #retainExecOutputsWhile */
     private BooleanSupplier retainExecOutputs = () -> false;
 
-    private EsScriptRunner(EsScriptGraph graph) {
+    private <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner(EsScriptGraph graph,
+                                                                                      E environment, String whatItRuns) {
         this.graph = graph;
+        this.environment = environment;
+        this.binding = environment;
         this.executor = new GraphExecutor(graph, environment);
+        this.whatItRuns = whatItRuns;
+    }
+
+    /**
+     * A runner over a graph already built, in an environment of the host's own — an Animation Blueprint's Event Graph,
+     * whose environment also carries the instance it writes.
+     *
+     * @param whatItRuns what it is said to be when it gives up — "an Animation Blueprint's Event Graph"
+     */
+    public static <E extends EvaluationEnvironment & BindableRunEnvironment> EsScriptRunner over(EsScriptGraph graph,
+                                                                                               E environment,
+                                                                                               String whatItRuns) {
+        return new EsScriptRunner(graph, environment, whatItRuns);
     }
 
     /**
@@ -117,7 +138,7 @@ public final class EsScriptRunner {
             // dedicated server too — where it now runs as well.
             EsScriptGraph graph = factory.get();
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
-            return new EsScriptRunner(graph);
+            return new EsScriptRunner(graph, new EsScriptEnv(), "a prefab script");
         } catch (Exception | LinkageError e) {
             // once for this saved graph and the place it broke: what carries it may ask again — an ability's grant
             // asks at each start — and a node class that is not there is not there the next time either
@@ -147,17 +168,25 @@ public final class EsScriptRunner {
      *                are live this moment
      */
     public void execute(ScriptContext context, List<NodeModel> entries) {
-        executeFlow(context, entries);
+        executeFlow(context, entries, null);
+    }
+
+    /**
+     * {@link #execute}, with {@code after} run at the end of the entries' run, inside it — what was published still
+     * readable: an Animation Blueprint's update stepping the nodes that remember once a run, whichever arm ran.
+     */
+    public void execute(ScriptContext context, List<NodeModel> entries, @Nullable Runnable after) {
+        executeFlow(context, entries, after);
     }
 
     /** @return whether the entries' own flow threw — false when it was queued behind a run under way */
-    private boolean executeFlow(ScriptContext context, List<NodeModel> entries) {
+    private boolean executeFlow(ScriptContext context, List<NodeModel> entries, @Nullable Runnable after) {
         if (failed || entries.isEmpty()) {
             return false;
         }
         if (running) {
             // copied: callers reuse their entry list between runs
-            deferred.add(new Object[]{context, List.copyOf(entries)});
+            deferred.add(new Object[]{context, List.copyOf(entries), after});
             return false;
         }
         running = true;
@@ -165,7 +194,7 @@ public final class EsScriptRunner {
         try {
             if (deeper(entries)) {
                 try {
-                    threw = run(context, entries);
+                    threw = run(context, entries, after);
                 } finally {
                     shallower();
                 }
@@ -176,7 +205,7 @@ public final class EsScriptRunner {
                 List<NodeModel> queued = (List<NodeModel>) next[1];
                 if (deeper(queued)) {
                     try {
-                        run((ScriptContext) next[0], queued);
+                        run((ScriptContext) next[0], queued, (Runnable) next[2]);
                     } finally {
                         shallower();
                     }
@@ -249,7 +278,7 @@ public final class EsScriptRunner {
      */
     public boolean executeNow(ScriptContext context, List<NodeModel> entries) {
         if (!running) {
-            return executeFlow(context, entries);
+            return executeFlow(context, entries, null);
         }
         if (failed || entries.isEmpty()) {
             return false;
@@ -258,9 +287,9 @@ public final class EsScriptRunner {
             return false;
         }
         try {
-            ScriptContext outer = environment.context();
+            ScriptContext outer = binding.context();
             Runnable closeScope = context.openScope();
-            environment.bind(context);
+            binding.bind(context);
             try {
                 for (int i = 0; i < entries.size(); i++) {
                     executor.executeFrom(entries.get(i));
@@ -270,7 +299,7 @@ public final class EsScriptRunner {
                 threw(e);
                 return true;
             } finally {
-                environment.bind(outer);
+                binding.bind(outer);
                 closeScope.run();
             }
         } finally {
@@ -312,7 +341,7 @@ public final class EsScriptRunner {
     private void threw(Throwable e) {
         if (failuresSaidAs == null) {
             failed = true;
-            EntityStudio.LOGGER.warn("[es] a prefab script threw; it is disabled for this host", e);
+            EntityStudio.LOGGER.warn("[es] {} threw; it is disabled for this host", whatItRuns, e);
             return;
         }
         StackTraceElement[] at = e.getStackTrace();
@@ -372,19 +401,22 @@ public final class EsScriptRunner {
     }
 
     /** @return whether it threw */
-    private boolean run(ScriptContext context, List<NodeModel> entries) {
+    private boolean run(ScriptContext context, List<NodeModel> entries, @Nullable Runnable after) {
         // a run queued behind another may no longer be wanted by the time its turn comes (ScriptContext.whileLive)
         if (!context.isLive()) {
             return false;
         }
         Runnable closeScope = context.openScope();
-        environment.bind(context);
+        binding.bind(context);
         try {
             // Every input changed since the last run, so the last run's memo is all stale. One
             // generation bump, not a table walk.
             executor.clearCache();
             for (int i = 0; i < entries.size(); i++) {
                 executor.executeFrom(entries.get(i));
+            }
+            if (after != null) {
+                after.run();
             }
             return false;
         } catch (Exception | LinkageError e) {
@@ -394,7 +426,7 @@ public final class EsScriptRunner {
             // ⚠️ Unbound afterwards, always. The host is the thing a script is allowed to write to,
             // and leaving it bound would let the editor's pin-preview evaluation — which runs the
             // same nodes with no run in progress — write into a request nobody is building.
-            environment.bind(null);
+            binding.bind(null);
             closeScope.run();
         }
     }
@@ -412,6 +444,21 @@ public final class EsScriptRunner {
     /** Whether this runner has given up. Useful to a test that wants to prove it did not. */
     public boolean hasFailed() {
         return failed;
+    }
+
+    /** Whether a run is under way. */
+    public boolean isRunning() {
+        return running;
+    }
+
+    /** Runs again after giving up — the graph was edited under it, in an editor that runs what it edits. */
+    public void clearFailure() {
+        failed = false;
+    }
+
+    /** The executor — for a host that freezes the graph, seals it for a worker, or pulls a pin after a run. */
+    public GraphExecutor executor() {
+        return executor;
     }
 
     public EsScriptGraph graph() {

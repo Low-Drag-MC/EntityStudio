@@ -19,6 +19,10 @@ public interface PhysicsScene {
 
         /** After them. */
         void afterTick();
+
+        /** The scene is going (its level unloaded): its bodies with it, and the scene forgotten. */
+        default void sceneClosed() {
+        }
     }
 
     /** The scene's world; used on its thread only. */

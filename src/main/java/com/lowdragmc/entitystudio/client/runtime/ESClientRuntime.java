@@ -158,6 +158,11 @@ public final class ESClientRuntime {
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFrames::partialTicks);
+                // and what steps a Rigid Body node's bodies: only where poses are drawn (doc 56 §18.4)
+                com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.install(
+                        com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation::new);
+                com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver.Provider.installSwitch(
+                        com.lowdragmc.entitystudio.ESClientConfig::rigidBodyNodes);
             });
         }
 

@@ -83,7 +83,9 @@ public final class ScriptTargets {
             return null;
         }
         Hit hit = context.extra(Hit.class);
-        if (hit != null && hit.target() != null) {
+        if (hit != null) {
+            // ⚠️ a hit on no body — a crate — means nobody: falling back to the run's own, a finisher that struck a crate
+            // launched its own wielder
             return hit.target();
         }
         return context.hostEntity();

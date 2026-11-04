@@ -64,6 +64,16 @@ class ESCommonComponentsTest {
     }
 
     /**
+     * One Animation Blueprint to an object, as Unreal's one AnimInstance to a skeletal mesh (the user's ruling,
+     * 11-04): a prefab animates several objects with one each, and what a blueprint's graph means by "its own" montages
+     * would otherwise be whichever of two came first.
+     */
+    @Test
+    void anObjectCarriesOneAnimationBlueprint() {
+        assertTrue(!ESComponents.of("animation_blueprint").allowsMultiple());
+    }
+
+    /**
      * The kinds with no simulation tick, named — so that giving one of them an {@code updateTick} is a
      * decision somebody makes on purpose rather than by adding a method.
      */
