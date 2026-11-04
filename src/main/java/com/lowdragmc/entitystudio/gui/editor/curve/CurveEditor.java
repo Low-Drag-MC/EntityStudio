@@ -18,8 +18,9 @@ import java.util.function.Supplier;
  * <b>What the curve asset editor does, without its widgets</b> — Unreal's {@code FCurveEditor} ({@code CurveEditor.cpp}) with
  * the commands its panel binds ({@code SCurveEditorPanel.cpp:349-493}) and its view's key and selection handling
  * ({@code SInteractiveCurveEditorView.cpp}), for one curve: the selection and how a click, a marquee or a command changes it,
- * the snapping, and every command — interpolation, weighted tangents, flatten, straighten, delete, pre/post-infinity, adding a
- * key, the filters, the key fields. {@link CurveEditorPanel} and {@link CurveEditorView} are its widgets.
+ * the snapping, and every command — interpolation, weighted tangents, flatten, straighten, delete, copy, cut, paste, Smart Snap,
+ * pre/post-infinity, adding a key, the filters, the key fields. {@link CurveEditorPanel} and {@link CurveEditorView} are its
+ * widgets.
  *
  * <p>As Unreal has it but stated: commands that need a selection — Pre/Post-Infinity, Weighted Tangents, Flatten, Straighten —
  * do nothing with none, while an interpolation with none selected goes to every key; a curve that takes no edit has nothing
@@ -74,9 +75,34 @@ public final class CurveEditor {
         }
     }
 
+    /** The filter window's filters, in its order. */
+    public enum Filter {
+        BAKE("es_curve_filter_bake", "es.curve_editor.filter.bake"),
+        SIMPLIFY("es_curve_filter_simplify", "es.curve_editor.filter.simplify"),
+        SMART_REDUCE("es_curve_filter_smart_reduce", "es.curve_editor.filter.smart_reduce"),
+        SMART_SNAP("es_curve_filter_smart_snap", "es.curve_editor.filter.smart_snap");
+
+        final String id;
+        final String nameKey;
+
+        Filter(String id, String nameKey) {
+            this.id = id;
+            this.nameKey = nameKey;
+        }
+    }
+
+    /** Unreal's {@code ECurveEditorPasteMode}. */
+    public enum PasteMode {
+        /** The keys between the first and last pasted replaced. */
+        OVERWRITE_RANGE,
+        /** The keys kept, but for one at a pasted key's very time. */
+        MERGE
+    }
+
     /** The filters' settings — Unreal's filter class default objects: kept for the session, shared by every editor. */
     static final CurveEditorFilters.BakeSettings BAKE_SETTINGS = new CurveEditorFilters.BakeSettings();
     static final CurveEditorFilters.SimplifySettings SIMPLIFY_SETTINGS = new CurveEditorFilters.SimplifySettings();
+    static final CurveEditorFilters.SmartReduceSettings SMART_REDUCE_SETTINGS = new CurveEditorFilters.SmartReduceSettings();
 
     private static final CurveEditorGrid.Lines NO_LINES = new CurveEditorGrid.Lines(List.of(), List.of(), List.of());
 
@@ -695,25 +721,173 @@ public final class CurveEditor {
         return tangent;
     }
 
-    /** Unreal's {@code FilterUtils::ApplyFilter}: the selected keys, or every key — then those it gives back selected. */
-    public void applyFilter(boolean bake) {
+    /**
+     * Unreal's {@code FilterUtils::ApplyFilter}: the selected keys, or every key — then those it gives back selected. Smart Snap
+     * snaps to whole frames of the time snapping rate (Unreal's: the time slider's, none in the asset editor).
+     */
+    public void applyFilter(Filter filter) {
         if (!editable()) {
             return;
         }
         boolean hadSelection = !selection.isEmpty();
         List<RichCurveKey> keySet = hadSelection ? selectedKeys() : new ArrayList<>(curve.keys());
+        if (filter == Filter.SMART_SNAP && hadSelection) {
+            keySet.removeIf(key -> !selection.isSelected(key, CurveEditorSelection.KEY));
+        }
         List<RichCurveKey> out = new ArrayList<>();
         String undoKey = hadSelection
                 ? (selection.count() == 1 ? "es.curve_editor.undo.filtered_curve" : "es.curve_editor.undo.filtered_curves")
                 : "es.curve_editor.undo.filtered_all";
-        change(undoKey, () -> out.addAll(bake ? CurveEditorFilters.bake(model, keySet, BAKE_SETTINGS)
-                : CurveEditorFilters.simplify(model, keySet, SIMPLIFY_SETTINGS)));
+        change(undoKey, () -> out.addAll(switch (filter) {
+            case BAKE -> CurveEditorFilters.bake(model, keySet, BAKE_SETTINGS);
+            case SIMPLIFY -> CurveEditorFilters.simplify(model, keySet, SIMPLIFY_SETTINGS);
+            case SMART_REDUCE -> CurveEditorFilters.smartReduce(model, keySet, SMART_REDUCE_SETTINGS);
+            case SMART_SNAP -> CurveEditorFilters.smartSnap(model, keySet, timeSnapRate);
+        }));
         if (hadSelection) {
             selection.clear();
             for (RichCurveKey key : out) {
                 selectAdd(key, CurveEditorSelection.KEY);
             }
         }
+    }
+
+    /** Unreal's {@code CanSmartSnapSelection}: a key itself, not only a handle, selected. */
+    public boolean canSmartSnapSelection() {
+        return editable() && selection.any(CurveEditorSelection.KEY);
+    }
+
+    /**
+     * Unreal's {@code SmartSnapSelection} ({@code CurveEditor.cpp:2202-2220}), Ctrl+H: the keys selected as keys snapped to whole
+     * frames of the time snapping rate ({@link CurveEditorFilters#smartSnap}); those moved left selected.
+     */
+    public void smartSnapSelection() {
+        if (!canSmartSnapSelection()) {
+            return;
+        }
+        List<RichCurveKey> keys = selectedKeys();
+        keys.removeIf(key -> !selection.isSelected(key, CurveEditorSelection.KEY));
+        List<RichCurveKey> moved = new ArrayList<>();
+        change("es.curve_editor.undo.smart_snap", () -> moved.addAll(CurveEditorFilters.smartSnap(model, keys, timeSnapRate)));
+        selection.clear();
+        for (RichCurveKey key : moved) {
+            selectAdd(key, CurveEditorSelection.KEY);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ clipboard
+
+    /**
+     * Unreal's {@code CopySelection} ({@code CurveEditor.cpp:1423-1530}) as text for the clipboard: the selected keys from the
+     * earliest at 0, with the attributes set on them and not those worked out; none selected, the whole curve where it is
+     * (Unreal's curve selected in the tree, its attributes worked out too — not here, so that pasting it does not turn its Auto
+     * keys User). Null when there is no key to copy.
+     */
+    @Nullable
+    public String copySelection() {
+        boolean wholeCurve = selection.isEmpty();
+        List<RichCurveKey> keys = wholeCurve ? curve.keys() : selectedKeys();
+        if (keys.isEmpty()) {
+            return null;
+        }
+        double offset = wholeCurve ? 0.0 : Double.MAX_VALUE;
+        if (!wholeCurve) {
+            for (RichCurveKey key : keys) {
+                offset = Math.min(offset, key.time);
+            }
+        }
+        List<double[]> positions = new ArrayList<>(keys.size());
+        List<CurveEditorModel.KeyAttributes> attributes = new ArrayList<>(keys.size());
+        for (RichCurveKey key : keys) {
+            positions.add(new double[]{key.time - offset, key.value});
+            attributes.add(model.keyAttributes(key, false));
+        }
+        return CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(positions, attributes, offset, wholeCurve));
+    }
+
+    /** Unreal's {@code CutSelection}: copied, then deleted, one undo step. */
+    @Nullable
+    public String cutSelection() {
+        String copied = copySelection();
+        if (copied != null && editable()) {
+            change("es.curve_editor.undo.cut_keys", this::deleteSelection);
+        }
+        return copied;
+    }
+
+    /**
+     * Unreal's {@code PasteKeys} ({@code CurveEditor.cpp:1799-2034}, {@code CopyBufferCurveToCurveID} :1748-1797) — Paste (Ctrl+V),
+     * Paste &amp; Merge (Ctrl+Shift+V), Paste Relative (Alt+V): keys copied from 0 start at {@code time}, Unreal's scrubber, here
+     * the time under the mouse snapped (with none, where they were copied from, as Unreal's asset editor pastes); a whole curve
+     * where it was. Relative, their values are moved so that the first lands on the last key at or before that time — or on the
+     * curve there with none — where the keys are to start when {@code time} is null (Unreal: time 0). The keys between the first
+     * and last pasted are deleted first unless merging; the pasted keys are left selected. One undo step.
+     *
+     * @return whether anything was pasted: not for text that is not keys, nor keys that would land past a float's range
+     */
+    public boolean pasteKeys(@Nullable String clipboard, PasteMode mode, boolean relative, @Nullable Double time) {
+        CurveEditorClipboard.Buffer buffer = editable() ? CurveEditorClipboard.read(clipboard) : null;
+        if (buffer == null) {
+            return false;
+        }
+        double shift = buffer.absolute() ? 0.0 : time != null ? snapTime(time) : buffer.timeOffset();
+        List<float[]> positions = new ArrayList<>(buffer.positions().size());
+        float[] earliest = null;
+        for (double[] copied : buffer.positions()) {
+            float[] position = {(float) (copied[0] + shift), (float) copied[1]};
+            if (!Float.isFinite(position[0])) {
+                return false;
+            }
+            positions.add(position);
+            if (earliest == null || position[0] < earliest[0]) {
+                earliest = position;
+            }
+        }
+        float firstTime = earliest[0];
+        double currentTime = time != null ? snapTime(time) : firstTime;
+        float inset = relative ? relativeInset(earliest, currentTime) : 0.0f;
+        float lastTime = -Float.MAX_VALUE;
+        for (float[] position : positions) {
+            position[1] += inset;
+            if (!Float.isFinite(position[1])) {
+                return false;
+            }
+            lastTime = Math.max(lastTime, position[0]);
+        }
+        float rangeStart = firstTime;
+        float rangeEnd = lastTime;
+        List<RichCurveKey> added = new ArrayList<>();
+        change("es.curve_editor.undo.paste_keys", () -> {
+            if (mode == PasteMode.OVERWRITE_RANGE) {
+                List<RichCurveKey> inRange = new ArrayList<>();
+                for (RichCurveKey key : curve.keys()) {
+                    if (key.time >= rangeStart && key.time <= rangeEnd) {
+                        inRange.add(key);
+                    }
+                }
+                if (!inRange.isEmpty()) {
+                    model.removeKeys(inRange, (float) currentTime);
+                }
+            }
+            added.addAll(model.addKeys(positions, buffer.attributes()));
+        });
+        selection.clear();
+        for (RichCurveKey key : added) {
+            selectAdd(key, CurveEditorSelection.KEY);
+        }
+        return true;
+    }
+
+    /** Unreal's {@code FindRelativeKeyPasteInset}: what takes the earliest pasted key to the last key at or before the time. */
+    private float relativeInset(float[] earliest, double currentTime) {
+        RichCurveKey previous = null;
+        for (RichCurveKey key : curve.keys()) {
+            if (key.time <= currentTime && (previous == null || previous.time < key.time)) {
+                previous = key;
+            }
+        }
+        float value = previous != null ? previous.value : curve.eval((float) currentTime);
+        return value - earliest[1];
     }
 
     /** The selected keys' time or value when they all share it, else null — Unreal's "Multiple Values". */

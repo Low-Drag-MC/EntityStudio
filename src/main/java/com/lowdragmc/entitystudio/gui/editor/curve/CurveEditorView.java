@@ -731,12 +731,18 @@ public class CurveEditorView extends UIElement {
         return cachedMouseX;
     }
 
+    /** The time under the mouse while it is over the view — where a paste from the keyboard starts — else null. */
+    @Nullable
+    Double hoveredTime() {
+        return isSelfOrChildHover() ? space().screenToSeconds(cachedMouseX) : null;
+    }
+
     // ------------------------------------------------------------------------------------------------------------ menus
 
     /**
      * Unreal's context menu ({@code CurveEditorContextMenu.cpp:71-300}): with keys selected and (no curve hovered, or a point
-     * clicked) the key menu; else over the curve the curve's; else "All Curves". This editor leaves out the clipboard, Smart
-     * Snap, the buffered curves and the Euler filter (doc 52 §4.18).
+     * clicked) the key menu; else over the curve the curve's; else "All Curves". A paste from it starts where it was opened.
+     * This editor leaves out the buffered curves and the Euler filter (doc 52 §4.18).
      */
     private void openContextMenu(boolean pointClicked, double x, float screenX, float screenY) {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
@@ -747,9 +753,21 @@ public class CurveEditorView extends UIElement {
             menu.disabledLeaf(Component.translatable(selected == 1 ? "es.curve_editor.menu.selected_key"
                     : "es.curve_editor.menu.selected_keys", selected));
             if (!readOnly) {
+                menu.leaf("es.curve_editor.cut", panel::cutKeys);
+                menu.leaf("es.curve_editor.paste",
+                        () -> panel.pasteKeys(CurveEditor.PasteMode.OVERWRITE_RANGE, false, time));
+                menu.leaf("es.curve_editor.paste_merge", () -> panel.pasteKeys(CurveEditor.PasteMode.MERGE, false, time));
+                menu.leaf("es.curve_editor.paste_relative",
+                        () -> panel.pasteKeys(CurveEditor.PasteMode.OVERWRITE_RANGE, true, time));
+                menu.leaf("es.curve_editor.copy", panel::copyKeys);
                 menu.leaf("es.curve_editor.delete", editor::deleteSelection);
                 menu.leaf("es.curve_editor.flatten", editor::flattenSelection);
                 menu.leaf("es.curve_editor.straighten", editor::straightenSelection);
+                if (editor.canSmartSnapSelection()) {
+                    menu.leaf("es.curve_editor.smart_snap", editor::smartSnapSelection);
+                } else {
+                    menu.disabledLeaf("es.curve_editor.smart_snap");
+                }
                 menu.crossLine();
                 for (CurveEditor.Interpolation entry : CurveEditor.Interpolation.values()) {
                     panel.interpolationEntry(menu, entry);
@@ -761,6 +779,8 @@ public class CurveEditorView extends UIElement {
             menu.disabledLeaf(Component.translatable("es.curve_editor.menu.curve", editor.curveName()));
             if (!readOnly) {
                 menu.leaf("es.curve_editor.add_key", () -> editor.addKeyAt(time));
+                menu.leaf("es.curve_editor.paste",
+                        () -> panel.pasteKeys(CurveEditor.PasteMode.OVERWRITE_RANGE, false, time));
                 menu.crossLine();
                 menu.branch("es.curve_editor.pre_infinity", sub -> extrapolationEntries(sub, true));
                 menu.branch("es.curve_editor.post_infinity", sub -> extrapolationEntries(sub, false));

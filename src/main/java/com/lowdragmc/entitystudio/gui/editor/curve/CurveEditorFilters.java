@@ -6,13 +6,18 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
- * <b>The curve editor's filters that matter for one curve</b> — Unreal's Bake ({@code CurveEditorBakeFilter.cpp}) and Simplify
- * ({@code CurveEditorReduceFilter.cpp}), as the asset editor runs them: no time slider, so Bake works in seconds and rounds the
- * ends to Unreal's default display rate (60000 frames a second). Each works on the keys given (the selection, else every key)
- * and every key between the earliest and the latest of them.
+ * <b>The curve editor's filters that matter for one curve</b> — Unreal's Bake ({@code CurveEditorBakeFilter.cpp}), Simplify
+ * ({@code CurveEditorReduceFilter.cpp}), Smart Reduce and Smart Snap, as the asset editor runs them: no time slider, so Bake
+ * works in seconds and rounds the ends to Unreal's default display rate (60000 frames a second). Each works on the keys given
+ * (the selection, else every key) — all but Smart Snap on every key between the earliest and the latest of them too.
  */
 public final class CurveEditorFilters {
 
@@ -43,6 +48,24 @@ public final class CurveEditorFilters {
         /** "Rate at which the curve should be sampled to compare against value tolerance." Frames a second. */
         public double sampleRate = 120.0;
     }
+
+    /** Unreal's {@code FSmartReduceParams} ({@code CurveEditorSmartReduceFilter.h:20-46}). */
+    public static final class SmartReduceSettings {
+        /** "Tolerance threshold, set as a percentage of the value's range", 0 to 100. */
+        public float tolerancePercentage = 5.0f;
+        /** "Rate at which the curve should be sampled to compare against value tolerance." Frames a second. */
+        public double sampleRate = 30.0;
+        /** "Remove all keys from static channels, and set that value as the default." */
+        public boolean deleteStaticChannels;
+        /** "Only reduce static channels." */
+        public boolean onlyReduceStaticChannels;
+    }
+
+    /**
+     * More samples than this — nine minutes at the default rate — and Smart Reduce leaves the curve alone: each key it adds works
+     * every key's tangents out again, so a curve keyed at most samples costs their square.
+     */
+    static final int MAX_SMART_REDUCE_SAMPLES = 1 << 14;
 
     /** A frame and a fraction of the next — Unreal's {@code FFrameTime}. */
     private record FrameTime(int frame, float subFrame) {
@@ -241,6 +264,245 @@ public final class CurveEditorFilters {
         List<RichCurveKey> left = new ArrayList<>(keySet);
         left.removeIf(key -> !curve.contains(key));
         return left;
+    }
+
+    /**
+     * Unreal's Smart Snap ({@code SmartSnap.cpp:48-191}) at {@code fps}: of {@code keys}, the one nearest each whole frame they
+     * round to (the first of equals) moved onto it at the curve's value there, the others rounding to that frame deleted. The
+     * moved keys are returned.
+     */
+    public static List<RichCurveKey> smartSnap(CurveEditorModel model, List<RichCurveKey> keys, double fps) {
+        if (keys.isEmpty()) {
+            return List.of();
+        }
+        RichCurve curve = model.curve();
+        Map<Integer, RichCurveKey> closest = new LinkedHashMap<>();
+        Map<Integer, Double> distance = new HashMap<>();
+        for (RichCurveKey key : keys) {
+            FrameTime subFrame = asFrameTime(key.time, fps);
+            int frame = subFrame.roundToFrame();
+            double away = Math.abs(subFrame.frame() + (double) subFrame.subFrame() - frame);
+            Double nearest = distance.get(frame);
+            if (nearest == null || away < nearest) {
+                closest.put(frame, key);
+                distance.put(frame, away);
+            }
+        }
+        List<RichCurveKey> moved = new ArrayList<>(closest.size());
+        List<float[]> positions = new ArrayList<>(closest.size());
+        for (Map.Entry<Integer, RichCurveKey> entry : closest.entrySet()) {
+            float time = (float) (entry.getKey() / fps);
+            moved.add(entry.getValue());
+            positions.add(new float[]{time, curve.eval(time)});
+        }
+        List<RichCurveKey> removed = new ArrayList<>();
+        for (RichCurveKey key : keys) {
+            if (!moved.contains(key)) {
+                removed.add(key);
+            }
+        }
+        model.removeKeys(removed, 0.0f);
+        model.setKeyPositions(moved, positions);
+        return moved;
+    }
+
+    /**
+     * Unreal's Smart Reduce ({@code CurveEditorSmartReduceFilter.cpp:113-341}) over every key between the earliest and latest of
+     * {@code keySet}: the curve sampled at the sample rate, its keys replaced by cubic Smart Auto ones — at the ends, where the
+     * sampled slope turns, and by bisection wherever the new curve strays from the samples by more than the tolerance (a
+     * percentage of the sampled range) — keeping the keys with tangents of their own. The new keys are returned.
+     *
+     * <p>Unlike Unreal: the samples are counted from the start rather than summed, and the last is the last key's own time, so
+     * the range keeps its end (Unreal's sum can stop a sample short); a kept key in the last step, or in a range under two
+     * steps, is kept (Unreal drops it); a range of one instant is left alone (Unreal reads past its one sample).
+     */
+    public static List<RichCurveKey> smartReduce(CurveEditorModel model, List<RichCurveKey> keySet,
+                                                 SmartReduceSettings settings) {
+        RichCurve curve = model.curve();
+        if (keySet.isEmpty() || !(settings.sampleRate > 0) || !Double.isFinite(settings.sampleRate)) {
+            return List.of();
+        }
+        if (settings.onlyReduceStaticChannels) {
+            RichCurve.Range values = curve.valueRange();
+            if (Math.abs(values.max() - values.min()) > KINDA_SMALL_NUMBER) {
+                return List.of();
+            }
+        }
+        double minKey = Double.MAX_VALUE;
+        double maxKey = -Double.MAX_VALUE;
+        for (RichCurveKey key : keySet) {
+            minKey = Math.min(key.time, minKey);
+            maxKey = Math.max(key.time, maxKey);
+        }
+        List<RichCurveKey> keys = keysBetween(curve, minKey, maxKey);
+        if (keys.size() <= 2 || !(maxKey > minKey)) {
+            return List.of();
+        }
+        double step = 1.0 / settings.sampleRate;
+        double steps = Math.floor((maxKey - minKey) / step + DOUBLE_SMALL_NUMBER);
+        if (!(steps < MAX_SMART_REDUCE_SAMPLES)) {
+            return List.of();
+        }
+        int count = (int) steps + 1;
+        boolean endOffGrid = maxKey - (minKey + steps * step) > RichCurve.KEY_TIME_TOLERANCE;
+        double[] times = new double[endOffGrid ? count + 1 : count];
+        if (times.length < 2) {
+            return List.of();
+        }
+        for (int i = 0; i < count; i++) {
+            times[i] = minKey + i * step;
+        }
+        times[times.length - 1] = maxKey;
+        double[] samples = new double[times.length];
+        double sampledMin = Double.MAX_VALUE;
+        double sampledMax = -Double.MAX_VALUE;
+        for (int i = 0; i < times.length; i++) {
+            samples[i] = curve.eval((float) times[i]);
+            sampledMin = Math.min(sampledMin, samples[i]);
+            sampledMax = Math.max(sampledMax, samples[i]);
+        }
+
+        // the keys with tangents of their own, by time (one per time, the last read winning, as Unreal's sorted map keeps them)
+        TreeMap<Double, Integer> kept = new TreeMap<>();
+        List<CurveEditorModel.KeyAttributes> keyAttributes = new ArrayList<>(keys.size());
+        boolean keptFirstKey = false;
+        boolean keptLastKey = false;
+        for (int i = 0; i < keys.size(); i++) {
+            CurveEditorModel.KeyAttributes attributes = model.keyAttributes(keys.get(i), true);
+            keyAttributes.add(attributes);
+            if (isUserSpecifiedTangentKey(attributes)) {
+                keptFirstKey |= i == 0;
+                keptLastKey |= i == keys.size() - 1;
+                kept.put((double) keys.get(i).time, i);
+            }
+        }
+        List<float[]> keptPositions = new ArrayList<>(kept.size());
+        List<CurveEditorModel.KeyAttributes> keptAttributes = new ArrayList<>(kept.size());
+        for (int index : kept.values()) {
+            keptPositions.add(new float[]{keys.get(index).time, keys.get(index).value});
+            keptAttributes.add(keyAttributes.get(index));
+        }
+
+        double[] velocities = difference(samples);
+        model.removeKeys(keys, 0.0f);
+        CurveEditorModel.KeyAttributes smartAuto = new CurveEditorModel.KeyAttributes()
+                .interp(RichCurveInterpMode.CUBIC).tangentMode(RichCurveTangentMode.SMART_AUTO);
+        List<float[]> newPositions = new ArrayList<>();
+        List<CurveEditorModel.KeyAttributes> newAttributes = new ArrayList<>();
+        if (!keptFirstKey) {
+            newPositions.add(new float[]{(float) times[0], (float) samples[0]});
+            newAttributes.add(smartAuto);
+        }
+        int keptIndex = 0;
+        double previousSign = Math.signum(velocities[0]);
+        double previousSample = samples[0];
+        int last = times.length - 1;
+        for (int index = 1; index < last; ++index) {
+            boolean keyWasAdded = false;
+            while (keptIndex < keptPositions.size() && keptPositions.get(keptIndex)[0] <= times[index] + DOUBLE_SMALL_NUMBER) {
+                newPositions.add(keptPositions.get(keptIndex));
+                newAttributes.add(keptAttributes.get(keptIndex));
+                keyWasAdded |= Math.abs(keptPositions.get(keptIndex)[0] - times[index]) <= DOUBLE_SMALL_NUMBER;
+                ++keptIndex;
+            }
+            double sign = Math.signum(velocities[index]);
+            if (!keyWasAdded && sign != previousSign && Math.abs(samples[index] - previousSample) > DOUBLE_SMALL_NUMBER) {
+                newPositions.add(new float[]{(float) times[index], (float) samples[index]});
+                newAttributes.add(smartAuto);
+            }
+            previousSign = sign;
+            previousSample = samples[index];
+        }
+        int keptBeforeEnd = keptLastKey ? keptPositions.size() - 1 : keptPositions.size();
+        for (; keptIndex < keptBeforeEnd; ++keptIndex) {
+            newPositions.add(keptPositions.get(keptIndex));
+            newAttributes.add(keptAttributes.get(keptIndex));
+        }
+        if (keptLastKey) {
+            newPositions.add(keptPositions.getLast());
+            newAttributes.add(keptAttributes.getLast());
+        } else {
+            newPositions.add(new float[]{(float) times[last], (float) samples[last]});
+            newAttributes.add(smartAuto);
+        }
+
+        List<RichCurveKey> out = new ArrayList<>();
+        addOnce(out, model.addKeys(newPositions, newAttributes));
+        double tolerance = (float) (settings.tolerancePercentage / 100.0 * (sampledMax - sampledMin));
+        for (int index = 0; index < newPositions.size() - 1; ++index) {
+            bisect(model, times, samples, tolerance, smartAuto, nearestSample(times, newPositions.get(index)[0]),
+                    nearestSample(times, newPositions.get(index + 1)[0]), out);
+        }
+        if (settings.deleteStaticChannels && curve.numKeys() == 2
+                && Math.abs(curve.key(0).value - curve.key(1).value) <= KINDA_SMALL_NUMBER) {
+            List<RichCurveKey> both = List.copyOf(curve.keys());
+            model.removeKeys(both, both.getFirst().time);
+            out.removeAll(both);
+        }
+        return out;
+    }
+
+    /** Unreal's {@code UE_KINDA_SMALL_NUMBER} and {@code UE_DOUBLE_SMALL_NUMBER}. */
+    private static final float KINDA_SMALL_NUMBER = 1e-4f;
+    private static final double DOUBLE_SMALL_NUMBER = 1e-8;
+
+    /** Unreal's {@code IsUserSpecifiedTangentKey}: cubic, with a tangent mode that is not Auto or Smart Auto. */
+    private static boolean isUserSpecifiedTangentKey(CurveEditorModel.KeyAttributes attributes) {
+        return attributes.tangentMode != null && attributes.interpMode == RichCurveInterpMode.CUBIC
+                && attributes.tangentMode != RichCurveTangentMode.AUTO && attributes.tangentMode != RichCurveTangentMode.SMART_AUTO;
+    }
+
+    /** Unreal's {@code Difference}: each sample's step to the next, the last repeating the one before. */
+    private static double[] difference(double[] samples) {
+        double[] steps = new double[samples.length];
+        for (int i = 0; i < samples.length - 1; i++) {
+            steps[i] = samples[i + 1] - samples[i];
+        }
+        steps[samples.length - 1] = steps[samples.length - 2];
+        return steps;
+    }
+
+    /** The sample nearest {@code time} — Unreal's {@code FCurveCache::GetIndex}, for samples not all a step apart. */
+    private static int nearestSample(double[] times, double time) {
+        int index = Arrays.binarySearch(times, time);
+        if (index >= 0) {
+            return index;
+        }
+        int after = -index - 1;
+        if (after <= 0) {
+            return 0;
+        }
+        if (after >= times.length) {
+            return times.length - 1;
+        }
+        return time - times[after - 1] <= times[after] - time ? after - 1 : after;
+    }
+
+    /**
+     * Unreal's {@code Bisect}: the sample halfway between two, keyed at its sampled value when the curve as it now stands strays
+     * from it by more than the tolerance; then each half the same.
+     */
+    private static void bisect(CurveEditorModel model, double[] times, double[] samples, double tolerance,
+                               CurveEditorModel.KeyAttributes attributes, int start, int end, List<RichCurveKey> added) {
+        if (end > start + 1) {
+            int evalIndex = (int) ((double) (end + start) * 0.5);
+            double curveValue = model.curve().eval((float) times[evalIndex]);
+            if (Math.abs(curveValue - samples[evalIndex]) > tolerance) {
+                addOnce(added, model.addKeys(List.of(new float[]{(float) times[evalIndex], (float) samples[evalIndex]}),
+                        List.of(attributes)));
+            }
+            bisect(model, times, samples, tolerance, attributes, start, evalIndex, added);
+            bisect(model, times, samples, tolerance, attributes, evalIndex, end, added);
+        }
+    }
+
+    /** Unreal's {@code FKeyHandleSet::Add}: a key already there is not there twice. */
+    private static void addOnce(List<RichCurveKey> into, List<RichCurveKey> keys) {
+        for (RichCurveKey key : keys) {
+            if (!into.contains(key)) {
+                into.add(key);
+            }
+        }
     }
 
     private static boolean isNonUserTangentKey(CurveEditorModel.KeyAttributes attributes) {

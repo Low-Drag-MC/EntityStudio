@@ -388,7 +388,7 @@ class CurveEditorTest {
         CurveEditor editor = editor(curve);
         editor.selectAdd(a, CurveEditorSelection.KEY);
         editor.selectAdd(c, CurveEditorSelection.KEY);
-        editor.applyFilter(false);
+        editor.applyFilter(CurveEditor.Filter.SIMPLIFY);
         assertFalse(curve.contains(middle), "every key between the selected ones is looked at");
         assertEquals(List.of(a, c), editor.selectedKeys());
         assertEquals(List.of("es.curve_editor.undo.filtered_curves"), host.steps);
@@ -398,10 +398,237 @@ class CurveEditorTest {
         other.addKey(1, 1);
         other.addKey(2, 2);
         CurveEditor all = editor(other);
-        all.applyFilter(false);
+        all.applyFilter(CurveEditor.Filter.SIMPLIFY);
         assertEquals(2, other.numKeys());
         assertTrue(all.selection.isEmpty(), "nothing was selected: nothing is");
         assertTrue(other.contains(x));
+    }
+
+    // ------------------------------------------------------------------------------------------------------ clipboard
+
+    /** Selected keys go from 0 with the attributes set on them; with no time they paste back where they were copied from. */
+    @Test
+    void copiedKeysPasteWhereTheyWereWithTheirOwnAttributes() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0, 0);
+        RichCurveKey user = key(curve, 1, 2, RichCurveInterpMode.CUBIC, RichCurveTangentMode.USER);
+        user.arriveTangent = 1.5f;
+        user.leaveTangent = 1.5f;
+        RichCurveKey linear = key(curve, 2, 0, RichCurveInterpMode.LINEAR, RichCurveTangentMode.AUTO);
+        CurveEditor source = editor(curve);
+        source.selectAdd(linear, CurveEditorSelection.KEY);
+        source.selectAdd(user, CurveEditorSelection.LEAVE);
+        String copied = source.copySelection();
+        assertNotNull(copied);
+        CurveEditorClipboard.Buffer buffer = CurveEditorClipboard.read(copied);
+        assertNotNull(buffer);
+        assertEquals(1.0, buffer.timeOffset(), "the earliest copied key's time");
+        assertFalse(buffer.absolute());
+        assertEquals(1f, buffer.positions().get(0)[0], EPS, "the keys in the order selected, from 0");
+        assertEquals(0f, buffer.positions().get(1)[0], EPS);
+        assertEquals(3, curve.numKeys(), "copying changes nothing");
+
+        RichCurve target = new RichCurve();
+        RichCurveKey kept = target.addKey(5, 9);
+        CurveEditor editor = editor(target);
+        assertTrue(editor.pasteKeys(copied, CurveEditor.PasteMode.OVERWRITE_RANGE, false, null));
+        assertEquals(3, target.numKeys());
+        RichCurveKey pastedUser = target.key(0);
+        assertEquals(1f, pastedUser.time, EPS);
+        assertEquals(2f, pastedUser.value, EPS);
+        assertEquals(RichCurveTangentMode.USER, pastedUser.tangentMode);
+        assertEquals(1.5f, pastedUser.leaveTangent, EPS, "a tangent set by hand comes along");
+        assertEquals(RichCurveInterpMode.LINEAR, target.key(1).interpMode);
+        assertSame(kept, target.key(2), "a key outside the pasted range is left");
+        assertEquals(List.of(target.key(1), pastedUser), editor.selectedKeys(), "the pasted keys, in the order copied");
+        assertEquals(List.of("es.curve_editor.undo.paste_keys"), host.steps);
+    }
+
+    /** Unreal's scrubber is the time given here, snapped; Paste deletes the keys between the first and last pasted. */
+    @Test
+    void aPasteStartsAtTheTimeGivenAndOverwritesItsRangeWhileMergeKeepsIt() {
+        String copied = keysFromZero(new float[]{0f, 5f}, new float[]{1f, 6f});
+        for (CurveEditor.PasteMode mode : CurveEditor.PasteMode.values()) {
+            RichCurve target = new RichCurve();
+            RichCurveKey before = target.addKey(0, 1);
+            RichCurveKey onTheFirst = target.addKey(0.5f, 2);
+            RichCurveKey between = target.addKey(0.7f, 3);
+            RichCurveKey after = target.addKey(2, 4);
+            CurveEditor editor = editor(target);
+            assertTrue(editor.pasteKeys(copied, mode, false, 0.52));
+            assertTrue(target.contains(before) && target.contains(after));
+            assertEquals(5f, target.findKey(0.5f).value, EPS, "snapped to 0.5 at 10 frames a second: " + mode);
+            assertEquals(6f, target.findKey(1.5f).value, EPS);
+            if (mode == CurveEditor.PasteMode.OVERWRITE_RANGE) {
+                assertFalse(target.contains(between), "a key inside the pasted range goes");
+                assertFalse(target.contains(onTheFirst));
+                assertEquals(4, target.numKeys());
+            } else {
+                assertTrue(target.contains(between), "merging keeps it");
+                assertSame(onTheFirst, target.findKey(0.5f), "a key at a pasted key's very time takes its value");
+                assertEquals(5, target.numKeys());
+            }
+            assertEquals(2, editor.selection.count(), "the pasted keys are selected");
+        }
+    }
+
+    /** Paste Relative moves the values so that the first pasted key lands on the last key at or before the time. */
+    @Test
+    void pasteRelativeLandsOnTheKeyBeforeOrOnTheCurveWithNone() {
+        String copied = keysFromZero(new float[]{0f, 3f}, new float[]{0.5f, 4f});
+        RichCurve target = new RichCurve();
+        target.addKey(0, 10);
+        target.addKey(1, 20);
+        CurveEditor editor = editor(target);
+        editor.setTimeSnap(false);
+        assertTrue(editor.pasteKeys(copied, CurveEditor.PasteMode.OVERWRITE_RANGE, true, 1.2));
+        assertEquals(20f, target.findKey(1.2f).value, EPS);
+        assertEquals(21f, target.findKey(1.7f).value, EPS);
+
+        assertTrue(editor.pasteKeys(copied, CurveEditor.PasteMode.MERGE, true, -1.0));
+        assertEquals(10f, target.findKey(-1f).value, EPS, "no key before -1: the curve's value there, held from the first key");
+        assertEquals(11f, target.findKey(-0.5f).value, EPS);
+    }
+
+    /** With nothing selected the whole curve is copied, where it is — and its Auto keys stay Auto when pasted. */
+    @Test
+    void theWholeCurveIsCopiedWithNothingSelectedAndPastesWhereItWas() {
+        RichCurve curve = new RichCurve();
+        key(curve, 0, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
+        key(curve, 1, 3, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
+        key(curve, 2, 0, RichCurveInterpMode.CUBIC, RichCurveTangentMode.AUTO);
+        curve.autoSetTangents();
+        String copied = editor(curve).copySelection();
+        assertNotNull(copied);
+
+        RichCurve target = new RichCurve();
+        CurveEditor editor = editor(target);
+        assertTrue(editor.pasteKeys(copied, CurveEditor.PasteMode.OVERWRITE_RANGE, false, 7.0));
+        assertEquals(curve, target, "the time given is not used: the keys are where they were, the same keys");
+        for (RichCurveKey key : target.keys()) {
+            assertEquals(RichCurveTangentMode.AUTO, key.tangentMode);
+        }
+        assertNull(editor(new RichCurve()).copySelection(), "a curve of no keys copies nothing");
+    }
+
+    @Test
+    void cutCopiesAndDeletesAsOneStep() {
+        RichCurve curve = new RichCurve();
+        RichCurveKey a = curve.addKey(0, 0);
+        RichCurveKey b = curve.addKey(1, 1);
+        CurveEditor editor = editor(curve);
+        editor.selectAdd(b, CurveEditorSelection.KEY);
+        String cut = editor.cutSelection();
+        assertNotNull(CurveEditorClipboard.read(cut));
+        assertEquals(List.of(a), curve.keys());
+        assertEquals(List.of("es.curve_editor.undo.cut_keys"), host.steps);
+    }
+
+    /** Someone else's text, broken keys, or keys that would land past a float's range: nothing pasted, nothing to undo. */
+    @Test
+    void whatIsNotKeysPastesNothing() {
+        RichCurve target = new RichCurve();
+        target.addKey(0, 1);
+        CurveEditor editor = editor(target);
+        String overflowing = CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
+                List.<double[]>of(new double[]{3e38, 0}), List.of(new CurveEditorModel.KeyAttributes()), 3e38, false));
+        String valueOverflowing = keysFromZero(new float[]{0f, -3e38f}, new float[]{1f, 3e38f});
+        for (String text : new String[]{null, "", "hello", "{}", "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[]}",
+                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,i:9b}]}",
+                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d,v:0.0f,at:1e39f}]}",
+                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:1e309d,v:0.0f}]}",
+                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{v:1.0f}]}",
+                "{es_curve_keys:1b,offset:0.0d,absolute:0b,keys:[{t:0.0d}]}", overflowing}) {
+            assertFalse(editor.pasteKeys(text, CurveEditor.PasteMode.OVERWRITE_RANGE, false, null), String.valueOf(text));
+        }
+        target.addKey(-10, 3e38f);
+        assertFalse(editor.pasteKeys(valueOverflowing, CurveEditor.PasteMode.OVERWRITE_RANGE, true, -5.0),
+                "moved from -3e38 onto 3e38, the keys would be past a float");
+        assertEquals(2, target.numKeys());
+        assertTrue(host.steps.isEmpty());
+
+        String atTheEdge = CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
+                List.<double[]>of(new double[]{Float.MAX_VALUE, 0}), List.of(new CurveEditorModel.KeyAttributes()), 0.0, true));
+        assertTrue(editor.pasteKeys(atTheEdge, CurveEditor.PasteMode.OVERWRITE_RANGE, true, null),
+                "the largest float is a time: the key at it is the earliest pasted, relative to it");
+        assertNotNull(target.findKey(Float.MAX_VALUE));
+    }
+
+    /**
+     * Times that are not binary fractions: copied from the earliest and put back at its time, each key is at its own float time
+     * again — so a paste over where the keys were copied from replaces them rather than stacking beside them.
+     */
+    @Test
+    void keysPastedBackWhereTheyWereCopiedFromLandOnTheirOwnTimes() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0.3f, 1);
+        curve.addKey(1.4f, 2);
+        CurveEditor editor = editor(curve);
+        editor.selectAllKeys();
+        String copied = editor.copySelection();
+        for (CurveEditor.PasteMode mode : CurveEditor.PasteMode.values()) {
+            assertTrue(editor.pasteKeys(copied, mode, false, null));
+            assertEquals(2, curve.numKeys(), String.valueOf(mode));
+            assertEquals(0.3f, curve.key(0).time);
+            assertEquals(1.4f, curve.key(1).time);
+        }
+    }
+
+    /** Keys copied from 0 with plain attributes, as text. */
+    private static String keysFromZero(float[]... positions) {
+        List<double[]> times = new ArrayList<>();
+        List<CurveEditorModel.KeyAttributes> attributes = new ArrayList<>();
+        for (float[] position : positions) {
+            times.add(new double[]{position[0], position[1]});
+            attributes.add(new CurveEditorModel.KeyAttributes().interp(RichCurveInterpMode.LINEAR));
+        }
+        return CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(times, attributes, 0.0, false));
+    }
+
+    // ------------------------------------------------------------------------------------------------------ smart snap
+
+    /**
+     * Smart Snap at the time snapping rate: the key nearest each frame moves onto it, at the curve's value there; another key
+     * rounding to that frame goes; a key with only a handle selected is not snapped, and is no longer selected.
+     */
+    @Test
+    void smartSnapMovesTheNearestKeyOntoEachFrameAndDeletesTheRest() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0, 0);
+        RichCurveKey nearer = curve.addKey(0.12f, 1.2f);
+        RichCurveKey farther = curve.addKey(0.14f, 1.4f);
+        RichCurveKey handleOnly = curve.addKey(1.03f, 10.3f);
+        CurveEditor editor = editor(curve);
+        editor.selectAdd(handleOnly, CurveEditorSelection.LEAVE);
+        assertFalse(editor.canSmartSnapSelection(), "a handle is not a key to snap");
+        editor.selectAdd(farther, CurveEditorSelection.KEY);
+        editor.selectAdd(nearer, CurveEditorSelection.KEY);
+        assertTrue(editor.canSmartSnapSelection());
+        editor.smartSnapSelection();
+        assertEquals(0.1f, nearer.time, EPS, "0.12 is 1.2 frames at 10 a second: nearer frame 1 than 0.14 is");
+        assertEquals(1f, nearer.value, EPS, "the line from (0, 0) to (0.12, 1.2) reads 1 at 0.1");
+        assertFalse(curve.contains(farther));
+        assertEquals(1.03f, handleOnly.time, EPS);
+        assertEquals(List.of(nearer), editor.selectedKeys());
+        assertEquals(List.of("es.curve_editor.undo.smart_snap"), host.steps);
+    }
+
+    @Test
+    void theSmartSnapFilterSnapsEveryKeyWithNoneSelected() {
+        RichCurve curve = new RichCurve();
+        RichCurveKey a = curve.addKey(0.04f, 0);
+        RichCurveKey b = curve.addKey(0.26f, 1);
+        CurveEditor editor = editor(curve);
+        editor.setTimeSnapRate(5);
+        editor.applyFilter(CurveEditor.Filter.SMART_SNAP);
+        assertEquals(0f, a.time, EPS, "at 5 frames a second 0.04 rounds to frame 0");
+        assertEquals(0.2f, b.time, EPS, "and 0.26 to frame 1");
+        assertTrue(editor.selection.isEmpty());
+
+        RichCurve empty = new RichCurve();
+        editor(empty).applyFilter(CurveEditor.Filter.SMART_SNAP);
+        assertEquals(RichCurve.UNSET, empty.defaultValue, "no keys: nothing touched, not even the default value");
+        assertEquals(List.of("es.curve_editor.undo.filtered_all"), host.steps, "and no step for it");
     }
 
     // ------------------------------------------------------------------------------------------------------ selection
@@ -511,7 +738,13 @@ class CurveEditorTest {
         assertTrue(editor.selection.isEmpty());
         editor.setKeyInterpolation(CurveEditor.Interpolation.CONSTANT);
         editor.addKeyAt(0.5);
-        editor.applyFilter(true);
+        editor.applyFilter(CurveEditor.Filter.BAKE);
+        editor.smartSnapSelection();
+        assertFalse(editor.pasteKeys(CurveEditorClipboard.write(new CurveEditorClipboard.Buffer(
+                List.<double[]>of(new double[]{0.5, 1}), List.of(new CurveEditorModel.KeyAttributes()), 0.0, true)),
+                CurveEditor.PasteMode.MERGE, false, null));
+        assertNotNull(editor.copySelection(), "a locked curve still copies");
+        editor.cutSelection();
         assertEquals(1, curve.numKeys());
         assertEquals(RichCurveInterpMode.LINEAR, a.interpMode);
         assertTrue(host.steps.isEmpty());

@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -40,8 +41,9 @@ import java.util.function.Supplier;
  *
  * <p>Keys, while the panel or the plot has the focus: F fits, 1–5 set Auto, User, Break, Linear, Constant (all keys when none
  * is selected), 6 flattens, Ctrl+W toggles weighted tangents, Delete deletes, Enter adds a key under the mouse, Ctrl+A / Ctrl+D
- * / Ctrl+I select all, none, the rest; Escape ends a marquee or a pan, else clears the selection. There is no clipboard, Smart
- * Snap or buffered curves (doc 52 §4.18).
+ * / Ctrl+I select all, none, the rest; Ctrl+C / Ctrl+X copy and cut, Ctrl+V / Ctrl+Shift+V / Alt+V paste, merge and paste
+ * relative; Ctrl+H smart-snaps; Escape ends a marquee or a pan, else clears the selection. There are no buffered curves
+ * (doc 52 §4.18).
  */
 public class CurveEditorPanel extends UIElement {
 
@@ -99,6 +101,32 @@ public class CurveEditorPanel extends UIElement {
     /** "Fit" (F): the selected keys, else the whole curve, both ways. */
     public void zoomToFit() {
         view.zoomToFit(editor.selection.isEmpty() ? null : editor.selectedKeys());
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ clipboard
+
+    /** "Copy" (Ctrl+C): the selected keys — or, none selected, the whole curve — onto the clipboard. */
+    public void copyKeys() {
+        String copied = editor.copySelection();
+        if (copied != null) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(copied);
+        }
+    }
+
+    /** "Cut" (Ctrl+X). */
+    public void cutKeys() {
+        String copied = editor.cutSelection();
+        if (copied != null) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(copied);
+        }
+    }
+
+    /** A paste ({@link CurveEditor#pasteKeys}) from the clipboard — then, with Auto Frame on, the pasted keys framed. */
+    public void pasteKeys(CurveEditor.PasteMode mode, boolean relative, @Nullable Double time) {
+        if (editor.pasteKeys(Minecraft.getInstance().keyboardHandler.getClipboard(), mode, relative, time)
+                && CurveEditorSettings.autoFrame()) {
+            zoomToFit();
+        }
     }
 
     // ------------------------------------------------------------------------------------------------------------ filters
@@ -160,6 +188,18 @@ public class CurveEditorPanel extends UIElement {
             editor.deselectAllKeys();
         } else if (key == GLFW.GLFW_KEY_I && controlOnly) {
             editor.invertSelection();
+        } else if (key == GLFW.GLFW_KEY_C && controlOnly) {
+            copyKeys();
+        } else if (key == GLFW.GLFW_KEY_X && controlOnly) {
+            cutKeys();
+        } else if (key == GLFW.GLFW_KEY_V && controlOnly) {
+            pasteKeys(CurveEditor.PasteMode.OVERWRITE_RANGE, false, view.hoveredTime());
+        } else if (key == GLFW.GLFW_KEY_V && control && shift && !alt) {
+            pasteKeys(CurveEditor.PasteMode.MERGE, false, view.hoveredTime());
+        } else if (key == GLFW.GLFW_KEY_V && alt && !control && !shift) {
+            pasteKeys(CurveEditor.PasteMode.OVERWRITE_RANGE, true, view.hoveredTime());
+        } else if (key == GLFW.GLFW_KEY_H && controlOnly) {
+            editor.smartSnapSelection();
         } else {
             handled = false;
             if (plain) {

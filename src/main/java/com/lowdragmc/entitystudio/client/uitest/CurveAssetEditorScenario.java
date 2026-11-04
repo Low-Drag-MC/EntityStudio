@@ -31,7 +31,8 @@ import java.util.List;
  * frames itself; a key dragged lands on the time snap and a grid line, and an undo puts it back; a middle click on the curve
  * inserts a key that Delete removes; a key's right-click menu, the number keys with nothing selected, a marquee and the Value
  * field; a handle dragged turns a key's tangents; Weighted and Flatten from the toolbar; Post-Infinity from the curve's menu;
- * and Bake from the Filter window. Each group's name says what it proves.
+ * Bake, Smart Snap and Smart Reduce from the Filter window; keys copied, cut and pasted; Smart Snap's Ctrl+H. Each group's
+ * name says what it proves.
  */
 @LDLRegisterClient(name = "es_curve_asset_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -271,6 +272,104 @@ public class CurveAssetEditorScenario implements UIScenario {
                     .check("the key's value as it was", ctx -> curve(ctx).key(3).value == 1f / 3f);
         });
 
+        s.group("Ctrl+C copies the selected keys; Ctrl+V pastes them from the time under the mouse, the key in their way "
+                + "replaced, one undo step; Paste Relative from a key's menu lifts them onto that key; Ctrl+X cuts", g -> {
+            g.step("Linear keys (0, 0), (0.5, 1), (1, 0), framed", ctx -> setKeys(ctx, new float[]{0, 0}, new float[]{0.5f, 1},
+                    new float[]{1, 0}));
+            EsUiTest.clickPoint(g, "select the first key", ctx -> keyPoint(ctx, 0));
+            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+            EsUiTest.clickPoint(g, "Shift+click the second", ctx -> keyPoint(ctx, 1));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.waitUntil("both selected", ctx -> panel(ctx).editor.selection.count() == 2)
+                    .step("something else on the clipboard", ctx -> ctx.mc().keyboardHandler.setClipboard("elsewhere"))
+                    .key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("the keys on the clipboard", ctx -> ctx.mc().keyboardHandler.getClipboard()
+                            .contains("es_curve_keys"))
+                    .step("the mouse over the plot at 0.8 s", ctx -> {
+                        float[] at = point(ctx, 0.8, 0.5);
+                        ctx.input().moveTo(at[0], at[1]);
+                    })
+                    .frames(2)
+                    .key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("(0, 0) at 0.8 and (0.5, 1) at 1.3, the key at 1 replaced", ctx -> {
+                        RichCurve curve = curve(ctx);
+                        return curve.numKeys() == 4 && curve.findKey(0.8f) != null && curve.findKey(0.8f).value == 0f
+                                && curve.findKey(1.3f) != null && curve.findKey(1.3f).value == 1f
+                                && curve.findKey(1f) == null;
+                    })
+                    .check("the pasted keys selected", ctx -> panel(ctx).editor.selectedKeys().equals(
+                            List.of(curve(ctx).findKey(0.8f), curve(ctx).findKey(1.3f))))
+                    .screenshot("curve_asset_10_pasted")
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo takes the paste back", ctx -> curve(ctx).numKeys() == 3
+                            && curve(ctx).findKey(1f) != null)
+                    .step("nothing selected, framed again", ctx -> {
+                        panel(ctx).editor.selection.clear();
+                        panel(ctx).zoomToFit();
+                    });
+            EsUiTest.rightClickPoint(g, "right-click the key at (0.5, 1)", ctx -> keyPoint(ctx, 1));
+            g.waitUntil("its menu", ctx -> ctx.query().select(".__menu_leaf-node__").count() > 0);
+            EsUiTest.clickMenuLeaf(g, "Paste Relative", "Paste Relative");
+            g.waitUntil("lifted by 1 onto it: (0.5, 1) and (1, 2), the keys there replaced", ctx -> {
+                RichCurve curve = curve(ctx);
+                return curve.numKeys() == 3 && curve.findKey(0.5f) != null && curve.findKey(0.5f).value == 1f
+                        && curve.findKey(1f) != null && curve.findKey(1f).value == 2f;
+            });
+            EsUiTest.clickPoint(g, "click below the keys: the plot has the keyboard again", ctx -> viewPoint(ctx, 0.5, 0.97));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("undone", ctx -> curve(ctx).findKey(1f) != null && curve(ctx).findKey(1f).value == 0f)
+                    .step("framed again", ctx -> panel(ctx).zoomToFit());
+            EsUiTest.clickPoint(g, "select the last key", ctx -> keyPoint(ctx, 2));
+            g.waitUntil("it alone selected", ctx -> panel(ctx).editor.selectedKeys().equals(List.of(curve(ctx).key(2))))
+                    .step("something else on the clipboard", ctx -> ctx.mc().keyboardHandler.setClipboard("elsewhere"))
+                    .key(GLFW.GLFW_KEY_X, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("cut: two keys left, it on the clipboard", ctx -> curve(ctx).numKeys() == 2
+                            && ctx.mc().keyboardHandler.getClipboard().contains("es_curve_keys"))
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo puts it back", ctx -> curve(ctx).numKeys() == 3);
+        });
+
+        s.group("Ctrl+H snaps a selected key off the frames onto the nearest, at the curve's value there", g -> {
+            g.step("Linear keys (0, 0), (0.43, 0.86), (1, 0), framed", ctx -> setKeys(ctx, new float[]{0, 0},
+                    new float[]{0.43f, 0.86f}, new float[]{1, 0}));
+            EsUiTest.clickPoint(g, "select the key at 0.43", ctx -> keyPoint(ctx, 1));
+            g.waitUntil("it alone selected", ctx -> panel(ctx).editor.selectedKeys().equals(List.of(curve(ctx).key(1))))
+                    .key(GLFW.GLFW_KEY_H, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("at 0.4 of the 10 a second it snaps to, on the line's 0.8 there", ctx ->
+                            curve(ctx).key(1).time == 0.4f && Math.abs(curve(ctx).key(1).value - 0.8f) < 1e-5f)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .waitUntil("one undo puts it back", ctx -> curve(ctx).key(1).time == 0.43f);
+        });
+
+        s.group("Filter... lists Smart Snap, which names the rate it snaps to, and Smart Reduce, which on a key every 0.1 s "
+                + "of a rise and fall keeps the ends and the turn with far fewer keys, all Smart Auto", g -> {
+            g.step("a key every 0.1 s from 0 to 2, up to 1 and back down", ctx -> {
+                float[][] keys = new float[21][];
+                for (int i = 0; i <= 20; i++) {
+                    float time = i * 0.1f;
+                    keys[i] = new float[]{time, time <= 1.001f ? time : 2f - time};
+                }
+                setKeys(ctx, keys);
+            });
+            EsUiTest.clickPoint(g, "Filter...", EsUiTest.at("#es_curve_filter"));
+            g.waitUntil("the filter window", ctx -> ctx.exists("#es_curve_filter_dialog"));
+            EsUiTest.clickPoint(g, "Smart Snap", EsUiTest.at("#es_curve_filter_smart_snap"));
+            g.waitForTextContains("#es_curve_filter_smart_snap_about", "10 fps")
+                    .waitForTextContains("#es_curve_filter_current", "Smart Snap")
+                    .screenshot("curve_asset_11_smart_snap");
+            EsUiTest.clickPoint(g, "Smart Reduce", EsUiTest.at("#es_curve_filter_smart_reduce"));
+            g.waitForTextContains("#es_curve_filter_current", "Smart Reduce")
+                    .screenshot("curve_asset_12_smart_reduce");
+            EsUiTest.clickPoint(g, "Apply", EsUiTest.at("#es_curve_filter_apply"));
+            g.waitUntil("fewer keys, all cubic Smart Auto", ctx -> curve(ctx).numKeys() < 21 && curve(ctx).keys().stream()
+                            .allMatch(key -> key.interpMode == RichCurveInterpMode.CUBIC
+                                    && key.tangentMode == RichCurveTangentMode.SMART_AUTO))
+                    .check("the ends where they were, a key on the turn", ctx -> curve(ctx).firstKey().time == 0f
+                            && curve(ctx).lastKey().time == 2f && curve(ctx).findKey(1f) != null)
+                    .step("close the filter window", ctx -> ((Dialog) ctx.el("#es_curve_filter_dialog").element()).close())
+                    .waitUntil("closed", ctx -> !ctx.exists("#es_curve_filter_dialog"));
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the scenario's curve back out", ctx -> {
             var curves = EsUiTest.fileProvider(CurveResource.INSTANCE);
@@ -285,6 +384,17 @@ public class CurveAssetEditorScenario implements UIScenario {
                 }
             }
         });
+    }
+
+    /** The working curve made Linear keys at {@code positions}, nothing selected, framed on them. */
+    private static void setKeys(TestContext ctx, float[]... positions) {
+        RichCurve keys = new RichCurve();
+        for (float[] at : positions) {
+            keys.addKey(at[0], at[1]);
+        }
+        RichCurveCodec.readCurve(RichCurveCodec.writeCurve(keys), curve(ctx));
+        panel(ctx).editor.selection.clear();
+        panel(ctx).zoomToFit();
     }
 
     // ---- reading ----

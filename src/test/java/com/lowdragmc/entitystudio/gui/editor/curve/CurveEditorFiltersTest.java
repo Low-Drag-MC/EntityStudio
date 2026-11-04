@@ -10,13 +10,15 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Unreal's Bake and Simplify filters as the curve asset editor runs them ({@link CurveEditorFilters}, doc 52 research
+ * Unreal's filters as the curve asset editor runs them ({@link CurveEditorFilters}, doc 52 research
  * {@code ue-curve-editor.md} §4.9): Bake's ends rounded to Unreal's default display rate of 60000 frames a second, its new keys
- * Smart Auto, the two-key quirk; Simplify's two ways of deciding a key adds nothing. Expected values worked out by hand.
+ * Smart Auto, the two-key quirk; Simplify's two ways of deciding a key adds nothing; Smart Reduce's ends, turns and kept keys;
+ * Smart Snap's ties. Expected values worked out by hand.
  */
 class CurveEditorFiltersTest {
 
@@ -118,6 +120,132 @@ class CurveEditorFiltersTest {
         settings.tryRemoveUserSetTangentKeys = true;
         CurveEditorFilters.simplify(model(curve), List.copyOf(curve.keys()), settings);
         assertEquals(2, curve.numKeys(), "sampled at 120/s, the straight line reads the same without it");
+    }
+
+    /** A key for every sample of a rise and a fall: Smart Reduce keeps the ends and the turn, and far fewer keys. */
+    @Test
+    void smartReduceKeepsTheEndsAndTheTurnOfADenseCurve() {
+        RichCurve curve = new RichCurve();
+        for (int i = 0; i <= 20; i++) {
+            float time = i * 0.1f;
+            curve.addKey(time, time <= 1.001f ? time : 2f - time);
+        }
+        CurveEditorFilters.SmartReduceSettings settings = new CurveEditorFilters.SmartReduceSettings();
+        settings.sampleRate = 10;
+        List<RichCurveKey> out = CurveEditorFilters.smartReduce(model(curve), List.copyOf(curve.keys()), settings);
+
+        assertTrue(curve.numKeys() < 21, "reduced: " + curve.numKeys());
+        assertEquals(0f, curve.firstKey().time, 1e-6f);
+        assertEquals(2f, curve.lastKey().time, 1e-6f);
+        assertNotNull(curve.findKey(1f), "the sampled slope turns at 1");
+        assertEquals(1f, curve.findKey(1f).value, 1e-6f);
+        for (RichCurveKey key : curve.keys()) {
+            assertEquals(RichCurveInterpMode.CUBIC, key.interpMode);
+            assertEquals(RichCurveTangentMode.SMART_AUTO, key.tangentMode);
+            assertTrue(out.contains(key), "what is selected afterwards: every new key");
+        }
+        assertEquals(curve.numKeys(), out.size());
+    }
+
+    /** A key with tangents of its own is kept as it is — one in the last sample step too, which Unreal's loop never reaches. */
+    @Test
+    void smartReduceKeepsTheKeysWithTangentsOfTheirOwn() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0, 0);
+        RichCurveKey middle = curve.addKey(0.5f, 1);
+        middle.interpMode = RichCurveInterpMode.CUBIC;
+        middle.tangentMode = RichCurveTangentMode.USER;
+        middle.arriveTangent = 2;
+        middle.leaveTangent = 2;
+        RichCurveKey late = curve.addKey(0.98f, 0.5f);
+        late.interpMode = RichCurveInterpMode.CUBIC;
+        late.tangentMode = RichCurveTangentMode.BREAK;
+        late.arriveTangent = -1;
+        late.leaveTangent = 3;
+        curve.addKey(1, 0);
+        CurveEditorFilters.SmartReduceSettings settings = new CurveEditorFilters.SmartReduceSettings();
+        settings.sampleRate = 10;
+        CurveEditorFilters.smartReduce(model(curve), List.copyOf(curve.keys()), settings);
+
+        RichCurveKey keptMiddle = curve.findKey(0.5f);
+        assertNotNull(keptMiddle);
+        assertEquals(RichCurveTangentMode.USER, keptMiddle.tangentMode);
+        assertEquals(2f, keptMiddle.leaveTangent, 1e-6f);
+        RichCurveKey keptLate = curve.findKey(0.98f);
+        assertNotNull(keptLate, "past the last whole sample before the end");
+        assertEquals(RichCurveTangentMode.BREAK, keptLate.tangentMode);
+        assertEquals(-1f, keptLate.arriveTangent, 1e-6f);
+        assertEquals(3f, keptLate.leaveTangent, 1e-6f);
+        assertEquals(1f, curve.lastKey().time, 1e-6f);
+    }
+
+    /** Samples counted, not summed, and the last on the last key: the range keeps its end where the steps fall short. */
+    @Test
+    void smartReduceKeepsTheEndOffTheSampleSteps() {
+        for (float end : new float[]{0.95f, 1f}) {
+            RichCurve curve = new RichCurve();
+            curve.addKey(0, 0);
+            curve.addKey(end * 0.5f, 1);
+            curve.addKey(end, 0);
+            CurveEditorFilters.smartReduce(model(curve), List.copyOf(curve.keys()), new CurveEditorFilters.SmartReduceSettings());
+            assertEquals(0f, curve.firstKey().time, 1e-6f);
+            assertEquals(end, curve.lastKey().time, 1e-6f, "at 30 a second the steps stop at 0.9333 before 0.95");
+        }
+    }
+
+    @Test
+    void smartReduceOnStaticChannelsOnlyOrDeletingThem() {
+        RichCurve changing = new RichCurve();
+        for (int i = 0; i < 5; i++) {
+            changing.addKey(i * 0.25f, i % 2);
+        }
+        CurveEditorFilters.SmartReduceSettings onlyStatic = new CurveEditorFilters.SmartReduceSettings();
+        onlyStatic.onlyReduceStaticChannels = true;
+        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(changing), List.copyOf(changing.keys()), onlyStatic));
+        assertEquals(5, changing.numKeys(), "a curve whose value changes is left alone");
+
+        RichCurve flat = new RichCurve();
+        for (int i = 0; i < 5; i++) {
+            flat.addKey(i * 0.25f, 3);
+        }
+        CurveEditorFilters.SmartReduceSettings deleting = new CurveEditorFilters.SmartReduceSettings();
+        deleting.deleteStaticChannels = true;
+        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(flat), List.copyOf(flat.keys()), deleting));
+        assertTrue(flat.isEmpty(), "two keys of one value left: deleted");
+        assertEquals(3f, flat.defaultValue, 1e-6f, "and that value the curve's default");
+    }
+
+    /** Ranges it cannot sample: one instant, or more samples than it will hold — nothing done. */
+    @Test
+    void smartReduceLeavesAlonePlacesItCannotSample() {
+        RichCurve stacked = new RichCurve();
+        for (int i = 0; i < 3; i++) {
+            stacked.addKey(1, i);
+        }
+        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(stacked), List.copyOf(stacked.keys()),
+                new CurveEditorFilters.SmartReduceSettings()));
+        assertEquals(3, stacked.numKeys());
+
+        RichCurve huge = new RichCurve();
+        huge.addKey(0, 0);
+        huge.addKey(1, 1);
+        huge.addKey(1e6f, 0);
+        assertEquals(List.of(), CurveEditorFilters.smartReduce(model(huge), List.copyOf(huge.keys()),
+                new CurveEditorFilters.SmartReduceSettings()));
+        assertEquals(3, huge.numKeys(), "30 million samples");
+    }
+
+    /** Equally near a frame, the first key given wins it. */
+    @Test
+    void smartSnapGivesAFrameToTheFirstOfEquallyNearKeys() {
+        RichCurve curve = new RichCurve();
+        RichCurveKey before = curve.addKey(0.21875f, 0);
+        RichCurveKey after = curve.addKey(0.28125f, 1);
+        List<RichCurveKey> moved = CurveEditorFilters.smartSnap(model(curve), List.of(after, before), 4);
+        assertEquals(List.of(after), moved, "both are an eighth of a frame from frame 1 at 4 a second");
+        assertEquals(List.of(after), curve.keys());
+        assertEquals(0.25f, after.time, 1e-6f);
+        assertEquals(0.5f, after.value, 1e-6f, "the curve's value at 0.25 before the snap");
     }
 
     @Test

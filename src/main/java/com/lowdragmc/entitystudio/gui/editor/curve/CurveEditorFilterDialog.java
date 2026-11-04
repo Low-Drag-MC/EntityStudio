@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -14,14 +15,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The curve editor's filter window</b> — Unreal's {@code SCurveEditorFilterPanel} ({@code SCurveEditorFilterPanel.cpp}):
- * "Curve Editor Filters", the filters to choose from — here Bake and Simplify, the two that matter for one curve — the chosen
- * one's settings (kept for the session, as Unreal edits the filter class's default object), "Current Filter: … (N Keys)" and
- * Apply, which runs it on the selected keys, or on every key with none selected. One window at a time; Bake chosen first.
+ * "Curve Editor Filters", the filters to choose from — here Bake, Simplify, Smart Reduce and Smart Snap, those that matter for
+ * one curve — the chosen one's settings (kept for the session, as Unreal edits the filter class's default object), "Current
+ * Filter: … (N Keys)" and Apply, which runs it on the selected keys, or on every key with none selected. One window at a time;
+ * Bake chosen first.
  */
 final class CurveEditorFilterDialog {
 
@@ -31,7 +34,7 @@ final class CurveEditorFilterDialog {
     private final CurveEditorPanel panel;
     @Nullable
     private Dialog dialog;
-    private boolean bake = true;
+    private CurveEditor.Filter filter = CurveEditor.Filter.BAKE;
     private final UIElement details = new UIElement();
     /** Which rows the chosen filter's edit conditions turn on — run from {@link #details}, which is never turned off. */
     private Runnable editConditions = () -> {
@@ -84,10 +87,12 @@ final class CurveEditorFilterDialog {
         classes.layout(layout -> {
             layout.widthPercent(100);
             layout.flexDirection(FlexDirection.ROW);
+            layout.wrap(FlexWrap.WRAP);
             layout.gapAll(2);
         });
-        classes.addChild(classButton("es_curve_filter_bake", "es.curve_editor.filter.bake", true));
-        classes.addChild(classButton("es_curve_filter_simplify", "es.curve_editor.filter.simplify", false));
+        for (CurveEditor.Filter each : CurveEditor.Filter.values()) {
+            classes.addChild(classButton(each));
+        }
         details.layout(layout -> {
             layout.widthPercent(100);
             layout.flex(1);
@@ -106,7 +111,7 @@ final class CurveEditorFilterDialog {
         current.layout(layout -> layout.flex(1));
         Button apply = new Button();
         apply.setText("es.curve_editor.filter.apply", true).setId("es_curve_filter_apply");
-        apply.setOnClick(e -> panel.editor.applyFilter(bake));
+        apply.setOnClick(e -> panel.editor.applyFilter(filter));
         // ⚠️ from the row, not the button's own tick: LDLib2 does not tick an element that is not active
         footer.addEventListener(UIEvents.TICK, e -> apply.setActive(panel.editor.editable()));
         footer.addChildren(current, apply);
@@ -117,16 +122,16 @@ final class CurveEditorFilterDialog {
         dialog = window;
     }
 
-    private Button classButton(String id, String nameKey, boolean isBake) {
+    private Button classButton(CurveEditor.Filter each) {
         Button button = new Button();
-        button.setText(nameKey, true).setId(id);
+        button.setText(each.nameKey, true).setId(each.id);
         button.setOnClick(e -> {
-            bake = isBake;
+            filter = each;
             rebuildDetails();
         });
-        boolean[] shown = {!isBake};
+        boolean[] shown = {filter != each};
         button.addEventListener(UIEvents.TICK, e -> {
-            boolean chosen = bake == isBake;
+            boolean chosen = filter == each;
             if (chosen != shown[0]) {
                 shown[0] = chosen;
                 button.textStyle(style -> style.textColor(chosen ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color));
@@ -138,9 +143,22 @@ final class CurveEditorFilterDialog {
     /** The chosen filter's settings: Unreal's Details view over its default object. */
     private void rebuildDetails() {
         details.clearAllChildren();
+        editConditions = () -> {
+        };
+        if (filter == CurveEditor.Filter.SMART_SNAP) {
+            // Unreal's has no settings: it snaps to the frame rate the editor has
+            Label about = new Label();
+            about.setId("es_curve_filter_smart_snap_about");
+            about.bindDataSource(SupplierDataSource.of(() -> Component.translatable("es.curve_editor.filter.smart_snap.tips",
+                    CurveEditorGrid.asNumber(panel.editor.timeSnapRate(), 3))));
+            about.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
+            about.layout(layout -> layout.widthPercent(100));
+            details.addChild(about);
+            return;
+        }
         ConfiguratorGroup group = new ConfiguratorGroup("", false);
         group.setCanCollapse(false);
-        if (bake) {
+        if (filter == CurveEditor.Filter.BAKE) {
             CurveEditorFilters.BakeSettings settings = CurveEditor.BAKE_SETTINGS;
             NumberConfigurator interval = new NumberConfigurator("es.curve_editor.filter.bake_interval",
                     () -> settings.bakeIntervalInSeconds, value -> settings.bakeIntervalInSeconds = value.floatValue(),
@@ -164,6 +182,23 @@ final class CurveEditorFilterDialog {
                 max.setActive(settings.customRangeOverride);
             };
             group.addConfigurators(interval, override, min, max);
+        } else if (filter == CurveEditor.Filter.SMART_REDUCE) {
+            CurveEditorFilters.SmartReduceSettings settings = CurveEditor.SMART_REDUCE_SETTINGS;
+            NumberConfigurator tolerance = new NumberConfigurator("es.curve_editor.filter.tolerance_percentage",
+                    () -> settings.tolerancePercentage, value -> settings.tolerancePercentage = value.floatValue(), 5f, true);
+            tolerance.setRange(0f, 100f);
+            tolerance.setTips("es.curve_editor.filter.tolerance_percentage.tips");
+            NumberConfigurator rate = new NumberConfigurator("es.curve_editor.filter.sample_rate",
+                    () -> settings.sampleRate, value -> settings.sampleRate = value.doubleValue(), 30.0, true);
+            rate.setRange(1.0, Double.MAX_VALUE);
+            rate.setTips("es.curve_editor.filter.sample_rate.tips");
+            BooleanConfigurator deleteStatic = new BooleanConfigurator("es.curve_editor.filter.delete_static_channels",
+                    () -> settings.deleteStaticChannels, value -> settings.deleteStaticChannels = value, false, true);
+            deleteStatic.setTips("es.curve_editor.filter.delete_static_channels.tips");
+            BooleanConfigurator onlyStatic = new BooleanConfigurator("es.curve_editor.filter.only_reduce_static_channels",
+                    () -> settings.onlyReduceStaticChannels, value -> settings.onlyReduceStaticChannels = value, false, true);
+            onlyStatic.setTips("es.curve_editor.filter.only_reduce_static_channels.tips");
+            group.addConfigurators(tolerance, rate, deleteStatic, onlyStatic);
         } else {
             CurveEditorFilters.SimplifySettings settings = CurveEditor.SIMPLIFY_SETTINGS;
             NumberConfigurator tolerance = new NumberConfigurator("es.curve_editor.filter.tolerance",
@@ -185,7 +220,7 @@ final class CurveEditorFilterDialog {
 
     /** Unreal's {@code GetCurrentFilterText}: the filter and what it would run on. */
     private Component currentFilterText() {
-        Component name = Component.translatable(bake ? "es.curve_editor.filter.bake" : "es.curve_editor.filter.simplify");
+        Component name = Component.translatable(filter.nameKey);
         int selected = panel.editor.selection.count();
         if (selected > 0) {
             return Component.translatable("es.curve_editor.filter.current_keys", name, selected);
