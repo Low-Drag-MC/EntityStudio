@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -29,7 +31,8 @@ import org.joml.Vector3f;
  * of the player, her pose source's bodies put in the client level's physics and simulated — she falls onto the ground and
  * lies there, a push slides her along it and she is still drawn though she has left her entity's box, and let go she stands
  * in her animation again. Her Rigid Body node is switched off while she falls, as a game does in UE (the node's parts
- * would be simulated twice). The screenshots are what it looks like.
+ * would be simulated twice). Her Physical Animation component makes no bodies for her blueprint switched off, and named a
+ * source that is then removed, it pulls hers again. The screenshots are what it looks like.
  */
 @LDLRegisterClient(name = "es_world_ragdoll", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -39,6 +42,8 @@ public class WorldRagdollScenario implements UIScenario {
     private static final String ROOT_BEFORE = "es.world_ragdoll.root_before";
     private static final String PULL = "es.world_ragdoll.pull";
     private static final String HAND_REST = "es.world_ragdoll.hand_rest";
+    private static final String SOURCE = "es.world_ragdoll.source";
+    private static final String PROBE = "es.world_ragdoll.probe";
     /** Her left upper arm */
     private static final String ARM = "Dabi_L";
     /** Her top bone under this over her feet is not standing */
@@ -178,15 +183,13 @@ public class WorldRagdollScenario implements UIScenario {
         // a hit reaction as UE makes one: her left arm simulating, a Physical Animation component pulling it to the
         // animation, a blow on the forearm — flung, then back where the animation has it
         s.group("a blow flings her arm and the pull brings it back", g -> {
-            // a soft pull (2 Hz), so a blow shows: it holds the arm a little under the animation against gravity
             g.step("her arm simulates, pulled to the animation", ctx -> {
                 AnimationBlueprintComponent blueprint = blueprint(ctx);
                 // ⚠️ hers, the one her keys pull with: a second is refused (one to an object), and one not added pulls
                 // nothing — the arm still came back, by gravity, so this went unseen
                 PhysicalAnimationComponent pull = blueprint.owner().getComponent(PhysicalAnimationComponent.class);
                 ctx.require("her character has a physical animation component", pull != null && pull.isActive());
-                pull.applyPhysicalAnimationSettingsBelow(ARM, PhysicalAnimationSettings.makePhysicalAnimationSettings(false,
-                        new SpringSetting(2, 1), new SpringSetting(2, 1), 0, 0), true);
+                pull.applyPhysicalAnimationSettingsBelow(ARM, softPull(), true);
                 blueprint.setAllBodiesBelowSimulatePhysics(ARM, true, true);
                 ctx.put(PULL, pull);
             });
@@ -227,11 +230,76 @@ public class WorldRagdollScenario implements UIScenario {
                     && blueprint(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
         });
 
+        s.group("her blueprint switched off, the pull makes no bodies for it", g -> {
+            g.step("a pull on her arm, then her blueprint switched off", ctx -> {
+                AnimationBlueprintComponent blueprint = blueprint(ctx);
+                ctx.put(SOURCE, blueprint);
+                PhysicalAnimationComponent pull = ctx.get(PULL);
+                pull.applyPhysicalAnimationSettingsBelow(ARM, softPull(), true);
+                ctx.require("the pull is on her arm", blueprint.physics().physicalAnimation(pull, "Xiaobi_L") != null);
+                blueprint.setEnabled(false);
+            });
+            g.check("her bodies went with it", ctx -> source(ctx).physics().instance() == null);
+            g.step("the pull applied, strengthened and asked where it pulls, while she is off", ctx -> {
+                PhysicalAnimationComponent pull = ctx.get(PULL);
+                pull.applyPhysicalAnimationSettingsBelow(ARM, stiffPull(), true);
+                pull.applyPhysicalAnimationSettings("Xiaobi_L", stiffPull());
+                pull.setStrengthMultiplyer(1);
+                pull.getBodyTargetTransform("Xiaobi_L");
+            });
+            // ⚠️ what it kept is from before: UE keeps an Apply made while the mesh has no bodies, this one does not (doc 56)
+            g.check("no bodies made for her, what it kept unchanged", ctx -> source(ctx).physics().instance() == null
+                    && softPull().equals(ctx.<PhysicalAnimationComponent>get(PULL).physicalAnimation("Xiaobi_L")));
+            g.settleMs(500).step("her blueprint on again", ctx -> source(ctx).setEnabled(true));
+            g.step("her arm simulating: her bodies made again", ctx ->
+                    source(ctx).setAllBodiesBelowSimulatePhysics(ARM, true, true));
+            g.check("the pull she had is on the new ones", ctx -> source(ctx).physics().instance() != null
+                    && softPull().equals(source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L")));
+        });
+
+        s.group("the source it was named removed, it pulls hers again", g -> {
+            g.step("named a pose source on an object under her", ctx -> {
+                ESObject probe = new ESObject("Other Pose Source");
+                AnimationComponent other = probe.addComponent(new AnimationComponent());
+                source(ctx).owner().addChild(probe);
+                ctx.put(PROBE, probe);
+                PhysicalAnimationComponent pull = ctx.get(PULL);
+                pull.setSkeletalMeshComponent(other);
+                ctx.require("it pulls that one now", pull.poseSource() == other);
+            });
+            g.check("its pulls on her let go", ctx ->
+                    source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") == null);
+            g.step("that source removed", ctx -> {
+                ESObject probe = ctx.get(PROBE);
+                probe.removeComponent(probe.getComponent(AnimationComponent.class));
+            });
+            g.step("a pull on her arm", ctx ->
+                    ctx.<PhysicalAnimationComponent>get(PULL).applyPhysicalAnimationSettingsBelow(ARM, softPull(), true));
+            g.check("it went back to hers: the pull is on her arm", ctx ->
+                    ctx.<PhysicalAnimationComponent>get(PULL).poseSource() == source(ctx)
+                            && source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+            g.step("her bodies made again", ctx -> {
+                source(ctx).physics().term();
+                source(ctx).setAllBodiesBelowSimulatePhysics(ARM, true, true);
+            });
+            g.check("it put the pull on the new ones: it hears hers now", ctx ->
+                    source(ctx).physics().physicalAnimation(ctx.get(PULL), "Xiaobi_L") != null);
+        });
+
         s.teardown("her bodies gone, her pulls with them", ctx -> {
+            AnimationBlueprintComponent source = ctx.get(SOURCE);
+            if (source != null) {
+                source.setEnabled(true);
+            }
+            ESObject probe = ctx.get(PROBE);
+            if (probe != null) {
+                probe.setParent(null, false);
+            }
             AnimationBlueprintComponent blueprint = blueprint(ctx);
             PhysicalAnimationComponent pull = ctx.get(PULL);
             if (pull != null) {
                 pull.setEnabled(true);
+                pull.setSkeletalMeshComponent(null);
                 pull.applyPhysicalAnimationSettingsBelow(ARM, null, true);
             }
             if (blueprint != null) {
@@ -239,6 +307,24 @@ public class WorldRagdollScenario implements UIScenario {
             }
         });
         EsUiTest.esCommand(s, "clear");
+    }
+
+    /** A soft pull (2 Hz): it holds the arm a little under the animation against gravity, so a blow shows. */
+    private static PhysicalAnimationSettings softPull() {
+        return PhysicalAnimationSettings.makePhysicalAnimationSettings(false, new SpringSetting(2, 1),
+                new SpringSetting(2, 1), 0, 0);
+    }
+
+    private static PhysicalAnimationSettings stiffPull() {
+        return PhysicalAnimationSettings.makePhysicalAnimationSettings(false, new SpringSetting(20, 2),
+                new SpringSetting(20, 2), 0, 0);
+    }
+
+    /** Her blueprint as the switched-off group kept it: one switched off is not looked up again. */
+    private static AnimationBlueprintComponent source(TestContext ctx) {
+        AnimationBlueprintComponent source = ctx.get(SOURCE);
+        ctx.require("her blueprint was kept", source != null);
+        return source;
     }
 
     private static PhysicsAssetExample.Installed built(TestContext ctx) {
