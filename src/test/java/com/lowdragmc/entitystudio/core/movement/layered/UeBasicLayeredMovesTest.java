@@ -574,11 +574,7 @@ class UeBasicLayeredMovesTest {
     }
 
     private static VectorCurve vector(float[] times, float[] xs, float[] ys, float[] zs) {
-        VectorCurve curve = new VectorCurve();
-        curve.x.set(JumpMovesTest.linear(times, xs));
-        curve.y.set(JumpMovesTest.linear(times, ys));
-        curve.z.set(JumpMovesTest.linear(times, zs));
-        return curve;
+        return JumpMovesTest.vector(times, xs, ys, zs);
     }
 
     /** The locator's "nobody" is an id no entity has. */

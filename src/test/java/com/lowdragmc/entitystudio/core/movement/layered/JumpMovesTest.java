@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
@@ -155,7 +156,7 @@ class JumpMovesTest {
     @Test
     void aJumpToWithEmptyCurvesIsTheParabola() {
         JumpToMove empty = JumpToMove.of(2f, 3f, 0.5f);
-        empty.heightProfile = new RichCurve();
+        empty.pathOffset = new VectorCurve();
         empty.timeMapping = new RichCurve();
         LayeredMoveGroup withEmpty = new LayeredMoveGroup();
         withEmpty.add(empty);
@@ -223,13 +224,14 @@ class JumpMovesTest {
     }
 
     /**
-     * ⚠️ <b>A profile already in blocks is read as drawn</b> — a negative height says so, Unreal's rule —
-     * so a three-block hump peaks at three blocks. Read through a blend's clamp it could never pass one.
+     * ⚠️ <b>An up already in blocks is read as drawn</b> — a negative height says so, Unreal's rule —
+     * so a three-block hump peaks at three blocks.
      */
     @Test
-    void aHeightProfileInBlocksIsReadAsDrawn() {
+    void aPathOffsetUpInBlocksIsReadAsDrawn() {
         JumpToMove move = JumpToMove.of(0f, -1f, 0.5f);
-        move.heightProfile = linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f});
+        move.pathOffset = new VectorCurve();
+        move.pathOffset.y.set(linear(new float[]{0f, 0.5f, 1f}, new float[]{0f, 3f, 0f}));
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
 
@@ -241,6 +243,57 @@ class JumpMovesTest {
             highest = Math.max(highest, height);
         }
         assertEquals(3f, highest, 1e-3f);
+    }
+
+    /**
+     * Unreal's {@code PathOffsetCurve} is three components: a sideways one bends the arc to the facing's left and still lands
+     * where it was aimed, the up is scaled by the height, and the whole offset turns with the facing.
+     */
+    @Test
+    void aSidewaysPathOffsetBendsTheArcAndStillLands() {
+        for (float yaw : new float[]{0f, 90f}) {
+            state.yaw = yaw;
+            JumpToMove move = JumpToMove.of(4f, 2f, 1f);
+            move.pathOffset = vector(new float[]{0f, 0.5f, 1f}, new float[]{0f, 1.5f, 0f}, new float[]{0f, 1f, 0f},
+                    new float[]{0f, 0f, 0f});
+            LayeredMoveGroup group = new LayeredMoveGroup();
+            group.add(move);
+
+            Vector3f at = new Vector3f();
+            float widest = 0f;
+            float highest = 0f;
+            for (int tick = 0; tick < 200 && generate(group, 0.05f) != null; tick++) {
+                at.add(out.velocity.x * 0.05f, out.velocity.y * 0.05f, out.velocity.z * 0.05f);
+                widest = Math.max(widest, yaw == 0f ? at.x : at.z);
+                highest = Math.max(highest, at.y);
+            }
+            assertEquals(1.5f, widest, 1e-3f, "to the facing's left at " + yaw);
+            assertEquals(2f, highest, 1e-3f, "the up scaled by the height at " + yaw);
+            Vector3f expected = yaw == 0f ? new Vector3f(0f, 0f, 4f) : new Vector3f(-4f, 0f, 0f);
+            assertEquals(expected.x, at.x, 1e-3f, "lands where it was aimed at " + yaw);
+            assertEquals(expected.y, at.y, 1e-3f);
+            assertEquals(expected.z, at.z, 1e-3f);
+        }
+    }
+
+    /** A forward offset that dips below zero draws the body back first, then lands where it was aimed. */
+    @Test
+    void aForwardPathOffsetDrawsTheBodyBackAndStillLands() {
+        JumpToMove move = JumpToMove.of(4f, 1f, 1f);
+        move.pathOffset = vector(new float[]{0f, 0.2f, 1f}, new float[]{0f, 0f, 0f}, new float[]{0f, 0f, 0f},
+                new float[]{0f, -1.5f, 0f});
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+        float travelled = 0f;
+        for (int tick = 0; tick < 4; tick++) {
+            generate(group, 0.05f);
+            travelled += out.velocity.z * 0.05f;
+        }
+        assertTrue(travelled < -0.5f, "back before forward: " + travelled);
+        for (int tick = 0; tick < 200 && generate(group, 0.05f) != null; tick++) {
+            travelled += out.velocity.z * 0.05f;
+        }
+        assertEquals(4f, travelled, 1e-3f);
     }
 
     /** A pace that dips below the start — a wind-up — draws the body back first, as drawn. */
@@ -324,7 +377,17 @@ class JumpMovesTest {
         assertEquals(MovementModes.FALLING, read.airMode);
         assertNotNull(read.timeMapping);
         assertEquals(move.timeMapping, read.timeMapping, "the curve key for key");
-        assertEquals(null, read.heightProfile, "and an absent curve stays absent");
+        assertEquals(null, read.pathOffset, "and an absent curve stays absent");
+
+        move.pathOffset = vector(new float[]{0f, 0.5f, 1f}, new float[]{0f, 1f, 0f}, new float[]{0f, 2f, 0f},
+                new float[]{0f, -0.5f, 0f});
+        move.timeMapping = null;
+        ESStateBytes again = new ESStateBytes(64);
+        move.write(again);
+        JumpToMove offset = new JumpToMove();
+        offset.read(ESStateBytes.reading(again.toByteArray()));
+        assertEquals(move.pathOffset, offset.pathOffset, "all three components key for key");
+        assertEquals(null, offset.timeMapping);
     }
 
     static RichCurve linear(float[] times, float[] values) {
@@ -332,6 +395,14 @@ class JumpMovesTest {
         for (int i = 0; i < times.length; i++) {
             curve.addKey(times[i], values[i]);
         }
+        return curve;
+    }
+
+    static VectorCurve vector(float[] times, float[] xs, float[] ys, float[] zs) {
+        VectorCurve curve = new VectorCurve();
+        curve.x.set(linear(times, xs));
+        curve.y.set(linear(times, ys));
+        curve.z.set(linear(times, zs));
         return curve;
     }
 

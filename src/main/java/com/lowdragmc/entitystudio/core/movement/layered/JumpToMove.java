@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
@@ -26,23 +27,20 @@ import org.joml.Vector3f;
  *
  * <h2>⚠️ Hang time is {@link #timeMapping}, not a special case</h2>
  *
- * <p>The arc's <i>shape</i> is {@link #heightProfile} and the <i>pace along it</i> is
+ * <p>The arc's <i>shape</i> is {@link #pathOffset} and the <i>pace along it</i> is
  * {@link #timeMapping}. A curve that rises, flattens, then rises again spends the middle of the
  * duration at the same point of the arc — the body hangs at the top and drops. Nothing suspends
  * gravity to do it: for the whole duration this move is the answer, so there is no gravity to
  * suspend. That is Unreal's answer to the same question and the reason it ships the two curves
  * separately.
  *
- * <h2>⚠️ Two deviations from Unreal</h2>
+ * <h2>⚠️ One deviation from Unreal</h2>
  *
  * <p>{@code FLayeredMove_JumpTo::GenerateMove} advances the fraction by
  * {@code CurrentTimeFraction + DeltaSeconds} — <b>seconds added to a fraction</b>, a bug there. The two
  * agree only when the duration happens to be exactly one second; a half-second jump advances at half
  * speed and never reaches its target, a two-second one overshoots. Ours advances by
  * {@code dt / duration}, which is what the surrounding arithmetic means.
- *
- * <p>Unreal's {@code PathOffsetCurve} is a vector curve — forward, sideways and up in the facing's frame, only the up scaled
- * by the height ({@code BasicLayeredMoves.cpp:343-389}); {@link #heightProfile} is its up alone (doc 53 §5.7).
  */
 public final class JumpToMove extends LayeredMove {
 
@@ -55,7 +53,7 @@ public final class JumpToMove extends LayeredMove {
     /**
      * How high the arc goes at its peak, in blocks.
      *
-     * <p>⚠️ <b>Negative means "the height profile is already in blocks"</b> — Unreal's rule, and it
+     * <p>⚠️ <b>Negative means "the path offset's up is already in blocks"</b> — Unreal's rule, and it
      * is the only way to author an arc that dips or that has two humps, because a profile scaled by
      * a height is a profile whose own numbers are a shape rather than a distance.
      */
@@ -68,16 +66,18 @@ public final class JumpToMove extends LayeredMove {
     public float jumpYaw;
 
     /**
-     * The arc's shape over the jump, sampled across the curve's own key range.
+     * The arc as an offset from the straight run along the facing, sampled across the curve's own key range — Unreal's
+     * {@code PathOffsetCurve}, in the facing's level frame and this project's basis: +Z along the facing, +Y up, +X to its
+     * left ({@link Orientation}'s class note). Only the up is scaled by {@link #jumpHeight}; the other two are blocks.
      *
-     * <p>None is Unreal's default and the one everybody wants: {@code 1 − (2f − 1)²}, a parabola
+     * <p>None is Unreal's default and the one everybody wants: straight up by {@code 1 − (2f − 1)²}, a parabola
      * that is 0 at both ends and 1 in the middle.
      *
      * <p>⚠️ This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a new
      * curve rather than editing one already queued.
      */
     @Nullable
-    public RichCurve heightProfile;
+    public VectorCurve pathOffset;
 
     /**
      * How fast the body moves along the arc — <b>the hang-time knob</b>, see the class note.
@@ -143,12 +143,11 @@ public final class JumpToMove extends LayeredMove {
         float from = mapped(now);
         float to = mapped(then);
 
-        Orientation.forward(useBodyYaw ? state.yaw : jumpYaw, 0f, forward);
-        float travel = (to - from) * jumpDistance;
-        float climb = heightAt(to) - heightAt(from);
-        out.velocity.set(forward.x * travel / input.dt,
-                climb / input.dt,
-                forward.z * travel / input.dt);
+        relativeAt(to, there);
+        relativeAt(from, here);
+        there.sub(here).div(input.dt);
+        LinearVelocityMove.rotateToWorld(there, useBodyYaw ? state.yaw : jumpYaw);
+        out.velocity.set(there);
         out.requestMode(airMode, 0f);
         return true;
     }
@@ -157,28 +156,29 @@ public final class JumpToMove extends LayeredMove {
         return MoveCurves.has(timeMapping) ? MoveCurves.across(timeMapping, fraction) : fraction;
     }
 
-    /** The arc's height at a fraction of the way along it, in blocks. */
-    private float heightAt(float fraction) {
-        float profile;
-        if (MoveCurves.has(heightProfile)) {
-            // ⚠️ as drawn: a profile already in blocks (a negative jumpHeight) is a height, and one
-            // clamped to a blend's [0, 1] could never go above a block
-            profile = MoveCurves.across(heightProfile, fraction);
+    /** Unreal's {@code GetRelativeLocation}: where the arc puts the body a fraction of the way along, in the facing's frame. */
+    private void relativeAt(float fraction, Vector3f dest) {
+        if (MoveCurves.has(pathOffset)) {
+            MoveCurves.across(pathOffset, fraction, dest);
         } else {
             float phi = 2f * fraction - 1f;
-            profile = 1f - phi * phi;
+            dest.set(0f, 1f - phi * phi, 0f);
         }
-        return jumpHeight >= 0f ? profile * jumpHeight : profile;
+        if (jumpHeight >= 0f) {
+            dest.y *= jumpHeight;
+        }
+        dest.z += fraction * jumpDistance;
     }
 
     /**
-     * Where the facing is, per instance so a tick allocates nothing.
+     * Per instance rather than per tick.
      *
-     * <p>Not copied and not serialised: it holds no state between ticks, it is filled in before it
-     * is read. {@link #copy} makes a new one along with the move, so a snapshot and a live move
+     * <p>Not copied and not serialised: they hold no state between ticks, they are filled in before they
+     * are read. {@link #copy} makes new ones along with the move, so a snapshot and a live move
      * cannot write into each other's.
      */
-    private final Vector3f forward = new Vector3f();
+    private final Vector3f here = new Vector3f();
+    private final Vector3f there = new Vector3f();
 
     @Override
     public void write(ESStateOut out) {
@@ -188,7 +188,7 @@ public final class JumpToMove extends LayeredMove {
         out.bool(useBodyYaw);
         out.f32(jumpYaw);
         out.utf(airMode);
-        MoveCurves.write(out, heightProfile);
+        MoveCurves.write(out, pathOffset);
         MoveCurves.write(out, timeMapping);
     }
 
@@ -200,7 +200,7 @@ public final class JumpToMove extends LayeredMove {
         useBodyYaw = in.bool();
         jumpYaw = in.f32();
         airMode = in.utf();
-        heightProfile = MoveCurves.readCurve(in);
+        pathOffset = MoveCurves.readVector(in);
         timeMapping = MoveCurves.readCurve(in);
     }
 
@@ -213,7 +213,7 @@ public final class JumpToMove extends LayeredMove {
         copy.jumpYaw = jumpYaw;
         copy.airMode = airMode;
         // shared, as Unreal's curve assets are — see MoveCurves
-        copy.heightProfile = heightProfile;
+        copy.pathOffset = pathOffset;
         copy.timeMapping = timeMapping;
         return copy;
     }
