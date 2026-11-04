@@ -67,6 +67,9 @@ public class MoveToMove extends LayeredMove {
      * An offset from the line over the move — Unreal's {@code PathOffsetCurve} — in the line's own
      * level frame and this project's basis: +Z along the line, +Y up, +X to its left ({@link Orientation}'s
      * class note). None is the straight line.
+     *
+     * <p>⚠️ This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a new
+     * curve rather than editing one already queued.
      */
     @Nullable
     public VectorCurve pathOffset;

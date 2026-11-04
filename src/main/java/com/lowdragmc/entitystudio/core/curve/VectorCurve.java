@@ -11,11 +11,20 @@ import org.joml.Vector3f;
  */
 public final class VectorCurve {
 
-    public final RichCurve x = new RichCurve();
-    public final RichCurve y = new RichCurve();
-    public final RichCurve z = new RichCurve();
+    public final RichCurve x;
+    public final RichCurve y;
+    public final RichCurve z;
 
-    /** Whether none of the three has anything to say. */
+    public VectorCurve() {
+        this(new RichCurve(), new RichCurve(), new RichCurve());
+    }
+
+    private VectorCurve(RichCurve x, RichCurve y, RichCurve z) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
     public boolean isEmpty() {
         return x.isEmpty() && y.isEmpty() && z.isEmpty();
     }
@@ -43,25 +52,28 @@ public final class VectorCurve {
         z.set(other.z);
     }
 
-    /** The three curves on a state stream — {@link RichCurveCodec#write(ESStateOut, RichCurve)} each. */
     public void write(ESStateOut out) {
         RichCurveCodec.write(out, x);
         RichCurveCodec.write(out, y);
         RichCurveCodec.write(out, z);
     }
 
-    /** @return the curve, or null when one of the three is not — see {@link RichCurveCodec#read(ESStateIn)} */
+    /**
+     * @return null when one of the three is refused ({@link RichCurveCodec#read(ESStateIn)}) or their time ranges together are
+     *         not one; all three are read first, so what follows is read as itself
+     */
     @Nullable
     public static VectorCurve read(ESStateIn in) {
-        VectorCurve curve = new VectorCurve();
-        for (RichCurve component : new RichCurve[]{curve.x, curve.y, curve.z}) {
-            RichCurve read = RichCurveCodec.read(in);
-            if (read == null) {
-                return null;
-            }
-            component.set(read);
+        RichCurve x = RichCurveCodec.read(in);
+        RichCurve y = RichCurveCodec.read(in);
+        RichCurve z = RichCurveCodec.read(in);
+        if (x == null || y == null || z == null) {
+            return null;
         }
-        return curve;
+        VectorCurve curve = new VectorCurve(x, y, z);
+        RichCurve.Range range = curve.timeRange();
+        // each component's range can be one while their union is not
+        return Float.isFinite(range.max() - range.min()) ? curve : null;
     }
 
     @Override

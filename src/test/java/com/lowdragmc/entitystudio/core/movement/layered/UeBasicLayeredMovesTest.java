@@ -341,6 +341,21 @@ class UeBasicLayeredMovesTest {
         assertEquals(6f, out.velocity.x, 1e-4f, "three quarters of the strength a quarter of the way out");
     }
 
+    /** Curves of no keys are no curves: full strength, at every distance and all the way through. */
+    @Test
+    void aRadialImpulseWithEmptyCurvesIsAtFullStrength() {
+        state.setLocationWorld(10, 64, 10);
+        RadialImpulseMove move = RadialImpulseMove.pushFrom(9, 64, 10, 4f, 8f);
+        move.duration = 1f;
+        move.distanceFalloff = new RichCurve();
+        move.magnitudeOverTime = new RichCurve();
+        LayeredMoveGroup group = groupOf(move);
+        for (int tick = 0; tick < 5; tick++) {
+            generate(group);
+            assertEquals(8f, out.velocity.x, 1e-5f, "tick " + tick);
+        }
+    }
+
     /** The time curve is read at {@code elapsed / duration}, for a push that lasts. */
     @Test
     void aRadialImpulseFadesOverItsDuration() {
@@ -510,6 +525,29 @@ class UeBasicLayeredMovesTest {
         assertNull(VectorCurve.read(ESStateBytes.reading(bytes.toByteArray())));
     }
 
+    /**
+     * Three components each with a time range of one key, together too wide for theirs to be a number: refused, as a component
+     * of NaN is — and a move whose path offset is refused keeps the curve after it.
+     */
+    @Test
+    void aVectorCurveTooWideOrOfNoNumbersIsRefused() {
+        VectorCurve wide = new VectorCurve();
+        wide.x.addKey(-3e38f, 0f);
+        wide.y.addKey(3e38f, 0f);
+        ESStateBytes bytes = new ESStateBytes(64);
+        wide.write(bytes);
+        assertNull(VectorCurve.read(ESStateBytes.reading(bytes.toByteArray())));
+
+        state.setLocationWorld(0, 64, 0);
+        MoveToMove move = MoveToMove.between(new Vector3d(0, 64, 0), new Vector3d(2, 64, 0), 1f);
+        move.pathOffset = new VectorCurve();
+        move.pathOffset.x.addKey(0f, Float.NaN);
+        move.timeMapping = JumpMovesTest.linear(new float[]{0f, 1f}, new float[]{0f, 1f});
+        MoveToMove back = roundTrip(move);
+        assertNull(back.pathOffset);
+        assertEquals(move.timeMapping, back.timeMapping);
+    }
+
     /** ⚠️ A move reads a curve as drawn — past one and below zero. */
     @Test
     void aMoveReadsACurveUnclamped() {
@@ -535,7 +573,6 @@ class UeBasicLayeredMovesTest {
         assertNull(back.pathOffset);
     }
 
-    /** Linear keys at {@code times}, one curve a component. */
     private static VectorCurve vector(float[] times, float[] xs, float[] ys, float[] zs) {
         VectorCurve curve = new VectorCurve();
         curve.x.set(JumpMovesTest.linear(times, xs));

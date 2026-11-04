@@ -22,6 +22,9 @@ public final class RichCurveCodec {
     /** More keys than this in a file is a broken or hostile file: what is read stops there. */
     public static final int MAX_KEYS = 1 << 16;
 
+    /** A key on a state stream: its time, value and modes. */
+    private static final int MIN_KEY_BYTES = 4 + 4 + 1;
+
     private RichCurveCodec() {
     }
 
@@ -165,13 +168,16 @@ public final class RichCurveCodec {
      * own mode); then the default value when set and both extrapolations.
      */
     public static void write(ESStateOut out, RichCurve curve) {
-        int count = curve.numKeys();
+        // no more than read takes back: past that the fields after the curve would be read out of its keys
+        int count = Math.min(curve.numKeys(), MAX_KEYS);
         boolean anyTangent = false;
         boolean anyWeight = false;
         for (int i = 0; i < count; i++) {
             RichCurveKey key = curve.key(i);
-            anyTangent |= key.arriveTangent != 0 || key.leaveTangent != 0;
-            anyWeight |= key.arriveTangentWeight != 0 || key.leaveTangentWeight != 0;
+            // by bits, so that a -0 comes back as -0
+            anyTangent |= Float.floatToRawIntBits(key.arriveTangent) != 0 || Float.floatToRawIntBits(key.leaveTangent) != 0;
+            anyWeight |= Float.floatToRawIntBits(key.arriveTangentWeight) != 0
+                    || Float.floatToRawIntBits(key.leaveTangentWeight) != 0;
         }
         out.varInt(count);
         out.i8((anyTangent ? 1 : 0) | (anyWeight ? 2 : 0));
@@ -199,19 +205,21 @@ public final class RichCurveCodec {
     }
 
     /**
-     * {@link #write(ESStateOut, RichCurve)} read back, the keys as they were sent.
-     *
-     * @return null for a key count past {@link #MAX_KEYS} — a broken or hostile stream, refused before anything is allocated
+     * @return null for a broken or hostile stream: a key count past {@link #MAX_KEYS} or past what the frame's bytes can hold
+     *         (refused before anything is allocated), or a number that is not finite, or keys too far apart for their time
+     *         range to be one — what reads the curve would turn any of these into a NaN velocity. A curve refused for its
+     *         numbers is read to its end first, so what follows it is read as itself.
      */
     @Nullable
     public static RichCurve read(ESStateIn in) {
         int count = in.varInt();
-        if (count < 0 || count > MAX_KEYS) {
+        if (count < 0 || count > MAX_KEYS || count > in.remaining() / MIN_KEY_BYTES) {
             return null;
         }
         int present = in.i8();
         boolean anyTangent = (present & 1) != 0;
         boolean anyWeight = (present & 2) != 0;
+        boolean finite = true;
         List<RichCurveKey> keys = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             RichCurveKey key = new RichCurveKey(in.f32(), in.f32());
@@ -228,16 +236,26 @@ public final class RichCurveCodec {
                 key.arriveTangentWeight = in.f32();
                 key.leaveTangentWeight = in.f32();
             }
+            finite &= Float.isFinite(key.time) && Float.isFinite(key.value) && Float.isFinite(key.arriveTangent)
+                    && Float.isFinite(key.leaveTangent) && Float.isFinite(key.arriveTangentWeight)
+                    && Float.isFinite(key.leaveTangentWeight);
             keys.add(key);
         }
+        float defaultValue = in.bool() ? in.f32() : RichCurve.UNSET;
+        RichCurveExtrapolation pre = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
+        RichCurveExtrapolation post = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
+        if (!finite || !Float.isFinite(defaultValue)) {
+            return null;
+        }
         keys.sort((a, b) -> Float.compare(a.time, b.time));
+        if (count > 0 && !Float.isFinite(keys.getLast().time - keys.getFirst().time)) {
+            return null;
+        }
         RichCurve curve = new RichCurve();
         curve.loadKeys(keys);
-        if (in.bool()) {
-            curve.defaultValue = in.f32();
-        }
-        curve.preInfinityExtrap = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
-        curve.postInfinityExtrap = enumAt(RichCurveExtrapolation.values(), in.i8(), RichCurveExtrapolation.CONSTANT);
+        curve.defaultValue = defaultValue;
+        curve.preInfinityExtrap = pre;
+        curve.postInfinityExtrap = post;
         return curve;
     }
 

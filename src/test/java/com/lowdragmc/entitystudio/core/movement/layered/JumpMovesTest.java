@@ -151,6 +151,24 @@ class JumpMovesTest {
         }
     }
 
+    /** Curves of no keys are no curves: Unreal's parabola at an even pace, tick for tick. */
+    @Test
+    void aJumpToWithEmptyCurvesIsTheParabola() {
+        JumpToMove empty = JumpToMove.of(2f, 3f, 0.5f);
+        empty.heightProfile = new RichCurve();
+        empty.timeMapping = new RichCurve();
+        LayeredMoveGroup withEmpty = new LayeredMoveGroup();
+        withEmpty.add(empty);
+        LayeredMoveGroup plain = new LayeredMoveGroup();
+        plain.add(JumpToMove.of(2f, 3f, 0.5f));
+        for (int tick = 0; tick < 10; tick++) {
+            generate(plain, 0.05f);
+            Vector3f expected = new Vector3f(out.velocity);
+            generate(withEmpty, 0.05f);
+            assertEquals(expected, out.velocity, "tick " + tick);
+        }
+    }
+
     /** The peak is the height it was given, and it happens in the middle. */
     @Test
     void aJumpToPeaksAtTheHeightItWasGiven() {
@@ -309,7 +327,6 @@ class JumpMovesTest {
         assertEquals(null, read.heightProfile, "and an absent curve stays absent");
     }
 
-    /** A curve of Linear keys through {@code times} / {@code values}. */
     static RichCurve linear(float[] times, float[] values) {
         RichCurve curve = new RichCurve();
         for (int i = 0; i < times.length; i++) {

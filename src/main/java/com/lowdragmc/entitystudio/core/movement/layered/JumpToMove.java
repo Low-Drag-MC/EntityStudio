@@ -72,6 +72,9 @@ public final class JumpToMove extends LayeredMove {
      *
      * <p>None is Unreal's default and the one everybody wants: {@code 1 − (2f − 1)²}, a parabola
      * that is 0 at both ends and 1 in the middle.
+     *
+     * <p>⚠️ This and {@link #timeMapping} are shared with the move's copies, as Unreal's curve asset pointers are: set a new
+     * curve rather than editing one already queued.
      */
     @Nullable
     public RichCurve heightProfile;
@@ -105,36 +108,6 @@ public final class JumpToMove extends LayeredMove {
         move.jumpHeight = height;
         move.duration = seconds;
         return move;
-    }
-
-    /**
-     * <b>The hang, as a fraction of the duration</b> — a {@link #timeMapping} that holds the middle
-     * of the arc still for that long.
-     *
-     * <p>Two keys at the same value across the middle: the pace along the arc stops there while the
-     * clock does not, so the body sits at whatever point of the arc the flat section names — the
-     * peak, because the flat is centred.
-     *
-     * <p>Here rather than on the node that exposes it, because "how much of the arc is spent at the
-     * top" is a property of the move: a command, a node and a recipe that each derived their own
-     * curve from the same number would be three chances to derive it differently.
-     *
-     * @return null below a twentieth, where the two middle keys would collide and a curve that is
-     *         linear anyway would cost a serialised curve on every correction
-     */
-    @Nullable
-    public static RichCurve hangCurve(float hang) {
-        float held = Math.max(0f, Math.min(0.95f, hang));
-        if (held < 0.05f) {
-            return null;
-        }
-        float opens = (1f - held) * 0.5f;
-        RichCurve curve = new RichCurve();
-        curve.addKey(0f, 0f);
-        curve.addKey(opens, 0.5f);
-        curve.addKey(1f - opens, 0.5f);
-        curve.addKey(1f, 1f);
-        return curve;
     }
 
     @Override

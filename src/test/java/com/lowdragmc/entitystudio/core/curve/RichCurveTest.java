@@ -776,4 +776,74 @@ class RichCurveTest {
         RichCurveCodec.write(bytes, new RichCurve());
         assertEquals(new RichCurve(), RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray())), "and a curve of nothing");
     }
+
+    /** A tangent of -0 is sent: a curve read back is the curve sent, bit for bit. */
+    @Test
+    void aNegativeZeroTangentSurvivesAStateStream() {
+        RichCurve curve = new RichCurve();
+        curve.addKey(0f, 0f).arriveTangent = -0.0f;
+        curve.addKey(1f, 1f);
+        ESStateBytes bytes = new ESStateBytes(64);
+        RichCurveCodec.write(bytes, curve);
+        RichCurve back = RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray()));
+        assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits(back.key(0).arriveTangent));
+        assertEquals(curve, back);
+    }
+
+    /**
+     * A curve past {@link RichCurveCodec#MAX_KEYS} goes out cut to that many keys, so what follows it on the stream is read
+     * as itself and not out of the curve's keys.
+     */
+    @Test
+    void aCurveTooLongForTheStreamIsCutAndWhatFollowsSurvives() {
+        List<RichCurveKey> keys = new java.util.ArrayList<>();
+        for (int i = 0; i <= RichCurveCodec.MAX_KEYS; i++) {
+            keys.add(new RichCurveKey(i, i));
+        }
+        RichCurve curve = new RichCurve();
+        curve.loadKeys(keys);
+        ESStateBytes bytes = new ESStateBytes(1 << 20);
+        RichCurveCodec.write(bytes, curve);
+        bytes.i32(0x5EED);
+        ESStateBytes in = ESStateBytes.reading(bytes.toByteArray());
+        RichCurve back = RichCurveCodec.read(in);
+        assertEquals(RichCurveCodec.MAX_KEYS, back.numKeys());
+        assertEquals(RichCurveCodec.MAX_KEYS - 1, back.lastKey().time);
+        assertEquals(0x5EED, in.i32());
+    }
+
+    /**
+     * A number that is not finite, or keys too far apart for their time range to be a number, would come out of the curve as a
+     * NaN velocity: refused — the curve read to its end, so what follows it is read as itself.
+     */
+    @Test
+    void aCurveOfNumbersThatAreNoNumbersIsRefused() {
+        RichCurve nan = new RichCurve();
+        nan.addKey(0f, Float.NaN);
+        nan.addKey(1f, 1f);
+        RichCurve infiniteTangent = new RichCurve();
+        infiniteTangent.addKey(0f, 0f).leaveTangent = Float.POSITIVE_INFINITY;
+        RichCurve tooWide = new RichCurve();
+        tooWide.addKey(-3e38f, 0f);
+        tooWide.addKey(3e38f, 1f);
+        RichCurve infiniteDefault = new RichCurve();
+        infiniteDefault.defaultValue = Float.NEGATIVE_INFINITY;
+        for (RichCurve broken : List.of(nan, infiniteTangent, tooWide, infiniteDefault)) {
+            ESStateBytes bytes = new ESStateBytes(64);
+            RichCurveCodec.write(bytes, broken);
+            bytes.i32(0x5EED);
+            ESStateBytes in = ESStateBytes.reading(bytes.toByteArray());
+            assertNull(RichCurveCodec.read(in), broken.toString());
+            assertEquals(0x5EED, in.i32(), "what follows " + broken);
+        }
+    }
+
+    /** A key count more than the frame's bytes can hold is a broken stream: refused before any key is made. */
+    @Test
+    void aKeyCountPastTheFrameIsRefused() {
+        ESStateBytes bytes = new ESStateBytes(16);
+        bytes.varInt(1000);
+        bytes.i8(0);
+        assertNull(RichCurveCodec.read(ESStateBytes.reading(bytes.toByteArray())));
+    }
 }

@@ -24,6 +24,7 @@ import java.util.Map;
 
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -107,6 +108,29 @@ class BlendListTest {
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.1f);
         assertEquals(8f, spineX(inst), EPS);
+    }
+
+    /** A Custom curve never drawn, or with its keys all at one time, compiles — and the compile says what it plays. */
+    @Test
+    void aCustomBlendTypeWithNoShapeIsWarnedAbout() {
+        RichCurve one = new RichCurve();
+        one.addKey(0.5f, 1f);
+        assertTrue(blendListWarned(opts("blendType", "CUSTOM"), "never drawn"));
+        assertTrue(blendListWarned(opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(one)),
+                "holds at 1.00"));
+        RichCurve drawn = new RichCurve();
+        drawn.addKey(0f, 0f);
+        drawn.addKey(1f, 1f);
+        assertFalse(blendListWarned(opts("blendType", "CUSTOM", "customBlendCurve", RichCurveCodec.toText(drawn)),
+                "blend type is Custom"));
+        assertFalse(blendListWarned(opts("blendType", "LINEAR"), "blend type is Custom"), "not Custom: the curve is not read");
+    }
+
+    private static boolean blendListWarned(Map<String, Object> options, String said) {
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
+                byBool(options, "high", "low"));
+        assertTrue(result.success(), () -> "report: " + result.report().messages());
+        return result.report().messages().stream().anyMatch(m -> m.text().contains(said));
     }
 
     // ---- the blend times

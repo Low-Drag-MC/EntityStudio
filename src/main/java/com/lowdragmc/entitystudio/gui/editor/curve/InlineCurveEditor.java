@@ -616,7 +616,7 @@ public class InlineCurveEditor extends UIElement {
         event.stopPropagation();
     }
 
-    /** A press on the zoom buttons or the key fields is theirs — a double-click on them too. */
+    /** A press on the zoom buttons is theirs — a double-click on them too. */
     boolean isOverlayEvent(UIEvent event) {
         return event.target != this && event.target != null && overlay.isAncestorOf(event.target);
     }
@@ -1262,6 +1262,9 @@ public class InlineCurveEditor extends UIElement {
         overlay.style(style -> style.zIndex(1));
         addChild(overlay);
 
+        // blank from the start: in a read-only panel nothing ticks to say what they show
+        timeField.textFieldStyle(style -> style.placeholder(Component.empty()));
+        valueField.textFieldStyle(style -> style.placeholder(Component.empty()));
         keyFields.addClass("es-inline-curve-editor-key-fields");
         keyFields.layout(layout -> layout.flexDirection(FlexDirection.ROW).flexWrap(FlexWrap.WRAP)
                 .alignItems(AlignItems.CENTER).gapAll(1).marginTop(2));

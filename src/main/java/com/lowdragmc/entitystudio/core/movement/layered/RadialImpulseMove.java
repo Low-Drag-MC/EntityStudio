@@ -55,7 +55,12 @@ public final class RadialImpulseMove extends LayeredMove {
     /** Nothing along the body's up — Unreal's {@code bNoVerticalVelocity}, a push that keeps feet on the ground. */
     public boolean noVerticalVelocity;
 
-    /** Strength by {@code distance / radius}. None is full strength everywhere inside. */
+    /**
+     * Strength by {@code distance / radius}. None is full strength everywhere inside.
+     *
+     * <p>⚠️ This and {@link #magnitudeOverTime} are shared with the move's copies, as Unreal's curve asset pointers are: set a
+     * new curve rather than editing one already queued.
+     */
     @Nullable
     public RichCurve distanceFalloff;
 

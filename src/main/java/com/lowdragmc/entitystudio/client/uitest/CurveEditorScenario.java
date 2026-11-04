@@ -114,8 +114,8 @@ public class CurveEditorScenario implements UIScenario {
                 // framed on no keys it would be time -0.1 to 2.1, as Unreal frames an empty curve
                 .waitUntil("framed on the line", ctx -> curveEditor(ctx).getContentWidth() > 10f
                         && curveEditor(ctx).viewMaxInput() > 1f && curveEditor(ctx).viewMaxInput() < 2f)
-                .check("a key of the plot under (0, 0)", ctx -> keyUnder(ctx, 0f, 0f))
-                .check("and under (1, 1)", ctx -> keyUnder(ctx, 1f, 1f))
+                .waitUntil("a key of the plot under (0, 0)", ctx -> keyUnder(ctx, 0f, 0f))
+                .waitUntil("and under (1, 1)", ctx -> keyUnder(ctx, 1f, 1f))
                 .check("the node's curve still has no keys", ctx -> drawn(ctx).isEmpty())
                 .screenshot("curve_01_empty_identity"));
 
@@ -317,14 +317,20 @@ public class CurveEditorScenario implements UIScenario {
                 return CurvePresets.ALL.stream().allMatch(p -> said.stream().filter(p.name()::equals).count() == 1);
             }).screenshot("curve_05_presets");
             EsUiTest.clickMenuLeaf(g, "Ease In", "Ease In");
-            g.waitUntil("the curve is Ease In's", ctx -> drawn(ctx).equals(preset("Ease In")))
-                    .step("change its last key in place", ctx -> {
-                        ctx.put(VALUE, drawn(ctx).lastKey().value);
-                        drawn(ctx).lastKey().value = 0.5f;
+            g.waitUntil("the curve is Ease In's", ctx -> drawn(ctx).equals(preset("Ease In"))).waitMs(300);
+            // the key changed is the plot's — what the load copied into — not the node's copy of it
+            EsUiTest.clickPoint(g, "frame the plot on it: time", EsUiTest.at("#es_curve_fit_horizontal"));
+            g.waitMs(300);
+            EsUiTest.clickPoint(g, "and value", EsUiTest.at("#es_curve_fit_vertical"));
+            g.waitMs(300);
+            EsUiTest.clickPoint(g, "click its last key", ctx -> keyPoint(ctx, drawn(ctx).numKeys() - 1));
+            g.waitUntil("it alone selected", ctx -> selected(ctx, drawn(ctx).numKeys() - 1))
+                    .step("change it in place", ctx -> {
+                        ctx.put(VALUE, selectedKey(ctx).value);
+                        selectedKey(ctx).value = 0.5f;
                     })
                     .check("the library's Ease In as it was", ctx -> builtIn("Ease In").equals(preset("Ease In")))
-                    // the node's curve is a copy of the plot's, which Save below keeps
-                    .step("and back", ctx -> drawn(ctx).lastKey().value = ctx.get(VALUE));
+                    .step("and back", ctx -> selectedKey(ctx).value = ctx.get(VALUE));
         });
 
         s.group("Save keeps a copy in the library — a key changed in place after is not the saved one's", g -> {
@@ -334,7 +340,10 @@ public class CurveEditorScenario implements UIScenario {
             EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
             g.waitUntil("a library curve of it", ctx -> saved(ctx) != null)
                     .check("the same shape", ctx -> saved(ctx).floatCurve.equals(drawn(ctx)))
-                    .step("change the field's first key in place", ctx -> drawn(ctx).firstKey().value = 0.25f)
+                    .waitMs(300);
+            EsUiTest.clickPoint(g, "click the plot's first key", ctx -> keyPoint(ctx, 0));
+            g.waitUntil("it alone selected", ctx -> selected(ctx, 0))
+                    .step("change it in place", ctx -> selectedKey(ctx).value = 0.25f)
                     .check("the saved one's as it was", ctx -> saved(ctx).floatCurve.firstKey().value == 0f);
         });
 
@@ -543,7 +552,6 @@ public class CurveEditorScenario implements UIScenario {
         return keys.size() == 1 && keys.getFirst().time == kept.time && keys.getFirst().value == kept.value;
     }
 
-    /** The plot's one selected key — the one its fields type into. */
     private static RichCurveKey selectedKey(TestContext ctx) {
         return curveEditor(ctx).selectedKeys().getFirst();
     }
