@@ -64,6 +64,9 @@ public abstract class EntityMixin implements IESEntity {
         if (mover != null) {
             mover.absorbReplicatedPosition(self, x, y, z, yRot, xRot, steps);
             callback.cancel();
+        } else if (com.lowdragmc.entitystudio.runtime.physics.RigidBodies.drivesEntity(self)) {
+            // its root body moves it, where MineBox3D's copy of the server's is (doc 56 §21.7 #14)
+            callback.cancel();
         }
     }
 

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
@@ -10,6 +13,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -96,13 +100,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     private boolean ignoreRadialForce;
 
     /**
-     * Whether its bodies in the level meet entities — stop them, are stood on and pushed by them — as the physics asset says
-     * each does, all but this body's own entity; off, entities walk through them. Unreal's skeletal mesh collision profile
-     * blocking pawns, or its {@code Ragdoll} default ignoring them.
+     * What its bodies in the level are and bump into — Unreal's skeletal mesh collision profile, {@code Ragdoll} to begin
+     * with: entities walk through them; a Physics Actor's stops them and is stood on and pushed by them, all but this
+     * body's own entity. Each body then as the physics asset says. ⚠️ Only the profile's physics: a ragdoll is in no
+     * query until hits are talked over (doc 56 §20.4).
      */
-    @Configurable(name = "entitystudio.animation.bodies_meet_entities", tips = "entitystudio.animation.bodies_meet_entities.tips")
-    @ScriptProperty(getter = "bodiesMeetEntities", setter = "setBodiesMeetEntities")
-    private boolean bodiesMeetEntities;
+    @Configurable(name = "entitystudio.animation.collision_preset", tips = "entitystudio.animation.collision_preset.tips")
+    private ProfileName collisionProfile = ProfileName.of(CollisionProfiles.RAGDOLL);
 
     /**
      * The radial pushes asked for since the Rigid Body nodes last read them — Unreal's {@code PendingRadialForces}, which
@@ -207,7 +211,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         updateJointsFromAnimation = other.updateJointsFromAnimation;
         ignoreRadialImpulse = other.ignoreRadialImpulse;
         ignoreRadialForce = other.ignoreRadialForce;
-        bodiesMeetEntities = other.bodiesMeetEntities;
+        collisionProfile = other.collisionProfile;
         applyPhysicsSettings();
     }
 
@@ -297,21 +301,57 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         ignoreRadialForce = ignore;
     }
 
-    public boolean bodiesMeetEntities() {
-        return bodiesMeetEntities;
+    /** The profile its bodies are on — Unreal's {@code GetCollisionProfileName}. */
+    @ScriptCallable(name = "getCollisionProfileName", pure = true)
+    public String collisionProfile() {
+        return collisionProfile.id();
     }
 
-    @ConfigSetter(field = "bodiesMeetEntities")
-    public void setBodiesMeetEntities(boolean meet) {
-        bodiesMeetEntities = meet;
-        physics.setMeetEntities(meet);
+    /**
+     * Puts its bodies on another profile — Unreal's {@code SetCollisionProfileName}: the running bodies too, where they
+     * are. A blank name, or one not registered, changes nothing.
+     *
+     * @param profile the profile's id — {@code es:physics_actor}, say
+     */
+    @ScriptCallable(name = "setCollisionProfileName")
+    public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
+        if (profile == null || profile.isBlank()) {
+            return;
+        }
+        String id = profile.strip();
+        if (CollisionProfiles.get(id) == null) {
+            WarnOnce.warn("pose-source-profile-" + id, "[es] collision profile '{}' is not found — the bodies keep "
+                    + "their profile. Registered: {}", id, CollisionProfiles.ids());
+            return;
+        }
+        collisionProfile = ProfileName.of(id);
+        applyCollisionProfile();
+    }
+
+    /**
+     * The Inspector's and a file's way in: a profile picked, or read. ⚠️ One not registered keeps its name, as a
+     * collider's does: a file may name a profile from a settings table not loaded yet.
+     */
+    @ConfigSetter(field = "collisionProfile")
+    public void setCollisionProfile(ProfileName profile) {
+        if (profile != null) {
+            collisionProfile = profile;
+            applyCollisionProfile();
+        }
+    }
+
+    private void applyCollisionProfile() {
+        CollisionProfile values = CollisionProfiles.get(collisionProfile.id());
+        if (values != null) {
+            physics.setCollisionProfile(values);
+        }
     }
 
     /** What the physics half was set to before this was read or copied: the settings above. */
     private void applyPhysicsSettings() {
         physics.setKinematicBonesUpdate(kinematicBonesUpdateType);
         physics.setUpdateJointsFromAnimation(updateJointsFromAnimation);
-        physics.setMeetEntities(bodiesMeetEntities);
+        applyCollisionProfile();
     }
 
     /** The radial pushes asked for since the last call, for a Rigid Body node to apply to its own bodies too. */

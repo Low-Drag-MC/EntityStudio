@@ -106,6 +106,10 @@ public final class ComponentDebuggers {
         register(CharacterMovementComponent.class, CharacterMoverDebugger.INSTANCE);
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
         register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
+        register(com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
+                com.lowdragmc.entitystudio.client.debug.builtin.RigidBodyDebugger.INSTANCE);
+        register(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
+                com.lowdragmc.entitystudio.client.debug.builtin.PhysicsConstraintDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
         register(AnimationComponent.class, AnimationDebugger.INSTANCE);
         register(ColliderComponent.class, ColliderDebugger.INSTANCE);

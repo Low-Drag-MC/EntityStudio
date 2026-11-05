@@ -97,9 +97,29 @@ public final class ClientKeyEdges {
         };
     }
 
+    /** The key of the F3 combo handled in the key event under way; none otherwise */
+    private static int debugCombo = GLFW.GLFW_KEY_UNKNOWN;
+
+    /**
+     * F3 + {@code key} was a debug combo, handled — vanilla's or ours: vanilla clicks no key mapping for one
+     * ({@code KeyboardHandler.keyPress}), and nor does this, or F3 + V would shove Yunling too (her V). Its release is the
+     * combo's as well. Set during the key event, before {@link #onKey} hears it; {@code GLFW_KEY_UNKNOWN} as one begins.
+     */
+    public static void debugComboHandled(int key) {
+        debugCombo = key;
+    }
+
     @SubscribeEvent
     public static void onKey(InputEvent.Key event) {
-        record(InputConstants.getKey(event.getKey(), event.getScanCode()), event.getAction());
+        InputConstants.Key key = InputConstants.getKey(event.getKey(), event.getScanCode());
+        if (event.getAction() == GLFW.GLFW_PRESS && event.getKey() == debugCombo) {
+            debugCombo = GLFW.GLFW_KEY_UNKNOWN;
+            if (key != InputConstants.UNKNOWN) {
+                HELD_ELSEWHERE.add(key);
+            }
+            return;
+        }
+        record(key, event.getAction());
     }
 
     /**

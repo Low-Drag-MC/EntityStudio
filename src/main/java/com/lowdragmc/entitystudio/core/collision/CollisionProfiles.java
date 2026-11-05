@@ -59,11 +59,16 @@ public final class CollisionProfiles {
     /** The blocks. Not offered to volumes: it is what the level's own block collision answers with. */
     public static final String WORLD = "es:world";
     /**
-     * A rigid body of the level's physics. Not offered to volumes: it is what MineBox3D's bodies answer with. Unreal's
+     * A rigid body of the level's physics, a crate: what MineBox3D's bodies answer with, and a solid volume's. Unreal's
      * {@code PhysicsActor}, which blocks everything — save Minecraft's own aim: an arrow meets a crate as MineBox3D
      * has it, not through us (doc 56 §19.4 #3).
      */
     public static final String PHYSICS_ACTOR = "es:physics_actor";
+    /**
+     * A ragdoll — a pose source's default, Unreal's {@code Ragdoll}: a Physics Actor bodies walk through. ⚠️ A pose
+     * source takes only its physics: a ragdoll is in no query until hits are talked over (doc 56 §20.4).
+     */
+    public static final String RAGDOLL = "es:ragdoll";
 
     private record Entry(CollisionProfile profile, String source) {
     }
@@ -275,7 +280,7 @@ public final class CollisionProfiles {
                 ResponseTable.all(IGNORE), "es.collision.preset.no_collision.tips"));
         register(new CollisionProfile(OVERLAP_ALL, CollisionEnabled.QUERY_ONLY, TRIGGER_ID,
                 ResponseTable.all(OVERLAP), "es.collision.preset.overlap_all.tips"));
-        register(new CollisionProfile(BLOCK_ALL, CollisionEnabled.QUERY_ONLY, WORLD_ID,
+        register(new CollisionProfile(BLOCK_ALL, CollisionEnabled.QUERY_AND_PHYSICS, WORLD_ID,
                 ResponseTable.all(BLOCK), "es.collision.preset.block_all.tips"));
         register(new CollisionProfile(BODY, CollisionEnabled.QUERY_ONLY, BODY_ID,
                 rows(BLOCK, BLOCK, IGNORE, OVERLAP, OVERLAP, BLOCK, IGNORE, BLOCK), "es.collision.preset.body.tips"));
@@ -296,7 +301,10 @@ public final class CollisionProfiles {
                 "es.collision.preset.trigger.tips"));
         register(new CollisionProfile(WORLD, CollisionEnabled.QUERY_ONLY, WORLD_ID,
                 rows(BLOCK, BLOCK, IGNORE, BLOCK, IGNORE, BLOCK, BLOCK, BLOCK), "es.collision.preset.world.tips"));
-        register(new CollisionProfile(PHYSICS_ACTOR, CollisionEnabled.QUERY_ONLY, PHYSICS_BODY_ID,
+        register(new CollisionProfile(PHYSICS_ACTOR, CollisionEnabled.QUERY_AND_PHYSICS, PHYSICS_BODY_ID,
                 rows(BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE), "es.collision.preset.physics_actor.tips"));
+        // Unreal's Ragdoll: a Physics Actor that the bodies of pawns walk through and sight passes
+        register(new CollisionProfile(RAGDOLL, CollisionEnabled.QUERY_AND_PHYSICS, PHYSICS_BODY_ID,
+                rows(BLOCK, IGNORE, BLOCK, BLOCK, BLOCK, BLOCK, IGNORE, IGNORE), "es.collision.preset.ragdoll.tips"));
     }
 }

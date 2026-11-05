@@ -156,7 +156,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, borrow, "next", lit, "trigger");
         NodeModel disarm = GraphAuthoring.addFunction(model, ColliderComponent.class, "setCollisionEnabled",
                 new Vector2f(600, 1300));
-        GraphAuthoring.setInputConstant(disarm, "enabled", false);
+        GraphAuthoring.setInputConstant(disarm, "enabled",
+                com.lowdragmc.entitystudio.core.collision.CollisionEnabled.NO_COLLISION);
         GraphAuthoring.wire(model, lit, "next", disarm, "trigger");
         NodeModel disarmed = set(model, "disarmOn", isOn, MemberNodes.RESULT, 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");

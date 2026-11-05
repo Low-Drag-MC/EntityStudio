@@ -22,6 +22,14 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue PERCEPTION_HEAR_GAME_EVENTS;
     private static final ModConfigSpec.BooleanValue PERCEPTION_REPORT_DAMAGE;
     private static final ModConfigSpec.BooleanValue PERCEPTION_VANILLA_ALLIES;
+    private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
+
+    /** Both sides' {@code maxMovingRagdolls}: each level holds its own, on each side */
+    static final int DEFAULT_MOVING_RAGDOLLS = 16;
+    static final String[] MAX_MOVING_RAGDOLLS_COMMENT = {
+            "How many ragdolls of one level may move at once; past it the ones that fell first are held where they lie",
+            "until something pushes them, wakes them or stands them up. Resting ones are free and not counted, nor is a",
+            "body with only an arm or the hair simulating. 0 is no limit. Each level counts its own, on each side."};
 
     private static final int DEFAULT_BUDGET_MICROS = 2000;
     private static final int DEFAULT_SIGHT_TRACES = 18;
@@ -92,7 +100,21 @@ public final class ESServerConfig {
                         "Off, as in Unreal: a body without a team id is neutral to everybody.")
                 .define("vanillaAlliesAreFriendly", false);
         builder.pop();
+        builder.comment("Physics (doc 56)").push("physics");
+        MAX_MOVING_RAGDOLLS = builder
+                .comment(MAX_MOVING_RAGDOLLS_COMMENT)
+                .defineInRange("maxMovingRagdolls", DEFAULT_MOVING_RAGDOLLS, 0, 1024);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** How many ragdolls of a server level may move at once; 0 for no limit (doc 56 §20.13). */
+    public static int maxMovingRagdolls() {
+        try {
+            return MAX_MOVING_RAGDOLLS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return DEFAULT_MOVING_RAGDOLLS;   // not loaded yet
+        }
     }
 
     /** Whether a body no sense perceives any more is forgotten once its stimuli expire (doc 50 §6). */

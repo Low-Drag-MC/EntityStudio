@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.mixin.client;
 
 import com.lowdragmc.entitystudio.client.debug.DebugOverlay;
 import com.lowdragmc.entitystudio.client.debug.NavDebugToggle;
+import com.lowdragmc.entitystudio.client.input.ClientKeyEdges;
+import com.lowdragmc.entitystudio.client.render.OutlineView;
 import net.minecraft.Util;
 import net.minecraft.client.KeyboardHandler;
 import org.lwjgl.glfw.GLFW;
@@ -14,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * <b>{@code F3 + E} shows the debug overlay, {@code F3 + R} the navigation</b> (doc 50 §5.6) — more of the combos a
- * Minecraft player already knows to try.
+ * <b>{@code F3 + E} shows the debug overlay, {@code F3 + R} the navigation, {@code F3 + V} what F3+B draws of ours</b>
+ * (doc 50 §5.6, doc 56 §20.13) — more of the combos a Minecraft player already knows to try.
  *
  * <p>⚠️ <b>Here and not on {@code InputEvent.Key}</b>, which is where this project handles every
  * other key. The reason is the last line of {@code handleDebugKeys}: returning true is what makes
@@ -27,7 +29,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@code handleChunkDebugKeys} does — {@code case 69} toggles {@code sectionPath} — but that method
  * has <b>no callers at all</b> in this version, so nothing reaches it. Worth re-checking on a
  * version bump rather than assuming: if Mojang wires that method back up, this steals a key.
- * {@code R} is used by neither ({@code P} is "pause on lost focus", {@code N} the spectator switch).
+ * {@code R} is used by neither ({@code P} is "pause on lost focus", {@code N} the spectator switch); {@code V} is
+ * {@code handleChunkDebugKeys}'s too ({@code case 86}, the same caveat as {@code E}).
  *
  * <p>⚠️ <b>A held key repeats, and vanilla hands the repeats to {@code handleDebugKeys} as presses</b> — its own
  * toggles flicker for as long as the combo is held. Ours are a message to the server each, so a repeat is taken as
@@ -47,6 +50,15 @@ public abstract class KeyboardHandlerMixin {
     private void entitystudio$keyActionStarts(long window, int key, int scanCode, int action, int modifiers,
                                               CallbackInfo ci) {
         entitystudio$keyAction = action;
+        ClientKeyEdges.debugComboHandled(GLFW.GLFW_KEY_UNKNOWN);
+    }
+
+    /** Vanilla's own combos too: a key it handled clicks no key mapping, and must press no input action of ours. */
+    @Inject(method = "handleDebugKeys", at = @At("RETURN"))
+    private void entitystudio$debugKeyHandled(int key, CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ()) {
+            ClientKeyEdges.debugComboHandled(key);
+        }
     }
 
     @Inject(method = "keyPress", at = @At("RETURN"))
@@ -57,7 +69,7 @@ public abstract class KeyboardHandlerMixin {
 
     @Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
     private void entitystudio$debugOverlay(int key, CallbackInfoReturnable<Boolean> cir) {
-        if (key != GLFW.GLFW_KEY_E && key != GLFW.GLFW_KEY_R) {
+        if (key != GLFW.GLFW_KEY_E && key != GLFW.GLFW_KEY_R && key != GLFW.GLFW_KEY_V) {
             return;
         }
         if (debugCrashKeyTime > 0L && debugCrashKeyTime < Util.getMillis() - 100L) {
@@ -65,12 +77,14 @@ public abstract class KeyboardHandlerMixin {
             return;
         }
         if (entitystudio$keyAction != GLFW.GLFW_REPEAT) {
-            if (key == GLFW.GLFW_KEY_E) {
-                DebugOverlay.toggle();
-            } else {
-                NavDebugToggle.cycle();
+            switch (key) {
+                case GLFW.GLFW_KEY_E -> DebugOverlay.toggle();
+                case GLFW.GLFW_KEY_R -> NavDebugToggle.cycle();
+                default -> OutlineView.cycle();
             }
         }
+        // ⚠️ the RETURN inject above does not run for a method cancelled here
+        ClientKeyEdges.debugComboHandled(key);
         cir.setReturnValue(true);
     }
 }

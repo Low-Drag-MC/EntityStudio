@@ -131,7 +131,12 @@ public final class PhysicsBody {
         if (overrideMass) {
             return Math.max(massKg, 0.001f);
         }
-        double kilograms = massVolume() * scale * scale * scale * 1.0e6 * Math.max(density, 9.0e-5) * 0.001;
+        return ueMass(massVolume() * scale * scale * scale, density, raiseMassToPower, massScale);
+    }
+
+    /** UE's mass of {@code volume} cubic blocks at {@code density} g/cm³ — a rigid body component's too. */
+    public static float ueMass(double volume, float density, float raiseMassToPower, float massScale) {
+        double kilograms = volume * 1.0e6 * Math.max(density, 9.0e-5) * 0.001;
         double power = Math.min(Math.max(raiseMassToPower, 1.0e-4), 1);
         return (float) Math.max(0.001, Math.pow(kilograms, power) * massScale);
     }

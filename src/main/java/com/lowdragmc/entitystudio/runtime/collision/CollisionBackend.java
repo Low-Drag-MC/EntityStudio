@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -52,6 +53,18 @@ public interface CollisionBackend {
          * @param owner        opaque, handed back on every hit — the collider component
          */
         Body add(EsShape shape, long categoryBits, long maskBits, Object owner);
+
+        /**
+         * Adds a solid shape; null where this world holds none.
+         *
+         * @param categoryBits what it is, as the physics has it ({@link PhysicsCategories})
+         * @param maskBits     what it bumps into
+         * @param ignored      the entity it never meets — the one carrying it
+         */
+        @Nullable
+        default Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+            return null;
+        }
 
         /**
          * Everything the shape overlaps where it stands.
@@ -129,6 +142,28 @@ public interface CollisionBackend {
         void setEnabled(boolean enabled);
 
         boolean isEnabled();
+
+        @Override
+        void close();
+    }
+
+    /**
+     * <b>A collider's solid shape</b> — physics on and no rigid body over it (doc 56 §21.7 #3): a kinematic body
+     * following its object. What it blocks bumps into it and is pushed, an entity it blocks walks into it as a wall, and
+     * nothing moves it. No query finds it: the collider's queries are its volume's.
+     */
+    interface Solid extends AutoCloseable {
+
+        /** There at once: its first place, or one too far to sweep to. */
+        void teleport(double x, double y, double z, Quaternionf rotation);
+
+        /** There by the end of the coming step of {@code seconds}, pushing what it meets on the way. */
+        void moveTo(double x, double y, double z, Quaternionf rotation, float seconds);
+
+        void setEnabled(boolean enabled);
+
+        /** Where the physics has it now, in the level. */
+        Vector3d position(Vector3d dest);
 
         @Override
         void close();

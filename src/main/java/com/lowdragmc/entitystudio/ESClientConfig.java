@@ -14,6 +14,7 @@ public final class ESClientConfig {
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
+    private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
@@ -42,8 +43,20 @@ public final class ESClientConfig {
                         "Off, every one passes its animation through and holds no physics — what a slow machine",
                         "or a crowded scene may want. Unreal's p.RigidBodyNode. Takes effect at once.")
                 .define("rigidBodyNodes", true);
+        MAX_MOVING_RAGDOLLS = builder
+                .comment(ESServerConfig.MAX_MOVING_RAGDOLLS_COMMENT)
+                .defineInRange("maxMovingRagdolls", ESServerConfig.DEFAULT_MOVING_RAGDOLLS, 0, 1024);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    /** How many ragdolls of this client's level may move at once; 0 for no limit (doc 56 §20.13). */
+    public static int maxMovingRagdolls() {
+        try {
+            return MAX_MOVING_RAGDOLLS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return ESServerConfig.DEFAULT_MOVING_RAGDOLLS;   // not loaded yet
+        }
     }
 
     /** Whether Rigid Body nodes simulate on this machine — on until the file says otherwise. */

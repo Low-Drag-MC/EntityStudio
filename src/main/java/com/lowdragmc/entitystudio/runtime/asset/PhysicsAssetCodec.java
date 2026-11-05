@@ -387,7 +387,8 @@ public final class PhysicsAssetCodec {
         return constraint;
     }
 
-    private static CompoundTag writeProfile(ConstraintProfile p) {
+    /** A constraint profile whole — a physics asset's joint's, and a Physics Constraint component's (doc 56 §21.11). */
+    public static CompoundTag writeProfile(ConstraintProfile p) {
         CompoundTag tag = new CompoundTag();
         tag.putString("linearX", p.linearXMotion.name());
         tag.putString("linearY", p.linearYMotion.name());
@@ -428,7 +429,7 @@ public final class PhysicsAssetCodec {
         return tag;
     }
 
-    private static ConstraintProfile readProfile(CompoundTag tag, ConstraintProfile p) {
+    public static ConstraintProfile readProfile(CompoundTag tag, ConstraintProfile p) {
         p.linearXMotion = enumOf(JointMotion.class, tag.getString("linearX"), p.linearXMotion);
         p.linearYMotion = enumOf(JointMotion.class, tag.getString("linearY"), p.linearYMotion);
         p.linearZMotion = enumOf(JointMotion.class, tag.getString("linearZ"), p.linearZMotion);

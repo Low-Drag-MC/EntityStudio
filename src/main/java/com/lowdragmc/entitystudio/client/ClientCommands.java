@@ -333,6 +333,11 @@ public class ClientCommands {
                     source.sendSystemMessage(Component.literal("[es] her preview plays the snow sword's walk; any of its "
                             + "clips fits her (attacks, run, jump…): pick one in her Details -> Preview Animation"));
                 }
+                source.sendSystemMessage(Component.literal("[es] a barrel that is a rigid body:  /es spawn "
+                        + built.crate() + "  — it lands three blocks ahead; walk into it to push it, jump on it, knock "
+                        + "it off a ledge, drop a ragdoll on it. Spawn a few and stack them"));
+                source.sendSystemMessage(Component.literal("[es] and one with a lid on a hinge:  /es spawn "
+                        + built.lidCrate() + "  — push it over and the lid swings open about its back edge"));
                 if (!built.character().isEmpty()) {
                     source.sendSystemMessage(Component.literal("[es] walk about as her:  /es mount @s body "
                             + built.character() + " replace  then F5 — the snow sword's keys and moves; her blueprint's "

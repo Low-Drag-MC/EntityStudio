@@ -86,6 +86,27 @@ public final class EsMpFixtures {
         writeAbilityNet();
         writeNavFollower();
         writeWatcher();
+        writeRigidCrate();
+    }
+
+    // ---- a crate that is a rigid body (doc 56 §21.7) ----
+
+    /** A block-wide Physics Actor box on the root's feet, and the root's rigid body: the entity goes where it goes. */
+    public static final ResourceLocation RIGID_CRATE = PrefabLoader.defaultId("mp_rigid_crate");
+
+    private static void writeRigidCrate() {
+        ESObject root = new ESObject("Crate");
+        com.lowdragmc.entitystudio.runtime.collision.ColliderComponent box =
+                new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        box.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.BOX;
+        box.shape().halfExtents.set(0.5f, 0.5f, 0.5f);
+        box.offset().set(0f, 0.5f, 0f);
+        box.setProfile(com.lowdragmc.entitystudio.core.collision.CollisionProfiles.PHYSICS_ACTOR);
+        root.addComponent(box);
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent());
+        if (!PrefabLoader.write(RIGID_CRATE, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + RIGID_CRATE);
+        }
     }
 
     // ---- a body that goes to what it perceives (doc 50 §6) ----

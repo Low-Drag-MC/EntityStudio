@@ -240,8 +240,19 @@ public class RadialForceComponent extends ESComponent {
         Entity instigator = tree.instigator();
         List<Entity> reached = new ArrayList<>();
         Vector3f toward = new Vector3f();
-        for (Entity body : level.getEntities((Entity) null, reach, this::reaches)) {
+        for (Entity body : level.getEntities((Entity) null, reach, Entity::isAlive)) {
             if (ignoreOwningActor && body == owning || ignoreInstigator && body == instigator) {
+                continue;
+            }
+            // its rigid bodies, each from where its centre is, living or not — Unreal's reaches every simulating
+            // primitive in range (doc 56 §21.11 review M5); one its root body moves is moved by that alone
+            com.lowdragmc.entitystudio.runtime.physics.RigidBodies.Pushed pushed =
+                    com.lowdragmc.entitystudio.runtime.physics.RigidBodies.pushRadially(body, middle.x, middle.y,
+                            middle.z, radius, innerRadius, change, falloff);
+            if (pushed.any()) {
+                reached.add(body);
+            }
+            if (pushed.drivesEntity() || !reaches(body)) {
                 continue;
             }
             // from the middle to where the body stands — its feet, which is where Minecraft says it is
@@ -254,7 +265,9 @@ public class RadialForceComponent extends ESComponent {
             float scale = falloff == Falloff.LINEAR ? 1f - distance / radius : 1f;
             toward.mul(change * scale / distance);
             push(body, toward);
-            reached.add(body);
+            if (!reached.contains(body)) {
+                reached.add(body);
+            }
         }
         return reached;
     }

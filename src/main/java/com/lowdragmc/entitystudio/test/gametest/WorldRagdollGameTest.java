@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
@@ -256,7 +257,7 @@ public final class WorldRagdollGameTest {
         Vec3 ownAt = own.position();
         rig.entity = own;
         rig.physics.setSimulatePhysics(true);
-        rig.physics.setMeetEntities(true);
+        rig.physics.setCollisionProfile(CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR));
         PhysicsAssetInstance running = rig.physics.instance();
         Set<Body> ragdoll = new HashSet<>();
         for (int i = 0; i < running.bodyCount(); i++) {

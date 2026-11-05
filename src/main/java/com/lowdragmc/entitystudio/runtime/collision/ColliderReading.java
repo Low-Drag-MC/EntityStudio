@@ -90,7 +90,7 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
 
         ColliderComponent.OutOfWorld out = volume.outOfWorld();
         return new ColliderDebugSnapshot(volume.profile(), volume.objectType(), volume.bone(),
-                shape(volume.placedShape()), volume.isSwitchedOn(), volume.leaseCount(), volume.isLeaseOverridden(),
+                shape(volume.placedShape()), volume.switchMode().hasQuery(), volume.leaseCount(), volume.isLeaseOverridden(),
                 out == null ? "" : out.why(), volume.isGeneratingOverlapEvents(), volume.reportsOverlaps(),
                 overlaps.size(), overlaps, ignored.size(), ignored, beganAgo(volume));
     }
@@ -104,7 +104,7 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
     public static ColliderDebugSnapshot brief(ColliderComponent volume) {
         ColliderComponent.OutOfWorld out = volume.outOfWorld();
         return new ColliderDebugSnapshot(volume.profile(), volume.objectType(), volume.bone(), "",
-                volume.isSwitchedOn(), volume.leaseCount(), volume.isLeaseOverridden(), out == null ? "" : out.why(),
+                volume.switchMode().hasQuery(), volume.leaseCount(), volume.isLeaseOverridden(), out == null ? "" : out.why(),
                 volume.isGeneratingOverlapEvents(), volume.reportsOverlaps(), volume.openOverlapCount(), List.of(), 0,
                 List.of(), -1);
     }

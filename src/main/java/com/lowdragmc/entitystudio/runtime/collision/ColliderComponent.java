@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -129,9 +130,9 @@ public class ColliderComponent extends ESComponent {
     @Persisted
     protected ProfileName profile = ProfileName.of(CollisionProfiles.HURT_BOX);
 
-    /** Unreal's {@code CollisionEnabled}: on is {@code QueryOnly}, off is {@code NoCollision}. */
+    /** Unreal's {@code CollisionEnabled}: queries, the physics, both, or neither. */
     @Persisted
-    protected boolean collisionEnabled = true;
+    protected CollisionEnabled collisionEnabled = CollisionEnabled.QUERY_ONLY;
 
     /** What this volume is — its object type. One, as an Unreal body has one {@code ObjectType}. */
     @Persisted
@@ -162,6 +163,13 @@ public class ColliderComponent extends ESComponent {
      */
     @Configurable(name = "es.collider.expose_part", tips = "es.collider.expose_part.tips")
     protected boolean exposePartEntity = false;
+
+    /**
+     * Whether it weighs in the rigid body it is part of — Unreal's shape element's {@code bContributeToMass}. Only with
+     * physics on and a rigid body over it.
+     */
+    @Configurable(name = "es.collider.contribute_to_mass", tips = "es.collider.contribute_to_mass.tips")
+    protected boolean contributeToMass = true;
 
     /** The table the rules make, rebuilt when they change. */
     @Nullable
@@ -420,7 +428,7 @@ public class ColliderComponent extends ESComponent {
             return;
         }
         this.profile = ProfileName.of(id);
-        applyValues(values.enabled().isOn(), values.objectType(), values.responses(), true);
+        applyValues(values.enabled(), values.objectType(), values.responses(), true);
     }
 
     /** What this volume is — Unreal's {@code GetCollisionObjectType}. */
@@ -524,8 +532,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     /** @param writesSwitch whether {@code enabled} is written rather than carried over — see {@link #setProfile} */
-    private void applyValues(boolean enabled, String objectType, ResponseTable responses, boolean writesSwitch) {
-        boolean wasOn = isCollisionEnabled();
+    private void applyValues(CollisionEnabled enabled, String objectType, ResponseTable responses,
+                             boolean writesSwitch) {
+        CollisionEnabled was = collisionMode();
         this.collisionEnabled = enabled;
         if (writesSwitch && leases > 0) {
             overridden = true;
@@ -536,9 +545,7 @@ public class ColliderComponent extends ESComponent {
         this.table = responses;
         // what this volume answers is what "precise first" asks its entity about
         Body.volumesChanged(host());
-        if (wasOn && !isCollisionEnabled()) {
-            switchChanged(true);
-        }
+        switchChanged(was);
     }
 
     private static CollisionProfile requireProfile(String id) {
@@ -555,37 +562,55 @@ public class ColliderComponent extends ESComponent {
     // ---- the switch, and borrowing it ----
 
     /**
-     * <b>Whether this volume is on right now</b>: open leases turn it on unless somebody wrote the
-     * switch while they were open; otherwise it is the switch. See Borrow Collision.
+     * <b>What this volume takes part in right now</b> — Unreal's {@code GetCollisionEnabled}: the switch, found by
+     * queries too while leases are open, unless somebody wrote the switch while they were. See Borrow Collision.
      */
+    @ScriptCallable(name = "getCollisionEnabled", pure = true)
+    public CollisionEnabled collisionMode() {
+        return leases > 0 && !overridden ? collisionEnabled.withQuery() : collisionEnabled;
+    }
+
+    /** Whether this volume takes part in anything right now — Unreal's {@code IsCollisionEnabled}. */
     @ScriptCallable(pure = true)
     public boolean isCollisionEnabled() {
-        return leases > 0 && !overridden || collisionEnabled;
+        return collisionMode() != CollisionEnabled.NO_COLLISION;
+    }
+
+    /** Whether queries find it right now — Unreal's {@code IsQueryCollisionEnabled}. */
+    @ScriptCallable(pure = true)
+    public boolean isQueryCollisionEnabled() {
+        return collisionMode().hasQuery();
+    }
+
+    /** Whether it is solid right now — Unreal's {@code IsPhysicsCollisionEnabled}. */
+    @ScriptCallable(pure = true)
+    public boolean isPhysicsCollisionEnabled() {
+        return collisionMode().hasPhysics();
     }
 
     /**
-     * Turns this volume on or off — Unreal's {@code SetCollisionEnabled}. At runtime this is the
-     * switch, and it wins over any open lease from now on. A change makes the volume Custom, as in
-     * Unreal; borrowing (Borrow Collision) does not, because it writes nothing.
+     * Sets what this volume takes part in — Unreal's {@code SetCollisionEnabled}. At runtime this is the switch, and
+     * it wins over any open lease from now on. A change makes the volume Custom, as in Unreal; borrowing (Borrow
+     * Collision) does not, because it writes nothing.
      *
-     * <p>⚠️ Off is immediate — out of the world, every overlap ended — because an attack already
-     * sweeping this tick must not still find it. On waits for the next placement, which is the only
-     * thing that knows where the volume is.
+     * <p>⚠️ Off is immediate — out of the world, every overlap ended — because an attack already sweeping this tick
+     * must not still find it. On waits for the next placement, which is the only thing that knows where the volume is.
      *
-     * <p>⚠️ Two states rather than Unreal's six: the other four of {@code ECollisionEnabled} name simulation — a
-     * body that pushes and is pushed — which a volume here never does. On is Unreal's {@code QueryOnly}, off its
-     * {@code NoCollision}.
+     * <p>Physics on and no rigid body over it, it is a solid that follows its object: what it blocks bumps into it and
+     * is pushed, and an entity it blocks walks into it as a wall — never its own.
      *
-     * <p>⚠️⚠️ Do not gate it on authority: the switch is not replicated — Unreal's is not either — because
-     * what flips it (a notify, an ability, a script) already runs on every copy of the entity. Behind Switch
-     * Has Authority the two sides disagree, and it shows as a client drawing hits the server refuses, which
-     * reads as lag rather than as a bug.
+     * <p>⚠️⚠️ Do not gate it on authority: the switch is not replicated — Unreal's is not either — because what flips
+     * it (a notify, an ability, a script) already runs on every copy of the entity. Behind Switch Has Authority the two
+     * sides disagree, and it shows as a client drawing hits the server refuses, which reads as lag rather than as a bug.
      *
-     * @param enabled on or off
+     * @param enabled queries, the physics, both, or neither
      */
     @ScriptCallable
-    public void setCollisionEnabled(boolean enabled) {
-        boolean wasOn = isCollisionEnabled();
+    public void setCollisionEnabled(CollisionEnabled enabled) {
+        if (enabled == null) {
+            return;
+        }
+        CollisionEnabled was = collisionMode();
         if (collisionEnabled != enabled) {
             collisionEnabled = enabled;
             becomeCustom();
@@ -593,7 +618,12 @@ public class ColliderComponent extends ESComponent {
         if (leases > 0) {
             overridden = true;
         }
-        switchChanged(wasOn);
+        switchChanged(was);
+    }
+
+    /** A query volume on or off: Query Only, or No Collision. */
+    public void setCollisionEnabled(boolean enabled) {
+        setCollisionEnabled(enabled ? CollisionEnabled.QUERY_ONLY : CollisionEnabled.NO_COLLISION);
     }
 
     /**
@@ -607,12 +637,12 @@ public class ColliderComponent extends ESComponent {
      */
     @ScriptCallable(name = "borrowCollision")
     public CollisionLease lease() {
-        boolean wasOn = isCollisionEnabled();
+        CollisionEnabled was = collisionMode();
         if (leases == 0) {
             overridden = false;
         }
         leases++;
-        switchChanged(wasOn);
+        switchChanged(was);
         return new CollisionLease(this);
     }
 
@@ -623,11 +653,11 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * The switch as it was last written — by a profile, Set Collision Enabled or the editor — without the
-     * leases {@link #isCollisionEnabled()} adds on top. For the debugger ({@link ColliderReading}): "on, because
+     * leases {@link #collisionMode()} adds on top. For the debugger ({@link ColliderReading}): "on, because
      * an attack window borrows it" and "on" are the two answers to "why is this blade hitting", and the switch
      * alone cannot tell them apart.
      */
-    public boolean isSwitchedOn() {
+    public CollisionEnabled switchMode() {
         return collisionEnabled;
     }
 
@@ -655,18 +685,21 @@ public class ColliderComponent extends ESComponent {
         Body.volumesChanged(host());
     }
 
-    private void switchChanged(boolean wasOn) {
-        boolean on = isCollisionEnabled();
-        if (on == wasOn) {
+    private void switchChanged(CollisionEnabled was) {
+        CollisionEnabled now = collisionMode();
+        if (now == was) {
             return;
         }
-        if (!on) {
+        if (was.hasQuery() && !now.hasQuery()) {
             if (volume != null) {
                 volume.setEnabled(false);
             }
             inWorld = false;
             outOfWorld = OutOfWorld.SWITCHED_OFF;
             endAllOverlaps();
+        }
+        if (was.hasPhysics() && !now.hasPhysics()) {
+            dropSolid();
         }
         Body.volumesChanged(host());
     }
@@ -1161,7 +1194,7 @@ public class ColliderComponent extends ESComponent {
         // from a settings table that may simply not be loaded, and Custom would lose the link on save
         CollisionProfile values = CollisionProfiles.get(profile.id());
         if (values != null) {
-            applyValues(values.enabled().isOn(), values.objectType(), values.responses(), false);
+            applyValues(values.enabled(), values.objectType(), values.responses(), false);
         }
     }
 
@@ -1197,8 +1230,10 @@ public class ColliderComponent extends ESComponent {
         profileRow.setId("es_collider_preset");
         group.addConfigurator(liveChoices(profileRow, this::presetChoices));
 
-        BooleanConfigurator enabledRow = new BooleanConfigurator("es.collider.collision_enabled",
-                () -> collisionEnabled, this::setCollisionEnabled, true, true);
+        SelectorConfigurator<CollisionEnabled> enabledRow = new SelectorConfigurator<>("es.collider.collision_enabled",
+                () -> collisionEnabled, (CollisionEnabled chosen) -> setCollisionEnabled(chosen),
+                CollisionEnabled.QUERY_ONLY, true, List.of(CollisionEnabled.values()),
+                ColliderComponent::collisionEnabledLabel);
         enabledRow.setTips("es.collider.collision_enabled.tips");
         enabledRow.setId("es_collider_enabled");
         group.addConfigurator(enabledRow);
@@ -1217,6 +1252,11 @@ public class ColliderComponent extends ESComponent {
         group.addConfigurator(responseGrid(ColliderComponent::registeredChannels, this::responseTo,
                 this::setResponse, "es_collider_response_"));
         return group;
+    }
+
+    /** The lang key of a Collision Enabled value. */
+    public static String collisionEnabledLabel(CollisionEnabled value) {
+        return "es.collision.enabled." + value.name().toLowerCase(Locale.ROOT);
     }
 
     /** Every registered profile a volume may be on, then Custom — and the one it is on, registered or not. */
@@ -1400,9 +1440,126 @@ public class ColliderComponent extends ESComponent {
         }
         ensureVolume(level);
         writeTransform();
+        placeSolid(level);
         drawnThisFrame = false;   // a frame that does not work it out again draws where the tick put it
         syncPart(level);
         updateOverlaps();
+    }
+
+    // ---- the solid shape: physics on, no rigid body over it ----
+
+    /** One tick of the level's physics: what a solid is driven over. */
+    private static final float TICK_SECONDS = 1 / 20f;
+    /** Further than this in a tick is a teleport, not a sweep — as a ragdoll's bodies are carried (doc 56 §20.7) */
+    private static final double TELEPORT_DISTANCE = 8;
+
+    @Nullable
+    private transient CollisionBackend.Solid solid;
+    @Nullable
+    private transient CollisionWorld solidWorld;
+    private transient long solidCategory;
+    private transient long solidMask;
+    private final transient EsShape solidShape = new EsShape();
+    /** Where the solid was last driven, in the level; NaN before it was placed */
+    private final transient Vector3d solidAt = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+    private final transient Matrix4f solidFrame = new Matrix4f();
+    private final transient Vector3d solidOrigin = new Vector3d();
+    private final transient Vector3f solidPosition = new Vector3f();
+    private final transient Quaternionf solidTurn = new Quaternionf();
+
+    /**
+     * Drives the solid shape to where the object is — by velocity, so what it meets on the way is pushed — or takes it
+     * out: physics off, its body out of collision, nowhere honest to be, or a filter that bumps into nothing.
+     */
+    private void placeSolid(Level level) {
+        // the switch first: every hurt box asks this each tick, and a query-only one should cost nothing more;
+        // and one a rigid body is made of is a shape of that body (doc 56 §21.7 #1)
+        if (!isPhysicsCollisionEnabled() || !Body.enabled(host())
+                || com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.holding(this) != null) {
+            dropSolid();
+            return;
+        }
+        long category = PhysicsCategories.category(objectType());
+        long mask = PhysicsCategories.mask(responses());
+        if (category == 0L || mask == 0L) {
+            dropSolid();
+            return;
+        }
+        if (!placeInWorld(solidFrame, 1f, solidOrigin)) {
+            if (solid != null) {
+                solid.setEnabled(false);
+            }
+            solidAt.set(Double.NaN);
+            return;
+        }
+        solidFrame.getTranslation(solidPosition);
+        solidFrame.getUnnormalizedRotation(solidTurn);
+        if (solidTurn.lengthSquared() > 1.0E-12f) {
+            solidTurn.normalize();
+        }
+        if (!finite(solidPosition) || !finite(solidTurn)) {
+            if (solid != null) {
+                solid.setEnabled(false);
+            }
+            solidAt.set(Double.NaN);
+            return;
+        }
+        CollisionWorld world = CollisionWorld.of(level);
+        EsShape want = placedShape();
+        if (solid == null || solidWorld != world || solidCategory != category || solidMask != mask
+                || !want.sameAs(solidShape)) {
+            dropSolid();
+            solid = world.addSolid(want, category, mask, host());
+            if (solid == null) {
+                return;
+            }
+            solidWorld = world;
+            solidCategory = category;
+            solidMask = mask;
+            want.scaled(1f, solidShape);
+        }
+        double x = solidOrigin.x + solidPosition.x;
+        double y = solidOrigin.y + solidPosition.y;
+        double z = solidOrigin.z + solidPosition.z;
+        if (!(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
+            solid.teleport(x, y, z, solidTurn);
+        } else {
+            solid.moveTo(x, y, z, solidTurn, TICK_SECONDS);
+        }
+        solid.setEnabled(true);
+        solidAt.set(x, y, z);
+    }
+
+    /**
+     * This volume's matrix in the level, measured from its tree's place there (written into {@code origin}); false with
+     * nowhere honest to be. What a rigid body makes its shape of.
+     */
+    public boolean levelPlace(Matrix4f dest, Vector3d origin) {
+        return placeInWorld(dest, 1f, origin);
+    }
+
+    /** Whether it weighs in a rigid body made of it — Unreal's shape element's Contribute To Mass. */
+    public boolean contributesToMass() {
+        return contributeToMass;
+    }
+
+    /** Whether the solid shape is in the level's physics now. */
+    public boolean hasSolid() {
+        return solid != null && !Double.isNaN(solidAt.x);
+    }
+
+    /** Where the physics has the solid shape now, in the level; NaN with none. */
+    public Vector3d solidPosition(Vector3d dest) {
+        return solid == null ? dest.set(Double.NaN) : solid.position(dest);
+    }
+
+    private void dropSolid() {
+        if (solid != null) {
+            solid.close();
+            solid = null;
+        }
+        solidWorld = null;
+        solidAt.set(Double.NaN);
     }
 
     /**
@@ -1508,7 +1665,7 @@ public class ColliderComponent extends ESComponent {
      * answer out a second way.
      */
     boolean reportsOverlaps() {
-        return generateOverlapEvents && isCollisionEnabled() && inWorld && live() && Body.enabled(host());
+        return generateOverlapEvents && isQueryCollisionEnabled() && inWorld && live() && Body.enabled(host());
     }
 
     /** The game time this volume last began an overlap, for F3+B's flash; never, until it has. */
@@ -1664,6 +1821,11 @@ public class ColliderComponent extends ESComponent {
         endAllOverlaps();
         // its part too: left standing in the level's part table, an explosion there hurt the host through it
         dropPart();
+        // and its solid: nothing drives it while the entity is untracked
+        if (solid != null) {
+            solid.setEnabled(false);
+        }
+        solidAt.set(Double.NaN);
         if (wasInWorld) {
             Body.volumesChanged(host());
         }
@@ -1926,7 +2088,7 @@ public class ColliderComponent extends ESComponent {
         }
         // the switch is asked first and apart from the reasons below: "turned off" and "nowhere honest
         // to be" are different facts, and folding them would turn a volume back on when its pose returns
-        boolean on = isCollisionEnabled();
+        boolean on = isQueryCollisionEnabled();
         if (!on || !Body.enabled(host())) {
             volume.setEnabled(false);
             inWorld = false;
@@ -2160,6 +2322,7 @@ public class ColliderComponent extends ESComponent {
         // before anything is torn down: whoever was inside has to be told they no longer are
         endAllOverlaps();
         dropPart();
+        dropSolid();
         boolean hadVolume = volume != null;
         if (volume != null) {
             volume.close();

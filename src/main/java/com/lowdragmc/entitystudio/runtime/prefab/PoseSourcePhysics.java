@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
@@ -14,10 +17,12 @@ import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.RadialPushes;
+import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -188,10 +193,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     @Nullable
     private PhysicalMaterial materialOverride;
     /**
-     * Whether the bodies in the level meet entities as the asset's say, all but the host's own (doc 56 §20.9); off, none
-     * does — UE's {@code Ragdoll} profile, which ignores pawns
+     * What the bodies in the level are and bump into, as the physics has them — the pose source's collision profile
+     * (doc 56 §21.7 #5); UE's {@code Ragdoll} to begin with: entities walk through them
      */
-    private boolean meetEntities;
+    private long collisionCategory = PhysicsCategories.PHYSICS_BODY;
+    private long collisionMask = PhysicsCategories.mask(ragdollResponses());
 
     private final Matrix4d modelToWorld = new Matrix4d();
     private final Matrix4d worldToModel = new Matrix4d();
@@ -325,7 +331,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         settings.simulate = simulatePhysics;
         settings.constraintProfile = constraintProfile;
         settings.materials = materials;
-        settings.meetEntities = meetEntities;
+        settings.category = collisionCategory;
+        settings.mask = collisionMask;
         settings.hostEntity = host.hostEntity();
         // at the pose drawn: where the frame drew it
         host.modelToWorld(modelToWorld, scene.partialTick());
@@ -583,7 +590,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     private void impulse(PhysicsAssetInstance running, int body, Vector3fc impulse, boolean velocityChange) {
-        if (pushable(running, body)) {
+        if (pushed(running, body)) {
             Body b = running.body(body);
             float scale = velocityChange ? b.mass() : 1;
             b.applyLinearImpulseToCenter(impulse.x() * scale, impulse.y() * scale, impulse.z() * scale);
@@ -595,11 +602,20 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         return running.isSimulating(body) && !running.isDisabled(body);
     }
 
+    /** {@link #pushable}, about to be pushed: a ragdoll held by the level's limit is let go first, to move as it is told. */
+    private static boolean pushed(PhysicsAssetInstance running, int body) {
+        if (!pushable(running, body)) {
+            return false;
+        }
+        running.release();
+        return true;
+    }
+
     /** UE's {@code AddImpulseAtLocation}: at a point in the world, so it turns the body too. */
     public void addImpulseAtLocation(Vector3fc impulse, Vector3dc location, @Nullable String bone) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
-        if (body >= 0 && pushable(running, body)) {
+        if (body >= 0 && pushed(running, body)) {
             running.body(body).applyLinearImpulse(impulse.x(), impulse.y(), impulse.z(), location.x(), location.y(), location.z());
         }
     }
@@ -608,7 +624,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     public void addVelocityChangeImpulseAtLocation(Vector3fc impulse, Vector3dc location, @Nullable String bone) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
-        if (body >= 0 && pushable(running, body)) {
+        if (body >= 0 && pushed(running, body)) {
             float mass = running.body(body).mass();
             running.body(body).applyLinearImpulse(impulse.x() * mass, impulse.y() * mass, impulse.z() * mass,
                     location.x(), location.y(), location.z());
@@ -630,7 +646,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     public void addAngularImpulseInRadians(Vector3fc impulse, @Nullable String bone, boolean velocityChange) {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
-        if (body < 0 || !pushable(running, body)) {
+        if (body < 0 || !pushed(running, body)) {
             return;
         }
         Body b = running.body(body);
@@ -709,6 +725,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
+        releaseIfReached(running, origin, radius);
         // UE: shared by the mass of every body, simulating or not — only what simulates is pushed
         float perMass = strength / Math.max(totalMass(running), 1e-4f);
         Vector3d centre = new Vector3d();
@@ -733,6 +750,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
+        releaseIfReached(running, origin, radius);
         float perMass = strength / Math.max(totalMass(running), 1e-4f);
         Vector3d centre = new Vector3d();
         for (int i = 0; i < running.bodyCount(); i++) {
@@ -744,6 +762,30 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             Vector3f push = new Vector3f();
             if (radial(b.worldCenter(centre), origin, radius, each, falloff, push)) {
                 forces.add(new Push(i, push.mul(accelerationChange ? b.mass() : 1), null, false));
+            }
+        }
+    }
+
+    /**
+     * A held ragdoll a blast reaches is let go before it is pushed — ⚠️ before, as a held body is static and Box3D weighs it
+     * nothing, so its share would be none; one the blast does not reach stays held.
+     */
+    private static void releaseIfReached(PhysicsAssetInstance running, Vector3dc origin, float radius) {
+        if (!running.isHeld()) {
+            return;
+        }
+        Vector3d centre = new Vector3d();
+        MassData data = new MassData();
+        for (int i = 0; i < running.bodyCount(); i++) {
+            if (!pushable(running, i)) {
+                continue;
+            }
+            // ⚠️ its centre of mass from its rest mass: a static body's own is its origin to Box3D
+            running.restMass(i, data);
+            if (running.body(i).toWorld(data.centerX, data.centerY, data.centerZ, centre).distanceSquared(origin)
+                    <= radius * radius) {
+                running.release();
+                return;
             }
         }
     }
@@ -861,6 +903,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     public void wakeAllRigidBodies() {
         PhysicsAssetInstance running = bodies();
         if (running != null) {
+            running.release();
             for (int i = 0; i < running.bodyCount(); i++) {
                 if (running.isLive(i)) {
                     running.body(i).setAwake(true);
@@ -886,6 +929,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = bodies();
         int body = running == null ? -1 : bodyOf(running, bone);
         if (body >= 0 && running.isLive(body)) {
+            running.release();
             running.body(body).setAwake(true);
         }
     }
@@ -927,7 +971,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     private static void linearVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
-        if (!pushable(running, body)) {
+        if (!pushed(running, body)) {
             return;
         }
         Body b = running.body(body);
@@ -980,7 +1024,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     private static void angularVelocity(PhysicsAssetInstance running, int body, Vector3fc velocity, boolean addToCurrent) {
-        if (!pushable(running, body)) {
+        if (!pushed(running, body)) {
             return;
         }
         Body b = running.body(body);
@@ -1234,22 +1278,38 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
     }
 
-    /** Whether the bodies meet entities (doc 56 §20.9); off by default, as UE's {@code Ragdoll} profile. */
+    /**
+     * Whether the bodies meet entities — stop them, are stood on and pushed by them (doc 56 §20.9): their profile blocks
+     * entities' bodies. Off by default, as UE's {@code Ragdoll} profile.
+     */
     public boolean meetsEntities() {
-        return meetEntities;
+        return (collisionMask & CollisionCategories.ENTITY) != 0L;
     }
 
     /**
-     * The bodies in the level meet entities as the asset says each does — stopping them, stood on and pushed by them — all
-     * but the host's own entity, whose box would push them out of itself; or none does. The running bodies too, where they
-     * are. UE's skeletal mesh collision profile blocking pawns, or its {@code Ragdoll} default ignoring them.
+     * What the bodies in the level bump into: a collision profile's physics — its object type and what it blocks — each
+     * body then as its asset says (its blocks, entities, rigid bodies), all but the host's own entity, whose box would
+     * push them out of itself. The running bodies too, where they are. UE's skeletal mesh collision profile; ⚠️ its
+     * queries are not taken: a ragdoll is in no query until hits are talked over (doc 56 §20.4). A profile with no
+     * physics bumps into nothing.
      */
-    public void setMeetEntities(boolean meet) {
-        meetEntities = meet;
+    public void setCollisionProfile(CollisionProfile profile) {
+        collisionCategory = PhysicsCategories.category(profile.objectType());
+        collisionMask = profile.enabled().hasPhysics() ? PhysicsCategories.mask(profile.responses()) : 0L;
         PhysicsAssetInstance running = instance;
         if (running != null) {
-            running.setMeetEntities(meet);
+            running.setCollision(collisionCategory, collisionMask);
         }
+    }
+
+    private static ResponseTable ragdollResponses() {
+        CollisionProfile ragdoll = CollisionProfiles.get(CollisionProfiles.RAGDOLL);
+        if (ragdoll == null) {
+            // bootstrapped before any of this in the game; a bare unit test may reach here first
+            CollisionProfiles.bootstrap();
+            ragdoll = CollisionProfiles.get(CollisionProfiles.RAGDOLL);
+        }
+        return ragdoll == null ? ResponseTable.DEFAULTS : ragdoll.responses();
     }
 
     // ---- pulled toward the animation (UE's physical animation) ---------------------------------------------------
@@ -1283,6 +1343,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (!pulling) {
             return;
         }
+        // pulled to the animation: alive again, not a ragdoll the level's limit holds
+        running.release();
         int above = data.local ? bodyAbove(running, body) : -1;
         Body from = above >= 0 ? running.body(above) : anchor(running);
         ConstraintJointDef def = new ConstraintJointDef().bodies(from, running.body(body)).collideConnected(true);
@@ -1495,9 +1557,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         for (int i = 0; i < running.jointCount(); i++) {
             ConstraintJoint joint = running.joint(i);
             ConstraintProfile p = running.runningProfile(i);
-            boolean driven = p.angularDriveMode == com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP
-                    ? p.slerpDrive.positionDrive : p.twistDrive.positionDrive || p.swingDrive.positionDrive;
-            if (joint == null || !joint.isValid() || !driven) {
+            if (joint == null || !joint.isValid() || !drivenToAnAngle(p)) {
                 continue;
             }
             PhysicsConstraint source = running.jointSource(i);
@@ -1760,6 +1820,93 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     }
 
     /**
+     * A ragdoll is the whole body down — its root body simulating — with nothing driving it to the animation: one pulled
+     * there, or with its joints' motors aimed at it ({@code bUpdateJointsFromAnimation}), is alive (an active ragdoll, a
+     * hit reaction), and one with only an arm or the hair simulating would leave them hanging in the air if held while it
+     * walked on.
+     */
+    @Override
+    public PhysicsScene.Ragdoll ragdoll() {
+        PhysicsAssetInstance running = instance;
+        int root = running == null || !pulls.isEmpty() ? -1 : bodyOf(running, null);
+        if (root < 0 || !running.isSimulating(root) || running.isDisabled(root)
+                || updateJointsFromAnimation && anyDrivenToAnAngle(running)) {
+            return PhysicsScene.Ragdoll.NONE;
+        }
+        // ⚠️ the root's alone: its joints keep a ragdoll's bodies one island, and Box3D sleeps and wakes islands whole
+        return running.isHeld() || !running.body(root).isAwake() ? PhysicsScene.Ragdoll.RESTING
+                : PhysicsScene.Ragdoll.MOVING;
+    }
+
+    private static boolean anyDrivenToAnAngle(PhysicsAssetInstance running) {
+        for (int i = 0; i < running.jointCount(); i++) {
+            if (running.joint(i) != null && drivenToAnAngle(running.runningProfile(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a joint has an angular position drive — one {@code bUpdateJointsFromAnimation} aims. */
+    private static boolean drivenToAnAngle(ConstraintProfile p) {
+        return p.angularDriveMode == com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP
+                ? p.slerpDrive.positionDrive : p.twistDrive.positionDrive || p.swingDrive.positionDrive;
+    }
+
+    @Override
+    public float ragdollSpeed() {
+        PhysicsAssetInstance running = instance;
+        if (running == null) {
+            return 0;
+        }
+        Vector3f velocity = new Vector3f();
+        float fastest = 0;
+        for (int i = 0; i < running.bodyCount(); i++) {
+            if (running.isLive(i) && running.isSimulating(i) && !running.isDisabled(i)) {
+                fastest = Math.max(fastest, running.body(i).linearVelocity(velocity).lengthSquared());
+            }
+        }
+        return (float) Math.sqrt(fastest);
+    }
+
+    @Override
+    public boolean holdRagdoll() {
+        if (instance == null || !forces.isEmpty()) {
+            return false;
+        }
+        instance.hold();
+        return true;
+    }
+
+    @Override
+    public void releaseRagdoll() {
+        if (instance != null) {
+            instance.release();
+        }
+    }
+
+    /** Whether the level's limit on moving ragdolls holds its bodies where they lie (doc 56 §20.13). */
+    public boolean isHeld() {
+        return instance != null && instance.isHeld();
+    }
+
+    /** What pulls a body to the animation, as {@link #forEachPull} lists it. */
+    public interface PullVisitor {
+        void pull(Object owner, String bone, PhysicalAnimationSettings data, float strength);
+    }
+
+    /** Every pull on the bodies, each owner's on each body: for a debugger. */
+    public void forEachPull(PullVisitor visitor) {
+        PhysicsAssetInstance running = instance;
+        if (running == null) {
+            return;
+        }
+        for (Pull pull : pulls) {
+            visitor.pull(pull.owner, running.bodySource(pull.body).bone, pull.data, pull.strength);
+        }
+    }
+
+    /**
      * What the animation asks of the bodies before the tick, at its pose: the bodies that do not simulate to where it has
      * their bones, reached over the tick (UE's {@code UpdateKinematicBonesToAnim}); the pulls and, with
      * {@code bUpdateJointsFromAnimation}, the joints' drives aimed at it; and the forces asked for, as the tick's impulses.
@@ -1774,7 +1921,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         noticeTeleport();
         for (Push push : forces) {
-            if (!pushable(running, push.body)) {
+            if (!pushed(running, push.body)) {
                 continue;
             }
             Body body = running.body(push.body);

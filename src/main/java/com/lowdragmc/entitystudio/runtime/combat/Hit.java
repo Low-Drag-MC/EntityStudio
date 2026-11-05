@@ -81,12 +81,20 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
     }
 
     /**
-     * The rigid body of the level's physics that was hit — a crate; null for anything else. A hit on one has no
-     * {@link #target()}: nobody takes it, and pushing the crate is the handler's to decide (doc 56 §19.4 #1).
+     * The rigid body of the level's physics that was hit — a crate; null for anything else. A hit on a bare one has no
+     * {@link #target()}: nobody takes it, and pushing the crate is the handler's to decide (doc 56 §19.4 #1). One made of
+     * a body's volumes (a rigid body component, doc 56 §21.7) has its entity as the target too.
      */
     @Nullable
     public PhysicsBody physicsBody() {
-        return result.physicsBody();
+        PhysicsBody struck = result.physicsBody();
+        if (struck == null && result.volume() != null) {
+            // a volume a simulating rigid body is made of: the crate is its entity's, and pushed as any crate is
+            com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent body =
+                    com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.holding(result.volume());
+            return body != null && body.isSimulatingPhysics() ? body.getPhysicsBody() : null;
+        }
+        return struck;
     }
 
     /** Where, in level space. */

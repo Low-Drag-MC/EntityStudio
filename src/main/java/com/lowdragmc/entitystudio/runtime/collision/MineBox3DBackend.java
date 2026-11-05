@@ -22,6 +22,7 @@ import com.lowdragmc.minebox3d.physics.QueryFilter;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -68,7 +69,7 @@ public final class MineBox3DBackend implements CollisionBackend {
     public World createWorld(Level level) {
         try {
             LevelPhysics physics = LevelPhysics.of(level);
-            return physics == null ? null : new QueryWorld(physics.world(), level);
+            return physics == null ? null : new QueryWorld(physics.world(), level, physics);
         } catch (WrongThreadException wrong) {
             WarnOnce.warn("collision-world-thread", "[es] a collision world was asked for off its level's thread "
                     + "({}); that level's colliders will not be hittable", Thread.currentThread().getName());
@@ -83,7 +84,7 @@ public final class MineBox3DBackend implements CollisionBackend {
 
     /** Queries in a physics world of the caller's own, which it steps and closes — a test's. */
     public static World over(PhysicsWorld world) {
-        return new QueryWorld(world, null);
+        return new QueryWorld(world, null, null);
     }
 
     // ---- ES channels as MineBox3D categories ----
@@ -209,6 +210,7 @@ public final class MineBox3DBackend implements CollisionBackend {
         private final Map<Long, Object> owners = new HashMap<>();
         /** every volume still open, so that closing this closes them */
         private final List<QueryBody> bodies = new ArrayList<>();
+        private final List<SolidBody> solids = new ArrayList<>();
         private final CastHits hits = new CastHits();
         private final Overlaps overlaps = new Overlaps();
         private final Vector3d point = new Vector3d();
@@ -219,9 +221,25 @@ public final class MineBox3DBackend implements CollisionBackend {
         private boolean casting;
         private boolean closed;
 
-        QueryWorld(PhysicsWorld world, @Nullable Level level) {
+        /** The level's physics, told before each tick's steps; null for a world of a test's own */
+        @Nullable
+        private final LevelPhysics physics;
+        private final LevelPhysics.TickListener stopUndriven = new LevelPhysics.TickListener() {
+            @Override
+            public void beforeSteps(LevelPhysics physics) {
+                for (SolidBody solid : solids) {
+                    solid.stopUnlessDriven();
+                }
+            }
+        };
+
+        QueryWorld(PhysicsWorld world, @Nullable Level level, @Nullable LevelPhysics physics) {
             this.world = world;
             this.level = level;
+            this.physics = physics;
+            if (physics != null) {
+                physics.addTickListener(stopUndriven);
+            }
         }
 
         /** Who a shape the query met is: a volume's owner, a rigid body when {@code bodies} are asked for, or null. */
@@ -327,16 +345,45 @@ public final class MineBox3DBackend implements CollisionBackend {
             bodies.remove(body);
         }
 
+        @Nullable
+        @Override
+        public Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+            if (!usable()) {
+                return null;
+            }
+            com.lowdragmc.minebox3d.physics.Body body = world.createBody(new BodyDef().type(BodyType.KINEMATIC)
+                    .name("entitystudio:solid_collider"));
+            LevelBodies.setNeedsTerrain(body, false);
+            LevelBodies.setPushedByEntities(body, false);
+            LevelBodies.setIgnoredEntity(body, ignored);
+            ShapeDef def = new ShapeDef();
+            def.filter.categoryBits = categoryBits;
+            def.filter.maskBits = maskBits;
+            // what the level's bridge asks of a body that ignores an entity
+            def.enableCustomFiltering = true;
+            body.createShape(def, geometry(shape));
+            SolidBody handle = new SolidBody(this, body);
+            solids.add(handle);
+            return handle;
+        }
+
         @Override
         public void close() {
             if (closed) {
                 return;
             }
             closed = true;   // before the walk, so each body's forget() leaves the list alone
+            if (physics != null) {
+                physics.removeTickListener(stopUndriven);
+            }
             for (QueryBody body : List.copyOf(bodies)) {
                 body.close();
             }
+            for (SolidBody solid : List.copyOf(solids)) {
+                solid.close();
+            }
             bodies.clear();
+            solids.clear();
             owners.clear();
         }
     }
@@ -390,6 +437,90 @@ public final class MineBox3DBackend implements CollisionBackend {
             destroyed = true;
             owner.forget(this);
             // a world closed first took its bodies with it
+            if (body.isValid()) {
+                body.destroy();
+            }
+        }
+    }
+
+    /**
+     * A collider's solid shape: kinematic, driven to its object each tick.
+     *
+     * <p>⚠️ Driven by velocity, which Box3D keeps: a tick its collider did not drive it — its entity out of the ticking
+     * range, untracked, its component not ticking — it would carry on at the last one's for good, through blocks and
+     * whatever it pushes. So before each tick's steps one not driven is stopped where it is.
+     */
+    private static final class SolidBody implements Solid {
+
+        private final QueryWorld owner;
+        private final com.lowdragmc.minebox3d.physics.Body body;
+        private final Quaternionf turn = new Quaternionf();
+        private boolean enabled = true;
+        private boolean destroyed;
+        /** Driven since the last steps */
+        private boolean driven;
+        /** Has a velocity a step would carry it on with */
+        private boolean moving;
+
+        SolidBody(QueryWorld owner, com.lowdragmc.minebox3d.physics.Body body) {
+            this.owner = owner;
+            this.body = body;
+        }
+
+        @Override
+        public void teleport(double x, double y, double z, Quaternionf rotation) {
+            if (!destroyed && body.isValid()) {
+                body.setTransform(x, y, z, unit(rotation, turn), false);
+                stop();
+                driven = true;
+            }
+        }
+
+        @Override
+        public void moveTo(double x, double y, double z, Quaternionf rotation, float seconds) {
+            if (!destroyed && body.isValid()) {
+                body.setTargetTransform(x, y, z, unit(rotation, turn), seconds);
+                driven = true;
+                moving = true;
+            }
+        }
+
+        @Override
+        public Vector3d position(Vector3d dest) {
+            return destroyed || !body.isValid() ? dest.set(Double.NaN) : body.position(dest);
+        }
+
+        void stopUnlessDriven() {
+            if (!driven && moving && !destroyed && body.isValid()) {
+                stop();
+            }
+            driven = false;
+        }
+
+        private void stop() {
+            body.setLinearVelocity(0, 0, 0);
+            body.setAngularVelocity(0, 0, 0);
+            moving = false;
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            if (destroyed || enabled == this.enabled || !body.isValid()) {
+                return;
+            }
+            this.enabled = enabled;
+            body.setEnabled(enabled);
+        }
+
+        @Override
+        public void close() {
+            if (destroyed) {
+                return;
+            }
+            destroyed = true;
+            if (!owner.closed) {
+                owner.solids.remove(this);
+            }
             if (body.isValid()) {
                 body.destroy();
             }

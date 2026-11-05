@@ -336,6 +336,23 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent::new)
                 .category(ESComponentType.ANIMATION));
+        // A rigid body made of the colliders under its object (doc 56 §21.7): after what moves its object — the mover, the
+        // animation — so a body that follows is driven to where it is now; before the colliders, so one that simulates
+        // has put its object there first. Between frames, before anything that draws where an object is.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent::new)
+                .category(ESComponentType.COLLISION)
+                .disallowMultiple()
+                .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2)
+                .frameOrder(ESComponentType.TickOrder.MOVEMENT / 2));
+        // Two rigid bodies held together — Unreal's UPhysicsConstraintComponent (doc 56 §21.7 #8): after the rigid bodies,
+        // whose bodies it joins
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent::new)
+                .category(ESComponentType.COLLISION)
+                .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2 + 1));
         // A push or a pull on everything within a radius — Unreal's URadialForceComponent. Both sides: the
         // server's copy pushes, a client's is the same prefab drawing its effects.
         shipped(ESComponentType.of(

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.collision;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -280,6 +281,18 @@ public final class CollisionWorld {
         volumes++;
         live.add(volume);
         return volume;
+    }
+
+    /**
+     * A collider's solid shape in this world ({@link CollisionBackend.Solid}); null where there is none to be had — closed,
+     * no backend, the wrong thread. Closed with the world.
+     */
+    @Nullable
+    public CollisionBackend.Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+        if (closed || !holds || !onOurThread("placing a solid collider")) {
+            return null;
+        }
+        return world.addSolid(shape, categoryBits, maskBits, ignored);
     }
 
     /** Whether {@link #add} can make a volume that is not dead — false once closed, or with no backend. */

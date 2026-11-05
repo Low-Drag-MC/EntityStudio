@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
@@ -97,7 +98,8 @@ public final class YunlingKeys {
         root.addComponent(new PhysicalAnimationComponent());
         AnimationBlueprintComponent graph = root.getComponent(AnimationBlueprintComponent.class);
         if (graph != null) {
-            graph.setBodiesMeetEntities(true);
+            // a Physics Actor's physics: her ragdoll stops entities, and is stood on and pushed by them
+            graph.setCollisionProfile(CollisionProfiles.PHYSICS_ACTOR);
         }
     }
 

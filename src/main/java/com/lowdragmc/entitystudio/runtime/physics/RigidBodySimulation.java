@@ -639,12 +639,16 @@ public final class RigidBodySimulation implements RigidBodySolver {
         java.util.Set<Body> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
+        Entity host = feed.host instanceof Entity entity ? entity : null;
         for (int i = 0; i < found; i++) {
             Shape shape = overlaps.shape(i);
             // ⚠️ a sensor is a region, nothing to collide with — and the level's world holds every hurt box as one: a body
             // was made for each and thrown away again, every frame
             Body source = shape == null || shape.isSensor() ? null : shape.body();
-            if (source == null || !source.isValid() || !seen.add(source) || EntityProxies.entityOf(source) != null) {
+            // nor the host's own — a solid collider on it, its ragdoll — as its proxy is not: a skirt does not meet the
+            // shield its own arm carries (doc 56 §21.9 review 2). Before `seen`, so a copy made of one is let go
+            if (source == null || !source.isValid() || host != null && LevelBodies.ignores(source, host)
+                    || !seen.add(source) || EntityProxies.entityOf(source) != null) {
                 continue;
             }
             source.renderPosition(feed.partialTick, at);

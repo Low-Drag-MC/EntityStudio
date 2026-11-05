@@ -616,6 +616,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings.class,
             com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot.class,
             com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.class,
+            com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
             com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.PredictedMovement.class,

@@ -133,33 +133,39 @@ public final class ColliderOutlines {
     private static void drawOutlines(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera,
                                      Minecraft minecraft) {
         VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
-        List<ColliderComponent> colliders = new ArrayList<>();
-        long now = minecraft.level.getGameTime();
-        for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
-            Entity host = runtime.entity();
-            if (host == null || !host.isAlive()) {
-                continue;
-            }
-            colliders.clear();
-            for (PrefabInstance tree : runtime.all()) {
-                tree.root().getComponentsInChildren(ColliderComponent.class, colliders);
-            }
-            for (ColliderComponent collider : colliders) {
-                if (shows(collider)) {
-                    draw(poseStack, buffer, camera, collider, now);
+        OutlineView view = OutlineView.current();
+        if (view.colliders()) {
+            List<ColliderComponent> colliders = new ArrayList<>();
+            long now = minecraft.level.getGameTime();
+            for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
+                Entity host = runtime.entity();
+                if (host == null || !host.isAlive()) {
+                    continue;
+                }
+                colliders.clear();
+                for (PrefabInstance tree : runtime.all()) {
+                    tree.root().getComponentsInChildren(ColliderComponent.class, colliders);
+                }
+                for (ColliderComponent collider : colliders) {
+                    if (shows(collider)) {
+                        draw(poseStack, buffer, camera, collider, now);
+                    }
                 }
             }
+            drawOpenWindows(poseStack, buffer, camera, minecraft);
         }
-        drawOpenWindows(poseStack, buffer, camera, minecraft);
-        // and the physics chains, on the same switch: they are the other thing about a body that is
-        // invisible under its own skin, and the one that only misbehaves once something is carrying it
-        AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
-        // and where a montage is being bent toward, for the same reason
-        WarpTargetOutlines.draw(poseStack, buffer, camera, minecraft);
-        // …and what the feet are doing, which is the other half of "the pose is not what I authored"
-        // and the only place it can be seen on real ground (the editor's preview has a flat plane)
-        FootPlacementOutlines.draw(poseStack, buffer, camera, minecraft,
-                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+        if (view.physics()) {
+            // the physics on a body, on the same switch: the other thing about it that is invisible under its own
+            // skin, and the one that only misbehaves once something is carrying it
+            AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
+            PhysicsBodyOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
+        }
+        if (view.animation()) {
+            // where a montage is being bent toward, and what the feet are doing — the other half of "the pose is not
+            // what I authored", and the only place it can be seen on real ground (the editor's preview has a flat plane)
+            WarpTargetOutlines.draw(poseStack, buffer, camera, minecraft);
+            FootPlacementOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
+        }
     }
 
     /**

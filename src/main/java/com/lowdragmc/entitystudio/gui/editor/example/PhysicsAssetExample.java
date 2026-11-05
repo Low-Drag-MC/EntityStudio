@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -26,8 +28,15 @@ import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.core.physics.JointMotion;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -112,7 +121,8 @@ public final class PhysicsAssetExample {
      * What was written: each asset's reference, the animation yunling plays, and the character she walks about as ("" for
      * both with the snow sword missing).
      */
-    public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character) {
+    public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character,
+                            String crate, String lidCrate) {
     }
 
     /** Where her character goes: the prefab's name and the library folder of what it is made of. */
@@ -122,12 +132,96 @@ public final class PhysicsAssetExample {
         String[] walk = new String[1];
         String[] character = new String[1];
         String yunling = installYunling(name + "Yunling", walk, character);
+        String crate = installCrate(name + "Crate");
+        String lidCrate = installLidCrate(name + "LidCrate");
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
-            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0]);
+            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], crate, lidCrate);
         } catch (IllegalStateException skipped) {
-            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0]);
+            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], crate, lidCrate);
         }
+    }
+
+    // ---- a crate ----
+
+    /**
+     * A barrel that is a rigid body (doc 56 §21.7): the root object's rigid body made of its one collider, a block across
+     * standing on the entity's feet, a Physics Actor — solid to everything, found by blades — and a barrel drawn on it,
+     * weighing 40 kg. The entity goes where the body goes.
+     */
+    public static String installCrate(String name) {
+        return CharacterExample.writePrefab(name, crate(name)).toString();
+    }
+
+    /** The barrel's tree, unwritten: what {@link #installCrate} writes, and what a test mounts. */
+    public static ESObject crate(String name) {
+        ESObject root = new ESObject(name);
+        ColliderComponent box = new ColliderComponent();
+        box.shape().kind = EsShape.Kind.BOX;
+        box.shape().halfExtents.set(0.5f, 0.5f, 0.5f);
+        box.offset().set(0f, 0.5f, 0f);
+        box.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+        root.addComponent(box);
+        RigidBodyComponent body = new RigidBodyComponent();
+        // a barrel's weight, not Unreal's 178 kg of a block of water: one a player shoves along at a walk
+        body.setMassOverrideInKg(40, true);
+        root.addComponent(body);
+        ESObject barrel = new ESObject("Barrel");
+        barrel.transform().localPosition(0f, 0.5f, 0f);
+        BlockRendererComponent look = new BlockRendererComponent();
+        look.setBlockState(Blocks.BARREL.defaultBlockState());
+        barrel.addComponent(look);
+        root.addChild(barrel);
+        return root;
+    }
+
+    /** The lid's half thickness: a trapdoor's three pixels */
+    public static final float LID_HALF = 3 / 32f;
+
+    /**
+     * The barrel with a lid (doc 56 §21.7 #8): a trapdoor of its own rigid body lying on its top, held along the top's back
+     * edge by a Physics Constraint — turning about that edge alone, the two still meeting, so it lies shut on the barrel
+     * and swings open when the barrel is knocked over or the lid is struck.
+     */
+    public static String installLidCrate(String name) {
+        return CharacterExample.writePrefab(name, lidCrate(name)).toString();
+    }
+
+    /** The barrel with a lid's tree, unwritten: what {@link #installLidCrate} writes, and what a test mounts. */
+    public static ESObject lidCrate(String name) {
+        ESObject root = crate(name);
+        RigidBodyComponent crate = root.getComponent(RigidBodyComponent.class);
+
+        ESObject lid = new ESObject("Lid");
+        lid.transform().localPosition(0f, 1f + LID_HALF, 0f);
+        ColliderComponent plank = new ColliderComponent();
+        plank.shape().kind = EsShape.Kind.BOX;
+        plank.shape().halfExtents.set(0.5f, LID_HALF, 0.5f);
+        plank.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+        lid.addComponent(plank);
+        RigidBodyComponent lidBody = new RigidBodyComponent();
+        lidBody.setMassOverrideInKg(4, true);
+        lid.addComponent(lidBody);
+        ESObject trapdoor = new ESObject("Trapdoor");
+        // a trapdoor lies in the bottom three pixels of its block, and the block is drawn about the object's middle
+        trapdoor.transform().localPosition(0f, 0.5f - LID_HALF, 0f);
+        BlockRendererComponent planks = new BlockRendererComponent();
+        planks.setBlockState(Blocks.SPRUCE_TRAPDOOR.defaultBlockState());
+        trapdoor.addComponent(planks);
+        lid.addChild(trapdoor);
+        root.addChild(lid);
+
+        // along the top's back edge: Unreal's twist turns about the joint's X — the edge — free; the swings locked
+        ESObject hinge = new ESObject("Hinge");
+        hinge.transform().localPosition(0f, 1f, -0.5f);
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(crate, lidBody);
+        joint.profile().twistMotion = JointMotion.FREE;
+        joint.profile().swing1Motion = JointMotion.LOCKED;
+        joint.profile().swing2Motion = JointMotion.LOCKED;
+        hinge.addComponent(joint);
+        root.addChild(hinge);
+        return root;
     }
 
     // ---- yunling ----

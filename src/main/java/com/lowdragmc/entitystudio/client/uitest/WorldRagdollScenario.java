@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
+import com.lowdragmc.entitystudio.client.render.OutlineView;
+import com.lowdragmc.entitystudio.client.render.PhysicsBodyOutlines;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -12,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -25,6 +31,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>Yunling falls down in the world</b> (doc 56 §20, 5a): {@code /entitystudio_example physics}'s character spawned in front
@@ -44,6 +53,7 @@ public class WorldRagdollScenario implements UIScenario {
     private static final String HAND_REST = "es.world_ragdoll.hand_rest";
     private static final String SOURCE = "es.world_ragdoll.source";
     private static final String PROBE = "es.world_ragdoll.probe";
+    private static final String BODIES_OFF = "es.world_ragdoll.bodies_off";
     /** Her left upper arm */
     private static final String ARM = "Dabi_L";
     /** Her top bone under this over her feet is not standing */
@@ -164,6 +174,43 @@ public class WorldRagdollScenario implements UIScenario {
                 return !entity.getBoundingBox().inflate(0.5).contains(at) && entity.getBoundingBoxForCulling().contains(at);
             });
             g.screenshot("world_ragdoll_02_pushed");
+        });
+
+        // ⚠️ a baseline first, as es_collider_outline's: "there are magenta pixels" measures nothing on a screen with her
+        // textures on it, only "more than with nothing drawn" does
+        s.group("F3+B draws her bodies, F3+V picks what it draws", g -> {
+            g.step("hitboxes hidden, the view everything", ctx -> {
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+                OutlineView.set(OutlineView.ALL);
+            });
+            g.settleMs(400).step("count her bodies' colours with nothing drawn", ctx -> {
+                ctx.put(BODIES_OFF, bodyPixels());
+                ctx.log("baseline: " + ctx.get(BODIES_OFF));
+            });
+            g.step("F3+V with hitboxes hidden", ctx -> OutlineView.cycle());
+            g.check("it showed them, in the view it was on", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().shouldRenderHitBoxes() && OutlineView.current() == OutlineView.ALL);
+            g.timeoutMs(5_000).waitUntil("her bodies are drawn", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
+            g.screenshot("world_ragdoll_02b_bodies");
+            g.step("F3+V", ctx -> OutlineView.cycle());
+            g.check("colliders only", ctx -> OutlineView.current() == OutlineView.COLLIDERS);
+            g.timeoutMs(5_000).waitUntil("her bodies are not drawn", ctx -> bodyPixels() <= ctx.<Integer>get(BODIES_OFF) + 10);
+            g.step("F3+V", ctx -> OutlineView.cycle());
+            g.check("physics only", ctx -> OutlineView.current() == OutlineView.PHYSICS);
+            g.timeoutMs(5_000).waitUntil("her bodies are drawn again", ctx -> bodyPixels() > ctx.<Integer>get(BODIES_OFF) + 40);
+            g.screenshot("world_ragdoll_02c_physics_only");
+            g.check("the debugger says what her bodies are doing", ctx -> {
+                List<DebugLine> lines = new ArrayList<>();
+                PoseSourceDebugger.INSTANCE.describe(DebugContext.<PoseSourceComponent>of(blueprint(ctx)), lines);
+                StringBuilder text = new StringBuilder();
+                lines.forEach(line -> text.append(line.text()).append('\n'));
+                ctx.log(text.toString());
+                return text.indexOf("Physics") >= 0 && text.indexOf(" simulating") >= 0 && text.indexOf("a ragdoll") >= 0;
+            });
+            g.step("hitboxes hidden, the view back", ctx -> {
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+                OutlineView.set(OutlineView.ALL);
+            });
         });
 
         s.group("let go, she stands in her animation again", g -> {
@@ -287,6 +334,8 @@ public class WorldRagdollScenario implements UIScenario {
         });
 
         s.teardown("her bodies gone, her pulls with them", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            OutlineView.set(OutlineView.ALL);
             AnimationBlueprintComponent source = ctx.get(SOURCE);
             if (source != null) {
                 source.setEnabled(true);
@@ -307,6 +356,12 @@ public class WorldRagdollScenario implements UIScenario {
             }
         });
         EsUiTest.esCommand(s, "clear");
+    }
+
+    /** Her bodies' outline on screen: the colour they are drawn in moving, and asleep. */
+    private static int bodyPixels() {
+        return EsUiTest.countPixelsOnScreen(PhysicsBodyOutlines.SIMULATING, 12)
+                + EsUiTest.countPixelsOnScreen(PhysicsBodyOutlines.ASLEEP, 12);
     }
 
     /** A soft pull (2 Hz): it holds the arm a little under the animation against gravity, so a blow shows. */

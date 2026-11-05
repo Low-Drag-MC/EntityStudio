@@ -1,0 +1,250 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.builtin.PhysicsConstraintDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.RigidBodyDebugger;
+import com.lowdragmc.entitystudio.client.render.OutlineView;
+import com.lowdragmc.entitystudio.client.render.PhysicsBodyOutlines;
+import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
+import com.lowdragmc.minebox3d.physics.Body;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>The physics example's barrel with a lid</b> (doc 56 §21.7 #8, 6b-2): on this client its hinge joins MineBox3D's copy of
+ * the server's barrel to this client's own lid; F3+B draws both bodies; the debugger says what each is; knocked over on
+ * the server, the barrel tips on this client and its lid stays on its hinge here.
+ */
+@LDLRegisterClient(name = "es_rigid_lid_crate", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class RigidLidCrateScenario implements UIScenario {
+
+    private static final String CRATE = "es.rigid_lid_crate.prefab";
+    private static final String BASELINE = "es.rigid_lid_crate.baseline";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "physics", "rigid_body").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.restorePlayerOnTeardown(s);
+        EsUiTest.openEditorWithProject(s);
+        s.step("the example's barrel with a lid", ctx -> ctx.log("built " + ctx.put(CRATE,
+                PhysicsAssetExample.installLidCrate("ExampleLidCrate"))));
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.CREATIVE)
+                .server("out to open ground, looking ahead and down", sc -> {
+                    var player = sc.player();
+                    double x = player.getX() + 260, z = player.getZ() + 140;
+                    int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+                    sc.level().getChunk(bx >> 4, bz >> 4);
+                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    player.connection.teleport(x, y, z, 0f, 30f);
+                    player.setDeltaMovement(0, 0, 0);
+                })
+                .server("the barrel, three blocks ahead", sc -> sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es spawn " + sc.get(CRATE)));
+        s.timeoutMs(20_000).waitUntil("on this client the hinge joins MineBox3D's copy of the barrel to its own lid", ctx -> {
+            RigidBodyComponent barrel = body(ctx, null);
+            RigidBodyComponent lid = body(ctx, "Lid");
+            PhysicsConstraintComponent hinge = hinge(ctx);
+            Body copy = barrel == null ? null : barrel.currentBody();
+            Body own = lid == null ? null : lid.currentBody();
+            return copy != null && SyncedBodies.isReplica(copy) && own != null && !SyncedBodies.isReplica(own)
+                    && hinge != null && hinge.joint() != null;
+        });
+        s.timeoutMs(10_000).settleMs(1000).waitUntil("it lies still, its lid shut on it", ctx -> lidOff(ctx) < 0.05f
+                && EsUiTest.studioEntity(ctx).getDeltaMovement().lengthSqr() < 1e-4);
+        s.screenshot("rigid_lid_crate_00_landed");
+
+        s.group("F3+B draws both bodies, the debugger says what they are", g -> {
+            g.step("hitboxes hidden", ctx -> {
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+                OutlineView.set(OutlineView.PHYSICS);
+            });
+            g.settleMs(400).step("their colours with nothing drawn", ctx -> ctx.put(BASELINE, bodyPixels()));
+            g.step("hitboxes shown, physics only", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
+            g.timeoutMs(5_000).waitUntil("the bodies are drawn", ctx -> {
+                ctx.log(bodyPixels() + " against " + ctx.get(BASELINE));
+                return bodyPixels() > ctx.<Integer>get(BASELINE) + 40;
+            });
+            g.screenshot("rigid_lid_crate_01_bodies");
+            g.check("the barrel's section: MineBox3D's copy, simulating on the server", ctx -> {
+                String text = text(lines -> RigidBodyDebugger.INSTANCE.describe(
+                        DebugContext.<RigidBodyComponent>of(body(ctx, null)), lines));
+                ctx.log(text);
+                return text.contains("MineBox3D's copy") && text.contains("simulating on the server")
+                        && text.contains("the entity goes where it goes");
+            });
+            g.check("the lid's: this client's own; the hinge's: holding", ctx -> {
+                String lid = text(lines -> RigidBodyDebugger.INSTANCE.describe(
+                        DebugContext.<RigidBodyComponent>of(body(ctx, "Lid")), lines));
+                String hinge = text(lines -> PhysicsConstraintDebugger.INSTANCE.describe(
+                        DebugContext.<PhysicsConstraintComponent>of(hinge(ctx)), lines));
+                ctx.log(lid + hinge);
+                return lid.contains("this side's own") && hinge.contains("holding");
+            });
+            g.step("hitboxes hidden, the view back", ctx -> {
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+                OutlineView.set(OutlineView.ALL);
+            });
+        });
+
+        s.group("knocked over on the server, it tips here and its lid stays on its hinge", g -> {
+            g.server("tip the barrel over", sc -> {
+                for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
+                    RigidBodyComponent barrel = entity instanceof StudioEntity ? root(entity) : null;
+                    if (barrel != null) {
+                        // hard enough for Minecraft's gravity, some three times the Earth's
+                        barrel.setPhysicsAngularVelocityInDegrees(new Vector3f(0, 0, 900), false);
+                        barrel.addImpulse(new Vector3f(0, 4, 0), true);
+                    }
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("tipped on this client", ctx -> up(body(ctx, null).owner()).y < 0.5f);
+            g.settleMs(1500).check("its lid on its hinge here", ctx -> {
+                float off = lidOff(ctx);
+                ctx.log("the lid's back edge is " + off + " from the barrel's");
+                return off < 0.08f;
+            });
+            g.screenshot("rigid_lid_crate_02_tipped");
+        });
+        // the server says when it broke: a client's joint never breaks by itself (doc 56 §21.11.1 M2)
+        s.group("broken on the server, broken here too", g -> {
+            g.server("break the hinge", sc -> {
+                for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
+                    ESEntityRuntime runtime = entity instanceof StudioEntity ? ESEntityRuntime.of(entity) : null;
+                    if (runtime == null) {
+                        continue;
+                    }
+                    for (PrefabInstance tree : runtime.all()) {
+                        tree.root().findAllByName("Hinge").forEach(hinge -> {
+                            PhysicsConstraintComponent constraint = hinge.getComponent(PhysicsConstraintComponent.class);
+                            if (constraint != null) {
+                                constraint.breakConstraint();
+                            }
+                        });
+                    }
+                }
+            });
+            // ⚠️ settleMs is the wait after its step: half a second here, then the check
+            g.timeoutMs(5_000).settleMs(500).waitUntil("broken on this client, its joint gone", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                return hinge != null && hinge.isBroken() && hinge.joint() == null;
+            });
+            g.check("and not made again", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                return hinge != null && hinge.isBroken() && hinge.joint() == null;
+            });
+        });
+        s.teardown("hitboxes hidden", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            OutlineView.set(OutlineView.ALL);
+        });
+        s.teardownServer("discard the barrel", sc -> {
+            for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
+                if (entity instanceof StudioEntity) {
+                    entity.discard();
+                }
+            }
+        });
+    }
+
+    private static int bodyPixels() {
+        return EsUiTest.countPixelsOnScreen(PhysicsBodyOutlines.SIMULATING, 12)
+                + EsUiTest.countPixelsOnScreen(PhysicsBodyOutlines.ASLEEP, 12);
+    }
+
+    private static String text(java.util.function.Consumer<List<DebugLine>> describe) {
+        List<DebugLine> lines = new ArrayList<>();
+        describe.accept(lines);
+        StringBuilder text = new StringBuilder();
+        lines.forEach(line -> text.append(line.text()).append('\n'));
+        return text.toString();
+    }
+
+    /** How far the lid's back edge is from the barrel's hinge, here. */
+    private static float lidOff(TestContext ctx) {
+        RigidBodyComponent lid = body(ctx, "Lid");
+        PhysicsConstraintComponent hinge = hinge(ctx);
+        if (lid == null || hinge == null) {
+            return Float.MAX_VALUE;
+        }
+        Vector3f edge = lid.owner().levelMatrix(new Matrix4f(), 1f)
+                .transformPosition(new Vector3f(0, -PhysicsAssetExample.LID_HALF, -0.5f));
+        Vector3f at = hinge.owner().levelMatrix(new Matrix4f(), 1f).transformPosition(new Vector3f());
+        return edge.distance(at);
+    }
+
+    private static Vector3f up(ESObject object) {
+        return object.levelMatrix(new Matrix4f(), 1f).transformDirection(new Vector3f(0, 1, 0)).normalize();
+    }
+
+    @Nullable
+    private static ESObject root(TestContext ctx) {
+        StudioEntity crate = EsUiTest.studioEntity(ctx);
+        ESEntityRuntime runtime = crate == null ? null : ESEntityRuntime.of(crate);
+        if (runtime == null) {
+            return null;
+        }
+        for (PrefabInstance tree : runtime.all()) {
+            return tree.root();
+        }
+        return null;
+    }
+
+    @Nullable
+    private static RigidBodyComponent root(Entity entity) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return null;
+        }
+        for (PrefabInstance tree : runtime.all()) {
+            return tree.root().getComponent(RigidBodyComponent.class);
+        }
+        return null;
+    }
+
+    @Nullable
+    private static RigidBodyComponent body(TestContext ctx, @Nullable String object) {
+        ESObject root = root(ctx);
+        if (root == null) {
+            return null;
+        }
+        ESObject at = object == null ? root : root.findAllByName(object).stream().findFirst().orElse(null);
+        return at == null ? null : at.getComponent(RigidBodyComponent.class);
+    }
+
+    @Nullable
+    private static PhysicsConstraintComponent hinge(TestContext ctx) {
+        ESObject root = root(ctx);
+        ESObject hinge = root == null ? null : root.findAllByName("Hinge").stream().findFirst().orElse(null);
+        return hinge == null ? null : hinge.getComponent(PhysicsConstraintComponent.class);
+    }
+}

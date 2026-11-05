@@ -81,7 +81,7 @@ public class YunlingKeysScenario implements UIScenario {
             return blueprint != null && blueprint.instance() != null && blueprint.modelPose() != null;
         });
         s.timeoutMs(10_000).settleMs(1000).waitUntil("on the ground", ctx -> ctx.mc().player.onGround());
-        s.check("her bodies meet entities, as the example sets", ctx -> blueprint(ctx).bodiesMeetEntities());
+        s.check("her bodies meet entities, as the example sets", ctx -> blueprint(ctx).physics().meetsEntities());
         s.screenshot("yunling_keys_00_worn");
 
         s.group("G: she goes down", g -> {

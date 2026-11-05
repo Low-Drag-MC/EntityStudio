@@ -1,0 +1,1122 @@
+package com.lowdragmc.entitystudio.runtime.physics;
+
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.MassData;
+import com.lowdragmc.minebox3d.physics.MotionLocks;
+import com.lowdragmc.minebox3d.physics.Shape;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
+import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>A rigid body made of the colliders under its object</b> (doc 56 §21.7 #1–#2, #6–#9): Unreal's simulating primitive
+ * with what is attached under it welded in, as Unity's {@code Rigidbody} — the colliders with physics on, on its object and
+ * those below, up to one with a rigid body of its own. Its settings are Unreal's body instance's.
+ *
+ * <p><b>Simulating</b>, the physics moves it and its object follows — and on the tree's root object, the entity follows
+ * it (Unreal's root component simulating moves the actor). <b>Not simulating</b>, it follows its object — the animation, a
+ * script, a bone — and pushes what it meets.
+ *
+ * <p><b>Where it runs</b>: the server's is the one; its root body is a MineBox3D synced body, and a client's entity and
+ * root object follow the copy MineBox3D keeps there ({@link SyncedRigidBodies}). A body on any other object is the side's
+ * own on each side, not synced (Unreal replicates only the root body): what must be the same everywhere is an entity of
+ * its own. Saved with the entity: the root body's place and motion.
+ *
+ * <p>⚠️ On a living host a root body does not move the entity: vanilla moves it, and taking that over is the knocked-down
+ * body's (doc 56 §21.8, 6c). It follows the entity there, as a body that does not simulate.
+ */
+@ScriptClass(category = "es_physics")
+public class RigidBodyComponent extends ESComponent implements PhysicsScene.Participant {
+
+    public static final String TYPE = "rigid_body";
+    /** What a synced root body is named: how a client tells ours apart ({@link SyncedRigidBodies}) */
+    public static final String BODY_NAME = "entitystudio:rigid_body";
+    private static final float TICK_SECONDS = 1 / 20f;
+    /** Further than this in a tick is a teleport, not a sweep (doc 56 §20.7) */
+    private static final double TELEPORT_DISTANCE = 8;
+
+    // ---- Unreal's body instance, a primitive's Physics section ----
+
+    @Configurable(name = "es.rigid_body.simulate_physics", tips = "es.rigid_body.simulate_physics.tips")
+    private boolean simulatePhysics = true;
+
+    @Configurable(name = "es.rigid_body.override_mass", tips = "es.rigid_body.override_mass.tips")
+    private boolean overrideMass;
+
+    @Configurable(name = "es.rigid_body.mass", tips = "es.rigid_body.mass.tips")
+    @ConfigNumber(range = {0.001, 100000}, wheel = 0.5)
+    private float massKg = 100;
+
+    @Configurable(name = "es.rigid_body.mass_scale", tips = "es.rigid_body.mass_scale.tips")
+    @ConfigNumber(range = {0.001, 100}, wheel = 0.05)
+    private float massScale = 1;
+
+    @Configurable(name = "es.rigid_body.com_nudge", tips = "es.rigid_body.com_nudge.tips")
+    @ConfigNumber(range = {-16, 16}, wheel = 0.01)
+    private final Vector3f centerOfMassNudge = new Vector3f();
+
+    @Configurable(name = "es.rigid_body.linear_damping", tips = "es.rigid_body.linear_damping.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.01)
+    private float linearDamping = 0.01f;
+
+    @Configurable(name = "es.rigid_body.angular_damping", tips = "es.rigid_body.angular_damping.tips")
+    @ConfigNumber(range = {0, 100}, wheel = 0.01)
+    private float angularDamping;
+
+    @Configurable(name = "es.rigid_body.enable_gravity", tips = "es.rigid_body.enable_gravity.tips")
+    private boolean enableGravity = true;
+
+    @Configurable(name = "es.rigid_body.use_ccd", tips = "es.rigid_body.use_ccd.tips")
+    private boolean useCcd;
+
+    @Configurable(name = "es.rigid_body.start_awake", tips = "es.rigid_body.start_awake.tips")
+    private boolean startAwake = true;
+
+    @Configurable(name = "es.rigid_body.physical_material", tips = "es.rigid_body.physical_material.tips")
+    @ESAssetRef(ESAssetKinds.PHYSICAL_MATERIAL_ID)
+    private AssetRef physicalMaterial = AssetRef.EMPTY;
+
+    /** Unreal's Lock Position / Lock Rotation, on the level's axes */
+    @Configurable(name = "es.rigid_body.lock_position", tips = "es.rigid_body.lock_position.tips", subConfigurable = true)
+    private final Lock lockPosition = new Lock();
+
+    @Configurable(name = "es.rigid_body.lock_rotation", tips = "es.rigid_body.lock_rotation.tips", subConfigurable = true)
+    private final Lock lockRotation = new Lock();
+
+    /** Three axes locked or not. */
+    public static final class Lock implements com.lowdragmc.lowdraglib2.configurator.IConfigurable {
+        @Configurable(name = "es.rigid_body.axis.x")
+        public boolean x;
+        @Configurable(name = "es.rigid_body.axis.y")
+        public boolean y;
+        @Configurable(name = "es.rigid_body.axis.z")
+        public boolean z;
+    }
+
+    // ---- what is running ----
+
+    @Nullable
+    private transient LevelPhysicsScene scene;
+    /** This side's body; null for a client's root body, which is MineBox3D's copy of the server's */
+    @Nullable
+    private transient Body body;
+    /** What the colliders under it were when its shapes were made */
+    private transient long builtFrom;
+    /** Its mass as Unreal weighs it: what it weighs not simulating too */
+    private transient float massNow;
+    /** What its shapes weigh at a density of 1: their volume, centre and inertia, as they were made */
+    private final transient MassData shapeMass = new MassData();
+    /** Driven to its object since the level's last steps */
+    private transient boolean driven;
+    /** Where it was last driven to, in the level; NaN before */
+    private final transient Vector3d drivenAt = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+    /** The root body's state read from the entity's save, put on the body when it is made */
+    @Nullable
+    private transient SavedState saved;
+    /** A saved state was put on the body: a read of the same save again is not */
+    private transient boolean restored;
+    /**
+     * Where this put the entity last, the root's while it simulates; NaN before. The entity elsewhere is a move from
+     * outside — a teleport — and the body goes with it (review M2)
+     */
+    private final transient Vector3d placedHost = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+
+    private record SavedState(Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin,
+                              boolean awake) {
+    }
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // ---- which body ----
+
+    /** Whether this is the tree's root object's: the entity's body. */
+    public boolean isRoot() {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        return owner != null && tree != null && tree.root() == owner;
+    }
+
+    /** Whether the entity follows it now: the root's, simulating, on a host vanilla does not move. */
+    public boolean drivesEntity() {
+        Entity host = hostEntity();
+        return isRoot() && isSimulatingPhysics() && host != null && !(host instanceof LivingEntity);
+    }
+
+    /**
+     * Whether the entity is where this body is, as this side sees it: the server's simulating, which on a client is its
+     * copy's say.
+     */
+    public boolean movesEntityNow() {
+        Body current = currentBody();
+        return current != null && isRoot() && !livingRoot() && simulatingOnItsSide(current);
+    }
+
+    /**
+     * The body that stands for this one on this side, or null: the side's own, or on a client a root's copy of the
+     * server's.
+     */
+    @Nullable
+    public Body currentBody() {
+        if (body != null && body.isValid()) {
+            return body;
+        }
+        Level level = level();
+        Entity host = hostEntity();
+        if (level != null && level.isClientSide() && host != null && isRoot()) {
+            return SyncedRigidBodies.replicaOf(level, host.getId());
+        }
+        return null;
+    }
+
+    /** The body a script pushes and reads — Unreal's primitive's physics functions; null with none. */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public PhysicsBody getPhysicsBody() {
+        Body current = currentBody();
+        return current == null ? null : PhysicsBody.of(current, level());
+    }
+
+    /** The rigid body {@code collider} is part of: the nearest above it, on its object or one up, running; or null. */
+    @Nullable
+    public static RigidBodyComponent holding(ColliderComponent collider) {
+        for (ESObject at = collider.owner(); at != null; at = at.parent()) {
+            RigidBodyComponent found = at.getComponent(RigidBodyComponent.class);
+            if (found != null) {
+                return found.isActive() ? found : null;
+            }
+        }
+        return null;
+    }
+
+    // ---- each tick ----
+
+    @Override
+    public void updateTick(float deltaSeconds) {
+        Level level = level();
+        if (level == null || !isActive()) {
+            release();
+            return;
+        }
+        Entity host = hostEntity();
+        if (level.isClientSide() && isRoot() && host != null) {
+            followCopy(host);
+            return;
+        }
+        if (!ensureBody(level)) {
+            return;
+        }
+        if (isSimulatingPhysics() && !livingRoot()) {
+            if (isRoot() && host != null) {
+                carryOnTeleport(host);
+            }
+            follow(body, 1f, false);
+        } else {
+            drive();
+        }
+    }
+
+    /**
+     * The entity moved by something else since this last put it where its body is — {@code /tp}, a teleport, a portal:
+     * the body goes along, keeping its turn and its motion, as Unreal's {@code SetActorLocation} with a teleport moves a
+     * simulating root's body (review M2).
+     */
+    private void carryOnTeleport(Entity host) {
+        if (Double.isNaN(placedHost.x) || placedHost.distanceSquared(host.getX(), host.getY(), host.getZ()) < 1.0E-8) {
+            return;
+        }
+        Vector3d at = body.position(new Vector3d()).add(host.getX() - placedHost.x, host.getY() - placedHost.y,
+                host.getZ() - placedHost.z);
+        Vector3f velocity = body.linearVelocity(new Vector3f());
+        Vector3f spin = body.angularVelocity(new Vector3f());
+        body.setTransform(at.x, at.y, at.z, body.rotation(new Quaternionf()), true);
+        body.setLinearVelocity(velocity.x, velocity.y, velocity.z);
+        body.setAngularVelocity(spin.x, spin.y, spin.z);
+    }
+
+    /** Between ticks a simulating body is drawn where the physics has it then. */
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        Body current = currentBody();
+        if (current != null && isActive() && simulatingOnItsSide(current) && !livingRoot()) {
+            follow(current, FrameTime.partialTicks(), true);
+        }
+    }
+
+    private boolean livingRoot() {
+        return isRoot() && hostEntity() instanceof LivingEntity;
+    }
+
+    private boolean simulatingOnItsSide(Body current) {
+        return SyncedBodies.isReplica(current) ? SyncedBodies.isDynamicOnServer(current) : current.type() == BodyType.DYNAMIC;
+    }
+
+    /** A client's root: the entity and the object go where MineBox3D's copy of the server's body is. */
+    private void followCopy(Entity host) {
+        Body copy = currentBody();
+        if (copy != null && simulatingOnItsSide(copy) && !(host instanceof LivingEntity)) {
+            follow(copy, 1f, false);
+        }
+    }
+
+    /**
+     * Its object — and the entity, for the root's — to where {@code from} is: at the tick, or drawn between ticks.
+     * ⚠️ Measured from the tree's place in the level, in doubles: a float of a level position is a block out far away.
+     */
+    private void follow(Body from, float partialTicks, boolean drawn) {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        if (owner == null || tree == null || !from.isValid()) {
+            return;
+        }
+        Vector3d at = drawn ? from.renderPosition(partialTicks, new Vector3d()) : from.position(new Vector3d());
+        Quaternionf turn = drawn ? from.renderRotation(partialTicks, new Quaternionf()) : from.rotation(new Quaternionf());
+        Entity host = hostEntity();
+        if (!drawn && isRoot() && host != null && !(host instanceof LivingEntity)) {
+            host.setPos(at.x, at.y, at.z);
+            placedHost.set(at);
+        }
+        Vec3 origin = tree.levelOrigin(partialTicks);
+        Matrix4f levelToTree = tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z).invert();
+        Matrix4f inTree = levelToTree.mul(new Matrix4f().translationRotate((float) (at.x - origin.x),
+                (float) (at.y - origin.y), (float) (at.z - origin.z), turn));
+        Matrix4f local = owner.transform().parentSpace(new Matrix4f()).invert().mul(inTree);
+        owner.transform().localPosition(local.getTranslation(new Vector3f()));
+        owner.transform().localRotation(local.getNormalizedRotation(new Quaternionf()));
+    }
+
+    /** Not simulating: to its object, by velocity, so what it meets is pushed. */
+    private void drive() {
+        Vector3d at = new Vector3d();
+        Quaternionf turn = new Quaternionf();
+        if (body == null || !objectPlace(at, turn)) {
+            return;
+        }
+        if (!(drivenAt.distanceSquared(at) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
+            body.setTransform(at.x, at.y, at.z, turn, false);
+            body.setLinearVelocity(0, 0, 0);
+            body.setAngularVelocity(0, 0, 0);
+        } else {
+            body.setTargetTransform(at.x, at.y, at.z, turn, TICK_SECONDS);
+        }
+        drivenAt.set(at);
+        driven = true;
+    }
+
+    /** Where its object is in the level, unscaled; false where it has nowhere honest to be. */
+    private boolean objectPlace(Vector3d at, Quaternionf turn) {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        if (owner == null || tree == null) {
+            return false;
+        }
+        Vec3 origin = tree.levelOrigin(1f);
+        Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
+        Vector3f t = place.getTranslation(new Vector3f());
+        place.getUnnormalizedRotation(turn);
+        if (!(turn.lengthSquared() > 1.0E-12f) || !t.isFinite()) {
+            return false;
+        }
+        turn.normalize();
+        at.set(origin.x + t.x, origin.y + t.y, origin.z + t.z);
+        return true;
+    }
+
+    // ---- the level's physics around each tick's steps ----
+
+    /** A body not driven since the last steps stops where it is, rather than carry on at the last tick's velocity. */
+    @Override
+    public void beforeTick(float tickSeconds) {
+        if (body != null && body.isValid() && body.type() == BodyType.KINEMATIC && !driven) {
+            body.setLinearVelocity(0, 0, 0);
+            body.setAngularVelocity(0, 0, 0);
+        }
+        driven = false;
+    }
+
+    /** After the steps the server's entity is where its root body is, for the tick's packets and its chunk. */
+    @Override
+    public void afterTick() {
+        Entity host = hostEntity();
+        if (body != null && body.isValid() && drivesEntity() && host != null && !host.level().isClientSide()) {
+            Vector3d at = body.position(new Vector3d());
+            host.setPos(at.x, at.y, at.z);
+            placedHost.set(at);
+        }
+    }
+
+    @Override
+    public void sceneClosed() {
+        // taken out alone after it threw, its world still open: the body goes too, or it is left synced for nobody
+        if (body != null && body.isValid()) {
+            body.destroy();
+        }
+        body = null;
+        scene = null;
+        builtFrom = 0;
+        placedHost.set(Double.NaN);
+    }
+
+    // ---- making it ----
+
+    /** Its body, made or made again from what the colliders under it are; false with none. */
+    private boolean ensureBody(Level level) {
+        List<ColliderComponent> colliders = colliders();
+        long from = signature(colliders);
+        LevelPhysicsScene now = LevelPhysicsScene.of(level);
+        if (now == null) {
+            release();
+            return false;
+        }
+        if (body != null && body.isValid() && scene == now && from == builtFrom) {
+            return true;
+        }
+        if (!anyShape(colliders)) {
+            // no collider with physics: no body — a shapeless one would fall through the world (review H3), and Unreal
+            // does not simulate a primitive without physics collision
+            release();
+            return false;
+        }
+        Vector3d at = new Vector3d();
+        Quaternionf turn = new Quaternionf();
+        boolean fresh = body == null || !body.isValid() || scene != now;
+        if (fresh) {
+            release();
+            if (!objectPlace(at, turn)) {
+                return false;
+            }
+            scene = now;
+            Entity host = hostEntity();
+            body = now.world().createBody(new BodyDef().type(BodyType.DYNAMIC)
+                    .position(at.x, at.y, at.z).rotation(turn)
+                    .damping(linearDamping, angularDamping).gravityScale(enableGravity ? 1 : 0)
+                    .bullet(useCcd).awake(startAwake).name(BODY_NAME).userData(host == null ? -1 : host.getId()));
+            LevelBodies.setIgnoredEntity(body, host);
+            if (isRoot() && !level.isClientSide()) {
+                LevelBodies.setSynced(body, true);
+            }
+            now.add(this);
+            drivenAt.set(Double.NaN);
+        } else {
+            for (Shape shape : List.copyOf(body.shapes())) {
+                shape.destroy(false);
+            }
+        }
+        makeShapes(colliders);
+        builtFrom = from;
+        // ⚠️ Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
+        // at a density of 1 — their volume — is read once here, and what Unreal makes of it put on after the last turn
+        body.setType(BodyType.DYNAMIC);
+        body.massData(shapeMass);
+        body.setType(simulatePhysics && !livingRoot() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
+        weigh();
+        body.setMotionLocks(new MotionLocks(lockPosition.x, lockPosition.y, lockPosition.z,
+                lockRotation.x, lockRotation.y, lockRotation.z));
+        if (fresh && saved != null && isRoot()) {
+            restore(saved);
+            saved = null;
+        }
+        return true;
+    }
+
+    /** Whether any of them makes a shape: one that is something to the physics, and bumps into something. */
+    private static boolean anyShape(List<ColliderComponent> colliders) {
+        for (ColliderComponent collider : colliders) {
+            if (PhysicsCategories.category(collider.objectType()) != 0L
+                    && PhysicsCategories.mask(collider.responses()) != 0L) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The colliders it is made of: physics on, on its object and those below, up to one with a body of its own. */
+    private List<ColliderComponent> colliders() {
+        List<ColliderComponent> out = new ArrayList<>();
+        ESObject owner = owner();
+        if (owner != null) {
+            gather(owner, out, true);
+        }
+        return out;
+    }
+
+    private void gather(ESObject at, List<ColliderComponent> out, boolean own) {
+        if (!own && at.getComponent(RigidBodyComponent.class) != null) {
+            return;
+        }
+        for (ESComponent component : at.components()) {
+            if (component instanceof ColliderComponent collider && collider.isActive()
+                    && collider.isPhysicsCollisionEnabled()) {
+                out.add(collider);
+            }
+        }
+        for (ESObject child : at.childObjects()) {
+            gather(child, out, false);
+        }
+    }
+
+    /** What the shapes would be made from: change any of it and they are made again. */
+    private long signature(List<ColliderComponent> colliders) {
+        long hash = 17;
+        Matrix4f relative = new Matrix4f();
+        for (ColliderComponent collider : colliders) {
+            hash = hash * 31 + System.identityHashCode(collider);
+            hash = hash * 31 + collider.objectType().hashCode();
+            hash = hash * 31 + collider.responses().hashCode();
+            // ⚠️ by value: a shape has no hashCode of its own, and a fresh one's identity remade the body every tick
+            // (review H1)
+            EsShape shape = collider.worldShape(new EsShape());
+            hash = hash * 31 + shape.kind.ordinal();
+            hash = hash * 31 + Math.round(shape.radius * 1.0e5f);
+            hash = hash * 31 + Math.round(shape.halfHeight * 1.0e5f);
+            hash = hash * 31 + Math.round(shape.halfExtents.x * 1.0e5f);
+            hash = hash * 31 + Math.round(shape.halfExtents.y * 1.0e5f);
+            hash = hash * 31 + Math.round(shape.halfExtents.z * 1.0e5f);
+            hash = hash * 31 + (collider.contributesToMass() ? 1 : 0);
+            if (relativePlace(collider, relative)) {
+                // to a hundredth of a millimetre: a bone's float noise does not remake the body every tick
+                for (int i = 0; i < 16; i++) {
+                    hash = hash * 31 + Math.round(relative.get(i / 4, i % 4) * 1.0e5f);
+                }
+            }
+        }
+        return hash;
+    }
+
+    /** Where {@code collider} is in this body's frame — the body's place unscaled; false with nowhere to be. */
+    private boolean relativePlace(ColliderComponent collider, Matrix4f dest) {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        if (owner == null || tree == null) {
+            return false;
+        }
+        Vector3d origin = new Vector3d();
+        Matrix4f place = new Matrix4f();
+        if (!collider.levelPlace(place, origin)) {
+            return false;
+        }
+        Matrix4f self = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
+        Matrix4f unscaled = new Matrix4f().translationRotate(self.getTranslation(new Vector3f()),
+                self.getNormalizedRotation(new Quaternionf()));
+        dest.set(unscaled.invert()).mul(place);
+        return true;
+    }
+
+    private void makeShapes(List<ColliderComponent> colliders) {
+        PhysicalMaterial material = material();
+        Matrix4f relative = new Matrix4f();
+        EsShape shape = new EsShape();
+        for (ColliderComponent collider : colliders) {
+            long category = PhysicsCategories.category(collider.objectType());
+            long mask = PhysicsCategories.mask(collider.responses());
+            if (category == 0L || mask == 0L || !relativePlace(collider, relative)) {
+                continue;
+            }
+            ShapeDef def = new ShapeDef().density(collider.contributesToMass() ? 1 : 0);
+            def.filter.categoryBits = category;
+            def.filter.maskBits = mask;
+            // what the level's bridge asks of a body that ignores an entity
+            def.enableCustomFiltering = true;
+            def.baseMaterial.friction = material.friction;
+            def.baseMaterial.restitution = material.restitution;
+            def.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
+            def.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
+            body.createShape(def, geometry(collider.worldShape(shape), relative));
+        }
+    }
+
+    /** The shape where {@code relative} puts it, in the body's frame. */
+    static Geometry geometry(EsShape shape, Matrix4f relative) {
+        Vector3f centre = relative.getTranslation(new Vector3f());
+        Quaternionf turn = relative.getNormalizedRotation(new Quaternionf());
+        return switch (shape.kind) {
+            case SPHERE -> new Geometry.Sphere(centre.x, centre.y, centre.z, size(shape.radius));
+            case CAPSULE -> {
+                float half = Float.isFinite(shape.halfHeight) ? shape.halfHeight : 0f;
+                Vector3f a = turn.transform(new Vector3f(0, -half, 0)).add(centre);
+                Vector3f b = turn.transform(new Vector3f(0, half, 0)).add(centre);
+                yield new Geometry.Capsule(a.x, a.y, a.z, b.x, b.y, b.z, size(shape.radius));
+            }
+            case BOX -> new Geometry.Box(size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z),
+                    centre.x, centre.y, centre.z, turn.x, turn.y, turn.z, turn.w);
+        };
+    }
+
+    private static float size(float value) {
+        return value > 1.0E-3f && value < Float.POSITIVE_INFINITY ? value : 1.0E-3f;
+    }
+
+    /**
+     * Unreal's mass ({@code BodyUtils::ApplyMassPropertiesModifiers}): the shapes' volume at the material's density, to
+     * its power, times the scale — or the kilograms given; the shapes' inertia scaled to it, the centre nudged.
+     */
+    private void weigh() {
+        MassData data = new MassData().set(shapeMass.mass, shapeMass.centerX, shapeMass.centerY, shapeMass.centerZ);
+        data.inertia.set(shapeMass.inertia);
+        PhysicalMaterial material = material();
+        float volume = Math.max(data.mass, 0f);
+        massNow = overrideMass ? Math.max(massKg, 0.001f)
+                : com.lowdragmc.entitystudio.core.physics.PhysicsBody.ueMass(volume, material.density,
+                material.raiseMassToPower, massScale);
+        if (data.mass > 0) {
+            data.inertia.scale(massNow / data.mass);
+        } else {
+            data.set(massNow, 0, 0, 0).inertiaOf(0.4f * massNow * 0.01f);
+        }
+        data.mass = massNow;
+        data.centerX += centerOfMassNudge.x;
+        data.centerY += centerOfMassNudge.y;
+        data.centerZ += centerOfMassNudge.z;
+        if (body.type() == BodyType.DYNAMIC) {
+            body.setMassData(data);
+        }
+    }
+
+    private PhysicalMaterial material() {
+        PhysicalMaterial found = physicalMaterial.isEmpty() ? null
+                : assets().get(ESAssetKinds.PHYSICAL_MATERIAL, physicalMaterial.ref());
+        return found == null ? new PhysicalMaterial() : found;
+    }
+
+    private void release() {
+        if (scene != null) {
+            scene.remove(this);
+        }
+        if (body != null && body.isValid()) {
+            body.destroy();
+        }
+        body = null;
+        scene = null;
+        builtFrom = 0;
+        drivenAt.set(Double.NaN);
+        placedHost.set(Double.NaN);
+    }
+
+    @Override
+    public void onDisable() {
+        super.onDisable();
+        release();
+    }
+
+    // ---- saved with the entity: the root body's place and motion ----
+
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(RigidBodyComponent.class).custom("body", ESStateField.SAVE,
+                RigidBodyComponent::writeBody, RigidBodyComponent::readBody);
+    }
+
+    /**
+     * ⚠️ Its place from the entity's, not the level's: vanilla moves an entity it loads — through a portal into another
+     * dimension, a structure placed somewhere else — and a level place put the body, and the entity after it, back where
+     * it was saved (review H2).
+     */
+    private void writeBody(ESStateOut out) {
+        Body current = isRoot() && body != null && body.isValid() ? body : null;
+        Entity host = hostEntity();
+        out.bool(current != null && host != null);
+        if (current == null || host == null) {
+            return;
+        }
+        Vector3d at = current.position(new Vector3d()).sub(host.getX(), host.getY(), host.getZ());
+        Quaternionf turn = current.rotation(new Quaternionf());
+        Vector3f velocity = current.linearVelocity(new Vector3f());
+        Vector3f spin = current.angularVelocity(new Vector3f());
+        out.f64(at.x);
+        out.f64(at.y);
+        out.f64(at.z);
+        out.f32(turn.x);
+        out.f32(turn.y);
+        out.f32(turn.z);
+        out.f32(turn.w);
+        out.f32(velocity.x);
+        out.f32(velocity.y);
+        out.f32(velocity.z);
+        out.f32(spin.x);
+        out.f32(spin.y);
+        out.f32(spin.z);
+        out.bool(current.isAwake());
+    }
+
+    /**
+     * ⚠️ Once: a load whose every slot could not be read (a prefab re-authored since) is read again every tick, and the
+     * body was put back where it was saved each time — held there (review M1).
+     */
+    private void readBody(ESStateIn in) {
+        if (!in.bool()) {
+            return;
+        }
+        SavedState state = new SavedState(new Vector3d(in.f64(), in.f64(), in.f64()),
+                new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()),
+                new Vector3f(in.f32(), in.f32(), in.f32()), new Vector3f(in.f32(), in.f32(), in.f32()), in.bool());
+        if (restored) {
+            return;
+        }
+        if (body != null && body.isValid() && isRoot()) {
+            restore(state);
+        } else {
+            saved = state;
+        }
+    }
+
+    private void restore(SavedState state) {
+        restored = true;
+        Entity host = hostEntity();
+        if (!(state.rotation.lengthSquared() > 1.0E-6f) || !Double.isFinite(state.position.x) || host == null) {
+            WarnOnce.warn("rigid-body-saved", "[es] a rigid body's saved state was not a place; it starts where its "
+                    + "object is");
+            return;
+        }
+        Vector3d at = new Vector3d(state.position).add(host.getX(), host.getY(), host.getZ());
+        body.setTransform(at.x, at.y, at.z, state.rotation.normalize(), false);
+        if (body.type() == BodyType.DYNAMIC) {
+            body.setLinearVelocity(state.velocity.x, state.velocity.y, state.velocity.z);
+            body.setAngularVelocity(state.spin.x, state.spin.y, state.spin.z);
+            body.setAwake(state.awake);
+        }
+        drivenAt.set(at);
+        placedHost.set(host.getX(), host.getY(), host.getZ());
+    }
+
+    // ---- from a script: Unreal's primitive's ----
+
+    /** Whether the physics moves it — Unreal's {@code IsSimulatingPhysics}. */
+    @ScriptCallable(pure = true)
+    public boolean isSimulatingPhysics() {
+        return simulatePhysics;
+    }
+
+    /**
+     * Hands it to the physics, or takes it back — Unreal's {@code SetSimulatePhysics}. Taken back, it stays where it is
+     * and follows its object from there; on the root, the entity stays where the body was.
+     *
+     * @param simulate the physics moves it
+     */
+    @ScriptCallable
+    @ConfigSetter(field = "simulatePhysics")
+    public void setSimulatePhysics(boolean simulate) {
+        if (simulatePhysics == simulate) {
+            return;
+        }
+        simulatePhysics = simulate;
+        if (body != null && body.isValid()) {
+            boolean dynamic = simulate && !livingRoot();
+            body.setType(dynamic ? BodyType.DYNAMIC : BodyType.KINEMATIC);
+            if (dynamic) {
+                weigh();
+                body.setAwake(true);
+            }
+            drivenAt.set(Double.NaN);
+        }
+    }
+
+    /** What it weighs, in Unreal's kilograms — not simulating too — Unreal's {@code GetMass}; 0 before it is made. */
+    @ScriptCallable(pure = true)
+    public float getMass() {
+        return body == null ? 0 : massNow;
+    }
+
+    /**
+     * Gives it a mass of its own, or its shapes' again — Unreal's {@code SetMassOverrideInKg}.
+     *
+     * @param massInKg       what it weighs
+     * @param overrideMass   weigh it so; off, its shapes and material weigh it
+     */
+    @ScriptCallable
+    public void setMassOverrideInKg(float massInKg, boolean overrideMass) {
+        this.massKg = massInKg;
+        this.overrideMass = overrideMass;
+        if (body != null && body.isValid()) {
+            weigh();
+        }
+    }
+
+    /** Whether gravity pulls it — Unreal's {@code IsGravityEnabled}. */
+    @ScriptCallable(pure = true)
+    public boolean isGravityEnabled() {
+        return enableGravity;
+    }
+
+    /**
+     * Unreal's {@code SetEnableGravity}.
+     *
+     * @param enable gravity pulls it
+     */
+    @ScriptCallable
+    @ConfigSetter(field = "enableGravity")
+    public void setEnableGravity(boolean enable) {
+        enableGravity = enable;
+        if (body != null && body.isValid()) {
+            body.setGravityScale(enable ? 1 : 0);
+            body.setAwake(true);
+        }
+    }
+
+    /**
+     * Unreal's {@code SetLinearDamping}.
+     *
+     * @param damping how fast its motion fades
+     */
+    @ScriptCallable
+    @ConfigSetter(field = "linearDamping")
+    public void setLinearDamping(float damping) {
+        linearDamping = damping;
+        if (body != null && body.isValid()) {
+            body.setLinearDamping(damping);
+        }
+    }
+
+    /**
+     * Unreal's {@code SetAngularDamping}.
+     *
+     * @param damping how fast its spin fades
+     */
+    @ScriptCallable
+    @ConfigSetter(field = "angularDamping")
+    public void setAngularDamping(float damping) {
+        angularDamping = damping;
+        if (body != null && body.isValid()) {
+            body.setAngularDamping(damping);
+        }
+    }
+
+    /**
+     * Pushes it through its centre of mass — Unreal's {@code AddImpulse}.
+     *
+     * @param impulse   mass times blocks per second; blocks per second with {@code velChange}
+     * @param velChange the impulse is a change of velocity, its mass left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addImpulse(Vector3fc impulse, boolean velChange) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addImpulse(impulse, velChange);
+        }
+    }
+
+    /**
+     * Pushes it at a point, which turns it too — Unreal's {@code AddImpulseAtLocation}.
+     *
+     * @param impulse  mass times blocks per second
+     * @param location where, in the level
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addImpulseAtLocation(Vector3fc impulse, Vector3fc location) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addImpulseAtLocation(impulse, location);
+        }
+    }
+
+    /**
+     * Pushes it for the next tick — Unreal's {@code AddForce}.
+     *
+     * @param force       mass times blocks per second per second; an acceleration with {@code accelChange}
+     * @param accelChange the force is an acceleration, its mass left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addForce(Vector3fc force, boolean accelChange) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addForce(force, accelChange);
+        }
+    }
+
+    /**
+     * Turns it for the next tick — Unreal's {@code AddTorqueInRadians}.
+     *
+     * @param torque      about each axis, in the level
+     * @param accelChange the torque is an angular acceleration, its inertia left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addTorqueInRadians(Vector3fc torque, boolean accelChange) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addTorqueInRadians(torque, accelChange);
+        }
+    }
+
+    /**
+     * Sets how fast it moves — Unreal's {@code SetPhysicsLinearVelocity}.
+     *
+     * @param velocity     blocks per second, in the level
+     * @param addToCurrent added to what it has
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void setPhysicsLinearVelocity(Vector3fc velocity, boolean addToCurrent) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.setPhysicsLinearVelocity(velocity, addToCurrent);
+        }
+    }
+
+    /** How fast it moves, blocks per second — Unreal's {@code GetPhysicsLinearVelocity}; a client's, the server's. */
+    @ScriptCallable(pure = true)
+    public Vector3f getPhysicsLinearVelocity() {
+        PhysicsBody read = getPhysicsBody();
+        return read == null ? new Vector3f() : read.getPhysicsLinearVelocity();
+    }
+
+    /**
+     * Pushes it at a point for the next tick — Unreal's {@code AddForceAtLocation}.
+     *
+     * @param force    mass times blocks per second per second
+     * @param location where, in the level
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addForceAtLocation(Vector3fc force, Vector3fc location) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addForceAtLocation(force, location);
+        }
+    }
+
+    /**
+     * Spins it at once — Unreal's {@code AddAngularImpulseInRadians}.
+     *
+     * @param impulse   about each axis, in the level; radians per second with {@code velChange}
+     * @param velChange the impulse is a change of angular velocity, its inertia left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addAngularImpulseInRadians(Vector3fc impulse, boolean velChange) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.addAngularImpulseInRadians(impulse, velChange);
+        }
+    }
+
+    /**
+     * Sets how fast it turns — Unreal's {@code SetPhysicsAngularVelocityInDegrees}.
+     *
+     * @param angVel       degrees a second about each axis, in the level
+     * @param addToCurrent added to what it has
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void setPhysicsAngularVelocityInDegrees(Vector3fc angVel, boolean addToCurrent) {
+        PhysicsBody pushed = getPhysicsBody();
+        if (pushed != null) {
+            pushed.setPhysicsAngularVelocityInRadians(new Vector3f(angVel).mul((float) Math.toRadians(1)), addToCurrent);
+        }
+    }
+
+    /** How fast it turns, degrees a second — Unreal's {@code GetPhysicsAngularVelocityInDegrees}. */
+    @ScriptCallable(pure = true)
+    public Vector3f getPhysicsAngularVelocityInDegrees() {
+        PhysicsBody read = getPhysicsBody();
+        return read == null ? new Vector3f() : read.getPhysicsAngularVelocityInRadians().mul((float) Math.toDegrees(1));
+    }
+
+    /**
+     * How fast a point of it moves, blocks a second — Unreal's {@code GetPhysicsLinearVelocityAtPoint}.
+     *
+     * @param point where, in the level
+     */
+    @ScriptCallable(pure = true)
+    public Vector3f getPhysicsLinearVelocityAtPoint(Vector3fc point) {
+        Body current = currentBody();
+        return current == null ? new Vector3f() : current.pointVelocity(point.x(), point.y(), point.z(), new Vector3f());
+    }
+
+    /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
+    @ScriptCallable(pure = true)
+    public Vector3f getCenterOfMass() {
+        PhysicsBody read = getPhysicsBody();
+        return read == null ? new Vector3f() : read.getCenterOfMass();
+    }
+
+    /**
+     * Moves its centre of mass from its shapes' middle — Unreal's {@code SetCenterOfMass}.
+     *
+     * @param centerOfMassOffset in its own frame, blocks
+     */
+    @ScriptCallable
+    public void setCenterOfMass(Vector3fc centerOfMassOffset) {
+        centerOfMassNudge.set(centerOfMassOffset);
+        if (body != null && body.isValid()) {
+            weigh();
+        }
+    }
+
+    /** Unreal's {@code GetMassScale}. */
+    @ScriptCallable(pure = true)
+    public float getMassScale() {
+        return massScale;
+    }
+
+    /**
+     * Unreal's {@code SetMassScale}: times the mass its shapes give it.
+     *
+     * @param inMassScale the multiplier
+     */
+    @ScriptCallable
+    public void setMassScale(float inMassScale) {
+        massScale = inMassScale;
+        if (body != null && body.isValid()) {
+            weigh();
+        }
+    }
+
+    /**
+     * Sweeps it, so a fast one does not pass through thin things — Unreal's {@code SetUseCCD}.
+     *
+     * @param inUseCCD swept
+     */
+    @ScriptCallable
+    public void setUseCCD(boolean inUseCCD) {
+        useCcd = inUseCCD;
+        if (body != null && body.isValid()) {
+            body.setBullet(inUseCCD);
+        }
+    }
+
+    /**
+     * Makes it touch as a physical material does, and weigh as it says — Unreal's {@code SetPhysMaterialOverride}, which on
+     * a primitive replaces its material. Its shapes are made again.
+     *
+     * @param newPhysMaterial the physical material; none for the default one
+     */
+    @ScriptCallable
+    public void setPhysMaterialOverride(@com.lowdragmc.entitystudio.core.script.ScriptPin(
+            kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
+        physicalMaterial = newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY
+                : AssetRef.of(newPhysMaterial);
+        builtFrom = 0;
+    }
+
+    /**
+     * Pushes it away from a point, harder the nearer — Unreal's {@code AddRadialImpulse}: nothing past the radius.
+     *
+     * @param origin    where from, in the level
+     * @param radius    how far it reaches, blocks
+     * @param strength  the impulse at the middle; a velocity change with {@code velChange}
+     * @param falloff   as strong everywhere, or fading to nothing at the edge
+     * @param velChange the strength is a change of velocity, its mass left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addRadialImpulse(Vector3fc origin, float radius, float strength,
+                                 com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+                                 boolean velChange) {
+        addRadialImpulseAt(origin.x(), origin.y(), origin.z(), radius, 0, strength, falloff, velChange);
+    }
+
+    /**
+     * {@link #addRadialImpulse} from a point in doubles, which a float cannot hold far out, and none nearer than
+     * {@code innerRadius} (the Radial Force component's). Whether it was pushed.
+     */
+    public boolean addRadialImpulseAt(double ox, double oy, double oz, float radius, float innerRadius, float strength,
+                                      com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+                                      boolean velChange) {
+        Vector3f toward = radially(ox, oy, oz, radius, innerRadius, strength, falloff);
+        if (toward == null) {
+            return false;
+        }
+        addImpulse(toward, velChange);
+        return true;
+    }
+
+    /**
+     * Pushes it away from a point for the next tick — Unreal's {@code AddRadialForce}.
+     *
+     * @param origin      where from, in the level
+     * @param radius      how far it reaches, blocks
+     * @param strength    the force at the middle; an acceleration with {@code accelChange}
+     * @param falloff     as strong everywhere, or fading to nothing at the edge
+     * @param accelChange the strength is an acceleration, its mass left out
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void addRadialForce(Vector3fc origin, float radius, float strength,
+                               com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+                               boolean accelChange) {
+        Vector3f toward = radially(origin.x(), origin.y(), origin.z(), radius, 0, strength, falloff);
+        if (toward != null) {
+            addForce(toward, accelChange);
+        }
+    }
+
+    /** The push from the origin to its centre of mass at {@code strength}, faded; null out of range or with no body. */
+    @Nullable
+    private Vector3f radially(double ox, double oy, double oz, float radius, float innerRadius, float strength,
+                              com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff) {
+        Body current = currentBody();
+        if (current == null) {
+            return null;
+        }
+        MassData mass = current.massData(new MassData());
+        Vector3d centre = current.toWorld(mass.centerX, mass.centerY, mass.centerZ, new Vector3d());
+        Vector3f toward = new Vector3f((float) (centre.x - ox), (float) (centre.y - oy), (float) (centre.z - oz));
+        float distance = toward.length();
+        if (!(distance <= radius) || distance < innerRadius || distance < 1e-4f) {
+            return null;
+        }
+        float scale = falloff == com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff.LINEAR
+                ? 1f - distance / radius : 1f;
+        return toward.mul(strength * scale / distance);
+    }
+
+    /** Unreal's {@code WakeRigidBody}. */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void wakeRigidBody() {
+        PhysicsBody woken = getPhysicsBody();
+        if (woken != null) {
+            woken.wakeRigidBody();
+        }
+    }
+
+    /** Unreal's {@code PutRigidBodyToSleep}. */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void putRigidBodyToSleep() {
+        PhysicsBody slept = getPhysicsBody();
+        if (slept != null) {
+            slept.putRigidBodyToSleep();
+        }
+    }
+
+    /** Unreal's {@code IsAnyRigidBodyAwake}. */
+    @ScriptCallable(pure = true)
+    public boolean isAnyRigidBodyAwake() {
+        PhysicsBody read = getPhysicsBody();
+        return read != null && read.isAnyRigidBodyAwake();
+    }
+}

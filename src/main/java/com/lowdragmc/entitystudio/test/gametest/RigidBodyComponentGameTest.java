@@ -1,0 +1,308 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+import java.util.function.Supplier;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>A rigid body made of colliders</b> (doc 56 §21.7, 6b): a crate falls and its entity goes with it, weighing what
+ * Unreal weighs it; not simulating it follows its object and pushes; on a child object it leaves its parent behind and
+ * is not synced; saved, it comes back where it was and turned as it was. ⚠️ A batch each: the prefab a body is given is
+ * the server's one test prefab.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class RigidBodyComponentGameTest {
+
+    private static final String BATCH = "es_rigid_body_component";
+    /** Unreal's mass of a block of 1 g/cm³ — (1000 kg)^0.75 */
+    private static final float CRATE_KG = (float) Math.pow(1000, 0.75);
+
+    private RigidBodyComponentGameTest() {
+    }
+
+    /** A crate: a block-wide Physics Actor box standing on the root's origin, and the root's rigid body. */
+    private static ESObject crate() {
+        ESObject root = new ESObject("Crate");
+        root.addComponent(box(0.5f, 0.5f));
+        root.addComponent(new RigidBodyComponent());
+        return root;
+    }
+
+    private static ColliderComponent box(float half, float up) {
+        ColliderComponent box = new ColliderComponent();
+        box.shape().kind = EsShape.Kind.BOX;
+        box.shape().halfExtents.set(half, half, half);
+        box.offset().set(0f, up, 0f);
+        box.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+        return box;
+    }
+
+    private static StudioEntity carrying(GameTestHelper helper, BlockPos at, Supplier<ESObject> prefab) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        PrefabInstance tree = MoverPrefabs.giveBody(entity, prefab);
+        assertTrue(helper, "the tree built", tree != null);
+        return entity;
+    }
+
+    private static RigidBodyComponent rigidBody(StudioEntity entity) {
+        PrefabInstance tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        return tree == null ? null : tree.root().getComponentInChildren(RigidBodyComponent.class);
+    }
+
+    private static boolean available(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
+            helper.succeed();
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * ⭐ Dropped four blocks, it lands on the floor and its entity is where it is; it weighs Unreal's mass of its box, it is
+     * the level's synced body, its collider is a shape of it and not a solid of its own, and the collider's volume went
+     * down with it.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_fall", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateFallsAndItsEntityGoesWithIt(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 6, 3), RigidBodyComponentGameTest::crate);
+        double floor = helper.absoluteVec(new Vec3(0, 2, 0)).y;
+        Body[] first = new Body[1];
+        helper.runAfterDelay(2, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            first[0] = body.currentBody();
+            assertTrue(helper, "a body, simulating", body != null && body.currentBody() != null
+                    && body.currentBody().type() == BodyType.DYNAMIC && body.isSimulatingPhysics());
+            assertTrue(helper, "the root's is the level's synced body", LevelBodies.synced(body.currentBody()));
+            assertTrue(helper, "Unreal's mass of a block at 1 g/cm³: " + body.getMass(),
+                    Math.abs(body.getMass() - CRATE_KG) < 0.01f);
+            ColliderComponent collider = crate.level() == null ? null
+                    : rigidBody(crate).owner().getComponent(ColliderComponent.class);
+            assertTrue(helper, "its collider is a shape of the body, not a solid of its own",
+                    collider != null && !collider.hasSolid() && RigidBodyComponent.holding(collider) == body);
+        });
+        helper.runAfterDelay(60, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            Vector3d at = body.currentBody().position(new Vector3d());
+            assertTrue(helper, "landed on the floor at " + floor + ": " + at.y, Math.abs(at.y - floor) < 0.05);
+            assertTrue(helper, "and the entity is where the body is: " + crate.position() + " / " + at,
+                    crate.position().distanceToSqr(at.x, at.y, at.z) < 1e-6);
+            Vec3 volume = body.owner().getComponent(ColliderComponent.class).worldPositionAbsolute();
+            assertTrue(helper, "its volume went down with it, half a block up: " + volume.y,
+                    Math.abs(volume.y - (at.y + 0.5)) < 0.05);
+            // ⚠️ made once, then left alone: made again every tick, it never slept and its copies were sent anew to every
+            // client every tick (review H1)
+            // ⚠️ waited for, not read at a tick: when it settles enough to sleep depends on how it landed
+            helper.succeedWhen(() -> {
+                assertTrue(helper, "the same body it was made as", body.currentBody() == first[0]);
+                assertTrue(helper, "lying still it sleeps: moving at "
+                        + body.currentBody().linearVelocity(new Vector3f()), !body.currentBody().isAwake());
+            });
+        });
+    }
+
+    /** ⭐ Not simulating, it follows its object — the entity, moved — and pushes a crate that is in the way. */
+    @GameTest(template = "empty", batch = BATCH + "_follow", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void notSimulatingItFollowsAndPushes(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity pusher = carrying(helper, new BlockPos(1, 2, 3), RigidBodyComponentGameTest::crate);
+        StudioEntity pushed = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
+        Vec3 start = pusher.position();
+        double[] pushedFrom = new double[1];
+        helper.runAfterDelay(2, () -> {
+            rigidBody(pusher).setSimulatePhysics(false);
+            assertTrue(helper, "it follows now", rigidBody(pusher).currentBody().type() == BodyType.KINEMATIC);
+            pushedFrom[0] = pushed.getX();
+        });
+        for (int t = 3; t <= 22; t++) {
+            int step = t - 2;
+            helper.runAfterDelay(t, () -> pusher.setPos(start.x + 0.1 * step, start.y, start.z));
+        }
+        helper.runAfterDelay(25, () -> {
+            Vector3d at = rigidBody(pusher).currentBody().position(new Vector3d());
+            assertTrue(helper, "the body went where the entity was moved: " + at + " / " + pusher.position(),
+                    pusher.position().distanceToSqr(at.x, at.y, at.z) < 1e-4);
+            assertTrue(helper, "and pushed the crate in the way: " + pushedFrom[0] + " → " + pushed.getX(),
+                    pushed.getX() > pushedFrom[0] + 0.5);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * ⭐ A body on a child object leaves its parent: the lid falls to the floor while the entity hangs where it was; it is
+     * this side's own, not synced.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_child", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aChildsBodyLeavesItsParentAndIsNotSynced(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity holder = carrying(helper, new BlockPos(3, 6, 3), () -> {
+            ESObject root = new ESObject("Holder");
+            ESObject lid = new ESObject("Lid");
+            lid.addComponent(box(0.3f, 0f));
+            lid.addComponent(new RigidBodyComponent());
+            root.addChild(lid);
+            return root;
+        });
+        Vec3 hung = holder.position();
+        double floor = helper.absoluteVec(new Vec3(0, 2, 0)).y;
+        helper.runAfterDelay(2, () -> assertTrue(helper, "the lid's body is its own, not synced",
+                rigidBody(holder).currentBody() != null && !LevelBodies.synced(rigidBody(holder).currentBody())
+                        && !rigidBody(holder).isRoot()));
+        helper.runAfterDelay(60, () -> {
+            RigidBodyComponent lid = rigidBody(holder);
+            float y = lid.owner().transform().levelPosition().y;
+            assertTrue(helper, "the lid lies on the floor, its middle 0.3 up: " + y, Math.abs(y - (floor + 0.3)) < 0.05);
+            assertTrue(helper, "and the entity hangs where it was: " + hung + " / " + holder.position(),
+                    holder.position().distanceToSqr(hung) < 1e-6);
+            helper.succeed();
+        });
+    }
+
+    /** ⭐ Saved turned and moving, read back into a new entity: its body starts where it was, turned as it was. */
+    @GameTest(template = "empty", batch = BATCH + "_save", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSavedCrateComesBackAsItWas(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
+        Quaternionf[] turn = new Quaternionf[1];
+        StudioEntity[] loaded = new StudioEntity[1];
+        Vec3[] moved = new Vec3[1];
+        helper.runAfterDelay(3, () -> {
+            Body body = rigidBody(crate).currentBody();
+            Vector3d at = body.position(new Vector3d());
+            // lifted and turned a quarter about Y, held there for the save
+            turn[0] = new Quaternionf().rotationY((float) Math.toRadians(90));
+            rigidBody(crate).setEnableGravity(false);
+            body.setTransform(at.x, at.y + 2, at.z, turn[0], false);
+            body.setLinearVelocity(0, 0, 0);
+            CompoundTag saved = crate.saveWithoutId(new CompoundTag());
+            crate.discard();
+            StudioEntity copy = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
+            copy.load(saved);
+            // ⚠️ read back somewhere else, as vanilla does through a portal: it comes back where its entity is (review H2)
+            copy.setPos(copy.getX() + 2, copy.getY(), copy.getZ());
+            helper.getLevel().addFreshEntity(copy);
+            loaded[0] = copy;
+            moved[0] = copy.position();
+        });
+        helper.runAfterDelay(8, () -> {
+            RigidBodyComponent body = rigidBody(loaded[0]);
+            assertTrue(helper, "read back, it has a body", body != null && body.currentBody() != null);
+            Quaternionf now = body.currentBody().rotation(new Quaternionf());
+            assertTrue(helper, "turned as it was saved: " + now + " / " + turn[0],
+                    Math.abs(Math.abs(now.dot(turn[0])) - 1) < 1e-3);
+            Vector3d at = body.currentBody().position(new Vector3d());
+            assertTrue(helper, "where its entity was read back to, not where it was saved: " + at + " / " + moved[0],
+                    Math.abs(at.x - moved[0].x) < 1e-3 && Math.abs(at.z - moved[0].z) < 1e-3);
+            assertTrue(helper, "and its entity is where the body is",
+                    loaded[0].position().distanceToSqr(at.x, at.y, at.z) < 1e-4);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * ⭐ Teleported, its body goes along (Unreal's teleport of a simulating root, review M2); and a rigid body with no
+     * collider that has physics makes no body — a shapeless one fell through the world (review H3).
+     */
+    @GameTest(template = "empty", batch = BATCH + "_teleport", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void teleportedItsBodyGoesAlongAndWithNoShapeThereIsNone(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(1, 2, 3), () -> {
+            ESObject root = crate();
+            // a hurt box beside it: query only, no shape of the body
+            ESObject side = new ESObject("Side");
+            ColliderComponent hurt = box(0.3f, 0f);
+            hurt.setProfile(CollisionProfiles.HURT_BOX);
+            side.addComponent(hurt);
+            ESObject shapeless = new ESObject("Shapeless");
+            shapeless.addChild(side);
+            shapeless.addComponent(new RigidBodyComponent());
+            root.addChild(shapeless);
+            return root;
+        });
+        Vec3[] to = new Vec3[1];
+        helper.runAfterDelay(5, () -> {
+            PrefabInstance tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(crate,
+                    MoverPrefabs.MOUNT);
+            RigidBodyComponent none = tree.root().childObjects().getFirst().getComponent(RigidBodyComponent.class);
+            assertTrue(helper, "no collider with physics, no body", none != null && none.currentBody() == null);
+            to[0] = crate.position().add(4, 0, 0);
+            crate.teleportTo(to[0].x, to[0].y, to[0].z);
+        });
+        helper.runAfterDelay(10, () -> {
+            Vector3d at = rigidBody(crate).currentBody().position(new Vector3d());
+            assertTrue(helper, "its body went with it: " + at + " / " + to[0],
+                    Math.abs(at.x - to[0].x) < 0.05 && Math.abs(at.z - to[0].z) < 0.05);
+            assertTrue(helper, "and the entity stayed there: " + crate.position(),
+                    crate.position().distanceToSqr(to[0]) < 0.01);
+            helper.succeed();
+        });
+    }
+
+    /** ⭐ A script's push moves it; its velocity reads back. */
+    @GameTest(template = "empty", batch = BATCH + "_push", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anImpulseMovesIt(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            body.setEnableGravity(false);
+            body.addImpulse(new Vector3f(0, 0, 4), true);
+            assertTrue(helper, "a velocity change of 4: " + body.getPhysicsLinearVelocity(),
+                    Math.abs(body.getPhysicsLinearVelocity().z - 4) < 1e-3);
+        });
+        helper.runAfterDelay(13, () -> {
+            assertTrue(helper, "and it moved on: " + crate.position(), crate.getZ() > helper.absoluteVec(
+                    new Vec3(3.5, 2, 3.5)).z + 1);
+            helper.succeed();
+        });
+    }
+}

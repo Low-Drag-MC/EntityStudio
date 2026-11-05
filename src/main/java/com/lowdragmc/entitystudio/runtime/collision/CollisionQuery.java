@@ -339,7 +339,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
             return null;
         }
         CollisionProfile profile = Body.profileOf(entity);
-        if (!profile.enabled().isOn()) {
+        if (!profile.enabled().hasQuery()) {
             return null;
         }
         if (preciseFirst && volumes && mode != Mode.OBJECT_TYPES && meetsAVolumeOf(entity)) {
@@ -419,7 +419,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
             return ChannelResponse.IGNORE;
         }
         CollisionProfile actor = CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR);
-        ChannelResponse response = actor == null || !actor.enabled().isOn() ? ChannelResponse.IGNORE
+        ChannelResponse response = actor == null || !actor.enabled().hasQuery() ? ChannelResponse.IGNORE
                 : agree(CollisionChannels.PHYSICS_BODY_ID, actor.responses());
         if (response == ChannelResponse.BLOCK && !physicsBodiesBlock) {
             return ignoreTouches ? ChannelResponse.IGNORE : ChannelResponse.OVERLAP;

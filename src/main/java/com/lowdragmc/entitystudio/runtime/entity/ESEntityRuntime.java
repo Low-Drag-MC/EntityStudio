@@ -1000,11 +1000,15 @@ public final class ESEntityRuntime {
         rebuildRpcSlots(mounts);
     }
 
-    /** Every replicating component of a whole tree, nested prefabs included. */
+    /**
+     * Every component of a whole tree, nested prefabs included, that replicates state or saves it — ⚠️ saving alone too: a
+     * slot is also what the entity's save is keyed by, and a rigid body's place is saved and never sent (doc 56 §21.7).
+     * Both sides walk the same tree the same way, so they agree on the slots; a slot that sends nothing sends nothing.
+     */
     private static void collectSlots(ESObject object, List<ESComponent> into) {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i).replicatesState()) {
+            if (components.get(i).replicatesState() || components.get(i).persistsState()) {
                 into.add(components.get(i));
             }
         }

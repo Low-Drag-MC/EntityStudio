@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionSettingsTables;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -67,7 +66,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
     /** One profile, its table as one answer per channel it states. */
     public static final class ProfileRow {
         public String id = "";
-        public boolean enabled = true;
+        public CollisionEnabled enabled = CollisionEnabled.QUERY_ONLY;
         public String objectType = CollisionChannels.HURT_ID;
         /** The rows this profile states; a channel it does not state answers that channel's default. */
         public final Map<String, ChannelResponse> responses = new LinkedHashMap<>();
@@ -120,7 +119,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         for (CollisionSettings.ProfileDef profile : settings.profiles()) {
             ProfileRow row = new ProfileRow();
             row.id = profile.id();
-            row.enabled = profile.enabled().isOn();
+            row.enabled = profile.enabled();
             row.objectType = profile.objectType();
             for (ChannelRule rule : profile.rules()) {
                 if (ResponseTable.ALL_CHANNELS.equals(rule.channel)) {
@@ -161,7 +160,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
                 rules.add(new ChannelRule(ResponseTable.ALL_CHANNELS, row.fallback));
             }
             row.responses.forEach((channel, response) -> rules.add(new ChannelRule(channel, response)));
-            profileDefs.add(new CollisionSettings.ProfileDef(row.id, CollisionEnabled.of(row.enabled),
+            profileDefs.add(new CollisionSettings.ProfileDef(row.id, row.enabled,
                     row.objectType, rules, row.description));
         }
         return new CollisionSettings(channelDefs, profileDefs, redirects(channelRedirects), redirects(profileRedirects));
@@ -280,11 +279,14 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
                     get.get().id = text;
                     set.accept(get.get());
                 }));
-        row.addConfigurators(new BooleanConfigurator("es.collider.collision_enabled", () -> get.get().enabled,
-                value -> {
-                    get.get().enabled = value;
+        SelectorConfigurator<CollisionEnabled> enabled = new SelectorConfigurator<>("es.collider.collision_enabled",
+                () -> get.get().enabled, value -> {
+                    get.get().enabled = value == null ? CollisionEnabled.QUERY_ONLY : value;
                     set.accept(get.get());
-                }, true, true).setTips("es.collision_settings.enabled.tips"));
+                }, CollisionEnabled.QUERY_ONLY, true, List.of(CollisionEnabled.values()),
+                ColliderComponent::collisionEnabledLabel);
+        enabled.setTips("es.collision_settings.enabled.tips");
+        row.addConfigurators(enabled);
         SelectorConfigurator<String> type = new SelectorConfigurator<>("es.collider.object_type",
                 () -> get.get().objectType, value -> {
                     get.get().objectType = value == null ? "" : value;

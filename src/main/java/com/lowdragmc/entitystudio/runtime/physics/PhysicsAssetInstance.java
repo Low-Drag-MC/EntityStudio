@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.BodyPairRule;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
@@ -18,6 +17,7 @@ import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
@@ -41,7 +41,6 @@ import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import com.lowdragmc.minebox3d.physics.SwingLimitShape;
 import com.lowdragmc.minebox3d.physics.WorldEvents;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
@@ -73,8 +72,7 @@ import java.util.function.IntConsumer;
 public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** The asset bodies' collision category (MineBox3D's registry); every instance's, so two ragdolls meet */
-    public static final long BODY_CATEGORY =
-            CollisionCategories.register(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics_body"));
+    public static final long BODY_CATEGORY = PhysicsCategories.PHYSICS_BODY;
 
     /** UE's sleep family "sensitive": a twentieth of the material's threshold */
     private static final float SENSITIVE_SLEEP = 1 / 20f;
@@ -95,10 +93,15 @@ public final class PhysicsAssetInstance implements AutoCloseable {
          */
         public boolean disableJoinedCollision;
         /**
-         * The bodies meet entities as the asset's say; off, none does — a ragdoll in the level, as UE's {@code Ragdoll}
-         * profile ignores pawns: entities walk through it, and nothing of theirs pushes it
+         * What the bodies are, as the physics has them — the pose source's collision profile's object type
+         * ({@link PhysicsCategories}, doc 56 §21.7 #5)
          */
-        public boolean meetEntities = true;
+        public long category = PhysicsCategories.PHYSICS_BODY;
+        /**
+         * What they bump into — the profile's blocks, the physics of it; each body's asset says less still (its blocks,
+         * entities and rigid bodies). Everything, by default: the Rigid Body node's bodies, which meet what the asset says
+         */
+        public long mask = ~0L;
         /**
          * The entity the bodies never meet, though they meet entities: the one they are the body of, whose box would push
          * them out of itself (doc 56 §20.9); null for none
@@ -151,6 +154,12 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private PairState pairsBuiltFrom;
     /** By body: whether it simulates now, or follows its bone (UE's per-body {@code bSimulatePhysics}) */
     private final boolean[] simulating;
+    /**
+     * By body: held where it lies by a level's limit on moving ragdolls ({@link #hold}) — a static body for now, simulating
+     * as far as the pose and the API are concerned
+     */
+    private final boolean[] held;
+    private boolean anyHeld;
     /** The bodies that follow their bones and where to, made again when one changes over */
     @Nullable
     private BodyBatch kinematic;
@@ -224,6 +233,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         terminated = new boolean[bodies.size()];
         disabled = new boolean[bodies.size()];
         simulating = new boolean[bodies.size()];
+        held = new boolean[bodies.size()];
         for (int i = 0; i < bodies.size(); i++) {
             simulating[i] = bodies.get(i).type() == BodyType.DYNAMIC;
             // its joints are made now: where they hold it decides how hard it turns
@@ -273,7 +283,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * says of a body that follows the animation too; a simulating one's as it runs (its inertia conditioned).
      */
     public MassData restMass(int index, MassData out) {
-        if (simulating[index] && !terminated[index]) {
+        // ⚠️ not a held one's: static, Box3D weighs it nothing and centres it on its origin
+        if (simulating[index] && !terminated[index] && !held[index]) {
             return bodies.get(index).massData(out);
         }
         MassData shapes = shapeMass.get(index);
@@ -290,8 +301,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * none, no entity proxies made for one that meets none. Otherwise its type's default — a moving body's.
      */
     private void levelFlags(Body body, PhysicsBody source) {
-        LevelBodies.setNeedsTerrain(body, source.collideBlocks ? null : Boolean.FALSE);
-        boolean meets = settings.meetEntities && source.collideEntities;
+        long mask = mask(source);
+        LevelBodies.setNeedsTerrain(body, (mask & CollisionCategories.TERRAIN) != 0L ? null : Boolean.FALSE);
+        boolean meets = (mask & CollisionCategories.ENTITY) != 0L;
         LevelBodies.setPushedByEntities(body, meets ? null : Boolean.FALSE);
         LevelBodies.setIgnoredEntity(body, meets ? settings.hostEntity : null);
     }
@@ -313,7 +325,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             shapeDef.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
             shapeDef.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
             boolean collides = source.collisionEnabled && shape.collisionEnabled;
-            shapeDef.filter(BODY_CATEGORY, collides ? mask(source, settings.meetEntities) : 0, 0);
+            shapeDef.filter(settings.category, collides ? mask(source) : 0, 0);
             shapeDef.enableCustomFiltering = true;
             body.createShape(shapeDef, geometry(shape, scale));
         }
@@ -331,22 +343,24 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     /**
-     * What of the world a body hits: blocks, MineBox3D's entity proxies, and everything else ("rigid bodies"). ⚠️ A body
-     * made with Box3D's default filter is in every category, so it meets these bodies whatever they say; the level's rigid
-     * bodies are told apart only once they have a category of their own.
+     * What of the world a body hits: what the pose source's profile blocks ({@link Settings#mask}), less what its asset
+     * says it does not — blocks, MineBox3D's entity proxies, everything else ("rigid bodies"; another ragdoll is always
+     * one). ⚠️ A body made with Box3D's default filter is in every category, so it meets these bodies whatever they
+     * say; the level's rigid bodies are told apart only once they have a category of their own.
      */
-    private static long mask(PhysicsBody source, boolean meetEntities) {
-        long mask = BODY_CATEGORY;
-        if (source.collideBlocks) {
-            mask |= CollisionCategories.TERRAIN;
+    private long mask(PhysicsBody source) {
+        long mask = settings.mask;
+        if (!source.collideBlocks) {
+            mask &= ~CollisionCategories.TERRAIN;
         }
         // ⚠️ entities' own moves meet a shape whose mask takes ENTITY in (MineBox3D EntityCollisions.FILTER), and so do
         // their proxies' contacts: out of the mask, an entity walks through and pushes nothing
-        if (meetEntities && source.collideEntities) {
-            mask |= CollisionCategories.ENTITY;
+        if (!source.collideEntities) {
+            mask &= ~CollisionCategories.ENTITY;
         }
-        if (source.collideRigidBodies) {
-            mask |= ~(CollisionCategories.TERRAIN | CollisionCategories.ENTITY | BODY_CATEGORY);
+        if (!source.collideRigidBodies) {
+            // its own kind still: its siblings, and ragdolls on its profile (review 4: not always the asset bodies')
+            mask &= CollisionCategories.TERRAIN | CollisionCategories.ENTITY | settings.category;
         }
         return mask;
     }
@@ -525,6 +539,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * editor preview passes true).
      */
     public void setProfile(@Nullable String name, boolean defaultIfNotFound) {
+        release();
         profile = name;
         ConstraintJointSettings settings = new ConstraintJointSettings();
         for (int i = 0; i < joints.size(); i++) {
@@ -557,6 +572,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * bones, or a body's scale rule changed: those are made again by whoever owns this, from the pose then.
      */
     public boolean refresh() {
+        release();
         for (boolean gone : terminated) {
             if (gone) {
                 return false;
@@ -642,14 +658,14 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /** What body {@code index}'s shapes weigh now, kept; a following body is made moving for a moment to be weighed. */
     private void weighShapes(int index) {
         Body body = bodies.get(index);
-        boolean following = body.type() != BodyType.DYNAMIC;
-        if (following) {
+        BodyType was = body.type();
+        if (was != BodyType.DYNAMIC) {
             body.setType(BodyType.DYNAMIC);
         }
         body.applyMassFromShapes();
         shapeMass.set(index, body.massData(new MassData()));
-        if (following) {
-            body.setType(BodyType.KINEMATIC);
+        if (was != BodyType.DYNAMIC) {
+            body.setType(was);
         }
     }
 
@@ -703,7 +719,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** Body {@code index}'s mass worked out again from its shapes, if it simulates, and its inertia conditioned. */
     private void reweigh(int index) {
-        if (index < 0 || !simulating[index] || terminated[index]) {
+        // a held body is static and weighs nothing to Box3D: weighed when it is let go
+        if (index < 0 || !simulating[index] || terminated[index] || held[index]) {
             return;
         }
         Body body = bodies.get(index);
@@ -825,6 +842,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (simulating[index] == simulate || terminated[index]) {
             return;
         }
+        // a change: the ragdoll moves again, the whole of it. ⚠️ Not on a call that changes nothing — a script that says
+        // "simulate" every tick would keep a ragdoll the limit holds moving for ever
+        release();
         simulating[index] = simulate;
         Body body = bodies.get(index);
         body.setType(simulate ? BodyType.DYNAMIC : BodyType.KINEMATIC);
@@ -960,6 +980,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         terminated[index] = true;
         simulating[index] = false;
+        held[index] = false;
         kinematicChanged = true;
     }
 
@@ -976,9 +997,54 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (disabled[index] == off || terminated[index]) {
             return;
         }
+        release();
         disabled[index] = off;
         bodies.get(index).setEnabled(!off);
         kinematicChanged = true;
+    }
+
+    // ---- held by a level's limit on moving ragdolls (doc 56 §20.13) --------------------------------------------------
+
+    /**
+     * Every simulating body held where it lies, until {@link #release}: static — nothing moves it, a step pays nothing for
+     * it, and what falls on it still lands on it. Simulating still, as the pose and the API see it ({@link #isSimulating}),
+     * so the pose stays where the bodies lie. Ours: UE has no such limit, a game makes its own.
+     */
+    public void hold() {
+        for (int i = 0; i < bodies.size(); i++) {
+            if (simulating[i] && !terminated[i] && !held[i]) {
+                held[i] = true;
+                anyHeld = true;
+                bodies.get(i).setType(BodyType.STATIC);
+            }
+        }
+    }
+
+    /**
+     * The held bodies simulating again, from rest. Anything that changes the ragdoll does this first — which bodies
+     * simulate, a push, a speed, a wake, a pull — so a script never finds one that does not answer.
+     */
+    public void release() {
+        if (!anyHeld) {
+            return;
+        }
+        anyHeld = false;
+        for (int i = 0; i < bodies.size(); i++) {
+            if (held[i]) {
+                held[i] = false;
+                Body body = bodies.get(i);
+                body.setType(BodyType.DYNAMIC);
+                reweigh(i);
+                body.setLinearVelocity(0, 0, 0);
+                body.setAngularVelocity(0, 0, 0);
+                body.setAwake(true);
+            }
+        }
+    }
+
+    /** Whether its bodies are held by a level's limit ({@link #hold}). */
+    public boolean isHeld() {
+        return anyHeld;
     }
 
     /** What body {@code index} runs on — UE's {@code FBodyInstance}; {@link #applyBody} hands a change of it over. */
@@ -994,6 +1060,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (terminated[index]) {
             return;
         }
+        // a held body takes none of it — static, nothing it would do with it shows — so the ragdoll moves again
+        release();
         PhysicsBody instance = bodyInstances.get(index);
         Body body = bodies.get(index);
         float gravity = instance.enableGravity ? instance.gravityScale : 0;
@@ -1026,12 +1094,13 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return materialOverride;
     }
 
-    /** {@link Settings#meetEntities} from now on, each body's shapes made again where it is. */
-    public void setMeetEntities(boolean meet) {
-        if (settings.meetEntities == meet) {
+    /** {@link Settings#category} and {@link Settings#mask} from now on, each body's shapes made again where it is. */
+    public void setCollision(long category, long mask) {
+        if (settings.category == category && settings.mask == mask) {
             return;
         }
-        settings.meetEntities = meet;
+        settings.category = category;
+        settings.mask = mask;
         remakeShapes();
     }
 
@@ -1091,6 +1160,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         if (joint == null || !joint.isValid()) {
             return;
         }
+        release();
         ConstraintProfile p = runningProfile(index);
         ConstraintJointSettings s = new ConstraintJointSettings();
         toJoint(p, s);
@@ -1106,6 +1176,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * does not have leaves it as it runs, or with {@code defaultIfNotFound} puts it back to its default.
      */
     public void setJointProfile(int index, @Nullable String name, boolean defaultIfNotFound) {
+        release();
         PhysicsConstraint source = jointSources.get(index);
         ConstraintProfile chosen = name == null ? source.profile : source.profiles.get(name);
         if (chosen == null && defaultIfNotFound) {

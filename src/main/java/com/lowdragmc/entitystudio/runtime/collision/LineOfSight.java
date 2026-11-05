@@ -53,7 +53,7 @@ public final class LineOfSight {
     private static boolean rigidBodyBetween(Level level, Vec3 from, Vec3 to, double within,
                                             @Nullable PhysicsBody looking) {
         CollisionProfile actor = CollisionProfiles.get(CollisionProfiles.PHYSICS_ACTOR);
-        if (actor == null || !actor.enabled().isOn()
+        if (actor == null || !actor.enabled().hasQuery()
                 || actor.responses().get(CollisionChannels.VISIBILITY_ID) != ChannelResponse.BLOCK) {
             return false;
         }

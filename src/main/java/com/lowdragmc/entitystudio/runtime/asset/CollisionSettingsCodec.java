@@ -54,7 +54,7 @@ public final class CollisionSettingsCodec {
             for (CollisionSettings.ProfileDef profile : settings.profiles()) {
                 CompoundTag each = new CompoundTag();
                 each.putString("id", profile.id());
-                each.putBoolean("enabled", profile.enabled().isOn());
+                each.putString("enabled", profile.enabled().name());
                 each.putString("type", profile.objectType());
                 ListTag rules = new ListTag();
                 for (ChannelRule rule : profile.rules()) {
@@ -106,7 +106,7 @@ public final class CollisionSettingsCodec {
                 rules.add(ChannelRule.parse(rulesTag.getString(r)));
             }
             profiles.add(new CollisionSettings.ProfileDef(each.getString("id"),
-                    CollisionEnabled.of(!each.contains("enabled") || each.getBoolean("enabled")),
+                    CollisionEnabled.byName(each.getString("enabled"), CollisionEnabled.QUERY_ONLY),
                     each.getString("type"), rules, each.getString("description")));
         }
         return new CollisionSettings(channels, profiles, readRedirects(tag, "channelRedirects"),

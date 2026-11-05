@@ -72,6 +72,8 @@ final class BuiltInEvents {
         ESEvents.register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
         // a pose source's physics (doc 56 §20)
         ESEvents.register(com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.ON_CONSTRAINT_BROKEN);
+        // a physics constraint's (doc 56 §21.7 #8)
+        ESEvents.register(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);
