@@ -45,6 +45,8 @@ public final class PhysicsConstraintDebugger implements ComponentDebugger<Physic
         into.add(new DebugLine(String.format(Locale.ROOT, "  holding: %.3f blocks apart, %.1f° off",
                 joint.linearSeparation(), Math.toDegrees(joint.angularSeparation())), WHITE));
         into.add(new DebugLine(String.format(Locale.ROOT, "  pulling with %.1f N",
-                constraint.getConstraintForce().length()), WHITE));
+                constraint.getConstraintForce().linearForce().length()), WHITE));
+        into.add(new DebugLine(String.format(Locale.ROOT, "  twist %.1f°, swing 1 %.1f°, swing 2 %.1f°",
+                constraint.getCurrentTwist(), constraint.getCurrentSwing1(), constraint.getCurrentSwing2()), WHITE));
     }
 }

@@ -923,31 +923,37 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 }
             }
         }
-        Vector3d a = new Vector3d(), b = new Vector3d();
-        Quaternionf q = new Quaternionf();
         for (int i = 0; i < joints.size(); i++) {
             ConstraintJoint joint = joints.get(i);
-            if (joint == null) {
-                continue;
+            if (joint != null) {
+                project(joint, appliedTo(jointSources.get(i)));
             }
-            ConstraintProfile chosen = appliedTo(jointSources.get(i));
-            // the anchors put together: right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out
-            // of the simulation (a body switched off, or parked off loaded ground): it holds nothing, and its body stays
-            boolean locked = chosen.linearXMotion == JointMotion.LOCKED && chosen.linearYMotion == JointMotion.LOCKED
-                    && chosen.linearZMotion == JointMotion.LOCKED;
-            if (!chosen.projection || !locked || joint.bodyB().type() != BodyType.DYNAMIC || !joint.bodyA().isEnabled()
-                    || !joint.bodyB().isEnabled() || joint.linearSeparation() <= chosen.projectionLinearTolerance) {
-                continue;
-            }
-            Body child = joint.bodyB();
-            Vector3f anchorA = joint.localPositionA(new Vector3f());
-            Vector3f anchorB = joint.localPositionB(new Vector3f());
-            joint.bodyA().toWorld(anchorA.x, anchorA.y, anchorA.z, a);
-            child.toWorld(anchorB.x, anchorB.y, anchorB.z, b);
-            Vector3d at = child.position(new Vector3d()).add(a).sub(b);
-            child.setTransform(at.x, at.y, at.z, child.rotation(q));
         }
         return broken;
+    }
+
+    /**
+     * UE's teleport projection: a child (the joint's body B) pulled further from its parent than {@code chosen}'s linear
+     * tolerance put back on the joint.
+     */
+    static void project(ConstraintJoint joint, ConstraintProfile chosen) {
+        // the anchors put together: right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out
+        // of the simulation (a body switched off, or parked off loaded ground): it holds nothing, and its body stays
+        boolean locked = chosen.linearXMotion == JointMotion.LOCKED && chosen.linearYMotion == JointMotion.LOCKED
+                && chosen.linearZMotion == JointMotion.LOCKED;
+        // ⚠️ nor a client's copy of a body the server simulates: the server's place is where it is
+        if (!chosen.projection || !locked || joint.bodyB().type() != BodyType.DYNAMIC || !joint.bodyA().isEnabled()
+                || !joint.bodyB().isEnabled() || com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isReplica(joint.bodyB())
+                || joint.linearSeparation() <= chosen.projectionLinearTolerance) {
+            return;
+        }
+        Body child = joint.bodyB();
+        Vector3f anchorA = joint.localPositionA(new Vector3f());
+        Vector3f anchorB = joint.localPositionB(new Vector3f());
+        Vector3d a = joint.bodyA().toWorld(anchorA.x, anchorA.y, anchorA.z, new Vector3d());
+        Vector3d b = child.toWorld(anchorB.x, anchorB.y, anchorB.z, new Vector3d());
+        Vector3d at = child.position(new Vector3d()).add(a).sub(b);
+        child.setTransform(at.x, at.y, at.z, child.rotation(new Quaternionf()));
     }
 
     // ---- what gameplay changes as it runs (UE's body and constraint instances) --------------------------------------

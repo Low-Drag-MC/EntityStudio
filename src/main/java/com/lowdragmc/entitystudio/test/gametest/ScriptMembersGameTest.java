@@ -618,6 +618,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.physics.PhysicsBody.class,
             com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class,
             com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.ConstrainedComponents.class,
+            com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.ConstraintForces.class,
             com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.PredictedMovement.class,

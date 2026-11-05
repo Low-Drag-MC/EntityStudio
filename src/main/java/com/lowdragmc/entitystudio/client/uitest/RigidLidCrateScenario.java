@@ -79,8 +79,10 @@ public class RigidLidCrateScenario implements UIScenario {
             return copy != null && SyncedBodies.isReplica(copy) && own != null && !SyncedBodies.isReplica(own)
                     && hinge != null && hinge.joint() != null;
         });
-        s.timeoutMs(10_000).settleMs(1000).waitUntil("it lies still, its lid shut on it", ctx -> lidOff(ctx) < 0.05f
-                && EsUiTest.studioEntity(ctx).getDeltaMovement().lengthSqr() < 1e-4);
+        // ⚠️ 0.08 as the tipped check below: at rest the joint holds them 0.007 apart, but the lid is drawn where its own
+        // body is and the hinge where the barrel's tree is — measured 0.043 apart, and at 0.05 one run in ten timed out
+        s.timeoutMs(10_000).settleMs(1000).waitUntil("it lies still, its lid shut on it", ctx -> lidOff(ctx) < 0.08f
+                && root(ctx).hostEntity().getDeltaMovement().lengthSqr() < 1e-4);
         s.screenshot("rigid_lid_crate_00_landed");
 
         s.group("F3+B draws both bodies, the debugger says what they are", g -> {
@@ -206,15 +208,22 @@ public class RigidLidCrateScenario implements UIScenario {
         return object.levelMatrix(new Matrix4f(), 1f).transformDirection(new Vector3f(0, 1, 0)).normalize();
     }
 
+    /**
+     * The barrel with a lid's tree: the one with a Hinge. ⚠️ Not the first StudioEntity — another scenario's barrel, taken
+     * away on the server, can still be on this client when this one starts (es_rigid_crate run just before it).
+     */
     @Nullable
     private static ESObject root(TestContext ctx) {
-        StudioEntity crate = EsUiTest.studioEntity(ctx);
-        ESEntityRuntime runtime = crate == null ? null : ESEntityRuntime.of(crate);
-        if (runtime == null) {
-            return null;
-        }
-        for (PrefabInstance tree : runtime.all()) {
-            return tree.root();
+        for (StudioEntity crate : EsUiTest.studioEntities(ctx)) {
+            ESEntityRuntime runtime = ESEntityRuntime.of(crate);
+            if (runtime == null) {
+                continue;
+            }
+            for (PrefabInstance tree : runtime.all()) {
+                if (!tree.root().findAllByName("Hinge").isEmpty()) {
+                    return tree.root();
+                }
+            }
         }
         return null;
     }

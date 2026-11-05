@@ -215,7 +215,8 @@ public final class PhysicsAssetExample {
         ESObject hinge = new ESObject("Hinge");
         hinge.transform().localPosition(0f, 1f, -0.5f);
         PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
-        joint.setComponents(crate, lidBody);
+        // Unreal's order: Component 1 the child, Component 2 the parent
+        joint.setComponents(lidBody, crate);
         joint.profile().twistMotion = JointMotion.FREE;
         joint.profile().swing1Motion = JointMotion.LOCKED;
         joint.profile().swing2Motion = JointMotion.LOCKED;

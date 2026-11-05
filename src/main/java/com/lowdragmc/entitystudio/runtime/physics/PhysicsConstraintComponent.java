@@ -1,9 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.physics;
 
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
+import com.lowdragmc.entitystudio.core.physics.LimitSettings;
+import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -19,7 +25,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRefType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
@@ -34,9 +48,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+
+import java.util.List;
 
 /**
  * <b>Two rigid bodies held together</b> (doc 56 §21.7 #8) — Unreal's {@code UPhysicsConstraintComponent}: a joint between
@@ -53,11 +70,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     public static final String TYPE = "physics_constraint";
 
-    @Configurable(name = "es.physics_constraint.component1", tips = "es.physics_constraint.component.tips")
+    @Configurable(name = "es.physics_constraint.component1", tips = "es.physics_constraint.component1.tips")
     @ESComponentRefType(RigidBodyComponent.class)
     private ESComponentRef component1 = new ESComponentRef();
 
-    @Configurable(name = "es.physics_constraint.component2", tips = "es.physics_constraint.component.tips")
+    @Configurable(name = "es.physics_constraint.component2", tips = "es.physics_constraint.component2.tips")
     @ESComponentRefType(RigidBodyComponent.class)
     private ESComponentRef component2 = new ESComponentRef();
 
@@ -103,24 +120,73 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     @Nullable
     private transient Body ground;
     @Nullable
-    private transient Body heldA;
+    private transient Body held1;
     @Nullable
-    private transient Body heldB;
+    private transient Body held2;
     private transient boolean isBroken;
     /** The ends the frames below were worked out for; null before */
     @Nullable
     private transient Object framedFor;
-    private transient Vector3d frameA = new Vector3d();
-    private transient Vector3d frameB = new Vector3d();
-    private final transient Quaternionf frameTurnA = new Quaternionf();
-    private final transient Quaternionf frameTurnB = new Quaternionf();
+    /** Unreal's Frame 1 and Frame 2: Component 1's — the child's — and Component 2's, the parent's */
+    private final transient EndFrame frame1 = new EndFrame();
+    private final transient EndFrame frame2 = new EndFrame();
+
+    /** Which end's frame — Unreal's {@code EConstraintFrame}: Frame 1 is Component 1's, the child; Frame 2 the parent's. */
+    public enum ConstraintFrame {
+        FRAME1,
+        FRAME2
+    }
+
+    /**
+     * Where the joint is on one end: in its body's frame — or, for an end that is the world, in the level, made relative to
+     * the world's body each time the joint is (that body is made again where the component is then).
+     */
+    private static final class EndFrame {
+        final Vector3d at = new Vector3d();
+        final Quaternionf turn = new Quaternionf();
+        @Nullable
+        Matrix4d inLevel;
+        boolean known;
+        /** A script's place and turn for it (Set Constraint Reference Frame), laid over what the component's place gives */
+        @Nullable
+        Vector3d givenAt;
+        @Nullable
+        Quaternionf givenTurn;
+
+        void forget() {
+            known = false;
+            inLevel = null;
+            givenAt = null;
+            givenTurn = null;
+        }
+
+        /** What a script gave, over what is known */
+        void lay() {
+            if (inLevel != null) {
+                Vector3d place = givenAt != null ? givenAt : inLevel.getTranslation(new Vector3d());
+                org.joml.Quaterniond rotation = givenTurn != null ? new org.joml.Quaterniond(givenTurn)
+                        : inLevel.getNormalizedRotation(new org.joml.Quaterniond());
+                inLevel.translationRotate(place.x, place.y, place.z, rotation);
+            } else {
+                if (givenAt != null) {
+                    at.set(givenAt);
+                }
+                if (givenTurn != null) {
+                    turn.set(givenTurn);
+                }
+            }
+        }
+    }
 
     @Override
     public String type() {
         return TYPE;
     }
 
-    /** Its two references, as an author sets them in the Inspector: a rigid body each, or none for the world. */
+    /**
+     * Its two references, as an author sets them in the Inspector: a rigid body each, or none for the world — the child
+     * first, the parent second (Unreal's).
+     */
     public void setComponents(@Nullable RigidBodyComponent first, @Nullable RigidBodyComponent second) {
         component1 = new ESComponentRef(first);
         component2 = new ESComponentRef(second);
@@ -128,6 +194,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         given = false;
         setBroken(false);
         dropJoint();
+        forgetFrames();
     }
 
     /** What it runs on — a live copy, as Unreal's {@code ConstraintInstance}: changed through the functions below. */
@@ -155,9 +222,18 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             dropJoint();
             return;
         }
-        if (joint != null && joint.isValid() && heldA == a && heldB == b) {
+        if (joint != null && joint.isValid() && held1 == a && held2 == b) {
             return;
         }
+        make(level, a, b);
+    }
+
+    /**
+     * The joint made between {@code a}, Component 1's body, and {@code b}, Component 2's — null for the world. ⚠️ Unreal's
+     * order: Component 1 is the child, the joint's body B; Component 2 the parent, its body A — which one Parent Dominates
+     * leaves alone, and which frame the limits and the drives' targets are read in.
+     */
+    private void make(Level level, @Nullable Body a, @Nullable Body b) {
         LevelPhysicsScene now = LevelPhysicsScene.of(level);
         if (now == null) {
             release();
@@ -180,20 +256,26 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         if (frame == null) {
             return;
         }
-        Body bodyA = a != null ? a : ground(frame);
-        Body bodyB = b != null ? b : ground(frame);
-        ConstraintJointDef def = new ConstraintJointDef().bodies(bodyA, bodyB)
+        Body child = a != null ? a : ground(frame);
+        Body parent = b != null ? b : ground(frame);
+        ConstraintJointDef def = new ConstraintJointDef().bodies(parent, child)
                 .collideConnected(!profile.disableCollision);
         // made again — a body made again, a client's copy sent anew — it holds them as it first did, not as they
         // happen to lie now (review M1)
         Object ends = endsNow();
         if (!ends.equals(framedFor)) {
             framedFor = ends;
-            frameA = frameIn(bodyA, frame, frameTurnA);
-            frameB = frameIn(bodyB, frame, frameTurnB);
+            frame1.forget();
+            frame2.forget();
         }
-        def.localFrameA((float) frameA.x, (float) frameA.y, (float) frameA.z, frameTurnA);
-        def.localFrameB((float) frameB.x, (float) frameB.y, (float) frameB.z, frameTurnB);
+        place(frame1, a, frame);
+        place(frame2, b, frame);
+        Vector3d at = new Vector3d();
+        Quaternionf turn = new Quaternionf();
+        local(frame2, parent, at, turn);
+        def.localFrameA((float) at.x, (float) at.y, (float) at.z, turn);
+        local(frame1, child, at, turn);
+        def.localFrameB((float) at.x, (float) at.y, (float) at.z, turn);
         def.thresholds(threshold(profile.linearBreakable, profile.linearBreakThreshold),
                 threshold(profile.angularBreakable, profile.angularBreakThreshold));
         PhysicsAssetInstance.toJoint(safe(profile), def.settings);
@@ -205,8 +287,32 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             joint = null;
             return;
         }
-        heldA = a;
-        heldB = b;
+        held1 = a;
+        held2 = b;
+    }
+
+    /** An end's frame worked out where it is not known: where this component is now — in the level for the world's. */
+    private static void place(EndFrame end, @Nullable Body body, Matrix4d frame) {
+        if (end.known) {
+            return;
+        }
+        if (body == null) {
+            end.inLevel = new Matrix4d(frame);
+        } else {
+            end.at.set(frameIn(body, frame, end.turn));
+        }
+        end.lay();
+        end.known = true;
+    }
+
+    /** An end's frame in {@code body}'s, as the joint takes it: a world end's made relative to the world's body. */
+    private static void local(EndFrame end, Body body, Vector3d at, Quaternionf turn) {
+        if (end.inLevel != null) {
+            at.set(frameIn(body, end.inLevel, turn));
+        } else {
+            at.set(end.at);
+            turn.set(end.turn);
+        }
     }
 
     /**
@@ -322,6 +428,9 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
                 return;
             }
         }
+        if (joint.isValid()) {
+            PhysicsAssetInstance.project(joint, profile);
+        }
     }
 
     @Override
@@ -391,8 +500,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             joint.destroy(true);
         }
         joint = null;
-        heldA = null;
-        heldB = null;
+        held1 = null;
+        held2 = null;
     }
 
     private void release() {
@@ -424,10 +533,11 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     /**
      * Which two it holds together — Unreal's {@code SetConstrainedComponents}, in place of the two references: a rigid
      * body, or a pose source and the bone whose body it is; none for the world. Made again where it is now, broken or not.
+     * Component 1 is the child, Component 2 the parent (Unreal's).
      *
-     * @param component1 a rigid body or a pose source; none for the world
+     * @param component1 the child: a rigid body or a pose source; none for the world
      * @param boneName1  the pose source's bone; ignored for a rigid body
-     * @param component2 a rigid body or a pose source; none for the world
+     * @param component2 the parent: a rigid body or a pose source; none for the world
      * @param boneName2  the pose source's bone; ignored for a rigid body
      */
     @ScriptCallable
@@ -440,6 +550,41 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         givenBone2 = boneName2 == null ? "" : boneName2;
         setBroken(false);
         dropJoint();
+        forgetFrames();
+    }
+
+    /**
+     * The frames worked out again where the component and the two are when the joint is next made — Unreal's
+     * {@code SetConstrainedComponents} → {@code UpdateConstraintFrames}, even given the same two (review: a lid broken off
+     * and joined again was pulled back onto where it first was).
+     */
+    private void forgetFrames() {
+        framedFor = null;
+        frame1.forget();
+        frame2.forget();
+    }
+
+    /**
+     * What {@link #getConstrainedComponents} hands back: each end's component and bone; none for the world.
+     *
+     * @param component1 the child: a rigid body or a pose source; none for the world
+     * @param boneName1  the pose source's bone; empty for a rigid body
+     * @param component2 the parent: a rigid body or a pose source; none for the world
+     * @param boneName2  the pose source's bone; empty for a rigid body
+     */
+    @ScriptStruct
+    public record ConstrainedComponents(@ScriptProperty @Nullable ESComponent component1, @ScriptProperty String boneName1,
+                                        @ScriptProperty @Nullable ESComponent component2, @ScriptProperty String boneName2) {
+    }
+
+    /** Which two it holds together — Unreal's {@code GetConstrainedComponents}: what a script gave it, or its references. */
+    @ScriptCallable
+    @ScriptPin(split = true)
+    public ConstrainedComponents getConstrainedComponents() {
+        if (given) {
+            return new ConstrainedComponents(given1, givenBone1, given2, givenBone2);
+        }
+        return new ConstrainedComponents(resolve(component1), "", resolve(component2), "");
     }
 
     /** Lets the two go — Unreal's {@code BreakConstraint}; no Constraint Broken for it. */
@@ -450,7 +595,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /** Whether it broke, or was broken — Unreal's {@code IsBroken}. */
-    @ScriptCallable(pure = true)
+    @ScriptCallable
     public boolean isBroken() {
         return isBroken;
     }
@@ -580,7 +725,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      */
     @ScriptCallable
     public void setOrientationDriveSLERP(boolean enableSLERP) {
-        profile.angularDriveMode = com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP;
+        // the drive mode left as it is: Unreal's switches only the drive (Set Angular Drive Mode picks the mode)
         profile.slerpDrive.positionDrive = enableSLERP;
         apply();
     }
@@ -592,8 +737,121 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      */
     @ScriptCallable
     public void setAngularVelocityDriveSLERP(boolean enableSLERP) {
-        profile.angularDriveMode = com.lowdragmc.entitystudio.core.physics.AngularDriveMode.SLERP;
         profile.slerpDrive.velocityDrive = enableSLERP;
+        apply();
+    }
+
+    /**
+     * Unreal's {@code SetOrientationDriveTwistAndSwing}: the twist and swing drives toward the orientation target, each
+     * on or off. They drive only while the drive mode is Twist and Swing.
+     *
+     * @param enableTwistDrive the twist drive pulls toward the target
+     * @param enableSwingDrive the swing drive pulls toward the target
+     */
+    @ScriptCallable
+    public void setOrientationDriveTwistAndSwing(boolean enableTwistDrive, boolean enableSwingDrive) {
+        profile.twistDrive.positionDrive = enableTwistDrive;
+        profile.swingDrive.positionDrive = enableSwingDrive;
+        apply();
+    }
+
+    /**
+     * Unreal's {@code SetAngularVelocityDriveTwistAndSwing}.
+     *
+     * @param enableTwistDrive the twist drive pulls toward the angular velocity target
+     * @param enableSwingDrive the swing drive pulls toward the angular velocity target
+     */
+    @ScriptCallable
+    public void setAngularVelocityDriveTwistAndSwing(boolean enableTwistDrive, boolean enableSwingDrive) {
+        profile.twistDrive.velocityDrive = enableTwistDrive;
+        profile.swingDrive.velocityDrive = enableSwingDrive;
+        apply();
+    }
+
+    /**
+     * Which angular drives drive — Unreal's {@code SetAngularDriveMode}: SLERP's one along the shortest turn (nothing while
+     * any angle is locked), or Twist and Swing's two.
+     *
+     * @param driveMode SLERP, or Twist and Swing
+     */
+    @ScriptCallable
+    public void setAngularDriveMode(com.lowdragmc.entitystudio.core.physics.AngularDriveMode driveMode) {
+        if (driveMode != null) {
+            profile.angularDriveMode = driveMode;
+            apply();
+        }
+    }
+
+    /**
+     * How strong the angular drives are — Unreal's {@code SetAngularDriveParams}, on its three (twist, swing, SLERP); its
+     * stiffness and damping written as the physics asset writes them: a spring, as the pose source's motors take theirs.
+     *
+     * @param spring     how hard they pull and how they settle
+     * @param forceLimit the most torque they use, N·m; 0 for no limit
+     */
+    @ScriptCallable
+    public void setAngularDriveParams(SpringSetting spring, float forceLimit) {
+        if (spring == null) {
+            return;
+        }
+        for (DriveSettings drive : List.of(profile.twistDrive, profile.swingDrive, profile.slerpDrive)) {
+            drive.spring.set(spring);
+            drive.maxForce = Math.max(0, forceLimit);
+        }
+        apply();
+    }
+
+    /**
+     * How strong the linear drives are — Unreal's {@code SetLinearDriveParams}, on all three axes; a spring, as
+     * {@link #setAngularDriveParams}.
+     *
+     * @param spring     how hard they pull and how they settle
+     * @param forceLimit the most force they use, N; 0 for no limit
+     */
+    @ScriptCallable
+    public void setLinearDriveParams(SpringSetting spring, float forceLimit) {
+        if (spring == null) {
+            return;
+        }
+        for (DriveSettings drive : List.of(profile.linearDriveX, profile.linearDriveY, profile.linearDriveZ)) {
+            drive.spring.set(spring);
+            drive.maxForce = Math.max(0, forceLimit);
+        }
+        apply();
+    }
+
+    /**
+     * Unreal's {@code SetAngularDriveAccelerationMode}: on, the drives move a light body and a heavy one alike; off, the
+     * heavier follows more slowly. Their spring and damper numbers kept — the spring rewritten in frequency or physical
+     * units to say so.
+     *
+     * @param accelerationMode leave the bodies' inertia out
+     */
+    @ScriptCallable
+    public void setAngularDriveAccelerationMode(boolean accelerationMode) {
+        for (DriveSettings drive : List.of(profile.twistDrive, profile.swingDrive, profile.slerpDrive)) {
+            perUnitMass(drive, accelerationMode);
+        }
+        apply();
+    }
+
+    private void perUnitMass(DriveSettings drive, boolean accelerationMode) {
+        if (!drive.spring.setPerUnitMass(accelerationMode)) {
+            WarnOnce.warn("physics-constraint-acceleration-" + System.identityHashCode(this), "[es] a physics "
+                    + "constraint's drive is a damper with no spring: it stays in physical units, its mass not left out");
+        }
+    }
+
+    /**
+     * Unreal's {@code SetLinearDriveAccelerationMode}, as {@link #setAngularDriveAccelerationMode} for the linear drives.
+     *
+     * @param accelerationMode leave the bodies' mass out
+     */
+    @ScriptCallable
+    public void setLinearDriveAccelerationMode(boolean accelerationMode) {
+        for (DriveSettings drive : List.of(profile.linearDriveX, profile.linearDriveY, profile.linearDriveZ)) {
+            perUnitMass(drive, accelerationMode);
+        }
         apply();
     }
 
@@ -626,11 +884,22 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     /**
      * Unreal's {@code SetLinearPositionTarget}.
      *
-     * @param posTarget where the second body is to be from the first, at the joint, blocks
+     * @param posTarget where the child's end of the joint is to be from the parent's, in the parent's frame, blocks
      */
     @ScriptCallable
     public void setLinearPositionTarget(Vector3fc posTarget) {
         profile.linearPositionTarget.set(posTarget);
+        apply();
+    }
+
+    /**
+     * Unreal's {@code SetLinearVelocityTarget}.
+     *
+     * @param velTarget how fast the child's end is to move from the parent's, in the parent's frame, blocks a second
+     */
+    @ScriptCallable
+    public void setLinearVelocityTarget(Vector3fc velTarget) {
+        profile.linearVelocityTarget.set(velTarget);
         apply();
     }
 
@@ -650,18 +919,271 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * How hard it pulls now — Unreal's {@code GetConstraintForce}: the force it holds the two with, in the level; zero
-     * with no joint.
+     * Unreal's {@code SetLinearVelocityDrive}.
+     *
+     * @param enableDriveX along X
+     * @param enableDriveY along Y
+     * @param enableDriveZ along Z
      */
-    @ScriptCallable(pure = true)
-    public Vector3f getConstraintForce() {
-        return joint() == null ? new Vector3f() : joint.constraintForce(new Vector3f());
+    @ScriptCallable
+    public void setLinearVelocityDrive(boolean enableDriveX, boolean enableDriveY, boolean enableDriveZ) {
+        profile.linearDriveX.velocityDrive = enableDriveX;
+        profile.linearDriveY.velocityDrive = enableDriveY;
+        profile.linearDriveZ.velocityDrive = enableDriveZ;
+        apply();
     }
 
-    /** And the torque — Unreal's {@code GetConstraintForce}'s angular half. */
-    @ScriptCallable(pure = true)
-    public Vector3f getConstraintTorque() {
-        return joint() == null ? new Vector3f() : joint.constraintTorque(new Vector3f());
+    /**
+     * What {@link #getConstraintForce} hands back: the force and the torque, in the level.
+     *
+     * @param linearForce  the force, N
+     * @param angularForce the torque, N·m
+     */
+    @ScriptStruct
+    public record ConstraintForces(@ScriptProperty Vector3f linearForce, @ScriptProperty Vector3f angularForce) {
+    }
+
+    /**
+     * How hard it pulls now — Unreal's {@code GetConstraintForce}: the force and the torque it holds the two with, in the
+     * level; zero with no joint.
+     */
+    @ScriptCallable
+    @ScriptPin(split = true)
+    public ConstraintForces getConstraintForce() {
+        if (joint() == null) {
+            return new ConstraintForces(new Vector3f(), new Vector3f());
+        }
+        return new ConstraintForces(joint.constraintForce(new Vector3f()), joint.constraintTorque(new Vector3f()));
+    }
+
+    /**
+     * Unreal's {@code GetCurrentTwist}: how far the child is turned about the twist axis from the parent, degrees — as the
+     * limits are written (Unreal's component turns its instance's radians into degrees).
+     */
+    @ScriptCallable
+    public float getCurrentTwist() {
+        return (float) Math.toDegrees(currentAngle(0));
+    }
+
+    /** Unreal's {@code GetCurrentSwing1}: about the joint's Z, degrees. */
+    @ScriptCallable
+    public float getCurrentSwing1() {
+        return (float) Math.toDegrees(currentAngle(2));
+    }
+
+    /** Unreal's {@code GetCurrentSwing2}: about the joint's Y, degrees. */
+    @ScriptCallable
+    public float getCurrentSwing2() {
+        return (float) Math.toDegrees(currentAngle(1));
+    }
+
+    /**
+     * Unreal's: the child's frame relative to the parent's ({@code GetConstraintBodiesRelativeTransform}), its turn about
+     * one axis — {@code FQuat::GetTwistAngle}, so each angle on its own, not the limits' swing split. 0 with no joint.
+     */
+    private float currentAngle(int axis) {
+        if (joint() == null) {
+            return 0;
+        }
+        Quaternionf parent = joint.bodyA().rotation(new Quaternionf()).mul(joint.localRotationA(new Quaternionf()));
+        Quaternionf child = joint.bodyB().rotation(new Quaternionf()).mul(joint.localRotationB(new Quaternionf()));
+        Quaternionf relative = parent.conjugate().mul(child);
+        float along = axis == 0 ? relative.x : axis == 1 ? relative.y : relative.z;
+        double angle = 2 * Math.atan2(along, relative.w);
+        // FMath::UnwindRadians: into -π..π
+        while (angle > Math.PI) {
+            angle -= 2 * Math.PI;
+        }
+        while (angle < -Math.PI) {
+            angle += 2 * Math.PI;
+        }
+        return (float) angle;
+    }
+
+    /**
+     * Where the joint is on one end — Unreal's {@code SetConstraintReferenceFrame}: in that end's body's frame, or in the
+     * level for the world's. Held from then on, until it is given other components.
+     *
+     * @param frame       Frame 1, Component 1's; or Frame 2, Component 2's
+     * @param refPosition where, blocks
+     * @param refRotation how it is turned: its X the twist axis
+     */
+    @ScriptCallable
+    public void setConstraintReferenceFrame(ConstraintFrame frame, Vector3d refPosition, Quaternionfc refRotation) {
+        setReference(frame, refPosition, refRotation);
+    }
+
+    /**
+     * Unreal's {@code SetConstraintReferencePosition}: {@link #setConstraintReferenceFrame}'s place alone, its turn kept.
+     *
+     * @param frame       Frame 1, Component 1's; or Frame 2, Component 2's
+     * @param refPosition where, blocks
+     */
+    @ScriptCallable
+    public void setConstraintReferencePosition(ConstraintFrame frame, Vector3d refPosition) {
+        setReference(frame, refPosition, null);
+    }
+
+    /**
+     * Unreal's {@code SetConstraintReferenceOrientation}: {@link #setConstraintReferenceFrame}'s turn alone, its place
+     * kept — written as two axes.
+     *
+     * @param frame   Frame 1, Component 1's; or Frame 2, Component 2's
+     * @param priAxis the frame's X: the twist axis
+     * @param secAxis the frame's Y
+     */
+    @ScriptCallable
+    public void setConstraintReferenceOrientation(ConstraintFrame frame, Vector3fc priAxis, Vector3fc secAxis) {
+        Vector3f x = new Vector3f(priAxis);
+        Vector3f y = new Vector3f(secAxis);
+        Vector3f z = new Vector3f(x).cross(y);
+        if (x.lengthSquared() < 1e-12f || z.lengthSquared() < 1e-12f) {
+            return;
+        }
+        // Unreal's FTransform(Pri, Sec, Pri ^ Sec): the axes taken as given, made square
+        x.normalize();
+        z.normalize();
+        y.set(z).cross(x);
+        Quaternionf turn = new Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, y, z));
+        setReference(frame, null, turn);
+    }
+
+    private void setReference(ConstraintFrame which, @Nullable Vector3d position, @Nullable Quaternionfc rotation) {
+        if (which == null) {
+            return;
+        }
+        boolean first = which == ConstraintFrame.FRAME1;
+        EndFrame end = first ? frame1 : frame2;
+        Object ends = endsNow();
+        if (!ends.equals(framedFor)) {
+            // the other end still comes from where the component is, when the joint is made
+            framedFor = ends;
+            frame1.forget();
+            frame2.forget();
+        }
+        if (position != null) {
+            end.givenAt = new Vector3d(position);
+        }
+        if (rotation != null) {
+            end.givenTurn = new Quaternionf(rotation).normalize();
+        }
+        if (!end.known) {
+            // laid over the component's place when the joint is made
+            return;
+        }
+        end.lay();
+        // the running joint moved there now (Unreal's SetLocalPose)
+        if (joint() != null) {
+            Vector3d at = new Vector3d();
+            Quaternionf turn = new Quaternionf();
+            if (first) {
+                local(end, joint.bodyB(), at, turn);
+                joint.setLocalFrameB((float) at.x, (float) at.y, (float) at.z, turn);
+            } else {
+                local(end, joint.bodyA(), at, turn);
+                joint.setLocalFrameA((float) at.x, (float) at.y, (float) at.z, turn);
+            }
+            joint.wakeBodies();
+        }
+    }
+
+    /**
+     * Unreal's {@code SetProjectionEnabled}: a child pulled off a joint locked in place further than the profile's linear
+     * tolerance is put back on it after each step.
+     *
+     * @param projectionEnabled put it back
+     */
+    @ScriptCallable
+    public void setProjectionEnabled(boolean projectionEnabled) {
+        profile.projection = projectionEnabled;
+    }
+
+    /** Unreal's {@code IsProjectionEnabled}. */
+    @ScriptCallable
+    public boolean isProjectionEnabled() {
+        return profile.projection;
+    }
+
+    // ---- the Inspector: the profile's parts the annotation walk does not reach, laid out as the physics asset's ----
+
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        ConfiguratorParser.createConfigurators(father, this);
+        father.addConfigurator(limitGroup("swing", profile.swingLimitSettings));
+        father.addConfigurator(limitGroup("twist", profile.twistLimitSettings));
+        father.addConfigurator(limitGroup("linear", profile.linearLimitSettings));
+
+        ConfiguratorGroup angular = new ConfiguratorGroup("es.physics.group.angular_motor", true);
+        angular.addConfigurator(orientationTargetRow());
+        angular.addConfigurator(driveGroup("slerp", profile.slerpDrive));
+        angular.addConfigurator(driveGroup("twist", profile.twistDrive));
+        angular.addConfigurator(driveGroup("swing", profile.swingDrive));
+        father.addConfigurator(angular);
+
+        ConfiguratorGroup linear = new ConfiguratorGroup("es.physics.group.linear_motor", true);
+        linear.addConfigurator(driveGroup("linear_x", profile.linearDriveX));
+        linear.addConfigurator(driveGroup("linear_y", profile.linearDriveY));
+        linear.addConfigurator(driveGroup("linear_z", profile.linearDriveZ));
+        father.addConfigurator(linear);
+    }
+
+    private static ConfiguratorGroup limitGroup(String which, LimitSettings limit) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.physics.group." + which + "_limit_softness", true);
+        group.setId("es_physics_constraint_" + which + "_limit");
+        ConfiguratorParser.createConfigurators(group, limit);
+        springRows(group, limit.spring);
+        return group;
+    }
+
+    private static ConfiguratorGroup driveGroup(String which, DriveSettings drive) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.physics.group." + which + "_drive", true);
+        group.setId("es_physics_constraint_" + which + "_drive");
+        ConfiguratorParser.createConfigurators(group, drive);
+        springRows(group, drive.spring);
+        return group;
+    }
+
+    /** A spring as the physics asset writes one (doc 56 §17.2): Hz and a damping ratio, or in physical units. */
+    private static void springRows(ConfiguratorGroup group, SpringSetting spring) {
+        var mode = new ConfiguratorSelectorConfigurator<>("es.physics.spring.mode", () -> spring.mode,
+                chosen -> spring.mode = chosen, SpringSetting.Mode.FREQUENCY, true,
+                List.of(SpringSetting.Mode.values()), EnumAccessor::getEnumDisplayKey, (chosen, rows) -> {
+            if (chosen == SpringSetting.Mode.FREQUENCY) {
+                rows.addConfigurator(number("frequency", () -> spring.frequency, v -> spring.frequency = v, 100, 0.1f));
+                rows.addConfigurator(number("damping_ratio", () -> spring.dampingRatio, v -> spring.dampingRatio = v,
+                        10, 0.05f));
+            } else {
+                rows.addConfigurator(number("stiffness", () -> spring.stiffness, v -> spring.stiffness = v, 10000000,
+                        1));
+                rows.addConfigurator(number("damping", () -> spring.damping, v -> spring.damping = v, 1000000, 0.1f));
+            }
+        });
+        mode.setTips("es.physics.spring.mode.tips");
+        group.addConfigurator(mode);
+    }
+
+    private static NumberConfigurator number(String name, java.util.function.Supplier<Float> get,
+                                             java.util.function.Consumer<Float> set, float max, float wheel) {
+        String key = "es.physics.spring." + name;
+        NumberConfigurator row = new NumberConfigurator(key, get::get,
+                value -> set.accept(Math.max(0, Math.min(max, value.floatValue()))), 0f, true);
+        row.setRange(0f, max).setWheel(wheel);
+        row.setTips(key + ".tips");
+        return row;
+    }
+
+    /** The orientation target as the physics asset's editor shows it: X, Y, Z degrees. */
+    private Configurator orientationTargetRow() {
+        @SuppressWarnings("unchecked")
+        var accessor = (IConfiguratorAccessor<Vector3f>) ConfiguratorAccessors.findByType(Vector3f.class);
+        Configurator row = accessor.create("es.physics.constraint.orientation_target", () -> {
+            Vector3f radians = profile.orientationTarget.getEulerAnglesXYZ(new Vector3f());
+            return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
+                    (float) Math.toDegrees(radians.z));
+        }, degrees -> profile.orientationTarget.identity().rotateXYZ((float) Math.toRadians(degrees.x),
+                (float) Math.toRadians(degrees.y), (float) Math.toRadians(degrees.z)), true, null, null);
+        row.setTips("es.physics.constraint.orientation_target.tips");
+        return row;
     }
 
     /** The running joint to what {@link #profile} says now, its bodies woken. */

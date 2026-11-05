@@ -92,6 +92,36 @@ public final class SpringSetting {
         return mode == Mode.FREQUENCY;
     }
 
+    /**
+     * UE's acceleration mode switched, the simulation's spring and damper constants kept as they are — what UE's
+     * {@code SetAccelerationMode} does to its stiffness and damping. ⚠️ A damper with no spring (UE's velocity motor) has no
+     * frequency to be written as — a frequency of nothing damps nothing — so it is left in physical units, heavier bodies
+     * following it more slowly, rather than lose its damping.
+     *
+     * @return whether it is now as asked
+     */
+    public boolean setPerUnitMass(boolean perUnitMass) {
+        if (perUnitMass == perUnitMass()) {
+            return true;
+        }
+        if (perUnitMass) {
+            float k = Math.max(0, stiffness);
+            if (k <= 0 && damping > 0) {
+                return false;
+            }
+            frequency = (float) (Math.sqrt(k) / (2 * Math.PI));
+            if (k > 0) {
+                dampingRatio = (float) (Math.max(0, damping) / (2 * Math.sqrt(k)));
+            }
+            mode = Mode.FREQUENCY;
+        } else {
+            stiffness = springConstant();
+            damping = damperConstant();
+            mode = Mode.PHYSICAL;
+        }
+        return true;
+    }
+
     /** The simulation's spring constant: ω² in frequency mode (1/s²), otherwise {@link #stiffness}. */
     public float springConstant() {
         if (mode == Mode.PHYSICAL) {
