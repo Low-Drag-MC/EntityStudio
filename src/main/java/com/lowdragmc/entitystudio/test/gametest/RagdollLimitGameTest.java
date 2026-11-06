@@ -163,6 +163,46 @@ public final class RagdollLimitGameTest {
         }));
     }
 
+    /**
+     * ⭐ A held ragdoll that stops being one by a path that does not let it go first — Update Joints From Animation on, its
+     * joints driven to an angle: an active ragdoll, one getting up — is let go, not left static for good.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_none", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aHeldRagdollThatStopsBeingOneIsLetGo(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LevelPhysicsScene scene = LevelPhysicsScene.of(helper.getLevel());
+        if (scene == null) {
+            helper.fail("no level physics: MineBox3D did not load");
+            return;
+        }
+        PoseSourcePhysicsGameTest.Rig first = ragdoll(helper, scene, 1.5);
+        PoseSourcePhysicsGameTest.Rig second = ragdoll(helper, scene, 4.5);
+        List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(first, second);
+        Runnable end = () -> {
+            scene.setMovingRagdollLimit(-1);
+            rigs.forEach(rig -> rig.physics.term());
+        };
+        scene.setMovingRagdollLimit(1);
+        helper.onEachTick(() -> checked(helper, end, () -> rigs.forEach(PoseSourcePhysicsGameTest.Rig::evaluate)));
+        first.physics.setSimulatePhysics(true);
+        // driven to an angle already: Update Joints From Animation alone is what makes it no ragdoll
+        first.physics.setAllMotorsAngularPositionDrive(true, true, false);
+        helper.runAfterDelay(2, () -> second.physics.setSimulatePhysics(true));
+        helper.runAfterDelay(5, () -> checked(helper, end, () -> {
+            assertTrue(helper, "the first is held: " + states(rigs), first.physics.isHeld());
+            first.physics.setUpdateJointsFromAnimation(true);
+        }));
+        helper.runAfterDelay(8, () -> checked(helper, end, () -> {
+            PhysicsAssetInstance bodies = first.physics.instance();
+            assertTrue(helper, "no ragdoll now, and let go: " + states(rigs),
+                    first.physics.ragdoll() == PhysicsScene.Ragdoll.NONE && !first.physics.isHeld()
+                            && bodies.body(bodies.indexOf("body")).type() == BodyType.DYNAMIC);
+            end.run();
+            helper.succeed();
+        }));
+    }
+
     private static String states(List<PoseSourcePhysicsGameTest.Rig> rigs) {
         StringBuilder text = new StringBuilder();
         for (PoseSourcePhysicsGameTest.Rig rig : rigs) {

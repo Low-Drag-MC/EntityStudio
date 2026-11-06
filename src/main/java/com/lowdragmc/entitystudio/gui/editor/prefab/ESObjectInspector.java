@@ -163,6 +163,18 @@ public class ESObjectInspector implements IConfigurable {
     private final Map<Configurator, List<String>> ownRows = new IdentityHashMap<>();
 
     /** A component's group and its field rows → path in the component's data. */
+    /** The group {@code component} is drawn in, or null when it is not this object's. */
+    @Nullable
+    public ConfiguratorGroup groupOf(ESComponent component) {
+        ComponentRows rows = componentRows.get(component);
+        return rows == null ? null : rows.group();
+    }
+
+    /** Remembers {@code component}'s group as open, as a click on its bar does. */
+    public static void unfold(ESComponent component) {
+        UNFOLDED.add(foldKey(component));
+    }
+
     private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {
     }
 

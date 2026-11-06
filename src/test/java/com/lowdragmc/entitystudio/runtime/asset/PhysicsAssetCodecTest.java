@@ -194,6 +194,13 @@ class PhysicsAssetCodecTest {
         p.projection = false;
         p.projectionLinearTolerance = 0.1f;
         p.projectionAngularTolerance = 30;
+        p.projectionLinearAlpha = 0.6f;
+        p.projectionAngularAlpha = 0.3f;
+        p.linearPlasticity = true;
+        p.linearPlasticityThreshold = 0.4f;
+        p.linearPlasticityType = ConstraintProfile.PlasticityType.SHRINK;
+        p.angularPlasticity = true;
+        p.angularPlasticityThreshold = 25;
         p.linearBreakable = true;
         p.linearBreakThreshold = 50;
         p.angularBreakable = true;

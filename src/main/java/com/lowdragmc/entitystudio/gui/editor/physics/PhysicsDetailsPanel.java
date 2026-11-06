@@ -1046,8 +1046,10 @@ public class PhysicsDetailsPanel extends UIElement {
         }));
         add.accept(group(null, "es.physics.group.constraint_behavior", true, g -> {
             for (String field : List.of("disableCollision", "parentDominates", "massConditioning", "projection",
-                    "projectionLinearTolerance", "projectionAngularTolerance", "linearBreakable", "linearBreakThreshold",
-                    "angularBreakable", "angularBreakThreshold")) {
+                    "projectionLinearTolerance", "projectionAngularTolerance", "projectionLinearAlpha",
+                    "projectionAngularAlpha", "linearBreakable", "linearBreakThreshold",
+                    "angularBreakable", "angularBreakThreshold", "linearPlasticity", "linearPlasticityThreshold",
+                    "linearPlasticityType", "angularPlasticity", "angularPlasticityThreshold")) {
                 g.addConfigurator(profileRow(field));
             }
         }));

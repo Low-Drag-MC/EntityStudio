@@ -156,6 +156,29 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     private final transient MulticastDelegate<ConstraintBroken> constraintBroken = new MulticastDelegate<>();
 
+    /** What a joint that stays bent hands over — Unreal's {@code FPlasticDeformationEventSignature}, and its joint name. */
+    public record PlasticDeformation(int constraintIndex, String jointName) {
+    }
+
+    /**
+     * <b>A joint stayed bent</b> — Unreal's {@code OnPlasticDeformation}: bent past its plasticity threshold, its drive now
+     * pulls toward where it is. The asset's constraint index and its joint name. Where the bodies run.
+     */
+    public static final ESEvent<PoseSourceComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent
+            .builder("entitystudio:pose_source/plastic_deformation", "es.event.pose_source.plastic_deformation",
+                    PoseSourceComponent.class, PlasticDeformation.class)
+            .docs("es.event.pose_source.plastic_deformation")
+            .category("es.event.category.physics")
+            .providedBy("es.event.provider.pose_source")
+            .side(ESEvent.Side.BOTH)
+            .delegate(source -> source.plasticDeformation)
+            .locator(ESEventLocators.inTree(PoseSourceComponent.class))
+            .param("constraintIndex", Integer.class, "es.event.param.constraint_index", PlasticDeformation::constraintIndex)
+            .param("jointName", String.class, "es.event.param.joint_name", PlasticDeformation::jointName)
+            .build();
+
+    private final transient MulticastDelegate<PlasticDeformation> plasticDeformation = new MulticastDelegate<>();
+
     private ESObject[] driven = new ESObject[0];
 
     /** UE's skeletal mesh component's physics, a part of this source as it is of UE's component (doc 56 §7.1, §12.1) */
@@ -367,6 +390,11 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @Override
     public void constraintBroken(int constraintIndex, String jointName) {
         constraintBroken.broadcast(new ConstraintBroken(constraintIndex, jointName));
+    }
+
+    @Override
+    public void plasticDeformation(int constraintIndex, String jointName) {
+        plasticDeformation.broadcast(new PlasticDeformation(constraintIndex, jointName));
     }
 
     // ---- the physics, as scripts call it: Unreal's skeletal mesh component's (doc 56 §20, 5b) -----------------------

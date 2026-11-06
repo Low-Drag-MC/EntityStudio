@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.debug.builtin;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 
@@ -48,5 +49,17 @@ public final class PhysicsConstraintDebugger implements ComponentDebugger<Physic
                 constraint.getConstraintForce().linearForce().length()), WHITE));
         into.add(new DebugLine(String.format(Locale.ROOT, "  twist %.1f°, swing 1 %.1f°, swing 2 %.1f°",
                 constraint.getCurrentTwist(), constraint.getCurrentSwing1(), constraint.getCurrentSwing2()), WHITE));
+        ConstraintProfile p = constraint.profile();
+        if (p.angularPlasticity || p.linearPlasticity) {
+            double bent = Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(p.orientationTarget.w))));
+            into.add(new DebugLine(String.format(Locale.ROOT, "  stayed bent %d times: its drive pulls %.1f° and %.3f "
+                    + "blocks from where it was made", constraint.plasticDeformations(), bent,
+                    p.linearPositionTarget.length()), WHITE));
+        }
+        if (p.projection) {
+            into.add(new DebugLine(String.format(Locale.ROOT, "  projection: put back past %.2f blocks, alpha %.2f "
+                    + "linear / %.2f angular", p.projectionLinearTolerance, p.projectionLinearAlpha,
+                    p.projectionAngularAlpha), WHITE));
+        }
     }
 }

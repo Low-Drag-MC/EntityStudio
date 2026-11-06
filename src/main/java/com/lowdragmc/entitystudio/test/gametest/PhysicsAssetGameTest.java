@@ -151,6 +151,85 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
+     * ⭐ Plasticity on an asset's joint (doc 56 §21.11.3): a limb spun hard against its SLERP drive stays bent — the joint
+     * runs on its own copy of the profile (made when the bodies are), which moved its target and said so by index; the
+     * asset's profile, which every ragdoll of it shares, is untouched.
+     */
+    @GameTest(template = "empty", batch = "es_ragdoll_plastic", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void anAssetsJointStaysBentOnItsOwnCopy(GameTestHelper helper) {
+        LevelPhysics physics = LevelPhysics.create(helper.getLevel(), new WorldDef().gravity(0, 0, 0));
+        if (physics == null) {
+            helper.fail("Box3D is not available: physics could not start");
+            return;
+        }
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.shapeType = GeneratorSettings.ShapeType.BLOCK_PARTS;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        // ⚠️ on the asset, as an author sets it, before any ragdoll of it: a running copy taken first would be what
+        // plasticity moves whether or not it takes one of its own
+        for (var constraint : asset.constraints) {
+            ConstraintProfile p = constraint.profile;
+            p.twistMotion = JointMotion.FREE;
+            p.swing1Motion = JointMotion.FREE;
+            p.swing2Motion = JointMotion.FREE;
+            p.slerpDrive.positionDrive = true;
+            p.slerpDrive.velocityDrive = true;
+            p.angularPlasticity = true;
+            p.angularPlasticityThreshold = 10;
+        }
+        Vec3 feet = helper.absoluteVec(new Vec3(3, 3, 3));
+        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
+                new Matrix4d().translation(feet.x, feet.y, feet.z), new PhysicsAssetInstance.Settings());
+        ConstraintProfile shared = ragdoll.jointSource(0).profile;
+        assertTrue(helper, "the joint runs on the asset's own profile until something changes it",
+                asset.constraints.stream().anyMatch(c -> c.profile == shared));
+        ConstraintJoint joint = ragdoll.joint(0);
+        // the child spun about the joint's own twist axis, hard
+        Vector3f twistAxis = joint.bodyA().rotation(new org.joml.Quaternionf()).mul(joint.localRotationA(new org.joml.Quaternionf()))
+                .transform(new Vector3f(1, 0, 0));
+        joint.bodyB().setAngularVelocity(twistAxis.x * 30, twistAxis.y * 30, twistAxis.z * 30);
+        // and one following its animation, none of it simulating, its limb turned half a right angle: a joint the solver
+        // never runs keeps its target (Chaos moves targets from a solve's results)
+        Vec3 elsewhere = helper.absoluteVec(new Vec3(3, 6, 3));
+        PhysicsAssetInstance follows = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
+                new Matrix4d().translation(elsewhere.x, elsewhere.y, elsewhere.z), new PhysicsAssetInstance.Settings());
+        for (int i = 0; i < follows.bodyCount(); i++) {
+            follows.setSimulating(i, false);
+        }
+        Body limb = follows.joint(0).bodyB();
+        org.joml.Vector3d limbAt = limb.position(new Vector3d());
+        limb.setTransform(limbAt.x, limbAt.y, limbAt.z, limb.rotation(new org.joml.Quaternionf())
+                .premul(new org.joml.Quaternionf().rotationAxis((float) Math.PI / 4, twistAxis)));
+        List<Integer> deformed = new java.util.ArrayList<>();
+        List<Integer> followed = new java.util.ArrayList<>();
+        int[] ticks = new int[1];
+        helper.onEachTick(() -> {
+            if (ticks[0]++ < 60) {
+                physics.tick();
+                ragdoll.afterStep(null, deformed::add);
+                follows.afterStep(null, followed::add);
+            }
+        });
+        helper.runAfterDelay(62, () -> {
+            try {
+                assertTrue(helper, "the one following its animation kept its target: " + followed, followed.isEmpty());
+                assertTrue(helper, "its joint said it stayed bent: " + deformed, !deformed.isEmpty() && deformed.get(0) == 0);
+                org.joml.Quaternionf target = ragdoll.runningProfile(0).orientationTarget;
+                assertTrue(helper, "its own copy's target moved: " + target, Math.abs(target.w) < 0.99f);
+                assertTrue(helper, "the asset's profile did not: " + shared.orientationTarget,
+                        shared.orientationTarget.w == 1);
+            } finally {
+                ragdoll.close();
+                follows.close();
+                physics.close();
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
      * ⭐⭐ <b>A braid meets the world</b>: the head kinematic, carried across a block at the braid's height — the braid is
      * pushed up over the block rather than through it, every tick, its links holding and its cones held, and at rest it lies
      * on the block's top where alone it would hang half a block lower.

@@ -99,6 +99,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         default void constraintBroken(int constraintIndex, String jointName) {
         }
 
+        /** A joint's plasticity moved its drive's target — UE's {@code OnPlasticDeformation}; after the tick's steps. */
+        default void plasticDeformation(int constraintIndex, String jointName) {
+        }
+
         /** The entity these bodies are the body of — never met by them (doc 56 §20.9) — or null, as in an editor. */
         @Nullable
         default Entity hostEntity() {
@@ -1961,19 +1965,26 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
-        running.afterStep(joint -> brokenJoints.add(running.jointSource(joint)));
-        if (brokenJoints.isEmpty()) {
+        running.afterStep(joint -> brokenJoints.add(running.jointSource(joint)),
+                joint -> deformedJoints.add(running.jointSource(joint)));
+        if (brokenJoints.isEmpty() && deformedJoints.isEmpty()) {
             return;
         }
         // ⚠️ told once the step's work is done: a listener may take the bodies away (its entity removed)
         List<PhysicsConstraint> told = List.copyOf(brokenJoints);
+        List<PhysicsConstraint> bent = List.copyOf(deformedJoints);
         brokenJoints.clear();
+        deformedJoints.clear();
         for (PhysicsConstraint source : told) {
             host.constraintBroken(assetIndexOf(source), jointName(source));
+        }
+        for (PhysicsConstraint source : bent) {
+            host.plasticDeformation(assetIndexOf(source), jointName(source));
         }
     }
 
     private final List<PhysicsConstraint> brokenJoints = new ArrayList<>();
+    private final List<PhysicsConstraint> deformedJoints = new ArrayList<>();
 
     /** The asset's index of one of its constraints — by identity: two alike are still two. */
     private int assetIndexOf(PhysicsConstraint source) {
@@ -2095,7 +2106,17 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
-    /** UE: a bone named None is the root body — the first in the rig's order. */
+    /**
+     * The body of {@code bone} — none or blank the root body, UE's None — the bodies made now if they are not; null when
+     * they cannot be, or it is gone.
+     */
+    @Nullable
+    public Body bodyOfBone(@Nullable String bone) {
+        PhysicsAssetInstance running = bodies();
+        int index = running == null ? -1 : bodyOf(running, bone == null || bone.isBlank() ? null : bone);
+        return index >= 0 && running.isLive(index) ? running.body(index) : null;
+    }
+
     private int bodyOf(PhysicsAssetInstance running, @Nullable String bone) {
         if (bone != null) {
             return running.indexOf(bone);

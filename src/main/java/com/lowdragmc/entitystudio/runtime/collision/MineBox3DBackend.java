@@ -123,17 +123,13 @@ public final class MineBox3DBackend implements CollisionBackend {
         if (categories.version == version) {
             return categories;
         }
+        PhysicsCategories.registerInOrder();
         List<String> ids = CollisionChannels.ids();
         long[] byBit = new long[ids.size()];
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
-            ResourceLocation key = ResourceLocation.tryParse(id);
-            if (key == null) {
-                key = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-                        "channel/" + Integer.toHexString(id.hashCode()));
-            }
             try {
-                byBit[i] = CollisionCategories.register(key);
+                byBit[i] = CollisionCategories.register(queryKey(id));
             } catch (IllegalStateException full) {
                 WarnOnce.warn("collision-category-" + id, "[es] MineBox3D has no collision category left for the "
                         + "channel '{}' — its volumes cannot be found", id);
@@ -142,6 +138,13 @@ public final class MineBox3DBackend implements CollisionBackend {
         Categories built = new Categories(version, byBit);
         categories = built;
         return built;
+    }
+
+    /** The MineBox3D category a query channel's volumes are in, by name. */
+    static ResourceLocation queryKey(String id) {
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        return key != null ? key
+                : ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "channel/" + Integer.toHexString(id.hashCode()));
     }
 
     private static QueryFilter filter(long queryChannel, long targetMask) {

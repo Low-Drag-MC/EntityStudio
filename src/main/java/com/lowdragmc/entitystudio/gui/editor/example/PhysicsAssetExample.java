@@ -4,12 +4,16 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ChainPresets;
+import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
+import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.core.physics.gen.ChainGenerator;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
@@ -29,15 +33,16 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -122,7 +127,14 @@ public final class PhysicsAssetExample {
      * both with the snow sword missing).
      */
     public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character,
-                            String crate, String lidCrate) {
+                            List<Prop> props) {
+    }
+
+    /**
+     * A prop to spawn in the world: its prefab's reference, what it is, and what to do with it — lines of
+     * {@link com.lowdragmc.entitystudio.client.ChatMarkup}.
+     */
+    public record Prop(String ref, String what, List<String> tryIt) {
     }
 
     /** Where her character goes: the prefab's name and the library folder of what it is made of. */
@@ -132,13 +144,25 @@ public final class PhysicsAssetExample {
         String[] walk = new String[1];
         String[] character = new String[1];
         String yunling = installYunling(name + "Yunling", walk, character);
-        String crate = installCrate(name + "Crate");
-        String lidCrate = installLidCrate(name + "LidCrate");
+        List<Prop> props = List.of(
+                new Prop(installCrate(name + "Crate"), "a barrel that is a rigid body", List.of(
+                        "walk into it to push it, jump on it, knock it off a ledge, drop a ragdoll on it",
+                        "spawn a few and stack them")),
+                new Prop(installLidCrate(name + "LidCrate"), "the barrel with a lid on a hinge", List.of(
+                        "push it over and the lid swings open about its back edge")),
+                new Prop(installBentPost(name + "LampPost"), "a lamp post that stays bent (angular plasticity)", List.of(
+                        "walk into it as an ES character (her, below): leaned more than 10° it stays leaning where "
+                                + "you leave it, nudged less it springs back up",
+                        "⚠ as a vanilla player it barely gives: MineBox3D has a vanilla player push only by the speed "
+                                + "of each step, and a body a joint holds takes next to none of it")),
+                new Prop(installTurnstile(name + "Turnstile"), "a turnstile on a motor", List.of(
+                        "a twist velocity drive: a quarter turn a second, at most 300 N·m",
+                        "stand in its way and it pushes you")));
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
-            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], crate, lidCrate);
+            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], props);
         } catch (IllegalStateException skipped) {
-            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], crate, lidCrate);
+            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], props);
         }
     }
 
@@ -223,6 +247,138 @@ public final class PhysicsAssetExample {
         hinge.addComponent(joint);
         root.addChild(hinge);
         return root;
+    }
+
+    // ---- a lamp post that stays bent ----
+
+    /** The lamp post's height: two fence posts and the lantern on them */
+    public static final float POST_HEIGHT = 2 + 9 / 16f;
+    private static final float POST_FOOT = 0.2f;
+    public static final float POST_KG = 20;
+
+    public static String installBentPost(String name) {
+        return CharacterExample.writePrefab(name, bentPost(name, true)).toString();
+    }
+
+    /**
+     * A lamp post that stays bent (doc 56 §21.11.3): two fence posts and a lantern, one weightless rigid body, held to the
+     * world at its foot by a Physics Constraint — free to lean up to 80°, not to twist or come off — whose swing drive
+     * stands it up.
+     * With angular plasticity, leaned more than 10° past where the drive pulls, the drive pulls toward where it is: walked
+     * into, it stays leaning where it was left.
+     */
+    public static ESObject bentPost(String name, boolean plastic) {
+        ESObject root = new ESObject(name);
+        ColliderComponent pole = new ColliderComponent();
+        pole.shape().kind = EsShape.Kind.BOX;
+        // clear of the ground at its foot, which it turns about: a corner there would dig in as soon as it leaned
+        pole.shape().halfExtents.set(0.125f, (POST_HEIGHT - POST_FOOT) / 2, 0.125f);
+        pole.offset().set(0f, (POST_HEIGHT + POST_FOOT) / 2, 0f);
+        pole.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+        root.addComponent(pole);
+        RigidBodyComponent body = new RigidBodyComponent();
+        body.setMassOverrideInKg(POST_KG, true);
+        // weightless: Minecraft's gravity on a leaning post outpulls a spring soft enough to push past, and it would creep
+        // down past each threshold to the ground
+        body.setEnableGravity(false);
+        root.addComponent(body);
+        root.addChild(block("Post", Blocks.OAK_FENCE, 0, 0.5f, 0, 1, 1, 1));
+        root.addChild(block("Post", Blocks.OAK_FENCE, 0, 1.5f, 0, 1, 1, 1));
+        root.addChild(block("Lantern", Blocks.LANTERN, 0, 2.5f, 0, 1, 1, 1));
+
+        // the joint's X — its twist axis — up the post: the lean is its swing
+        ESObject foot = new ESObject("Foot");
+        foot.transform().localRotation(new Quaternionf().rotationZ((float) Math.PI / 2));
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(body, null);
+        ConstraintProfile p = joint.profile();
+        p.twistMotion = JointMotion.LOCKED;
+        p.swing1Motion = JointMotion.LIMITED;
+        p.swing2Motion = JointMotion.LIMITED;
+        p.swing1Limit = 80;
+        p.swing2Limit = 80;
+        // Twist and Swing: Unreal's SLERP drive does nothing while an angle is locked
+        p.angularDriveMode = AngularDriveMode.TWIST_AND_SWING;
+        p.swingDrive.positionDrive = true;
+        p.swingDrive.velocityDrive = true;
+        // in physical units, damped to a stop about its foot — a post turning about its end, which the acceleration mode's
+        // spring does not know
+        float inertia = POST_KG * POST_HEIGHT * POST_HEIGHT / 3;
+        float stiffness = 1500;
+        p.swingDrive.spring.set(SpringSetting.physical(stiffness, (float) (2 * Math.sqrt(stiffness * inertia))));
+        p.angularPlasticity = plastic;
+        p.angularPlasticityThreshold = 10;
+        foot.addComponent(joint);
+        root.addChild(foot);
+        return root;
+    }
+
+    // ---- a turnstile on a motor ----
+
+    /** The turnstile's arms' height above its foot, and their reach from the middle */
+    public static final float TURNSTILE_HEIGHT = 1.25f;
+    public static final float TURNSTILE_REACH = 1.5f;
+    /** How fast its motor turns it, degrees a second */
+    public static final float TURNSTILE_SPEED = 90;
+
+    public static String installTurnstile(String name) {
+        return CharacterExample.writePrefab(name, turnstile(name)).toString();
+    }
+
+    /**
+     * A turnstile on a motor (doc 56 §21.11.2): two crossed bars, one rigid body, held to the world at their middle by a
+     * Physics Constraint free only to turn about the upright, whose twist velocity drive turns it at a quarter turn a second
+     * with a torque limit — Unreal's angular velocity drive. Walked into, it pushes; held, it stops and starts again.
+     */
+    public static ESObject turnstile(String name) {
+        ESObject root = new ESObject(name);
+        for (boolean across : new boolean[]{false, true}) {
+            ColliderComponent bar = new ColliderComponent();
+            bar.shape().kind = EsShape.Kind.BOX;
+            bar.shape().halfExtents.set(across ? 0.1f : TURNSTILE_REACH, 0.1f, across ? TURNSTILE_REACH : 0.1f);
+            bar.offset().set(0f, TURNSTILE_HEIGHT, 0f);
+            bar.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+            root.addComponent(bar);
+            float length = 2 * TURNSTILE_REACH;
+            root.addChild(block("Bar", Blocks.STRIPPED_OAK_LOG, 0, TURNSTILE_HEIGHT, 0, across ? 0.2f : length, 0.2f,
+                    across ? length : 0.2f));
+        }
+        // the upright it turns on, drawn with it: a post turning about itself looks the same
+        root.addChild(block("Upright", Blocks.OAK_FENCE, 0, 0.5f, 0, 1, 1, 1));
+        root.addChild(block("Upright", Blocks.OAK_FENCE, 0, 1.5f, 0, 1, 1, 1));
+        RigidBodyComponent body = new RigidBodyComponent();
+        body.setMassOverrideInKg(30, true);
+        root.addComponent(body);
+
+        ESObject pivot = new ESObject("Pivot");
+        pivot.transform().localPosition(0f, TURNSTILE_HEIGHT, 0f);
+        pivot.transform().localRotation(new Quaternionf().rotationZ((float) Math.PI / 2));
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(body, null);
+        ConstraintProfile p = joint.profile();
+        p.twistMotion = JointMotion.FREE;
+        p.swing1Motion = JointMotion.LOCKED;
+        p.swing2Motion = JointMotion.LOCKED;
+        p.angularDriveMode = AngularDriveMode.TWIST_AND_SWING;
+        // a velocity drive alone is a damper toward the target speed: Unreal's motor
+        p.twistDrive.velocityDrive = true;
+        p.twistDrive.spring.set(SpringSetting.physical(0, 400));
+        p.twistDrive.maxForce = 300;
+        p.angularVelocityTarget.set(TURNSTILE_SPEED, 0, 0);
+        pivot.addComponent(joint);
+        root.addChild(pivot);
+        return root;
+    }
+
+    /** An object drawing {@code block} at a place in its parent, stretched by a scale. */
+    private static ESObject block(String name, Block block, float x, float y, float z, float sx, float sy, float sz) {
+        ESObject object = new ESObject(name);
+        object.transform().localPosition(x, y, z);
+        object.transform().localScale(sx, sy, sz);
+        BlockRendererComponent look = new BlockRendererComponent();
+        look.setBlockState(block.defaultBlockState());
+        object.addComponent(look);
+        return object;
     }
 
     // ---- yunling ----

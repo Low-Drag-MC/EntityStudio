@@ -245,7 +245,7 @@ public class RadialForceComponent extends ESComponent {
                 continue;
             }
             // its rigid bodies, each from where its centre is, living or not — Unreal's reaches every simulating
-            // primitive in range (doc 56 §21.11 review M5); one its root body moves is moved by that alone
+            // primitive in range; one its root body moves is moved by that alone
             com.lowdragmc.entitystudio.runtime.physics.RigidBodies.Pushed pushed =
                     com.lowdragmc.entitystudio.runtime.physics.RigidBodies.pushRadially(body, middle.x, middle.y,
                             middle.z, radius, innerRadius, change, falloff);

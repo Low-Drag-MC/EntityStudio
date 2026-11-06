@@ -422,10 +422,17 @@ public final class PhysicsAssetCodec {
         tag.putBoolean("projection", p.projection);
         tag.putFloat("projectionLinearTolerance", p.projectionLinearTolerance);
         tag.putFloat("projectionAngularTolerance", p.projectionAngularTolerance);
+        tag.putFloat("projectionLinearAlpha", p.projectionLinearAlpha);
+        tag.putFloat("projectionAngularAlpha", p.projectionAngularAlpha);
         tag.putBoolean("linearBreakable", p.linearBreakable);
         tag.putFloat("linearBreakThreshold", p.linearBreakThreshold);
         tag.putBoolean("angularBreakable", p.angularBreakable);
         tag.putFloat("angularBreakThreshold", p.angularBreakThreshold);
+        tag.putBoolean("linearPlasticity", p.linearPlasticity);
+        tag.putFloat("linearPlasticityThreshold", p.linearPlasticityThreshold);
+        tag.putString("linearPlasticityType", p.linearPlasticityType.name().toLowerCase(Locale.ROOT));
+        tag.putBoolean("angularPlasticity", p.angularPlasticity);
+        tag.putFloat("angularPlasticityThreshold", p.angularPlasticityThreshold);
         return tag;
     }
 
@@ -462,10 +469,18 @@ public final class PhysicsAssetCodec {
         p.projection = bool(tag, "projection", p.projection);
         p.projectionLinearTolerance = number(tag, "projectionLinearTolerance", p.projectionLinearTolerance);
         p.projectionAngularTolerance = number(tag, "projectionAngularTolerance", p.projectionAngularTolerance);
+        p.projectionLinearAlpha = number(tag, "projectionLinearAlpha", p.projectionLinearAlpha);
+        p.projectionAngularAlpha = number(tag, "projectionAngularAlpha", p.projectionAngularAlpha);
         p.linearBreakable = tag.getBoolean("linearBreakable");
         p.linearBreakThreshold = number(tag, "linearBreakThreshold", p.linearBreakThreshold);
         p.angularBreakable = tag.getBoolean("angularBreakable");
         p.angularBreakThreshold = number(tag, "angularBreakThreshold", p.angularBreakThreshold);
+        p.linearPlasticity = tag.getBoolean("linearPlasticity");
+        p.linearPlasticityThreshold = number(tag, "linearPlasticityThreshold", p.linearPlasticityThreshold);
+        p.linearPlasticityType = enumOf(ConstraintProfile.PlasticityType.class, tag.getString("linearPlasticityType"),
+                p.linearPlasticityType);
+        p.angularPlasticity = tag.getBoolean("angularPlasticity");
+        p.angularPlasticityThreshold = number(tag, "angularPlasticityThreshold", p.angularPlasticityThreshold);
         return p;
     }
 

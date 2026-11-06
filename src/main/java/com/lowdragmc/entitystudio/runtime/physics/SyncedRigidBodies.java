@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -39,6 +40,17 @@ public final class SyncedRigidBodies {
         if (RigidBodyComponent.BODY_NAME.equals(replica.name()) && replica.userData() >= 0) {
             BY_ENTITY.computeIfAbsent(event.getLevel(), level -> new Int2ObjectOpenHashMap<>())
                     .put((int) replica.userData(), replica);
+        }
+    }
+
+    /**
+     * ⚠️ Let go with its level: a copy's script handle holds the level, so a weak key alone never goes — and a client
+     * leaving a world closes its physics without a Removed for each copy.
+     */
+    @SubscribeEvent
+    public static void onUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof Level level) {
+            BY_ENTITY.remove(level);
         }
     }
 

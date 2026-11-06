@@ -359,7 +359,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             mask &= ~CollisionCategories.ENTITY;
         }
         if (!source.collideRigidBodies) {
-            // its own kind still: its siblings, and ragdolls on its profile (review 4: not always the asset bodies')
+            // its own kind still: its siblings, and ragdolls on its profile (not always the asset bodies')
             mask &= CollisionCategories.TERRAIN | CollisionCategories.ENTITY | settings.category;
         }
         return mask;
@@ -910,6 +910,14 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** {@link #afterStep()}, each joint that broke handed to {@code onBroken} by its index. */
     public int afterStep(@Nullable IntConsumer onBroken) {
+        return afterStep(onBroken, null);
+    }
+
+    /**
+     * {@link #afterStep(IntConsumer)}, and each joint whose drive target its plasticity moved handed to {@code onDeformed}
+     * by its index (UE's {@code OnPlasticDeformation}).
+     */
+    public int afterStep(@Nullable IntConsumer onBroken, @Nullable IntConsumer onDeformed) {
         int broken = 0;
         for (WorldEvents.JointEvent event : world.events().jointEvents()) {
             int i = joints.indexOf(event.joint());
@@ -925,35 +933,31 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         for (int i = 0; i < joints.size(); i++) {
             ConstraintJoint joint = joints.get(i);
-            if (joint != null) {
-                project(joint, appliedTo(jointSources.get(i)));
+            if (joint == null) {
+                continue;
             }
+            ConstraintProfile chosen = appliedTo(jointSources.get(i));
+            // ⚠️ the running copy, only once there is plasticity to move it: the profile chosen may be the asset's own
+            if (JointPlasticity.applies(joint, chosen)) {
+                float arm = arms.computeIfAbsent(joint, JointPlasticity::arm);
+                if (JointPlasticity.apply(joint, runningProfile(i), arm) && onDeformed != null) {
+                    onDeformed.accept(i);
+                }
+            }
+            project(joint, appliedTo(jointSources.get(i)));
+        }
+        if (arms.size() > joints.size()) {
+            arms.keySet().removeIf(joint -> !joint.isValid());
         }
         return broken;
     }
 
-    /**
-     * UE's teleport projection: a child (the joint's body B) pulled further from its parent than {@code chosen}'s linear
-     * tolerance put back on the joint.
-     */
+    /** By joint, what its linear plasticity's threshold is a share of — measured once, as Chaos does */
+    private final Map<ConstraintJoint, Float> arms = new IdentityHashMap<>();
+
+    /** UE's projection: the child (the joint's body B) put back on its joint — {@link JointProjection}. */
     static void project(ConstraintJoint joint, ConstraintProfile chosen) {
-        // the anchors put together: right for a joint locked in place, which is what a ragdoll's are — ⚠️ not one out
-        // of the simulation (a body switched off, or parked off loaded ground): it holds nothing, and its body stays
-        boolean locked = chosen.linearXMotion == JointMotion.LOCKED && chosen.linearYMotion == JointMotion.LOCKED
-                && chosen.linearZMotion == JointMotion.LOCKED;
-        // ⚠️ nor a client's copy of a body the server simulates: the server's place is where it is
-        if (!chosen.projection || !locked || joint.bodyB().type() != BodyType.DYNAMIC || !joint.bodyA().isEnabled()
-                || !joint.bodyB().isEnabled() || com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isReplica(joint.bodyB())
-                || joint.linearSeparation() <= chosen.projectionLinearTolerance) {
-            return;
-        }
-        Body child = joint.bodyB();
-        Vector3f anchorA = joint.localPositionA(new Vector3f());
-        Vector3f anchorB = joint.localPositionB(new Vector3f());
-        Vector3d a = joint.bodyA().toWorld(anchorA.x, anchorA.y, anchorA.z, new Vector3d());
-        Vector3d b = child.toWorld(anchorB.x, anchorB.y, anchorB.z, new Vector3d());
-        Vector3d at = child.position(new Vector3d()).add(a).sub(b);
-        child.setTransform(at.x, at.y, at.z, child.rotation(new Quaternionf()));
+        JointProjection.project(joint, chosen);
     }
 
     // ---- what gameplay changes as it runs (UE's body and constraint instances) --------------------------------------

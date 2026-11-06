@@ -32,9 +32,44 @@ import java.util.Map;
  */
 public final class PhysicsCategories {
 
+    private static final ResourceLocation PHYSICS_BODY_KEY =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics_body");
+    private static int ordered = Integer.MIN_VALUE;
+
     /** A ragdoll's body, and what blocks {@code es:physics_body} meets — the asset bodies' category since batch 5 */
-    public static final long PHYSICS_BODY =
-            CollisionCategories.register(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics_body"));
+    public static final long PHYSICS_BODY;
+
+    static {
+        registerInOrder();
+        PHYSICS_BODY = CollisionCategories.register(PHYSICS_BODY_KEY);
+    }
+
+    /**
+     * Every category of ours registered in one order, whichever is asked for first: the asset bodies', the query
+     * channels', the object channels' — each by sorted id. ⚠️ MineBox3D hands bits out in the order they are first asked
+     * for, and a client's own bodies meet its copies of the server's by the server's bits: a dedicated server and its
+     * clients would otherwise ask in different orders, and a client's lid fall through the crate it is hinged to.
+     */
+    static synchronized void registerInOrder() {
+        int version = CollisionChannels.version();
+        if (ordered == version) {
+            return;
+        }
+        try {
+            CollisionCategories.register(PHYSICS_BODY_KEY);
+            for (String id : CollisionChannels.ids()) {
+                CollisionCategories.register(MineBox3DBackend.queryKey(id));
+            }
+            for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
+                if (!id.equals(CollisionChannels.PHYSICS_BODY_ID)) {
+                    CollisionCategories.register(physicsKey(id));
+                }
+            }
+        } catch (IllegalStateException full) {
+            // all taken: what is asked for after is said where it is asked for
+        }
+        ordered = version;
+    }
 
     /** Per object channel: what a shape of it is, and what blocking it meets. */
     private record Channel(long category, long met) {
@@ -75,6 +110,7 @@ public final class PhysicsCategories {
         if (built.version == version) {
             return built;
         }
+        registerInOrder();
         List<String> ids = CollisionChannels.ids(CollisionChannels.Kind.OBJECT);
         Map<String, Channel> byChannel = new HashMap<>();
         for (String id : ids) {
@@ -94,14 +130,15 @@ public final class PhysicsCategories {
         return made;
     }
 
-    private static long register(String id) {
+    private static ResourceLocation physicsKey(String id) {
         ResourceLocation key = ResourceLocation.tryBuild(EntityStudio.MODID, "physics/" + id.replace(':', '/'));
-        if (key == null) {
-            key = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-                    "physics/channel_" + Integer.toHexString(id.hashCode()));
-        }
+        return key != null ? key
+                : ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics/channel_" + Integer.toHexString(id.hashCode()));
+    }
+
+    private static long register(String id) {
         try {
-            return CollisionCategories.register(key);
+            return CollisionCategories.register(physicsKey(id));
         } catch (IllegalStateException full) {
             WarnOnce.warn("physics-category-" + id, "[es] MineBox3D has no collision category left for the "
                     + "channel '{}' — no solid shape is one, and none bumps into one", id);

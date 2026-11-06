@@ -102,6 +102,14 @@ public final class PoseSourcePhysicsGameTest {
             broken.add(constraintIndex + ":" + jointName);
         }
 
+        /** The joints that stayed bent, as the source was told */
+        final java.util.List<String> deformed = new java.util.ArrayList<>();
+
+        @Override
+        public void plasticDeformation(int constraintIndex, String jointName) {
+            deformed.add(constraintIndex + ":" + jointName);
+        }
+
         /** The entity it is the body of, or none */
         @Nullable
         net.minecraft.world.entity.Entity entity;

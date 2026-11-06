@@ -95,6 +95,41 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
+     * ⭐ <b>A crate that is a rigid body component</b> (doc 56 §21.7): struck through its collider, its entity is the
+     * target and the hit's body is the crate's own, the one a handler pushes; not simulating, it is no crate to push.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aRigidBodyCratesHitIsItsEntityAndItsBody(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig attacker = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
+        var crate = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
+                new BlockPos(3, 2, 3));
+        MoverPrefabs.giveBody(crate, () -> com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.crate("Crate"));
+        helper.runAfterDelay(4, () -> {
+            var body = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(crate,
+                    com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.class);
+            Vec3 from = attacker.position().add(0, 0.5, 0);
+            Vec3 to = from.add(4, 0, 0);
+            Hit hit = swing(attacker, from, to).stream().filter(each -> each.target() == crate).findFirst().orElse(null);
+            assertTrue(helper, "the crate's entity is struck", hit != null);
+            assertTrue(helper, "and the hit's body is its rigid body's",
+                    hit.physicsBody() != null && hit.physicsBody() == body.getPhysicsBody());
+            body.setSimulatePhysics(false);
+            Hit again = swing(attacker, from, to).stream().filter(each -> each.target() == crate).findFirst()
+                    .orElse(null);
+            assertTrue(helper, "not simulating, struck still but no crate to push",
+                    again != null && again.physicsBody() == null);
+            helper.succeed();
+        });
+    }
+
+    /**
      * ⭐ <b>A swing stops at a crate and counts it as the hit</b>: the pig behind is not cut, the crate is named on the
      * hit with nobody as its target, and blocked (doc 56 §19.4 #1, #2). Gone, the pig is cut.
      */
@@ -197,7 +232,7 @@ public final class PhysicsBodyHitGameTest {
         assertEq(helper, "a block of 200 a cube: 200", 200f, mass, 0.5f);
         // on its back face, high up: pushed along +x, turned about z
         crate.addImpulseAtLocation(new Vector3f(mass * 3f, 0f, 0f),
-                new Vector3f((float) (at.x - 0.5), (float) (at.y + 0.4), (float) at.z));
+                new org.joml.Vector3d(at.x - 0.5, at.y + 0.4, at.z));
         crate.addImpulse(new Vector3f(0f, 0f, 2f), true);
         assertEq(helper, "three blocks a second along x at once", 3f, crate.getPhysicsLinearVelocity().x, 0.01f);
         assertEq(helper, "and two along z, whatever it weighs", 2f, crate.getPhysicsLinearVelocity().z, 0.01f);
@@ -324,7 +359,7 @@ public final class PhysicsBodyHitGameTest {
             PhysicsBody deck = PhysicsBody.of(body, helper.getLevel());
             assertTrue(helper, "it does not simulate", !deck.isSimulatingPhysics());
             deck.addImpulse(new Vector3f(3f, 0f, 0f), true);
-            deck.addImpulseAtLocation(new Vector3f(600f, 0f, 0f), new Vector3f((float) at.x, (float) at.y, (float) at.z));
+            deck.addImpulseAtLocation(new Vector3f(600f, 0f, 0f), new org.joml.Vector3d(at.x, at.y, at.z));
             deck.addAngularImpulseInRadians(new Vector3f(0f, 2f, 0f), true);
             assertEq(helper, "no push moved it", 0f, deck.getPhysicsLinearVelocity().length(), 1e-6f);
             assertEq(helper, "nor turned it", 0f, deck.getPhysicsAngularVelocityInRadians().length(), 1e-6f);

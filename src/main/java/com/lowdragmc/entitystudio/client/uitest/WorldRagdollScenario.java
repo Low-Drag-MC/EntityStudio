@@ -89,8 +89,22 @@ public class WorldRagdollScenario implements UIScenario {
                 .server("her, three blocks ahead", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es spawn " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()));
+        int[] polls = {0};
         s.timeoutMs(30_000).waitUntil("she is posed on the client", ctx -> {
             AnimationBlueprintComponent blueprint = blueprint(ctx);
+            if (++polls[0] % 100 == 0) {
+                // DIAG-TEMP
+                StringBuilder all = new StringBuilder();
+                for (var studio : EsUiTest.studioEntities(ctx)) {
+                    var b = EsUiTest.blueprintOf(studio);
+                    all.append(studio.getId()).append(' ').append(studio.position()).append(" mounts=")
+                            .append(studio.getExistingDataOrNull(
+                                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get()))
+                            .append(" bp=").append(b).append(" pose=").append(b == null ? null : b.modelPose())
+                            .append(" skel=").append(b == null ? null : b.poseSkeleton()).append(" | ");
+                }
+                ctx.log("subjects: " + all);
+            }
             return blueprint != null && blueprint.modelPose() != null && blueprint.poseSkeleton() != null;
         });
         // ⚠️ landed and standing, not in the air: spawned, she may still be falling in her jump pose, a block shorter

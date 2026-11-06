@@ -109,24 +109,17 @@ public final class PhysicsBody {
         return mass.mass;
     }
 
-    /** Where its centre of mass is — Unreal's {@code GetCenterOfMass}. */
+    /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
+    // ⚠️ a place in the level is in doubles everywhere a script is handed one: a float is a block apart at eight million
     @ScriptCallable(pure = true)
-    public Vector3f getCenterOfMass() {
-        if (!body.isValid()) {
-            return new Vector3f();
-        }
-        Vector3d centre = body.worldCenter(new Vector3d());
-        return new Vector3f((float) centre.x, (float) centre.y, (float) centre.z);
+    public Vector3d getCenterOfMass() {
+        return body.isValid() ? body.worldCenter(new Vector3d()) : new Vector3d();
     }
 
-    /** Where it is — Unreal's {@code GetComponentLocation}. */
+    /** Where it is, in the level — Unreal's {@code GetComponentLocation}. */
     @ScriptCallable(pure = true)
-    public Vector3f getWorldLocation() {
-        if (!body.isValid()) {
-            return new Vector3f();
-        }
-        Vector3d at = body.position(new Vector3d());
-        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
+    public Vector3d getWorldLocation() {
+        return body.isValid() ? body.position(new Vector3d()) : new Vector3d();
     }
 
     /** How fast it moves, blocks per second — Unreal's {@code GetPhysicsLinearVelocity}. */
@@ -190,8 +183,8 @@ public final class PhysicsBody {
      * @param location where, in the level
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addImpulseAtLocation(Vector3fc impulse, Vector3fc location) {
-        addImpulseAt(impulse, location.x(), location.y(), location.z());
+    public void addImpulseAtLocation(Vector3fc impulse, Vector3d location) {
+        addImpulseAt(impulse, location.x, location.y, location.z);
     }
 
     /** {@link #addImpulseAtLocation} at a place in doubles, which a float cannot hold far out. */
@@ -220,8 +213,8 @@ public final class PhysicsBody {
      * @param location where, in the level
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addForceAtLocation(@ScriptPin(name = "Force") Vector3fc force, Vector3fc location) {
-        addImpulseAt(new Vector3f(force).mul(TICK), location.x(), location.y(), location.z());
+    public void addForceAtLocation(@ScriptPin(name = "Force") Vector3fc force, Vector3d location) {
+        addImpulseAt(new Vector3f(force).mul(TICK), location.x, location.y, location.z);
     }
 
     /**

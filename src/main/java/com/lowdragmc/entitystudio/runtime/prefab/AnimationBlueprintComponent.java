@@ -3555,7 +3555,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             tree.hostToWorld(rigidBodySampleMatrix, 1f,
                     rigidBodySampleAnchor.x, rigidBodySampleAnchor.y, rigidBodySampleAnchor.z).mul(animDynamicsModelToActor);
             // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
-            // move further than MineBox3D's entity proxies take for one is one (EntityProxies teleportDistance)
+            // move further than a dash is one
             jumped = rigidBodyLastSample != null && rigidBodyLastSample.distanceToSqr(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
             rigidBodyLastSample = at;
         } else {

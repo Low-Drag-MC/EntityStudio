@@ -29,7 +29,7 @@ public class ExampleLibraryScenario implements UIScenario {
     /** Every argument {@code /entitystudio_example} takes. */
     private static final List<String> EXAMPLES = List.of("character", "sword", "sword_strafe",
             "ares_wither_queen", "ares_wither_queen_boss", "snow_sword", "ribbon", "skirt", "knockup", "leash", "spider",
-            "gas", "java_gas", "watcher");
+            "gas", "java_gas", "watcher", "physics");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -57,5 +57,9 @@ public class ExampleLibraryScenario implements UIScenario {
                 ctx.log(example + " built in " + (System.currentTimeMillis() - before) + " ms");
             });
         }
+        s.settleMs(500).step("open the chat, to see the last example's lines",
+                ctx -> ctx.mc().setScreen(new net.minecraft.client.gui.screens.ChatScreen("")));
+        s.screenshot("example_lines");
+        s.step("close the chat", ctx -> ctx.mc().setScreen(null));
     }
 }

@@ -76,7 +76,7 @@ public final class RigidBodyComponentGameTest {
 
     private static boolean available(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
-            helper.succeed();
+            helper.fail("no level physics: MineBox3D did not load");
             return false;
         }
         return true;
@@ -130,7 +130,10 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
-    /** ⭐ Not simulating, it follows its object — the entity, moved — and pushes a crate that is in the way. */
+    /**
+     * ⭐ Not simulating, it follows its object — the entity, moved — and pushes a crate that is in the way; simulating
+     * again, it starts where it was carried to, weighing what it did.
+     */
     @GameTest(template = "empty", batch = BATCH + "_follow", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void notSimulatingItFollowsAndPushes(GameTestHelper helper) {
@@ -142,6 +145,7 @@ public final class RigidBodyComponentGameTest {
         StudioEntity pushed = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
         Vec3 start = pusher.position();
         double[] pushedFrom = new double[1];
+        Vector3d[] carried = new Vector3d[1];
         helper.runAfterDelay(2, () -> {
             rigidBody(pusher).setSimulatePhysics(false);
             assertTrue(helper, "it follows now", rigidBody(pusher).currentBody().type() == BodyType.KINEMATIC);
@@ -157,6 +161,20 @@ public final class RigidBodyComponentGameTest {
                     pusher.position().distanceToSqr(at.x, at.y, at.z) < 1e-4);
             assertTrue(helper, "and pushed the crate in the way: " + pushedFrom[0] + " → " + pushed.getX(),
                     pushed.getX() > pushedFrom[0] + 0.5);
+            // simulating again where it was carried to
+            carried[0] = at;
+            rigidBody(pusher).setSimulatePhysics(true);
+        });
+        helper.runAfterDelay(28, () -> {
+            RigidBodyComponent body = rigidBody(pusher);
+            Vector3d at = body.currentBody().position(new Vector3d());
+            assertTrue(helper, "it stays where it was carried, not moved by the carry a second time: " + at + " / "
+                    + carried[0], Math.abs(at.x - carried[0].x) < 0.3);
+            // weighed again as it turned to moving: Box3D weighs a body's shapes afresh then
+            body.setEnableGravity(false);
+            body.addImpulse(new Vector3f(0, body.getMass() * 2, 0), false);
+            float up = body.getPhysicsLinearVelocity().y;
+            assertTrue(helper, "pushed up by its own mass times two, at two a second: " + up, Math.abs(up - 2) < 0.1f);
             helper.succeed();
         });
     }
@@ -195,6 +213,33 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
+    /** ⭐ Its collider resized as it runs: the same body, its shape made again, weighing what the new box weighs. */
+    @GameTest(template = "empty", batch = BATCH + "_reshape", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void resizedItsShapeIsMadeAgainAndItWeighsIt(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
+        Body[] first = new Body[1];
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            first[0] = body.currentBody();
+            assertTrue(helper, "a block weighs " + body.getMass(), Math.abs(body.getMass() - CRATE_KG) < 0.01f);
+            body.owner().getComponent(ColliderComponent.class).shape().halfExtents.set(0.25f, 0.25f, 0.25f);
+        });
+        helper.runAfterDelay(6, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            float eighth = (float) Math.pow(125, 0.75);
+            assertTrue(helper, "the same body", body.currentBody() == first[0]);
+            assertTrue(helper, "weighing a half-block box, Unreal's way: " + body.getMass(),
+                    Math.abs(body.getMass() - eighth) < 0.01f);
+            assertTrue(helper, "of the one new shape", body.currentBody().shapes().size() == 1);
+            helper.succeed();
+        });
+    }
+
     /** ⭐ Saved turned and moving, read back into a new entity: its body starts where it was, turned as it was. */
     @GameTest(template = "empty", batch = BATCH + "_save", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -214,7 +259,7 @@ public final class RigidBodyComponentGameTest {
             turn[0] = new Quaternionf().rotationY((float) Math.toRadians(90));
             rigidBody(crate).setEnableGravity(false);
             body.setTransform(at.x, at.y + 2, at.z, turn[0], false);
-            body.setLinearVelocity(0, 0, 0);
+            body.setLinearVelocity(0, 0, 3);
             CompoundTag saved = crate.saveWithoutId(new CompoundTag());
             crate.discard();
             StudioEntity copy = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
@@ -225,6 +270,16 @@ public final class RigidBodyComponentGameTest {
             loaded[0] = copy;
             moved[0] = copy.position();
         });
+        // two ticks on: two blocks above where its entity was read back, as saved, less two ticks' fall; still moving
+        // sideways as it was
+        helper.runAfterDelay(5, () -> {
+            RigidBodyComponent body = rigidBody(loaded[0]);
+            assertTrue(helper, "read back, it has a body", body != null && body.currentBody() != null);
+            double up = body.currentBody().position(new Vector3d()).y - moved[0].y;
+            assertTrue(helper, "two blocks above its entity, as saved: " + up, up > 1.5 && up < 2.05);
+            float speed = body.getPhysicsLinearVelocity().z;
+            assertTrue(helper, "moving as it was saved: " + speed, Math.abs(speed - 3) < 0.1f);
+        });
         helper.runAfterDelay(8, () -> {
             RigidBodyComponent body = rigidBody(loaded[0]);
             assertTrue(helper, "read back, it has a body", body != null && body.currentBody() != null);
@@ -232,8 +287,9 @@ public final class RigidBodyComponentGameTest {
             assertTrue(helper, "turned as it was saved: " + now + " / " + turn[0],
                     Math.abs(Math.abs(now.dot(turn[0])) - 1) < 1e-3);
             Vector3d at = body.currentBody().position(new Vector3d());
+            // along X, which it is not moving along
             assertTrue(helper, "where its entity was read back to, not where it was saved: " + at + " / " + moved[0],
-                    Math.abs(at.x - moved[0].x) < 1e-3 && Math.abs(at.z - moved[0].z) < 1e-3);
+                    Math.abs(at.x - moved[0].x) < 1e-3);
             assertTrue(helper, "and its entity is where the body is",
                     loaded[0].position().distanceToSqr(at.x, at.y, at.z) < 1e-4);
             helper.succeed();

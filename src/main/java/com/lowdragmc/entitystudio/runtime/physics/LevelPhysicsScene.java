@@ -181,7 +181,11 @@ public final class LevelPhysicsScene implements PhysicsScene, LevelPhysics.TickL
             }
             if (state == Ragdoll.NONE) {
                 fallen.remove(participant);
-                held.remove(participant);
+                // ⚠️ let go too: one held that stopped being a ragdoll by a path that did not let go first (Update Joints
+                // From Animation) would stay static for good, the limit never looking at it again
+                if (held.remove(participant)) {
+                    participant.releaseRagdoll();
+                }
                 continue;
             }
             if (state == Ragdoll.MOVING && held.remove(participant)) {

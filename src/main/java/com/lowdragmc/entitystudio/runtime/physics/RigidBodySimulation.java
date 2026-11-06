@@ -646,7 +646,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
             // was made for each and thrown away again, every frame
             Body source = shape == null || shape.isSensor() ? null : shape.body();
             // nor the host's own — a solid collider on it, its ragdoll — as its proxy is not: a skirt does not meet the
-            // shield its own arm carries (doc 56 §21.9 review 2). Before `seen`, so a copy made of one is let go
+            // shield its own arm carries. Before `seen`, so a copy made of one is let go
             if (source == null || !source.isValid() || host != null && LevelBodies.ignores(source, host)
                     || !seen.add(source) || EntityProxies.entityOf(source) != null) {
                 continue;

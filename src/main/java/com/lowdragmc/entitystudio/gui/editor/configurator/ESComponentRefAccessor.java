@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -42,6 +43,6 @@ public class ESComponentRefAccessor extends TypesAccessor<ESComponentRef> {
         Consumer<ESComponent> setter = component -> consumer.accept(new ESComponentRef(component));
         ESComponentRefType kind = field == null ? null : field.getAnnotation(ESComponentRefType.class);
         return kind == null ? InspectorFields.componentRef(name, getter, setter, root)
-                : InspectorFields.componentRef(name, kind.value(), getter, setter, root);
+                : InspectorFields.componentRef(name, List.of(kind.value()), getter, setter, root);
     }
 }

@@ -38,6 +38,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -122,26 +123,24 @@ public final class EditorAssetBridge {
         @Override
         public Configurator objectRef(String name, Supplier<ESObjectRef> getter,
                                       Consumer<ESObject> setter, Supplier<ESObject> root) {
-            return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
+            return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, root);
         }
 
         @Override
         public Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                          Consumer<ESComponent> setter, Supplier<ESObject> root) {
-            return new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
+            return componentRef(name, List.of(ESComponent.class), getter, setter, root);
         }
 
         @Override
-        public Configurator componentRef(String name, Class<? extends ESComponent> type, Supplier<ESComponentRef> getter,
-                                         Consumer<ESComponent> setter, Supplier<ESObject> root) {
-            ComponentRefConfigurator row = new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()),
-                    component -> {
-                        if (component == null || type.isInstance(component)) {
-                            setter.accept(component);
-                        }
-                    }, "None");
-            row.setCanDropPredicate(type::isInstance);
-            return row;
+        public Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
+                                         Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
+                                         Supplier<ESObject> root) {
+            return new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()), component -> {
+                if (component == null || InspectorFields.takes(types, component)) {
+                    setter.accept(component);
+                }
+            }, types, root);
         }
 
         @Override

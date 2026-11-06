@@ -71,7 +71,7 @@ public final class SolidColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSolidColliderHoldsUpWhatBothSidesBlock(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -120,7 +120,7 @@ public final class SolidColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSolidColliderWallsOtherEntitiesButNotItsOwn(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -157,7 +157,7 @@ public final class SolidColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void physicsOnlyIsSolidAndFoundByNoQuery(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -204,7 +204,7 @@ public final class SolidColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSolidNobodyDrivesStopsWhereItIs(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

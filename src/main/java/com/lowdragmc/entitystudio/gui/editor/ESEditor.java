@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -18,8 +19,10 @@ import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.function.Consumer;
@@ -236,6 +239,7 @@ public class ESEditor extends Editor {
                 && shown.object() == lastSelected && shown.detailsChanged()) {
             InspectorRefresh.request();
         }
+        bringRevealedIntoView();
         // nested prefabs saved elsewhere, and this document's own file, once a second while on screen
         if (++sinceSourcesChecked >= 20 && isOnScreen()) {
             sinceSourcesChecked = 0;
@@ -349,6 +353,55 @@ public class ESEditor extends Editor {
     @Nullable
     public ESObject selectedObject() {
         return lastSelected;
+    }
+
+    /** The component {@link #reveal} is bringing into view in the Inspector, and the ticks it has waited. */
+    @Nullable
+    private ESComponent revealing;
+    private int revealTicks;
+
+    /**
+     * Selects {@code object}, as a click on its Hierarchy row does — and with {@code component}, opens that component's
+     * group in the Inspector and scrolls its bar to the top once the Inspector is laid out for it.
+     */
+    public void reveal(ESObject object, @Nullable ESComponent component) {
+        if (component != null) {
+            ESObjectInspector.unfold(component);
+        }
+        hierarchyView.select(object);
+        revealing = component;
+        revealTicks = 0;
+    }
+
+    private void bringRevealedIntoView() {
+        if (revealing == null) {
+            return;
+        }
+        ConfiguratorGroup group = inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                ? shown.groupOf(revealing) : null;
+        if (++revealTicks > 40) {
+            revealing = null;
+            return;
+        }
+        if (group == null) {
+            return;
+        }
+        // already selected, the Inspector is not built again, so the group the fold was remembered for stays shut
+        if (group.isCollapse()) {
+            group.setCollapse(false);
+            return;
+        }
+        ScrollerView scroller = inspectorView.inspector.scrollerView;
+        float port = scroller.viewPort.getContentHeight();
+        if (port <= 0 || group.getSizeHeight() <= 0) {
+            return;
+        }
+        float range = scroller.getContainerHeight() - port;
+        if (range > 0) {
+            float offset = group.getPositionY() - scroller.viewContainer.getPositionY();
+            scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, offset / range)));
+        }
+        revealing = null;
     }
 
     /** Hierarchy selection -> inspector shows the object (name/transform/components) + gizmo. */

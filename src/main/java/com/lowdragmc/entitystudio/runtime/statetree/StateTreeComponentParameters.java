@@ -417,7 +417,7 @@ final class StateTreeComponentParameters {
                     () -> overrideValue(id) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
                     object -> pointAt(id, new ESObjectRef(wanted.isInstance(object) ? object : null)), owner::root);
         }
-        return InspectorFields.componentRef(parameter.name(), wanted.asSubclass(ESComponent.class),
+        return InspectorFields.componentRef(parameter.name(), List.of(wanted.asSubclass(ESComponent.class)),
                 () -> overrideValue(id) instanceof ESComponentRef ref ? ref : new ESComponentRef(),
                 component -> pointAt(id, new ESComponentRef(component)), owner::root);
     }

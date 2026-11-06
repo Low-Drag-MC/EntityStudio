@@ -1,19 +1,30 @@
 package com.lowdragmc.entitystudio.client;
 
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
+import com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
+import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -233,7 +244,7 @@ public class ClientCommands {
          */
         KNOCK_UP,
         /**
-         * The worked <b>turn</b> graph — see {@link com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample}.
+         * The worked <b>turn</b> graph — see {@link LeashTurnExample}.
          * Also builds no prefab: it writes a graph a Walking mode's Turn Generator can be pointed at.
          */
         LEASH_TURN,
@@ -268,95 +279,60 @@ public class ClientCommands {
         /** An NPC with an AI perception that goes to what it sees, hears and feels — see {@code PerceptionExample}. */
         WATCHER,
         /**
-         * Two physics assets to open and simulate — yunling's skirt, sleeves, hair and charms, and mc_man as a ragdoll,
-         * see {@code PhysicsAssetExample}. No prefab: what you do with a physics asset is open it.
+         * Two physics assets to open and simulate — yunling's skirt, sleeves, hair and charms, and mc_man as a ragdoll —
+         * her character to walk about as, and props to spawn: see {@link PhysicsAssetExample}.
          */
         PHYSICS
     }
 
+    private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
+    private static final Component POINT = Component.literal("   • ").withStyle(ChatFormatting.GRAY);
+
+    /** A line of {@link ChatMarkup} after the mod's tag. */
+    private static void say(CommandSourceStack source, String markup) {
+        source.sendSystemMessage(Component.empty().append(TAG).append(ChatMarkup.line(markup)));
+    }
+
+    /** A point under the line said before it. */
+    private static void point(CommandSourceStack source, String markup) {
+        source.sendSystemMessage(Component.empty().append(POINT).append(ChatMarkup.line(markup)));
+    }
+
     private static int install(CommandSourceStack source, Which which) {
         try {
-            // ⚠️ Handled before everything else and returning early: this one is not a prefab, so
-            // none of "wear it / spawn one" below says anything true about it. It is a graph, and
-            // what you do with a graph is open it.
+            // ⚠️ Handled before everything else and returning early: these are not prefabs, so none of
+            // "wear it / spawn one" below says anything true about them. They are graphs, and what you do
+            // with a graph is open it.
             if (which == Which.KNOCK_UP) {
-                String graph = KnockUpExample.install("KnockUp");
-                source.sendSystemMessage(Component.literal("[es] built " + graph));
-                source.sendSystemMessage(Component.literal(
-                        "[es] open it from the Resources panel, under move_graph — it is a worked "
-                                + "movement graph: fifteen nodes that knock a body up 2.5 blocks and "
-                                + "hang it at the top. The Proposed Move node on the right carries "
-                                + "the move's settings; everything left of it is the arc"));
-                source.sendSystemMessage(Component.literal(
-                        "[es] it runs when a script queues it: a Queue Layered Move node with this "
-                                + "graph picked — the sword's throw-up (/entitystudio_example sword) does exactly that"));
+                say(source, "built {n:" + KnockUpExample.install("KnockUp") + "}");
+                point(source, "open it from the {n:Resources} panel, under {n:move_graph}: a worked movement graph — "
+                        + "fifteen nodes that knock a body up 2.5 blocks and hang it at the top");
+                point(source, "the {n:Proposed Move} node on the right carries the move's settings; everything left "
+                        + "of it is the arc");
+                point(source, "it runs when a script queues it: a {n:Queue Layered Move} node with this graph picked — "
+                        + "the sword's throw-up ({c:/entitystudio_example sword}) does exactly that");
                 return 1;
             }
-            // ⚠️ Same shape, and this one IS reachable from an author's prefab: point a Walking
-            // mode's Turn Generator at it (Inspector -> Character Movement -> es:walking -> Turn
-            // Generator -> Graph), and the drawing becomes how that body turns.
             if (which == Which.LEASH_TURN) {
-                String graph = com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample
-                        .install("LeashTurn");
-                source.sendSystemMessage(Component.literal("[es] built " + graph));
-                source.sendSystemMessage(Component.literal(
-                        "[es] it is vanilla's turning, drawn: the body follows what it is asked to "
-                                + "face at Heading Rate, and is dragged along whenever the camera "
-                                + "gets more than Leash degrees ahead of it. Both are exposed "
-                                + "variables"));
-                source.sendSystemMessage(Component.literal(
-                        "[es] to use it: Inspector -> Character Movement -> es:walking -> Turn "
-                                + "Generator -> Graph, pick this asset, and its two variables "
-                                + "appear as rows under it. 'Leashed To Look' is the same rule "
-                                + "written in Java, for comparison"));
+                say(source, "built {n:" + LeashTurnExample.install("LeashTurn") + "}");
+                point(source, "it is vanilla's turning, drawn: the body follows what it is asked to face at "
+                        + "{n:Heading Rate}, and is dragged along whenever the camera gets more than {n:Leash} degrees "
+                        + "ahead of it. Both are exposed variables");
+                point(source, "to use it: {n:Inspector → Character Movement → es:walking → Turn Generator → Graph}, "
+                        + "pick this asset, and its two variables appear as rows under it");
+                point(source, "{n:Leashed To Look} is the same rule written in Java, for comparison");
                 return 1;
             }
             if (which == Which.PHYSICS) {
-                com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
-                var built = com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample.install("Example");
-                source.sendSystemMessage(Component.literal(built.ragdoll().isEmpty() ? "[es] built " + built.yunling()
-                        : "[es] built " + built.yunling() + " and " + built.ragdoll()));
-                if (!built.ragdollSkipped().isEmpty()) {
-                    source.sendSystemMessage(Component.literal("[es] no ragdoll: " + built.ragdollSkipped()));
-                }
-                source.sendSystemMessage(Component.literal(
-                        "[es] open one from the Resources panel, under Physics Assets, and press Simulate (Alt+I). "
-                                + "ExampleYunling: her body walks and her skirt, sleeves, hair, ribbons and charms simulate — "
-                                + "try Simulation -> Test Motion -> Walk in a Circle, Run Back and Forth or Jump; set Solver Type "
-                                + "to World in the Physics Asset tab and Simulate again for her as a ragdoll. "
-                                + "ExampleRagdoll: mc_man falls; Ctrl+left pokes, Ctrl+right drags, the bar under the viewport "
-                                + "pauses and looks back"));
-                if (built.walk().isEmpty()) {
-                    source.sendSystemMessage(Component.literal("[es] yunling has no clips of her own and snow_sword.glb is "
-                            + "not in the library to lend her its walk: she stands still — the test motions still move her"));
-                } else {
-                    source.sendSystemMessage(Component.literal("[es] her preview plays the snow sword's walk; any of its "
-                            + "clips fits her (attacks, run, jump…): pick one in her Details -> Preview Animation"));
-                }
-                source.sendSystemMessage(Component.literal("[es] a barrel that is a rigid body:  /es spawn "
-                        + built.crate() + "  — it lands three blocks ahead; walk into it to push it, jump on it, knock "
-                        + "it off a ledge, drop a ragdoll on it. Spawn a few and stack them"));
-                source.sendSystemMessage(Component.literal("[es] and one with a lid on a hinge:  /es spawn "
-                        + built.lidCrate() + "  — push it over and the lid swings open about its back edge"));
-                if (!built.character().isEmpty()) {
-                    source.sendSystemMessage(Component.literal("[es] walk about as her:  /es mount @s body "
-                            + built.character() + " replace  then F5 — the snow sword's keys and moves; her blueprint's "
-                            + "Rigid Body node simulates her asset in World Space, so her skirt, sleeves, hair and charms "
-                            + "trail as she goes and are pushed by blocks, other creatures and rigid bodies. Or spawn one "
-                            + "to look at:  /es spawn " + built.character()));
-                    source.sendSystemMessage(Component.literal("[es] worn, in third person: G falls down as a ragdoll "
-                            + "and gets up again, V shoves her, H strikes her left arm — flung, pulled back by a Physical "
-                            + "Animation, the animation's again after 3 s. Seen on your own client only: down, mobs push "
-                            + "her about but go through her, as the server moving them has no ragdoll of her"));
-                }
+                physics(source);
                 return 1;
             }
             // the file on disk first — an example is built from the model as it is now, not as it
             // was when the library last looked (SourceCache.checkAll says why that differs)
-            int checked = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
-            source.sendSystemMessage(Component.literal("[es] checked " + checked + " source model(s) against their files"));
+            int checked = SourceCache.checkAll();
+            say(source, "checked " + checked + " source model(s) against their files");
             String prefab;
-            String next;
+            List<String> next;
             // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and
             // the player's own keys stop moving them — right for every prefab here that carries the
             // controls, and wrong for one that does not: the ribbon would stand still for ever while
@@ -368,82 +344,85 @@ public class ClientCommands {
             if (which == Which.RIBBON) {
                 prefab = RibbonExample.install("Ribbon").toString();
                 mount = "additive";
-                next = "spawn it and send it somewhere: /es spawn " + prefab + "  then  /es walk 4 — "
-                        + "the ribbon has no animation at all, so everything it does is the solver "
-                        + "reacting to the body being carried";
+                next = List.of(
+                        "spawn it and send it somewhere: {c:/es spawn " + prefab + "}, then {c:/es walk 4}",
+                        "the ribbon has no animation at all: everything it does is the solver reacting to the body "
+                                + "being carried");
             } else if (which == Which.SKIRT) {
                 prefab = SkirtExample.install("Skirt").toString();
                 // ⚠️ `replace` now, where this used to be `skin`. The difference is not the skirt: the
                 // prefab has a mover and the player's controls on it, so it can be driven, and being
                 // drawn walking is the whole point of giving it clips. Worn as a `skin` the body would
                 // move on vanilla's legs and the character would stand in its idle while it travelled.
-                next = "press F5 and move — the character walks, runs and jumps on its own clips, and "
-                        + "the skirt answers all of it: the panels stream back as you go, throw forward "
-                        + "when you stop, drop on a jump and flare when you spin on the spot. ⚠️ it has "
-                        + "no jump animation, so the airborne pose is a kneel standing in for one. "
-                        + "F3+B draws every body and its arm; opening the Skirt"
-                        + SkirtExample.BLUEPRINT_SUFFIX + " blueprint in the editor and putting "
-                        + SkirtExample.ALPHA + " to 0 welds the skirt to the legs for comparison";
+                next = List.of(
+                        "press {k:F5} and move — the character walks, runs and jumps on its own clips, and the skirt "
+                                + "answers all of it",
+                        "the panels stream back as you go, throw forward when you stop, drop on a jump and flare when "
+                                + "you spin on the spot",
+                        "⚠ it has no jump animation, so the airborne pose is a kneel standing in for one",
+                        "{k:F3+B} draws every body and its arm",
+                        "open the {n:Skirt" + SkirtExample.BLUEPRINT_SUFFIX + "} blueprint in the editor and put {n:"
+                                + SkirtExample.ALPHA + "} to 0: it welds the skirt to the legs, for comparison");
             } else if (which == Which.SPIDER) {
-                prefab = com.lowdragmc.entitystudio.gui.editor.example.SpiderExample
-                        .install("Spider").toString();
-                next = "wear it and drive it: /es mount @s body " + prefab + " replace  then F5 and "
-                        + "WASD — eight feet on the ground is what there is to look at, so walk it "
-                        + "over a slab step and watch the body settle between them. Or leave it to "
-                        + "itself: /es spawn " + prefab + "  then  /es walk 2";
+                prefab = SpiderExample.install("Spider").toString();
+                next = List.of(
+                        "worn, press {k:F5} and drive it with {k:WASD} — eight feet on the ground is what there is to "
+                                + "look at: walk it over a slab step and watch the body settle between them",
+                        "or leave it to itself: {c:/es spawn " + prefab + "}, then {c:/es walk 2}");
             } else if (which == Which.GAS) {
                 var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();
-                next = "wear it and press G: /es mount @s body " + prefab + " replace  then G, three "
-                        + "times. Each press asks the ability system to run the ability, the ability's "
-                        + "body applies an effect that takes one health, and /es attr @s reads what is "
-                        + "left. Press G again while it is still running and nothing happens — that "
-                        + "refusal is the ability system doing its job, not a lost keystroke. Then "
-                        + "press H once and read /es attr @s: for the first three quarters of a "
-                        + "second the ability reads [waiting] and nothing has happened - that is its "
-                        + "own graph sitting in a Wait, and a second press is refused while it does "
-                        + "- and then a poison lands that bites once a second for five, holds the "
-                        + "tag " + GasExample.POISONED_TAG + " while it is on, and stacks three "
-                        + "deep. Both abilities are assets: open GasSwing or GasEnvenom in the "
-                        + "editor and the graph you see IS the ability. NOTE: es:health is the real "
-                        + "health bar now, so a fed body heals the damage back within a few seconds "
-                        + "- set the es:vanilla_healing attribute to 0 on the body (or /gamerule "
-                        + "naturalRegeneration false) if you want the numbers to sit still while "
-                        + "you read them. Every one of Minecraft's own behaviours is an attribute "
-                        + "like that: es:vanilla_armor, es:vanilla_resistance, es:hurt_cooldown_ticks "
-                        + "and the rest, 1 as Minecraft does it and 0 not at all - and because they "
-                        + "are attributes, an effect can turn one for ten seconds and give it back. "
-                        + "Then press J: an arcane bolt that costs " + (int) GasExample.MANA_PER_CAST
-                        + " of the " + GasExample.MANA + " over the body's head and cools down for "
-                        + (int) GasExample.ARCANE_COOLDOWN_SECONDS + " seconds. On a server the mana "
-                        + "drops and the cooldown starts the moment you press, on your own client - "
-                        + "the server's answer replaces them without spending twice - and pressing J "
-                        + "while it cools down is refused right there, with nothing sent";
+                next = List.of(
+                        "worn, press {k:G} three times: each press asks the ability system to run the ability, its "
+                                + "body applies an effect that takes one health, and {c:/es attr @s} reads what is left",
+                        "press {k:G} again while it is still running and nothing happens — that refusal is the ability "
+                                + "system doing its job, not a lost keystroke",
+                        "press {k:H} once and read {c:/es attr @s}: for the first three quarters of a second the "
+                                + "ability reads [waiting] and nothing has happened — its own graph sitting in a Wait, "
+                                + "and a second press is refused while it does",
+                        "then a poison lands that bites once a second for five, holds the tag {n:"
+                                + GasExample.POISONED_TAG + "} while it is on, and stacks three deep",
+                        "both abilities are assets: open {n:GasSwing} or {n:GasEnvenom} in the editor and the graph you "
+                                + "see IS the ability",
+                        "⚠ {n:es:health} is the real health bar now, so a fed body heals the damage back within a few "
+                                + "seconds — set the {n:es:vanilla_healing} attribute to 0 on the body (or "
+                                + "{c:/gamerule naturalRegeneration false}) if you want the numbers to sit still while "
+                                + "you read them",
+                        "every one of Minecraft's own behaviours is an attribute like that: {n:es:vanilla_armor}, "
+                                + "{n:es:vanilla_resistance}, {n:es:hurt_cooldown_ticks} and the rest, 1 as Minecraft "
+                                + "does it and 0 not at all — and being attributes, an effect can turn one for ten "
+                                + "seconds and give it back",
+                        "press {k:J}: an arcane bolt that costs " + (int) GasExample.MANA_PER_CAST + " of the {n:"
+                                + GasExample.MANA + "} over the body's head and cools down for "
+                                + (int) GasExample.ARCANE_COOLDOWN_SECONDS + " seconds",
+                        "on a server the mana drops and the cooldown starts the moment you press, on your own client — "
+                                + "the server's answer replaces them without spending twice — and {k:J} while it "
+                                + "cools down is refused right there, with nothing sent");
             } else if (which == Which.JAVA_GAS) {
-                prefab = com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample
-                        .install("JavaGas").toString();
-                next = "wear it and press K: /es mount @s body " + prefab + " replace  then K. "
-                        + "Each press spends 2 of esjava:vigour and takes attack power minus armour "
-                        + "off your health - and NONE of that is a file. /es attr @s shows the "
-                        + "attribute set, the ability and the state.swung tag, all of them "
-                        + "registered from Java. Open the Resources panel and look: there is no "
-                        + "es_effect, no es_ability, no es_calculation and no es_attribute_set for "
-                        + "this prefab, only an input action, a context and a two-block script - and "
-                        + "that script's Activate Ability pin names something that exists only in "
-                        + "code. Compare with /entitystudio_example gas, which is the same layer "
-                        + "drawn as assets";
+                prefab = JavaGasExample.install("JavaGas").toString();
+                next = List.of(
+                        "worn, press {k:K}: each press spends 2 of {n:esjava:vigour} and takes attack power minus "
+                                + "armour off your health — and NONE of that is a file",
+                        "{c:/es attr @s} shows the attribute set, the ability and the {n:state.swung} tag, all of them "
+                                + "registered from Java",
+                        "open the {n:Resources} panel and look: no es_effect, no es_ability, no es_calculation and no "
+                                + "es_attribute_set for this prefab, only an input action, a context and a two-block "
+                                + "script — and that script's {n:Activate Ability} pin names something that exists "
+                                + "only in code",
+                        "compare with {c:/entitystudio_example gas}: the same layer, drawn as assets");
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation
                 // Warping something to do
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfManStrafe", false, true);
                 prefab = built.prefabRef().toString();
-                next = "wear it and compare: /es mount @s body " + prefab + " replace  then F5 and "
-                        + "hold A or D. The body stays on the camera and the LEGS turn to where it is "
-                        + "going. Then wear the ordinary one (/entitystudio_example sword) and hold A "
-                        + "again: same character, same animation, legs still pointing at the camera "
-                        + "while it slides sideways. F3+B draws the three directions the warp is "
-                        + "arguing about — red where the body goes, green where the legs were put";
+                next = List.of(
+                        "worn, press {k:F5} and hold {k:A} or {k:D}: the body stays on the camera and the LEGS turn "
+                                + "to where it is going",
+                        "then wear the ordinary one ({c:/entitystudio_example sword}) and hold {k:A} again: same "
+                                + "character, same animation, legs still pointing at the camera while it slides sideways",
+                        "{k:F3+B} draws the three directions the warp is arguing about — red where the body goes, "
+                                + "green where the legs were put");
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();
@@ -455,117 +434,166 @@ public class ClientCommands {
                 // takes BOTH mouse buttons away from vanilla while it is live, so behind the shoulder
                 // there is no mining, placing, chest opening or eating. Discovering that by trying to
                 // open a door reads as the mod having broken the game.
-                next = "press F5 first — in third person left click attacks (chain it), right click is "
-                        + "the heavy, R draws and sheathes, V dodges; the mouse belongs to the character "
-                        + "there, so mining, placing and using items are off until you press F5 back to "
-                        + "first person";
+                next = List.of(
+                        "press {k:F5} first — in third person {k:left click} attacks (chain it), {k:right click} is "
+                                + "the heavy, {k:R} draws and sheathes, {k:V} dodges",
+                        "⚠ the mouse belongs to the character there: mining, placing and using items are off until "
+                                + "you press {k:F5} back to first person");
                 if (!built.missingClips().isEmpty()) {
-                    source.sendSystemMessage(Component.literal(
-                            "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));
+                    say(source, "⚠ built without " + built.missingClips() + " — whatever wanted them was left out");
                 }
             } else if (which == Which.ARES_WITHER_QUEEN) {
-                var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.install();
+                var built = AresWitherQueenExample.install();
                 prefab = built.prefabRef().toString();
-                next = "press F5 first — third person only. WASD walks four ways (she faces the camera), "
-                        + "ctrl runs. Left click: tap four times for Normal A, tap three times then hold for "
-                        + "Normal B, hold for the double slash; with ctrl held a tap dashes and a hold throws "
-                        + "the scythe, with shift held a tap fires the small laser and a hold the big one. "
-                        + "After the double slash, the scythe or the big laser a tap goes straight to the "
-                        + "third attack. G is the skill: tap for skill A, ctrl+tap for B, shift+tap for C, "
-                        + "hold for the ultimate. Left alt dodges whichever way you are holding, right "
-                        + "click blocks while held — with A or D held it parries to that side, and still "
-                        + "held the block comes up after. A press during a swing waits for its blow and then "
-                        + "follows it; moving walks out of a swing's recovery. Each key's moves are a combo "
-                        + "graph — " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
-                        + "AttacksCombo and " + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
-                        + "SkillsCombo, a box per move and an arrow per way on — played by an ability in the "
-                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample.PREFIX
-                        + "Moves ability set — open one in the editor to see its moves, their montages and their windows; "
-                        + "everything of hers is in the " + built.folder() + " folder of each resource "
-                        + "panel, her tags with what each means in " + com.lowdragmc.entitystudio.gui.editor
-                        .example.AresWitherQueenExample.PREFIX + "Tags. "
-                        + "⚠️ The mouse is hers behind the shoulder: mining, placing and using items come "
-                        + "back in first person";
+                String her = AresWitherQueenExample.PREFIX;
+                next = List.of(
+                        "press {k:F5} first — third person only. {k:WASD} walks four ways (she faces the camera), "
+                                + "{k:Ctrl} runs",
+                        "{k:left click}: tap four times for Normal A, tap three times then hold for Normal B, hold for "
+                                + "the double slash",
+                        "with {k:Ctrl} held a tap dashes and a hold throws the scythe; with {k:Shift} held a tap fires "
+                                + "the small laser and a hold the big one",
+                        "after the double slash, the scythe or the big laser, a tap goes straight to the third attack",
+                        "{k:G} is the skill: tap for skill A, {k:Ctrl}+tap for B, {k:Shift}+tap for C, hold for the "
+                                + "ultimate",
+                        "{k:Left Alt} dodges whichever way you are holding; {k:right click} blocks while held — with "
+                                + "{k:A} or {k:D} held it parries to that side, and still held the block comes up after",
+                        "a press during a swing waits for its blow and then follows it; moving walks out of a swing's "
+                                + "recovery",
+                        "each key's moves are a combo graph — {n:" + her + "AttacksCombo} and {n:" + her
+                                + "SkillsCombo}, a box per move and an arrow per way on — played by an ability in the {n:"
+                                + her + "Moves} ability set: open one in the editor to see its moves, their montages "
+                                + "and their windows",
+                        "everything of hers is in the {n:" + built.folder() + "} folder of each resource panel, her "
+                                + "tags with what each means in {n:" + her + "Tags}",
+                        "⚠ the mouse is hers behind the shoulder: mining, placing and using items come back in first "
+                                + "person");
             } else if (which == Which.SNOW_SWORD) {
-                var built = com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.install();
+                var built = SnowSwordExample.install();
                 prefab = built.prefabRef().toString();
-                next = "press F5 first — third person only. WASD walks four ways (the body faces the camera), "
-                        + "ctrl runs, space jumps two blocks high. Left click: tap four times for the light chain, "
-                        + "hold for the light charge — and R while it winds up is the frost night slash. R four "
-                        + "times is the heavy chain. The back side button (mouse 4): tap three times for the war "
-                        + "arts, hold for the special, which leaves hot blood on you for "
-                        + (int) com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves.HOT_BLOOD_SECONDS
-                        + " s — while it lasts the third war art is the forked one. Right click blocks while held: "
-                        + "a blow in its first quarter second is parried (the two parries by turns), and R after a "
-                        + "parry is the slash; a blow of "
-                        + (int) com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves.BIG_IMPACT
-                        + " or more throws you back. A press during a swing waits for it and then follows; moving "
-                        + "walks out of a swing's recovery. Every move is a Gameplay Ability in the "
-                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX
-                        + "Moves ability set; everything of it is in the " + built.folder() + " folder of each "
-                        + "resource panel, its tags with what each means in "
-                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Tags. "
-                        + "Struck by anything, your camera does not tilt — the hurt sound plays as ever: "
-                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Feel, the first "
-                        + "attribute set of its ability system, sets "
-                        + com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SHAKE.attribute() + " to 0. "
-                        + "⚠️ The mouse is the blade's behind the shoulder: mining, placing and using items come "
-                        + "back in first person";
+                String its = SnowSwordExample.PREFIX;
+                next = List.of(
+                        "press {k:F5} first — third person only. {k:WASD} walks four ways (the body faces the camera), "
+                                + "{k:Ctrl} runs, {k:Space} jumps two blocks high",
+                        "{k:left click}: tap four times for the light chain, hold for the light charge — and {k:R} "
+                                + "while it winds up is the frost night slash",
+                        "{k:R} four times is the heavy chain",
+                        "the back side button ({k:mouse 4}): tap three times for the war arts, hold for the special, "
+                                + "which leaves hot blood on you for " + (int) SnowSwordMoves.HOT_BLOOD_SECONDS
+                                + " s — while it lasts the third war art is the forked one",
+                        "{k:right click} blocks while held: a blow in its first quarter second is parried (the two "
+                                + "parries by turns), and {k:R} after a parry is the slash; a blow of "
+                                + (int) SnowSwordMoves.BIG_IMPACT + " or more throws you back",
+                        "a press during a swing waits for it and then follows; moving walks out of a swing's recovery",
+                        "every move is a Gameplay Ability in the {n:" + its + "Moves} ability set; everything of it is "
+                                + "in the {n:" + built.folder() + "} folder of each resource panel, its tags with what "
+                                + "each means in {n:" + its + "Tags}",
+                        "struck by anything, your camera does not tilt — the hurt sound plays as ever: {n:" + its
+                                + "Feel}, the first attribute set of its ability system, sets {n:"
+                                + VanillaRule.HURT_SHAKE.attribute() + "} to 0",
+                        "⚠ the mouse is the blade's behind the shoulder: mining, placing and using items come back in "
+                                + "first person");
             } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {
-                var built = com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.install();
+                var built = AresWitherQueenBoss.install();
                 prefab = built.prefabRef().toString();
                 mount = null;
                 spawn = "/es spawn alive ";
-                next = "spawn her alive, in survival, on Easy or harder — on Peaceful her blows do nothing and "
-                        + "Minecraft takes her skeletons away at once; she passes creative and spectator players over, "
-                        + "as Minecraft's mobs do. She sleeps until she sees or hears a player within "
-                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.WAKE_RANGE
-                        + " blocks or is struck, then shows her bar and makes her entrance — some twenty seconds, "
-                        + "nothing getting through to her — and fights until she has known of nobody for "
-                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.FORGETS_AFTER
-                        + " seconds: her chain and her slashes near, the dash and the "
-                        + "scythe further, the big laser far, skill B's heal when she is hurt, each skill on its "
-                        + "cooldown. No blow staggers her while she moves; "
-                        + (int) com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.MAX_POISE
-                        + " damage getting through breaks her, down five seconds. At three fifths of her health she "
-                        + "breaks off and summons two wither skeletons; below a quarter she is berserk and casts her "
-                        + "ultimate at you. Her brain is the state tree "
-                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "Brain in the "
-                        + built.queen().folder() + " folder — open it to see her states, scores and conditions, and the "
-                        + com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss.PREFIX + "* nodes it uses";
+                next = List.of(
+                        "⚠ spawn her alive, in survival ({c:/gamemode survival}), on Easy or harder "
+                                + "({c:/difficulty easy}) — on Peaceful her blows do nothing and Minecraft takes her "
+                                + "skeletons away at once; she passes creative and spectator players over, as "
+                                + "Minecraft's mobs do",
+                        "she sleeps until she sees or hears a player within " + (int) AresWitherQueenBoss.WAKE_RANGE
+                                + " blocks or is struck, then shows her bar and makes her entrance — some twenty "
+                                + "seconds, nothing getting through to her",
+                        "she fights until she has known of nobody for " + (int) AresWitherQueenBoss.FORGETS_AFTER
+                                + " seconds: her chain and her slashes near, the dash and the scythe further, the big "
+                                + "laser far, skill B's heal when she is hurt, each skill on its cooldown",
+                        "no blow staggers her while she moves; " + (int) AresWitherQueenBoss.MAX_POISE + " damage "
+                                + "getting through breaks her, down five seconds",
+                        "at three fifths of her health she breaks off and summons two wither skeletons; below a quarter "
+                                + "she is berserk and casts her ultimate at you",
+                        "her brain is the state tree {n:" + AresWitherQueenBoss.PREFIX + "Brain} in the {n:"
+                                + built.queen().folder() + "} folder — open it to see her states, scores and "
+                                + "conditions, and the {n:" + AresWitherQueenBoss.PREFIX + "*} nodes it uses");
             } else if (which == Which.WATCHER) {
                 var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
                 prefab = built.prefabRef().toString();
                 mount = null;
                 spawn = "/es spawn alive ";
-                next = "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. It goes "
-                        + "for players only. Walk into its view (" + (int) PerceptionExample.SIGHT_RADIUS + " blocks, "
-                        + "60 degrees either side of where it faces) and it comes to you; get "
-                        + (int) PerceptionExample.LOSE_SIGHT_RADIUS + " blocks away or out of sight and it goes to "
-                        + "where it last saw you; make a noise behind it — break or place a block, or just walk, "
-                        + "within 16 blocks — and it goes to look; hit it and it comes for you. F3+E on it draws its view cone, its "
-                        + "hearing ring and what it perceives";
+                next = List.of(
+                        "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. It goes "
+                                + "for players only",
+                        "walk into its view (" + (int) PerceptionExample.SIGHT_RADIUS + " blocks, 60 degrees either "
+                                + "side of where it faces) and it comes to you",
+                        "get " + (int) PerceptionExample.LOSE_SIGHT_RADIUS + " blocks away or out of sight and it goes "
+                                + "to where it last saw you",
+                        "make a noise behind it — break or place a block, or just walk, within 16 blocks — and it goes "
+                                + "to look; hit it and it comes for you",
+                        "{k:F3+E} on it draws its view cone, its hearing ring and what it perceives");
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();
-                next = "WASD walks, space jumps, left click attacks";
+                next = List.of("{k:WASD} walks, {k:Space} jumps, {k:left click} attacks");
             }
-            source.sendSystemMessage(Component.literal("[es] built " + prefab));
+            say(source, "built {n:" + prefab + "}");
             if (mount != null) {
-                source.sendSystemMessage(Component.literal(
-                        "[es] wear it:  /es mount @s body " + prefab + " " + mount));
-                source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  " + spawn + prefab));
+                point(source, "wear it: {c:/es mount @s body " + prefab + " " + mount + "}");
+                point(source, "or spawn one to look at: {c:" + spawn + prefab + "}");
             } else {
-                source.sendSystemMessage(Component.literal("[es] spawn one:  " + spawn + prefab));
+                point(source, "spawn one: {c:" + spawn + prefab + "}");
             }
-            source.sendSystemMessage(Component.literal("[es] then: " + next));
+            say(source, "then:");
+            next.forEach(line -> point(source, line));
             return 1;
         } catch (RuntimeException e) {
             // ⚠️ The message, not the stack: every way this fails is something the person can fix —
             // the source model is not in the project, or it has no clip for a role the recipe needs.
             source.sendFailure(Component.literal("[es] could not build the example: " + e.getMessage()));
             return 0;
+        }
+    }
+
+    private static void physics(CommandSourceStack source) {
+        SourceCache.checkAll();
+        var built = PhysicsAssetExample.install("Example");
+        say(source, built.ragdoll().isEmpty() ? "built {n:" + built.yunling() + "}"
+                : "built {n:" + built.yunling() + "} and {n:" + built.ragdoll() + "}");
+        if (!built.ragdollSkipped().isEmpty()) {
+            say(source, "⚠ no ragdoll: " + built.ragdollSkipped());
+        }
+        say(source, "in the editor:");
+        point(source, "open one from the {n:Resources} panel, under {n:Physics Assets}, and press {n:Simulate} "
+                + "({k:Alt+I})");
+        point(source, "{n:ExampleYunling}: her body walks and her skirt, sleeves, hair, ribbons and charms simulate — "
+                + "try {n:Simulation → Test Motion} → {n:Walk in a Circle}, {n:Run Back and Forth} or {n:Jump}");
+        point(source, "set {n:Solver Type} to {n:World} in the {n:Physics Asset} tab and Simulate again for her as a "
+                + "ragdoll");
+        point(source, "{n:ExampleRagdoll}: mc_man falls; {k:Ctrl+left click} pokes, {k:Ctrl+right click} drags, the "
+                + "bar under the viewport pauses and looks back");
+        point(source, built.walk().isEmpty()
+                ? "⚠ yunling has no clips of her own and {n:snow_sword.glb} is not in the library to lend her its "
+                        + "walk: she stands still — the test motions still move her"
+                : "her preview plays the snow sword's walk; any of its clips fits her (attacks, run, jump…): pick one "
+                        + "in her {n:Details → Preview Animation}");
+        say(source, "props, each spawned three blocks ahead of you — {k:F3+B} shows their bodies and joints, the "
+                + "debugger ({k:F3+E}) each one's numbers:");
+        for (var prop : built.props()) {
+            say(source, prop.what() + ": {c:/es spawn " + prop.ref() + "}");
+            prop.tryIt().forEach(line -> point(source, line));
+        }
+        if (!built.character().isEmpty()) {
+            say(source, "walk about as her: {c:/es mount @s body " + built.character() + " replace}, then {k:F5} — "
+                    + "the snow sword's keys and moves");
+            point(source, "or spawn one to look at: {c:/es spawn " + built.character() + "}");
+            point(source, "her blueprint's {n:Rigid Body} node simulates her asset in World Space: her skirt, sleeves, "
+                    + "hair and charms trail as she goes and are pushed by blocks, other creatures and rigid bodies");
+            point(source, "worn, in third person: {k:G} falls down as a ragdoll and gets up again, {k:V} shoves her, "
+                    + "{k:H} strikes her left arm — flung, pulled back by a Physical Animation, the animation's again "
+                    + "after 3 s");
+            point(source, "⚠ seen on your own client only: down, mobs push her about but go through her, as the "
+                    + "server moving them has no ragdoll of her");
         }
     }
 }

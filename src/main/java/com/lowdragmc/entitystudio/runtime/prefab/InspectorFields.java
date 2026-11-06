@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -37,11 +38,12 @@ public final class InspectorFields {
         Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                   Consumer<ESComponent> setter, Supplier<ESObject> root);
 
-        /** The same, taking only a component of {@code type}: one of another class dropped on it is refused. */
-        default Configurator componentRef(String name, Class<? extends ESComponent> type, Supplier<ESComponentRef> getter,
-                                          Consumer<ESComponent> setter, Supplier<ESObject> root) {
+        /** The same, taking only a component of one of {@code types}: one of another class dropped on it is refused. */
+        default Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
+                                          Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
+                                          Supplier<ESObject> root) {
             return componentRef(name, getter, component -> {
-                if (component == null || type.isInstance(component)) {
+                if (component == null || takes(types, component)) {
                     setter.accept(component);
                 }
             }, root);
@@ -155,10 +157,20 @@ public final class InspectorFields {
         return factory.componentRef(name, getter, setter, root);
     }
 
-    public static Configurator componentRef(String name, Class<? extends ESComponent> type,
+    public static Configurator componentRef(String name, List<Class<? extends ESComponent>> types,
                                             Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
                                             Supplier<ESObject> root) {
-        return factory.componentRef(name, type, getter, setter, root);
+        return factory.componentRef(name, types, getter, setter, root);
+    }
+
+    /** Whether {@code component} is of one of {@code types}. */
+    public static boolean takes(List<Class<? extends ESComponent>> types, ESComponent component) {
+        for (Class<? extends ESComponent> type : types) {
+            if (type.isInstance(component)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {

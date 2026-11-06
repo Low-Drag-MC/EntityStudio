@@ -113,6 +113,16 @@ public class StudioEntity extends Entity implements StudioBodied {
         return getBbWidth() > 0f && getBbHeight() > 0f;
     }
 
+    /**
+     * ⚠️ With no box, lit from a little above its feet, not at them — where its eyes are: a body resting on the ground (a
+     * crate, a post held at its foot) sits a hair into the block under it, and drawn by that block's light it is black.
+     */
+    @Override
+    public net.minecraft.world.phys.Vec3 getLightProbePosition(float partialTicks) {
+        net.minecraft.world.phys.Vec3 eyes = super.getLightProbePosition(partialTicks);
+        return hasBox() ? eyes : eyes.add(0, 0.25, 0);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(TILT, new Quaternionf());

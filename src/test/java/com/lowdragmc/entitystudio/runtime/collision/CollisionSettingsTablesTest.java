@@ -59,6 +59,19 @@ class CollisionSettingsTablesTest {
         assertTrue(CollisionSettingsCodec.read(empty).isEmpty());
     }
 
+    /** Every collision setting comes back as written — Query Only is also what an unreadable one reads as. */
+    @Test
+    void everyCollisionEnabledRoundTrips() {
+        for (CollisionEnabled enabled : CollisionEnabled.values()) {
+            CollisionSettings settings = new CollisionSettings(List.of(),
+                    List.of(new CollisionSettings.ProfileDef("estest:solid", enabled, CollisionChannels.HURT_ID,
+                            List.of(new ChannelRule(ResponseTable.ALL_CHANNELS, ChannelResponse.BLOCK)), "")),
+                    List.of(), List.of());
+            assertEquals(enabled, CollisionSettingsCodec.read(CollisionSettingsCodec.write(settings)).profiles().get(0)
+                    .enabled(), enabled.name());
+        }
+    }
+
     @Test
     void anUnknownKindOrResponseReadsAsTheDefaultRatherThanFailingTheTable() {
         CompoundTag tag = CollisionSettingsCodec.write(new CollisionSettings(

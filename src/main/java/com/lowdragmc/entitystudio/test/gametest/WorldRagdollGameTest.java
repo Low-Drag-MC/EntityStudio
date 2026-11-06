@@ -114,6 +114,55 @@ public final class WorldRagdollGameTest {
     }
 
     /**
+     * ⭐ A ragdoll whose joints may stay bent (doc 56 §21.11.3): its fall bends them, and the source is told which, by the
+     * asset's index and joint name — UE's On Plastic Deformation. And a bone left blank names the root body, UE's None.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollsJointsStayBentAndItsSourceIsTold(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        com.lowdragmc.entitystudio.core.physics.PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
+        for (var constraint : asset.constraints) {
+            constraint.profile.slerpDrive.positionDrive = true;
+            constraint.profile.slerpDrive.velocityDrive = true;
+            constraint.profile.angularPlasticity = true;
+            constraint.profile.angularPlasticityThreshold = 10;
+        }
+        Vec3 at = helper.absoluteVec(new Vec3(3.5, FLOOR + 1, 3.5));
+        PoseSourcePhysicsGameTest.Rig rig = new PoseSourcePhysicsGameTest.Rig(model, at.x, at.y, at.z);
+        rig.place.rotateZ((float) Math.toRadians(60));
+        rig.physics.setScene(scene(helper));
+        rig.physics.setPhysicsAsset(asset);
+        List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
+        rig.physics.setSimulatePhysics(true);
+        PhysicsAssetInstance bodies = rig.physics.instance();
+        int root = 0;
+        for (int i = 1; i < bodies.bodyCount(); i++) {
+            root = bodies.boneOf(i) < bodies.boneOf(root) ? i : root;
+        }
+        assertTrue(helper, "a blank bone is the root body, a named one its own",
+                rig.physics.bodyOfBone("") == bodies.body(root)
+                        && rig.physics.bodyOfBone("head") == bodies.body(bodies.indexOf("head")));
+        drawEachTick(helper, rigs);
+        helper.runAfterDelay(60, () -> {
+            try {
+                assertTrue(helper, "its fall bent some, each said by index and name: " + rig.deformed,
+                        !rig.deformed.isEmpty() && rig.deformed.stream().allMatch(said -> {
+                            String[] parts = said.split(":", 2);
+                            int index = Integer.parseInt(parts[0]);
+                            return index >= 0 && index < asset.constraints.size() && parts[1].equals(
+                                    com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics.jointName(
+                                            asset.constraints.get(index)));
+                        }));
+            } finally {
+                end(rigs);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
      * With only its left arm simulating, the rest of it is where the animation has it: a push swings the arm off the
      * animation's turn and leaves the body where it was. (Its arms hang in the animation already, so gravity alone moves
      * nothing.)

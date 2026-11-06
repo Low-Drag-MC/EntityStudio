@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
+import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -19,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -123,7 +126,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private final Lock lockRotation = new Lock();
 
     /** Three axes locked or not. */
-    public static final class Lock implements com.lowdragmc.lowdraglib2.configurator.IConfigurable {
+    public static final class Lock implements IConfigurable {
         @Configurable(name = "es.rigid_body.axis.x")
         public boolean x;
         @Configurable(name = "es.rigid_body.axis.y")
@@ -156,7 +159,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private transient boolean restored;
     /**
      * Where this put the entity last, the root's while it simulates; NaN before. The entity elsewhere is a move from
-     * outside — a teleport — and the body goes with it (review M2)
+     * outside — a teleport — and the body goes with it
      */
     private final transient Vector3d placedHost = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
 
@@ -260,7 +263,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /**
      * The entity moved by something else since this last put it where its body is — {@code /tp}, a teleport, a portal:
      * the body goes along, keeping its turn and its motion, as Unreal's {@code SetActorLocation} with a teleport moves a
-     * simulating root's body (review M2).
+     * simulating root's body.
      */
     private void carryOnTeleport(Entity host) {
         if (Double.isNaN(placedHost.x) || placedHost.distanceSquared(host.getX(), host.getY(), host.getZ()) < 1.0E-8) {
@@ -351,6 +354,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (owner == null || tree == null) {
             return false;
         }
+        if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
+            return false;   // a reference pose is a matrix, not a place
+        }
         Vec3 origin = tree.levelOrigin(1f);
         Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Vector3f t = place.getTranslation(new Vector3f());
@@ -413,8 +419,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return true;
         }
         if (!anyShape(colliders)) {
-            // no collider with physics: no body — a shapeless one would fall through the world (review H3), and Unreal
-            // does not simulate a primitive without physics collision
+            // no collider with physics, or none with a place: no body — a shapeless one would fall through the world,
+            // and Unreal does not simulate a primitive without physics collision
             release();
             return false;
         }
@@ -443,7 +449,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 shape.destroy(false);
             }
         }
-        makeShapes(colliders);
+        if (makeShapes(colliders) == 0) {
+            release();
+            return false;
+        }
         builtFrom = from;
         // ⚠️ Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
         // at a density of 1 — their volume — is read once here, and what Unreal makes of it put on after the last turn
@@ -460,11 +469,15 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return true;
     }
 
-    /** Whether any of them makes a shape: one that is something to the physics, and bumps into something. */
-    private static boolean anyShape(List<ColliderComponent> colliders) {
+    /**
+     * Whether any of them makes a shape: one that is something to the physics, bumps into something, and has a place to
+     * be now — not a bone with no pose this tick.
+     */
+    private boolean anyShape(List<ColliderComponent> colliders) {
+        Matrix4f relative = new Matrix4f();
         for (ColliderComponent collider : colliders) {
             if (PhysicsCategories.category(collider.objectType()) != 0L
-                    && PhysicsCategories.mask(collider.responses()) != 0L) {
+                    && PhysicsCategories.mask(collider.responses()) != 0L && relativePlace(collider, relative)) {
                 return true;
             }
         }
@@ -505,7 +518,6 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             hash = hash * 31 + collider.objectType().hashCode();
             hash = hash * 31 + collider.responses().hashCode();
             // ⚠️ by value: a shape has no hashCode of its own, and a fresh one's identity remade the body every tick
-            // (review H1)
             EsShape shape = collider.worldShape(new EsShape());
             hash = hash * 31 + shape.kind.ordinal();
             hash = hash * 31 + Math.round(shape.radius * 1.0e5f);
@@ -543,10 +555,12 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return true;
     }
 
-    private void makeShapes(List<ColliderComponent> colliders) {
+    /** Its shapes made of {@code colliders}; how many. */
+    private int makeShapes(List<ColliderComponent> colliders) {
         PhysicalMaterial material = material();
         Matrix4f relative = new Matrix4f();
         EsShape shape = new EsShape();
+        int made = 0;
         for (ColliderComponent collider : colliders) {
             long category = PhysicsCategories.category(collider.objectType());
             long mask = PhysicsCategories.mask(collider.responses());
@@ -563,7 +577,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             def.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
             def.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
             body.createShape(def, geometry(collider.worldShape(shape), relative));
+            made++;
         }
+        return made;
     }
 
     /** The shape where {@code relative} puts it, in the body's frame. */
@@ -651,7 +667,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /**
      * ⚠️ Its place from the entity's, not the level's: vanilla moves an entity it loads — through a portal into another
      * dimension, a structure placed somewhere else — and a level place put the body, and the entity after it, back where
-     * it was saved (review H2).
+     * it was saved.
      */
     private void writeBody(ESStateOut out) {
         Body current = isRoot() && body != null && body.isValid() ? body : null;
@@ -682,7 +698,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     /**
      * ⚠️ Once: a load whose every slot could not be read (a prefab re-authored since) is read again every tick, and the
-     * body was put back where it was saved each time — held there (review M1).
+     * body was put back where it was saved each time — held there.
      */
     private void readBody(ESStateIn in) {
         if (!in.bool()) {
@@ -741,6 +757,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return;
         }
         simulatePhysics = simulate;
+        // ⚠️ where it put the entity last is not where the entity is now: carried while it did not simulate, that carry
+        // read as a teleport would move the body by it a second time
+        placedHost.set(Double.NaN);
         if (body != null && body.isValid()) {
             boolean dynamic = simulate && !livingRoot();
             body.setType(dynamic ? BodyType.DYNAMIC : BodyType.KINEMATIC);
@@ -843,7 +862,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param location where, in the level
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addImpulseAtLocation(Vector3fc impulse, Vector3fc location) {
+    public void addImpulseAtLocation(Vector3fc impulse, Vector3d location) {
         PhysicsBody pushed = getPhysicsBody();
         if (pushed != null) {
             pushed.addImpulseAtLocation(impulse, location);
@@ -906,7 +925,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param location where, in the level
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addForceAtLocation(Vector3fc force, Vector3fc location) {
+    public void addForceAtLocation(Vector3fc force, Vector3d location) {
         PhysicsBody pushed = getPhysicsBody();
         if (pushed != null) {
             pushed.addForceAtLocation(force, location);
@@ -954,16 +973,16 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param point where, in the level
      */
     @ScriptCallable(pure = true)
-    public Vector3f getPhysicsLinearVelocityAtPoint(Vector3fc point) {
+    public Vector3f getPhysicsLinearVelocityAtPoint(Vector3d point) {
         Body current = currentBody();
-        return current == null ? new Vector3f() : current.pointVelocity(point.x(), point.y(), point.z(), new Vector3f());
+        return current == null ? new Vector3f() : current.pointVelocity(point.x, point.y, point.z, new Vector3f());
     }
 
     /** Where its centre of mass is, in the level — Unreal's {@code GetCenterOfMass}. */
     @ScriptCallable(pure = true)
-    public Vector3f getCenterOfMass() {
+    public Vector3d getCenterOfMass() {
         PhysicsBody read = getPhysicsBody();
-        return read == null ? new Vector3f() : read.getCenterOfMass();
+        return read == null ? new Vector3d() : read.getCenterOfMass();
     }
 
     /**
@@ -1018,8 +1037,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param newPhysMaterial the physical material; none for the default one
      */
     @ScriptCallable
-    public void setPhysMaterialOverride(@com.lowdragmc.entitystudio.core.script.ScriptPin(
-            kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
+    public void setPhysMaterialOverride(@ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID)
+                                        String newPhysMaterial) {
         physicalMaterial = newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY
                 : AssetRef.of(newPhysMaterial);
         builtFrom = 0;
@@ -1035,10 +1054,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param velChange the strength is a change of velocity, its mass left out
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addRadialImpulse(Vector3fc origin, float radius, float strength,
-                                 com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+    public void addRadialImpulse(Vector3d origin, float radius, float strength,
+                                 RadialForceComponent.Falloff falloff,
                                  boolean velChange) {
-        addRadialImpulseAt(origin.x(), origin.y(), origin.z(), radius, 0, strength, falloff, velChange);
+        addRadialImpulseAt(origin.x, origin.y, origin.z, radius, 0, strength, falloff, velChange);
     }
 
     /**
@@ -1046,7 +1065,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * {@code innerRadius} (the Radial Force component's). Whether it was pushed.
      */
     public boolean addRadialImpulseAt(double ox, double oy, double oz, float radius, float innerRadius, float strength,
-                                      com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+                                      RadialForceComponent.Falloff falloff,
                                       boolean velChange) {
         Vector3f toward = radially(ox, oy, oz, radius, innerRadius, strength, falloff);
         if (toward == null) {
@@ -1066,10 +1085,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param accelChange the strength is an acceleration, its mass left out
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
-    public void addRadialForce(Vector3fc origin, float radius, float strength,
-                               com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff,
+    public void addRadialForce(Vector3d origin, float radius, float strength,
+                               RadialForceComponent.Falloff falloff,
                                boolean accelChange) {
-        Vector3f toward = radially(origin.x(), origin.y(), origin.z(), radius, 0, strength, falloff);
+        Vector3f toward = radially(origin.x, origin.y, origin.z, radius, 0, strength, falloff);
         if (toward != null) {
             addForce(toward, accelChange);
         }
@@ -1078,7 +1097,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /** The push from the origin to its centre of mass at {@code strength}, faded; null out of range or with no body. */
     @Nullable
     private Vector3f radially(double ox, double oy, double oz, float radius, float innerRadius, float strength,
-                              com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff falloff) {
+                              RadialForceComponent.Falloff falloff) {
         Body current = currentBody();
         if (current == null) {
             return null;
@@ -1090,7 +1109,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!(distance <= radius) || distance < innerRadius || distance < 1e-4f) {
             return null;
         }
-        float scale = falloff == com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.Falloff.LINEAR
+        float scale = falloff == RadialForceComponent.Falloff.LINEAR
                 ? 1f - distance / radius : 1f;
         return toward.mul(strength * scale / distance);
     }

@@ -41,6 +41,7 @@ public class RigidLidCrateScenario implements UIScenario {
 
     private static final String CRATE = "es.rigid_lid_crate.prefab";
     private static final String BASELINE = "es.rigid_lid_crate.baseline";
+    private static final String HEARD = "es.rigid_lid_crate.heard";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -137,8 +138,38 @@ public class RigidLidCrateScenario implements UIScenario {
             });
             g.screenshot("rigid_lid_crate_02_tipped");
         });
+        // so is where the joint stays bent: a client's own lid never feels the server's pushes
+        s.group("bent on the server, its targets taken here", g -> {
+            g.step("listen for it here", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                ctx.require("the hinge here", hinge != null);
+                List<PhysicsConstraintComponent.PlasticDeformation> heard = new ArrayList<>();
+                PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION.listen(hinge, heard::add);
+                ctx.put(HEARD, heard);
+            });
+            g.server("a drive on the hinge, plasticity, and the lid flung round", sc -> forHinge(sc, (hinge, lid) -> {
+                hinge.profile().slerpDrive.positionDrive = true;
+                hinge.profile().slerpDrive.velocityDrive = true;
+                hinge.setAngularPlasticity(true, 10);
+                Vector3f axis = lid.owner().levelMatrix(new Matrix4f(), 1f).transformDirection(new Vector3f(1, 0, 0))
+                        .normalize();
+                lid.setPhysicsAngularVelocityInDegrees(axis.mul(1800), false);
+            }));
+            g.timeoutMs(5_000).waitUntil("here, the hinge's target moved and it was heard", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                List<?> heard = ctx.get(HEARD);
+                return hinge != null && Math.abs(hinge.profile().orientationTarget.w) < 0.999f && !heard.isEmpty();
+            });
+        });
         // the server says when it broke: a client's joint never breaks by itself (doc 56 §21.11.1 M2)
         s.group("broken on the server, broken here too", g -> {
+            g.step("listen for a break here", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                ctx.require("the hinge here", hinge != null);
+                List<PhysicsConstraintComponent.ConstraintBroken> heard = new ArrayList<>();
+                PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN.listen(hinge, heard::add);
+                ctx.put(HEARD, heard);
+            });
             g.server("break the hinge", sc -> {
                 for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
                     ESEntityRuntime runtime = entity instanceof StudioEntity ? ESEntityRuntime.of(entity) : null;
@@ -164,6 +195,27 @@ public class RigidLidCrateScenario implements UIScenario {
                 PhysicsConstraintComponent hinge = hinge(ctx);
                 return hinge != null && hinge.isBroken() && hinge.joint() == null;
             });
+            // Break Constraint is no Constraint Broken (Unreal's), here as there
+            g.check("let go by a script: no Constraint Broken here", ctx -> ((List<?>) ctx.get(HEARD)).isEmpty());
+        });
+        // joined again where they are then, as the server's frames are worked out again: here too
+        s.group("joined again on the server, joined here too", g -> {
+            g.step("here, the lid a block off its hinge, weightless", ctx -> {
+                RigidBodyComponent lid = body(ctx, "Lid");
+                ctx.require("the lid's body here", lid != null && lid.currentBody() != null);
+                lid.setEnableGravity(false);
+                var body = lid.currentBody();
+                org.joml.Vector3d at = body.position(new org.joml.Vector3d());
+                body.setTransform(at.x, at.y + 1, at.z, body.rotation(new org.joml.Quaternionf()));
+            });
+            g.server("give the hinge its two again", sc -> forHinge(sc, (hinge, lid) ->
+                    hinge.setComponents(lid, lid.owner().root().getComponent(RigidBodyComponent.class))));
+            // ⚠️ settleMs is the wait after its step: a second held, then the check
+            g.timeoutMs(5_000).settleMs(1000).waitUntil("whole here, its joint made again", ctx -> {
+                PhysicsConstraintComponent hinge = hinge(ctx);
+                return hinge != null && !hinge.isBroken() && hinge.joint() != null;
+            });
+            g.check("held where it was when joined, not pulled back onto where it first was", ctx -> lidOff(ctx) > 0.5f);
         });
         s.teardown("hitboxes hidden", ctx -> {
             ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
@@ -176,6 +228,24 @@ public class RigidLidCrateScenario implements UIScenario {
                 }
             }
         });
+    }
+
+    /** The server's barrel with a lid near the player: its hinge and its lid's rigid body. */
+    private static void forHinge(com.lowdragmc.lowdraglib2.uitest.ServerContext sc,
+                                 java.util.function.BiConsumer<PhysicsConstraintComponent, RigidBodyComponent> use) {
+        for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
+            ESEntityRuntime runtime = entity instanceof StudioEntity ? ESEntityRuntime.of(entity) : null;
+            if (runtime == null) {
+                continue;
+            }
+            for (PrefabInstance tree : runtime.all()) {
+                ESObject hinge = tree.root().findAllByName("Hinge").stream().findFirst().orElse(null);
+                ESObject lid = tree.root().findAllByName("Lid").stream().findFirst().orElse(null);
+                if (hinge != null && lid != null) {
+                    use.accept(hinge.getComponent(PhysicsConstraintComponent.class), lid.getComponent(RigidBodyComponent.class));
+                }
+            }
+        }
     }
 
     private static int bodyPixels() {
