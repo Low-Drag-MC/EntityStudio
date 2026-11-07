@@ -9,15 +9,19 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * The parts of {@code Entity.move} a turned body's sweep does itself (doc 43, R9.5): vanilla keeps
- * them protected or private because only {@code move} calls them, and a body whose up is not the
- * world's is not moved by {@code move}.
+ * The parts of {@code Entity.move} a turned body's sweep does itself (doc 43, R9.5), and a body the physics moves (doc 61
+ * §3.12): vanilla keeps them protected or private because only {@code move} calls them, and neither is moved by
+ * {@code move}.
  */
 @Mixin(Entity.class)
 public interface EntityInvoker {
 
     @Invoker("checkFallDamage")
     void entitystudio$checkFallDamage(double y, boolean onGround, BlockState state, BlockPos pos);
+
+    /** A move cut back from an edge — a sneaking player's ({@code Player} overrides it); anything else's as asked. */
+    @Invoker("maybeBackOffFromEdge")
+    Vec3 entitystudio$maybeBackOffFromEdge(Vec3 move, net.minecraft.world.entity.MoverType type);
 
     @Invoker("tryCheckInsideBlocks")
     void entitystudio$tryCheckInsideBlocks();

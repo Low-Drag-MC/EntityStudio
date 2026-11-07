@@ -301,6 +301,60 @@ public final class EntityMovementTarget implements IMovementTarget {
         return com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, local);
     }
 
+    // ---- a move the physics makes (doc 61 §3.12): Entity.move's own steps, as a turned body's ----
+
+    /**
+     * What a cobweb, a berry bush or powder snow left for the move the physics makes now, into {@code slowdown} per world
+     * axis (1 where none), and forgotten as {@code Entity.move} forgets it: the physics' move is the velocity the body is
+     * given, which is slowed by it.
+     */
+    void takeWhatSlowsTheMove(Vector3f slowdown) {
+        var vanilla = (com.lowdragmc.entitystudio.mixin.EntityInvoker) entity;
+        net.minecraft.world.phys.Vec3 stuck = vanilla.entitystudio$stuckSpeedMultiplier();
+        if (entity.noPhysics || stuck.lengthSqr() <= 1.0E-7) {
+            slowdown.set(1f);
+            return;
+        }
+        slowdown.set((float) stuck.x, (float) stuck.y, (float) stuck.z);
+        vanilla.entitystudio$setStuckSpeedMultiplier(Vec3.ZERO);
+        entity.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /** A move the physics makes, cut back from an edge as vanilla cuts a sneaking player's ({@code maybeBackOffFromEdge}). */
+    Vec3 backedOffFromAnEdge(Vec3 move) {
+        return entity.noPhysics ? move
+                : ((com.lowdragmc.entitystudio.mixin.EntityInvoker) entity).entitystudio$maybeBackOffFromEdge(move,
+                MoverType.SELF);
+    }
+
+    /**
+     * <b>{@code Entity.move}'s aftermath for a move the physics made</b>: the body went from {@code (x0, y0, z0)} to
+     * where the entity now is, meeting the blocks in the physics — so everything vanilla does besides colliding, as for a
+     * turned body's move ({@link #touchWhatItStandsIn}): the fall counted and spent, the block landed on and stood on,
+     * the footsteps, the blocks it is in, the fire checks.
+     *
+     * @param landed whether it came down onto the floor it stands on — every tick it stands, as vanilla's walk presses
+     *               into the floor every tick
+     */
+    void afterAMoveTheyMade(double x0, double y0, double z0, boolean onGround, boolean landed) {
+        if (entity.noPhysics) {
+            return;
+        }
+        entity.wasOnFire = entity.isOnFire();
+        var result = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result();
+        result.mx = entity.getX() - x0;
+        result.my = entity.getY() - y0;
+        result.mz = entity.getZ() - z0;
+        result.verticalCollision = landed;
+        result.onGround = onGround;
+        entity.verticalCollision = landed;
+        entity.verticalCollisionBelow = landed;
+        forgiveTheFallThroughWhatStopsIt(x0, y0, z0, result);
+        touchWhatItStandsIn((com.lowdragmc.entitystudio.mixin.EntityInvoker) entity,
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP, result,
+                new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
+    }
+
     /**
      * {@code Entity.move}'s aftermath, against the body's up and in its order: the fall counted and
      * spent, the block landed on and the block stood on, the footsteps, the blocks the body is in,

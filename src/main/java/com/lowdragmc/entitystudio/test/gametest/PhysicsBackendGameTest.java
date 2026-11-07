@@ -485,7 +485,9 @@ public final class PhysicsBackendGameTest {
                     double top = capsuleTop(helper, grown) - grown.getY();
                     helper.assertTrue(Math.abs(top - grown.getBbHeight()) < 0.05, "grown with it: " + top + " of "
                             + grown.getBbHeight());
-                    helper.assertTrue(grown.onGround(), "still standing");
+                    var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(grown);
+                    helper.assertTrue(grown.onGround(), "still standing: " + mover.modeId() + ", at y "
+                            + (grown.getY() - helper.absoluteVec(new Vec3(0, 2, 0)).y) + ", going " + grown.getDeltaMovement());
                     grown.discard();
                     tiny.discard();
                     RigidBaseGameTest.forceChunks(helper, 9, 7, false);
