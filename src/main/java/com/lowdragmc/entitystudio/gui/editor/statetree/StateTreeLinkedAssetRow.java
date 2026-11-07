@@ -32,7 +32,7 @@ final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
 
     StateTreeLinkedAssetRow(StateTreeEditorView host, Supplier<String> getter, Consumer<String> setter) {
         super("es.state_tree.editor.details.linked_asset", getter, setter, StateTreeResource.INSTANCE, CompoundTag.class,
-                ref -> Icons.WIDGET_GROUP);
+                ref -> StateTreeResource.INSTANCE.getIcon());
         this.host = host;
         setTips("es.state_tree.editor.details.linked_asset.tips");
         setCanDropPredicate(object -> object instanceof DraggedAsset dragged && dragged.value() instanceof CompoundTag payload

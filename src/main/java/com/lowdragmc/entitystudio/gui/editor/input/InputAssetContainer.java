@@ -63,10 +63,12 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     private final UnaryOperator<T> copy;
 
     /**
+     * @param icon     the editor tab's
+     * @param cellIcon each asset's cell in the Resources panel
      * @param newAsset what the Add Resource menu entry creates
      * @param copy     a detached duplicate — what the tab edits, and what a save puts back
      */
-    public InputAssetContainer(IResourceProvider<T> provider, IGuiTexture icon,
+    public InputAssetContainer(IResourceProvider<T> provider, IGuiTexture icon, IGuiTexture cellIcon,
                                Supplier<T> newAsset, UnaryOperator<T> copy) {
         super(provider);
         this.icon = icon;
@@ -76,7 +78,7 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(icon)));
+        }).style(style -> style.backgroundTexture(cellIcon)));
 
         // ⚠️ canOpen, NOT canEdit. A built-in refuses to be edited and that is right; refusing to
         // be looked at would leave the actions every project uses as icons with no way to find out

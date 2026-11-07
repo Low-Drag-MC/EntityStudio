@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.team.TeamSettingsDocument;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettings;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -37,7 +37,7 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.TEAM_SETTINGS;
     }
 
     @Override
@@ -56,7 +56,7 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
     @Override
     public ResourceProviderContainer<TeamSettingsDocument> createResourceProviderContainer(
             IResourceProvider<TeamSettingsDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), TeamSettingsDocument::new, TeamSettingsDocument::copy);
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TEAM_SETTINGS_BG, TeamSettingsDocument::new, TeamSettingsDocument::copy);
     }
 
     /**

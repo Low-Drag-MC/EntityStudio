@@ -39,7 +39,7 @@ public class CalculationResource extends Resource<CompoundTag> {
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.BLUEPRINT;
+        return ESIcons.CALCULATION;
     }
 
     @Override

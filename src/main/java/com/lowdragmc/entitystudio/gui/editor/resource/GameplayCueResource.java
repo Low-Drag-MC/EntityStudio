@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
@@ -7,7 +8,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -25,7 +25,7 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.EYE;
+        return ESIcons.GAMEPLAY_CUE;
     }
 
     @Override
@@ -36,7 +36,7 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
     @Override
     public ResourceProviderContainer<GameplayCueDocument> createResourceProviderContainer(
             IResourceProvider<GameplayCueDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), GameplayCueDocument::new, GameplayCueDocument::copy);
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.GAMEPLAY_CUE_BG, GameplayCueDocument::new, GameplayCueDocument::copy);
     }
 
     @Override

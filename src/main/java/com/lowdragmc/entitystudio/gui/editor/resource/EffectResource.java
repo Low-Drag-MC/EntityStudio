@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -39,7 +39,7 @@ public class EffectResource extends Resource<EffectDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.GAMEPLAY_EFFECT;
     }
 
     @Override
@@ -78,7 +78,7 @@ public class EffectResource extends Resource<EffectDocument> {
     @Override
     public ResourceProviderContainer<EffectDocument> createResourceProviderContainer(
             IResourceProvider<EffectDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), EffectDocument::new, EffectDocument::copy);
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.GAMEPLAY_EFFECT_BG, EffectDocument::new, EffectDocument::copy);
     }
 
     @Override

@@ -46,7 +46,7 @@ public class AbilityResource extends Resource<CompoundTag> {
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.BLUEPRINT;
+        return ESIcons.ABILITY;
     }
 
     @Override

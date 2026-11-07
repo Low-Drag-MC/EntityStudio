@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
@@ -9,7 +10,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -32,7 +32,7 @@ public class InputContextResource extends Resource<InputContextDef> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.SETTINGS;
+        return ESIcons.INPUT_CONTEXT;
     }
 
     @Override
@@ -44,7 +44,7 @@ public class InputContextResource extends Resource<InputContextDef> {
     @Override
     public ResourceProviderContainer<InputContextDef> createResourceProviderContainer(
             IResourceProvider<InputContextDef> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), InputContextDef::new,
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.INPUT_CONTEXT_BG, InputContextDef::new,
                 def -> InputCodecs.readContext(InputCodecs.writeContext(def)));
     }
 

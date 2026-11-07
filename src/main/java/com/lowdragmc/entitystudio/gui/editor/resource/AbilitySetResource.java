@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
@@ -7,7 +8,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -27,7 +27,7 @@ public class AbilitySetResource extends Resource<AbilitySetDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.ABILITY_SET;
     }
 
     @Override
@@ -38,7 +38,7 @@ public class AbilitySetResource extends Resource<AbilitySetDocument> {
     @Override
     public ResourceProviderContainer<AbilitySetDocument> createResourceProviderContainer(
             IResourceProvider<AbilitySetDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(),
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.ABILITY_SET_BG,
                 AbilitySetDocument::new, AbilitySetDocument::copy);
     }
 

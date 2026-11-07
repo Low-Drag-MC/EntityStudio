@@ -43,7 +43,7 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
+        }).style(style -> style.backgroundTexture(ESIcons.MONTAGE_BG)));
     }
 
     public static boolean isWritable(@Nullable IResourcePath path) {

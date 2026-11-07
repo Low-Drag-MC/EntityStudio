@@ -7,7 +7,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.util.Tuple;
@@ -32,10 +31,14 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
     public CurveAssetContainer(IResourceProvider<CurveFloat> provider) {
         super(provider);
         setAddDefault(CurveFloat::new);
+        // read each frame, not at build: the cell is built before the file is decoded (lazy) and outlives edits to it
         setUiSupplier(path -> new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(Icons.CURVE)));
+            layout.widthPercent(84);
+            layout.heightPercent(84);
+        }).style(style -> style.backgroundTexture(new CurveThumbnail(() -> {
+            CurveFloat curve = resourceProvider.getResource(path);
+            return curve == null ? null : curve.floatCurve;
+        }))));
         // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));

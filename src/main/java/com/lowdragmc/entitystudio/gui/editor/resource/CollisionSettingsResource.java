@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionSettings;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.collision.CollisionSettingsDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.CollisionSettingsCodec;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -42,7 +42,7 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.COLLISION_SETTINGS;
     }
 
     @Override
@@ -65,7 +65,8 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     @Override
     public ResourceProviderContainer<CollisionSettingsDocument> createResourceProviderContainer(
             IResourceProvider<CollisionSettingsDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), CollisionSettingsDocument::new,
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.COLLISION_SETTINGS_BG,
+                CollisionSettingsDocument::new,
                 CollisionSettingsDocument::copy);
     }
 

@@ -18,6 +18,54 @@ public final class ESIcons {
     public static SpriteTexture SKELETON = Icons.icon(EntityStudio.MODID, "skeleton");
     public static SpriteTexture SKELETON_BG = Icons.icon(EntityStudio.MODID, "skeleton_bg");
 
+    // asset types, each with the _BG a resource cell shows; drawn by tools/make_asset_icons.py
+    public static SpriteTexture SOURCE_MODEL = Icons.icon(EntityStudio.MODID, "source_model");
+    public static SpriteTexture SOURCE_MODEL_BG = Icons.icon(EntityStudio.MODID, "source_model_bg");
+    public static SpriteTexture PHYSICS_ASSET = Icons.icon(EntityStudio.MODID, "physics_asset");
+    public static SpriteTexture PHYSICS_ASSET_BG = Icons.icon(EntityStudio.MODID, "physics_asset_bg");
+    public static SpriteTexture CHAIN_PRESET = Icons.icon(EntityStudio.MODID, "chain_preset");
+    public static SpriteTexture CHAIN_PRESET_BG = Icons.icon(EntityStudio.MODID, "chain_preset_bg");
+    public static SpriteTexture PHYSICAL_MATERIAL = Icons.icon(EntityStudio.MODID, "physical_material");
+    public static SpriteTexture PHYSICAL_MATERIAL_BG = Icons.icon(EntityStudio.MODID, "physical_material_bg");
+    public static SpriteTexture MONTAGE = Icons.icon(EntityStudio.MODID, "montage");
+    public static SpriteTexture MONTAGE_BG = Icons.icon(EntityStudio.MODID, "montage_bg");
+    public static SpriteTexture MOVE_GRAPH = Icons.icon(EntityStudio.MODID, "move_graph");
+    public static SpriteTexture MOVE_GRAPH_BG = Icons.icon(EntityStudio.MODID, "move_graph_bg");
+    public static SpriteTexture ABILITY = Icons.icon(EntityStudio.MODID, "ability");
+    public static SpriteTexture ABILITY_BG = Icons.icon(EntityStudio.MODID, "ability_bg");
+    public static SpriteTexture ABILITY_SET = Icons.icon(EntityStudio.MODID, "ability_set");
+    public static SpriteTexture ABILITY_SET_BG = Icons.icon(EntityStudio.MODID, "ability_set_bg");
+    public static SpriteTexture ATTRIBUTE_SET = Icons.icon(EntityStudio.MODID, "attribute_set");
+    public static SpriteTexture ATTRIBUTE_SET_BG = Icons.icon(EntityStudio.MODID, "attribute_set_bg");
+    public static SpriteTexture GAMEPLAY_EFFECT = Icons.icon(EntityStudio.MODID, "gameplay_effect");
+    public static SpriteTexture GAMEPLAY_EFFECT_BG = Icons.icon(EntityStudio.MODID, "gameplay_effect_bg");
+    public static SpriteTexture CALCULATION = Icons.icon(EntityStudio.MODID, "calculation");
+    public static SpriteTexture CALCULATION_BG = Icons.icon(EntityStudio.MODID, "calculation_bg");
+    public static SpriteTexture GAMEPLAY_CUE = Icons.icon(EntityStudio.MODID, "gameplay_cue");
+    public static SpriteTexture GAMEPLAY_CUE_BG = Icons.icon(EntityStudio.MODID, "gameplay_cue_bg");
+    public static SpriteTexture TAG_TABLE = Icons.icon(EntityStudio.MODID, "tag_table");
+    public static SpriteTexture TAG_TABLE_BG = Icons.icon(EntityStudio.MODID, "tag_table_bg");
+    public static SpriteTexture COLLISION_SETTINGS = Icons.icon(EntityStudio.MODID, "collision_settings");
+    public static SpriteTexture COLLISION_SETTINGS_BG = Icons.icon(EntityStudio.MODID, "collision_settings_bg");
+    public static SpriteTexture TEAM_SETTINGS = Icons.icon(EntityStudio.MODID, "team_settings");
+    public static SpriteTexture TEAM_SETTINGS_BG = Icons.icon(EntityStudio.MODID, "team_settings_bg");
+    public static SpriteTexture SENSE = Icons.icon(EntityStudio.MODID, "sense");
+    public static SpriteTexture SENSE_BG = Icons.icon(EntityStudio.MODID, "sense_bg");
+    public static SpriteTexture STATE_TREE = Icons.icon(EntityStudio.MODID, "state_tree");
+    public static SpriteTexture STATE_TREE_BG = Icons.icon(EntityStudio.MODID, "state_tree_bg");
+    public static SpriteTexture STATE_TREE_NODE = Icons.icon(EntityStudio.MODID, "state_tree_node");
+    public static SpriteTexture STATE_TREE_NODE_BG = Icons.icon(EntityStudio.MODID, "state_tree_node_bg");
+    public static SpriteTexture COMBO_GRAPH = Icons.icon(EntityStudio.MODID, "combo_graph");
+    public static SpriteTexture COMBO_GRAPH_BG = Icons.icon(EntityStudio.MODID, "combo_graph_bg");
+    public static SpriteTexture INPUT_ACTION = Icons.icon(EntityStudio.MODID, "input_action");
+    public static SpriteTexture INPUT_ACTION_BG = Icons.icon(EntityStudio.MODID, "input_action_bg");
+    public static SpriteTexture INPUT_CONTEXT = Icons.icon(EntityStudio.MODID, "input_context");
+    public static SpriteTexture INPUT_CONTEXT_BG = Icons.icon(EntityStudio.MODID, "input_context_bg");
+    public static SpriteTexture TARGETING_PRESET = Icons.icon(EntityStudio.MODID, "targeting_preset");
+    public static SpriteTexture TARGETING_PRESET_BG = Icons.icon(EntityStudio.MODID, "targeting_preset_bg");
+    // its cells draw the curve itself (CurveThumbnail)
+    public static SpriteTexture CURVE = Icons.icon(EntityStudio.MODID, "curve");
+
     // the transport (Persona's, left to right); drawn by tools/make_transport_icons.py
     public static SpriteTexture TRANSPORT_TO_START = Icons.icon(EntityStudio.MODID, "transport_to_start");
     public static SpriteTexture TRANSPORT_STEP_BACK = Icons.icon(EntityStudio.MODID, "transport_step_back");

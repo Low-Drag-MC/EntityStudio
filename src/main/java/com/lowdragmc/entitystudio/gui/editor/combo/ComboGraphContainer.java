@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.combo;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -37,7 +38,7 @@ public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ComboGraphResource.INSTANCE.getIcon())));
+        }).style(style -> style.backgroundTexture(ESIcons.COMBO_GRAPH_BG)));
         // ⚠️ canOpen, not canEdit: a read-only graph is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));

@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -370,6 +371,13 @@ public class CurveAssetEditorScenario implements UIScenario {
                     .waitUntil("closed", ctx -> !ctx.exists("#es_curve_filter_dialog"));
         });
 
+        s.group("the Resources panel draws each curve's shape in its cell — the scenario's curve, then the built-in presets", g -> g
+                .step("show the project's curves", ctx -> EsUiTest.openResourceType(ctx, CurveResource.INSTANCE,
+                        EsUiTest.fileProvider(CurveResource.INSTANCE)))
+                .frames(3).screenshot("curve_asset_13_resources")
+                .step("show the presets", ctx -> EsUiTest.openResourceType(ctx, CurveResource.INSTANCE, presets()))
+                .frames(3).screenshot("curve_asset_14_presets"));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the scenario's curve back out", ctx -> {
             var curves = EsUiTest.fileProvider(CurveResource.INSTANCE);
@@ -398,6 +406,17 @@ public class CurveAssetEditorScenario implements UIScenario {
     }
 
     // ---- reading ----
+
+    private static BuiltinResourceProvider<CurveFloat> presets() {
+        for (var providers : CurveResource.INSTANCE.getResourceInstance().getBuiltinProviders().values()) {
+            for (var provider : providers) {
+                if (provider instanceof BuiltinResourceProvider<CurveFloat> builtin) {
+                    return builtin;
+                }
+            }
+        }
+        throw new IllegalStateException("no built-in curve provider");
+    }
 
     private static CurveEditorPanel panel(TestContext ctx) {
         return (CurveEditorPanel) ctx.el("#es_curve_asset_panel").element();

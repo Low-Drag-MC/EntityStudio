@@ -2,11 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -32,7 +35,15 @@ public class ChainPresetResource extends Resource<PhysicsChain> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.LINK;
+        return ESIcons.CHAIN_PRESET;
+    }
+
+    @Override
+    public ResourceProviderContainer<PhysicsChain> createResourceProviderContainer(IResourceProvider<PhysicsChain> provider) {
+        return super.createResourceProviderContainer(provider).setUiSupplier(path -> new UIElement().layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        }).style(style -> style.backgroundTexture(ESIcons.CHAIN_PRESET_BG)));
     }
 
     @Override

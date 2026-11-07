@@ -78,7 +78,7 @@ final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.E
             String name = AssetLookup.displayName(path);
             // two trees of one name told apart by the folder each is in — on screen and to a test
             String folder = named.get(name) > 1 ? folderOf(path) : "";
-            trees.add(new Entry(Action.PICK, path.getPathWithType(), Icons.WIDGET_GROUP,
+            trees.add(new Entry(Action.PICK, path.getPathWithType(), StateTreeResource.INSTANCE.getIcon(),
                     Component.literal(folder.isEmpty() ? name : name + " (" + folder + ")"),
                     "tree_" + name + (folder.isEmpty() ? "" : "_" + folder)));
         }

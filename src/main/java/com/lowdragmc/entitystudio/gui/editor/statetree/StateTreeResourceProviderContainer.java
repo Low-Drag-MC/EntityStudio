@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
-import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -38,7 +38,7 @@ public class StateTreeResourceProviderContainer extends ResourceProviderContaine
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(StateTreeResource.INSTANCE.getIcon())));
+        }).style(style -> style.backgroundTexture(ESIcons.STATE_TREE_BG)));
         // a built-in or locked tree opens to be read, as the input assets' do
         setCanOpen(path -> true);
         setOnEdit(this::openForEdit);

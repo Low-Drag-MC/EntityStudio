@@ -26,7 +26,7 @@ public class StateTreeGraphNodeResource extends Resource<CompoundTag> {
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.BLUEPRINT;
+        return ESIcons.STATE_TREE_NODE;
     }
 
     @Override

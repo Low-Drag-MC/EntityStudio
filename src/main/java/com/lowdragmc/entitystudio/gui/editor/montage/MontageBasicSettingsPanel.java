@@ -19,7 +19,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -179,7 +178,7 @@ public class MontageBasicSettingsPanel extends UIElement {
                         view.editRow("es.montage.edit.preview", () -> state.setPreviewSkeletonRef(ref));
                     },
                     SkeletonResource.INSTANCE, com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
-                    ref -> Icons.MODEL));
+                    ref -> SkeletonResource.INSTANCE.getIcon()));
             List<String> slotNames = new ArrayList<>();
             for (MontageDocument.Slot slot : document.slots()) {
                 slotNames.add(slot.name());

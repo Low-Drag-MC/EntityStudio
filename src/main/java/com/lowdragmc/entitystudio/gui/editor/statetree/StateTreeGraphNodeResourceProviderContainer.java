@@ -39,7 +39,7 @@ public class StateTreeGraphNodeResourceProviderContainer extends ResourceProvide
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+        }).style(style -> style.backgroundTexture(ESIcons.STATE_TREE_NODE_BG)));
         setOnEdit(this::openForEdit);
     }
 

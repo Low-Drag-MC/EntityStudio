@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.curve.CurvePresets;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveAssetContainer;
 import com.lowdragmc.entitystudio.runtime.curve.CurveCodec;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
@@ -9,7 +10,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -37,7 +37,7 @@ public class CurveResource extends Resource<CurveFloat> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.CURVE;
+        return ESIcons.CURVE;
     }
 
     @Override

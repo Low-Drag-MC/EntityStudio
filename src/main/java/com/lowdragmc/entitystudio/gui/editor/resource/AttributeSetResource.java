@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -40,7 +40,7 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.ATTRIBUTE_SET;
     }
 
     @Override
@@ -71,7 +71,7 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
     @Override
     public ResourceProviderContainer<AttributeSetDocument> createResourceProviderContainer(
             IResourceProvider<AttributeSetDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(),
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.ATTRIBUTE_SET_BG,
                 AttributeSetDocument::new, AttributeSetDocument::copy);
     }
 

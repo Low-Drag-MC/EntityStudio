@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
-import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -36,7 +36,7 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(PhysicsAssetResource.INSTANCE.getIcon())));
+        }).style(style -> style.backgroundTexture(ESIcons.PHYSICS_ASSET_BG)));
         // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));

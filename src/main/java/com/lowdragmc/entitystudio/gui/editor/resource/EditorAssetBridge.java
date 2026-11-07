@@ -172,24 +172,30 @@ public final class EditorAssetBridge {
     private static void registerPickers() {
         AssetPickers.register(ESAssetKinds.MESH, MeshResource.INSTANCE, ref -> Icons.MESH);
         AssetPickers.register(ESAssetKinds.MATERIAL, MaterialResource.INSTANCE, EditorAssetBridge::materialPreview);
-        AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.PHYSICS_ASSET, PhysicsAssetResource.INSTANCE, ref -> Icons.MODEL);
-        AssetPickers.register(ESAssetKinds.PHYSICAL_MATERIAL, PhysicalMaterialResource.INSTANCE, ref -> Icons.MATERIAL);
-        AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> ClipResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> SkeletonResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.PHYSICS_ASSET, PhysicsAssetResource.INSTANCE,
+                ref -> PhysicsAssetResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.PHYSICAL_MATERIAL, PhysicalMaterialResource.INSTANCE,
+                ref -> PhysicalMaterialResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE,
+                ref -> AnimationBlueprintResource.INSTANCE.getIcon());
         // ⚠️ and its own row on top: a blueprint may be one registered in Java, which has no file
         // in the library to browse to — see BlueprintRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.BLUEPRINT, BlueprintRefConfigurator::new);
-        AssetPickers.register(ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, ref -> Icons.LEFT_CLICK);
-        AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE, ref -> Icons.WIDGET_SETTING);
-        AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE, ref -> Icons.FILTER);
+        AssetPickers.register(ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE,
+                ref -> InputActionResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE,
+                ref -> InputContextResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE,
+                ref -> TargetingPresetResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.GAMEPLAY_CUE, GameplayCueResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument.class,
-                (ref, document) -> document.toDef(), ref -> Icons.EYE);
-        AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> Icons.NODE);
-        AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> Icons.NODE);
+                (ref, document) -> document.toDef(), ref -> GameplayCueResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> ScriptResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> MontageResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
         // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see
         // MoveGraphRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);
@@ -205,18 +211,19 @@ public final class EditorAssetBridge {
         // (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the runtime's
         // on every ask, so a preview runs the edit the author just made.
         AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE, EffectDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
+                (ref, document) -> document.toDef(ref), ref -> EffectResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
-                AbilityCodec::read, ref -> Icons.NODE);
+                AbilityCodec::read, ref -> AbilityResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.ABILITY_SET, AbilitySetResource.INSTANCE, AbilitySetDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
+                (ref, document) -> document.toDef(ref), ref -> AbilitySetResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
-                (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> Icons.WIDGET_GROUP);
-        AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
-        AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> Icons.NODE);
-        AssetPickers.register(ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> Icons.WIDGET_GROUP);
-        AssetPickers.register(ESAssetKinds.STATE_TREE_NODE, StateTreeGraphNodeResource.INSTANCE, ref -> Icons.NODE);
+                (ref, document) -> document.toDef(ref), ref -> AttributeSetResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> ComboGraphResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> CalculationResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> SenseResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> StateTreeResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.STATE_TREE_NODE, StateTreeGraphNodeResource.INSTANCE,
+                ref -> StateTreeGraphNodeResource.INSTANCE.getIcon());
         // the sense assets are senses to name too — in a pin, a field — beside the declared ones
         com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(() ->
                 AssetLookup.listRefs(SenseResource.INSTANCE).stream().map(java.util.Map.Entry::getKey).toList());

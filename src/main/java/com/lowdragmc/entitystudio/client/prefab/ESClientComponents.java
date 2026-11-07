@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -59,8 +60,9 @@ public final class ESClientComponents {
                         PhotonFxPlayerComponent::new)
                 .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
                 .clientOnly());
+        // it plays an FX file: Photon's own icon for one
         ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
-                Icons.GRADIENT);
+                com.lowdragmc.photon.client.PhotonIcons.FX_FILE);
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have
         ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
@@ -100,19 +102,45 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
                 Icons.WIDGET_BASIC);
-        ComponentIcons.register(ESComponents.of("animation"), Icons.PLAY);
-        ComponentIcons.register(ESComponents.of("animation_blueprint"), Icons.CURVE);
-        ComponentIcons.register(ESComponents.of("character_movement"), Icons.MOVE);
-        ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE), Icons.RIGHT);
-        ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE), Icons.LEFT_CLICK);
         ComponentIcons.register(ESComponents.of(
                 com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE), Icons.CAMERA);
         ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.TYPE), Icons.LINK);
-        ComponentIcons.register(ESComponents.of(
-                com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE),
-                Icons.NODE);
+                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE), Icons.RIGHT);
+        // a component that runs an asset looks like that asset
+        icon("animation", "animation_clip");
+        icon("animation_blueprint", "abp");
+        icon(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.TYPE, "state_tree");
+        icon(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE, "blueprint");
+        icon(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE, "input_context");
+        icon(com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.TYPE, "sense");
+        // temporary_mover keeps the default: no author places one
+        icon("character_movement", "component_character_movement");
+        icon(com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE, "component_body_shape");
+        icon(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE, "component_collider");
+        icon(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE, "component_radial_force");
+        icon(com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE, "component_player_input");
+        icon(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE, "component_controller");
+        icon(com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent.TYPE, "component_ai_controller");
+        icon(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE, "component_path_following");
+        icon(com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE, "component_nav_mover");
+        icon(com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE, "component_nav_invoker");
+        icon(com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent.TYPE, "component_nav_link");
+        icon(com.lowdragmc.entitystudio.runtime.navigation.NavModifierComponent.TYPE, "component_nav_modifier");
+        icon(com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
+                "component_stimuli_source");
+        icon(com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE, "component_ability_system");
+        icon(com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.TYPE, "component_boss_bar");
+        icon(com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent.TYPE, "component_world_reticle");
+        icon(com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor.TYPE, "component_line_trace");
+        icon(com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor.TYPE, "component_ground_trace");
+        icon(com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor.TYPE, "component_radius_target");
+        icon(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE, "component_motion_warping");
+        icon(com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE, "component_physical_animation");
+        icon(com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.TYPE, "component_spring_arm");
+    }
+
+    /** One of this mod's icons (textures/gui/icon) for a component type; drawn by tools/make_asset_icons.py. */
+    private static void icon(String type, String texture) {
+        ComponentIcons.register(ESComponents.of(type), Icons.icon(EntityStudio.MODID, texture));
     }
 }

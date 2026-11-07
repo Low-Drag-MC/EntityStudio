@@ -36,7 +36,7 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+        }).style(style -> style.backgroundTexture(ESIcons.ABILITY_BG)));
         setOnEdit(this::openForEdit);
     }
 

@@ -144,7 +144,7 @@ public class StateTreeEditorView extends View {
 
     private StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave,
                                 @Nullable StateTreeDebugSource debugSource) {
-        super(VIEW_NAME, Icons.WIDGET_GROUP);
+        super(VIEW_NAME, StateTreeResource.INSTANCE.getIcon());
         this.document = document;
         this.onSave = onSave;
         this.debugSource = debugSource;

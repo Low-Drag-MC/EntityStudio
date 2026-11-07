@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -60,7 +59,8 @@ public class RigidBodyEditorNode extends SkeletalControlEditorNode {
         PinnableOptions.define(context, "overridePhysicsAsset", TypeHandles.STRING, "", Codec.STRING,
                 Component.translatable("es.rigid_body.override_physics_asset"), false,
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
-                        "", get, set, PhysicsAssetResource.INSTANCE, PhysicsAsset.class, ref -> Icons.MODEL))));
+                        "", get, set, PhysicsAssetResource.INSTANCE, PhysicsAsset.class,
+                        ref -> PhysicsAssetResource.INSTANCE.getIcon()))));
         for (String field : settingsFields()) {
             rows.defineOptions(context, field);
         }

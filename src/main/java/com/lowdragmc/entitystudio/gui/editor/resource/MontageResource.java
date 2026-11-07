@@ -29,8 +29,7 @@ public class MontageResource extends Resource<Montage> {
 
     @Override
     public IGuiTexture getIcon() {
-        // the clip's glyph until a montage has one of its own: the two sit together in the library
-        return ESIcons.ANIMATION_CLIP;
+        return ESIcons.MONTAGE;
     }
 
     @Override

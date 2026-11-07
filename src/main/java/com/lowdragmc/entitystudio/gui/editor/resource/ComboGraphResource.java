@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.combo.ComboGraphContainer;
 import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -26,7 +26,7 @@ public class ComboGraphResource extends Resource<ComboGraph> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.WIDGET_GROUP;
+        return ESIcons.COMBO_GRAPH;
     }
 
     @Override

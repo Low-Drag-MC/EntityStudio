@@ -64,7 +64,7 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.PREFAB;
+        return ESIcons.SOURCE_MODEL;
     }
 
     @Override
@@ -443,7 +443,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             var icon = new UIElement().layout(layout -> {
                 layout.flex(1);
                 layout.widthPercent(100);
-            }).style(style -> style.backgroundTexture(ESIcons.PREFAB_BG));
+            }).style(style -> style.backgroundTexture(ESIcons.SOURCE_MODEL_BG));
             tile.addChildren(icon);
             return tile;
         });

@@ -34,7 +34,7 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+        }).style(style -> style.backgroundTexture(ESIcons.CALCULATION_BG)));
         setOnEdit(this::openForEdit);
     }
 

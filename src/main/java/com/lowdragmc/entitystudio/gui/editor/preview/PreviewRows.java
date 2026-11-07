@@ -98,7 +98,7 @@ public final class PreviewRows {
      */
     public static Configurator skeletonRow(String label, Supplier<String> current, Consumer<String> choose) {
         var row = new AssetRefConfigurator<>(label, current, choose,
-                SkeletonResource.INSTANCE, Skeleton.class, name -> Icons.MODEL);
+                SkeletonResource.INSTANCE, Skeleton.class, name -> SkeletonResource.INSTANCE.getIcon());
         row.setTips(label + ".tip");
         return row;
     }

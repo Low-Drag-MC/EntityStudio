@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
@@ -8,7 +9,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -31,7 +31,7 @@ public class TagTableResource extends Resource<TagTableDocument> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILE;
+        return ESIcons.TAG_TABLE;
     }
 
     @Override
@@ -42,7 +42,7 @@ public class TagTableResource extends Resource<TagTableDocument> {
     @Override
     public ResourceProviderContainer<TagTableDocument> createResourceProviderContainer(
             IResourceProvider<TagTableDocument> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), TagTableDocument::new, TagTableDocument::copy);
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TAG_TABLE_BG, TagTableDocument::new, TagTableDocument::copy);
     }
 
     /**

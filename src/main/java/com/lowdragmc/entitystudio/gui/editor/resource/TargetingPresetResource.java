@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
@@ -7,7 +8,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -25,7 +25,7 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.FILTER;
+        return ESIcons.TARGETING_PRESET;
     }
 
     @Override
@@ -37,7 +37,7 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
     @Override
     public ResourceProviderContainer<TargetingPreset> createResourceProviderContainer(
             IResourceProvider<TargetingPreset> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), TargetingPreset::new,
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.TARGETING_PRESET_BG, TargetingPreset::new,
                 preset -> TargetingPresetCodec.read(TargetingPresetCodec.write(preset)));
     }
 

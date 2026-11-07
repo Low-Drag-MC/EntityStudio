@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
@@ -68,7 +69,7 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.BLUEPRINT;
+        return ESIcons.MOVE_GRAPH;
     }
 
     @Override
@@ -108,7 +109,10 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
                     }
                 };
             }
-        };
+        }.setUiSupplier(path -> new UIElement().layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        }).style(style -> style.backgroundTexture(ESIcons.MOVE_GRAPH_BG)));
     }
 
     @Override
