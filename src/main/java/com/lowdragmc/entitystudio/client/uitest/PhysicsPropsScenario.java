@@ -19,11 +19,13 @@ import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics example's props, as a player tries them</b> (doc 56 §21.11.4): the lamp post walked into leans and stays
- * leaning — its plasticity the server's, heard here — and the turnstile turns on its motor.
+ * <b>The physics example's props, as a player tries them</b> (doc 56 §21.11.4): the lamp post walked into by an ES
+ * character stands (her mover pushes no rigid body); knocked over, it stays leaning — its plasticity the server's, heard
+ * here; and the turnstile turns on its motor.
  */
 @LDLRegisterClient(name = "es_physics_props", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -62,8 +64,6 @@ public class PhysicsPropsScenario implements UIScenario {
                     player.connection.teleport(x, y, z, 0f, 10f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                // ⚠️ an ES character: its client pushes a body by simulating it there (MineBox3D's prediction); a vanilla
-                // player's push only shares its step's speed, and a body held by a joint barely gives to it
                 .server("walk as an ES character", sc -> command(sc, "es mount @s " + EsMpFixtures.MOUNT + " "
                         + EsMpFixtures.STRAFE_LOCKED + " replace"))
                 .server("the lamp post, three blocks ahead", sc -> spawn(sc, sc.get(POST)));
@@ -73,18 +73,40 @@ public class PhysicsPropsScenario implements UIScenario {
         });
         s.screenshot("physics_props_00_post");
 
-        s.group("walked into, it leans and stays leaning", g -> {
-            g.step("walk forward, and keep walking", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
-            // ⚠️ held until it leans: a fixed time walked is reached, at a headless run's pace, before the post
-            g.timeoutMs(15_000).waitUntil("leaned well over by the player", ctx -> lean(ctx) > 30);
-            // ⚠️ settleMs is the wait after its step: two seconds let go, then the checks
-            g.settleMs(2000).step("stop", ctx -> {
-                HeldKeys.release(ctx.mc().player);
-                ctx.put(LEANED, lean(ctx));
+        s.group("walked into as an ES character, it stands: she stops at it", g -> {
+            // ⚠️ settleMs is the wait after its step: two seconds walked into it
+            g.settleMs(2000).step("walk forward, and keep walking", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
+            g.step("stop", ctx -> HeldKeys.release(ctx.mc().player));
+            g.check("it stands", ctx -> {
+                ctx.log("leaning " + lean(ctx) + "° after being walked into");
+                return lean(ctx) < 3;
             });
+            g.check("she stopped at it, short of where it stands", ctx -> {
+                StudioEntity post = EsUiTest.nearestStudioEntity(ctx);
+                double apart = post == null ? Double.NaN
+                        : Math.hypot(post.getX() - ctx.mc().player.getX(), post.getZ() - ctx.mc().player.getZ());
+                ctx.log("she is " + apart + " blocks from the post");
+                // her half width and the pole's, and a little: stopped against it, not short of it
+                return apart > 0.3 && apart < 0.6;
+            });
+        });
+
+        s.group("knocked over (a blast, a blow), it stays leaning where it was left", g -> {
+            g.server("put over forty degrees", sc -> {
+                Body post = serverPost(sc);
+                sc.check("the post's body on the server", post != null);
+                Vector3d at = post.position(new Vector3d());
+                post.setTransform(at.x, at.y, at.z, post.rotation(new Quaternionf())
+                        .premul(new Quaternionf().rotationAxis((float) Math.toRadians(40), 1, 0, 0)));
+                post.setLinearVelocity(0, 0, 0);
+                post.setAngularVelocity(0, 0, 0);
+            });
+            // ⚠️ settleMs is the wait after its step: two seconds left to spring back, then the checks
+            g.timeoutMs(15_000).settleMs(2000).waitUntil("on this client: leaned over", ctx -> lean(ctx) > 20);
+            g.step("note the lean", ctx -> ctx.put(LEANED, lean(ctx)));
             g.check("it stays leaning where it was left, less what it springs back", ctx -> {
-                ctx.log("leaned " + ctx.<Double>get(LEANED) + "° when let go, " + lean(ctx) + "° now");
-                return lean(ctx) > 15;
+                ctx.log("leaning " + ctx.<Double>get(LEANED) + "° two seconds after it was put over");
+                return ctx.<Double>get(LEANED) > 15;
             });
             g.check("the server's joint stayed bent, and this client was told", ctx -> {
                 PhysicsConstraintComponent foot = joint(ctx, "Foot");
@@ -125,7 +147,7 @@ public class PhysicsPropsScenario implements UIScenario {
             }
         });
         s.teardownServer("discard the props, take the character off", sc -> {
-            discardAll(sc);
+            EsUiTest.discardAllSubjects(sc);
             command(sc, "es unmount @s " + EsMpFixtures.MOUNT);
         });
     }
@@ -147,9 +169,30 @@ public class PhysicsPropsScenario implements UIScenario {
         }
     }
 
+    /** The rigid body of the prop nearest the player on the server: the one that simulates. */
+    @Nullable
+    private static Body serverPost(ServerContext sc) {
+        Body nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
+            ESEntityRuntime runtime = entity instanceof StudioEntity studio ? ESEntityRuntime.of(studio) : null;
+            if (runtime == null || entity.distanceToSqr(sc.player()) >= best) {
+                continue;
+            }
+            for (PrefabInstance tree : runtime.all()) {
+                RigidBodyComponent body = tree.root().getComponent(RigidBodyComponent.class);
+                if (body != null && body.currentBody() != null) {
+                    nearest = body.currentBody();
+                    best = entity.distanceToSqr(sc.player());
+                }
+            }
+        }
+        return nearest;
+    }
+
     @Nullable
     private static ESObject tree(TestContext ctx) {
-        StudioEntity prop = EsUiTest.studioEntity(ctx);
+        StudioEntity prop = EsUiTest.nearestStudioEntity(ctx);
         ESEntityRuntime runtime = prop == null ? null : ESEntityRuntime.of(prop);
         if (runtime == null) {
             return null;

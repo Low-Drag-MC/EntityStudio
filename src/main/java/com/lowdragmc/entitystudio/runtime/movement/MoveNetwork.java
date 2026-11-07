@@ -48,6 +48,8 @@ public final class MoveNetwork {
                 MoveNetwork::input);
         registrar.playToClient(MovePayloads.Correction.TYPE, MovePayloads.Correction.STREAM_CODEC,
                 MoveNetwork::correction);
+        registrar.playToClient(MovePayloads.FrameState.TYPE, MovePayloads.FrameState.STREAM_CODEC,
+                MoveNetwork::frameState);
         registrar.playToClient(MovePayloads.Scheduled.TYPE, MovePayloads.Scheduled.STREAM_CODEC,
                 MoveNetwork::scheduled);
     }
@@ -177,6 +179,34 @@ public final class MoveNetwork {
             return;
         }
         mover.receiveCorrection(MoveCorrection.read(ESStateBytes.reading(payload.message())));
+    }
+
+    /** A physics character's state after one of its frames — kept for the frames run again (doc 61 §3.9.4). */
+    private static void frameState(MovePayloads.FrameState payload, IPayloadContext context) {
+        MovementComponent mover = drivingMover(context.player());
+        if (mover == null) {
+            return;
+        }
+        mover.receiveFrameState(MoveCorrection.read(ESStateBytes.reading(payload.message())));
+    }
+
+    /**
+     * A physics character's state after the frame of its client's this tick ran, to that client — every frame, as Unreal
+     * replicates a physics character's state (doc 61 §3.9.4).
+     */
+    static void sendFrameState(MovementComponent mover, @Nullable Entity entity) {
+        ServerPrediction prediction = mover.peekPrediction();
+        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+            return;
+        }
+        MoveCorrection state = prediction.frameStateFor(mover, entity.level().getGameTime());
+        if (state == null) {
+            return;
+        }
+        ESStateBytes buffer = new ESStateBytes(64);
+        state.write(buffer);
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
+                new MovePayloads.FrameState(buffer.toByteArray()));
     }
 
     /**

@@ -82,12 +82,6 @@ public final class EsMpClient {
         return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
-    /** Whether this client simulates its replica of the synced body named {@code name} itself — pushed by it, a moment ago. */
-    public static boolean predictsBody(TestContext ctx, String name) {
-        var replica = replicaNamed(ctx, name);
-        return replica != null && com.lowdragmc.minebox3d.mc.sync.SyncedBodies.isPredicting(replica);
-    }
-
     /** Where this client has its own player. */
     public static org.joml.Vector3d ownPosition(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
@@ -102,8 +96,15 @@ public final class EsMpClient {
         return replica == null ? null : replica.position(new org.joml.Vector3d());
     }
 
+    /** How often this client's physics has run again from the server's word (doc 61 §3.9); -1 with no physics. */
+    public static int physicsRunsAgain(TestContext ctx) {
+        var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
+        return physics == null ? -1 : physics.rewind().resimulations();
+    }
+
+    /** This client's replica of the synced body named {@code name}, or {@code null} for none. */
     @Nullable
-    private static com.lowdragmc.minebox3d.physics.Body replicaNamed(TestContext ctx, String name) {
+    public static com.lowdragmc.minebox3d.physics.Body replicaNamed(TestContext ctx, String name) {
         var physics = ctx.mc().level == null ? null : com.lowdragmc.minebox3d.mc.LevelPhysics.existing(ctx.mc().level);
         return physics == null ? null : physics.sync().replicas().stream()
                 .filter(body -> body.isValid() && name.equals(body.name())).findFirst().orElse(null);

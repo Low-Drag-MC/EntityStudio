@@ -73,13 +73,13 @@ public class RigidCrateScenario implements UIScenario {
                     return copy != null && SyncedBodies.isReplica(copy) && barrel(ctx) != null;
                 });
         s.timeoutMs(10_000).settleMs(500).waitUntil("it fell onto the ground and lies still", ctx -> {
-            StudioEntity crate = EsUiTest.studioEntity(ctx);
+            StudioEntity crate = EsUiTest.nearestStudioEntity(ctx);
             Body copy = body(ctx).currentBody();
             double ground = ctx.<Double>get(GROUND);
             return Math.abs(crate.getY() - ground) < 0.1 && copy.linearVelocity(new org.joml.Vector3f()).length() < 0.05;
         });
         s.check("its root object is where its entity is: drawn where the body is", ctx -> {
-            StudioEntity crate = EsUiTest.studioEntity(ctx);
+            StudioEntity crate = EsUiTest.nearestStudioEntity(ctx);
             Vector3d at = body(ctx).currentBody().position(new Vector3d());
             float off = body(ctx).owner().transform().levelPosition()
                     .distance((float) crate.getX(), (float) crate.getY(), (float) crate.getZ());
@@ -90,25 +90,25 @@ public class RigidCrateScenario implements UIScenario {
 
         s.group("walked into, it is pushed along", g -> {
             g.step("where it is", ctx -> {
-                ctx.put(BEFORE, EsUiTest.studioEntity(ctx).position());
+                ctx.put(BEFORE, EsUiTest.nearestStudioEntity(ctx).position());
                 ctx.log("the player at " + ctx.mc().player.position() + ", flying " + ctx.mc().player.getAbilities().flying
-                        + ", the barrel at " + EsUiTest.studioEntity(ctx).position());
+                        + ", the barrel at " + EsUiTest.nearestStudioEntity(ctx).position());
             });
             g.step("walk forward, and keep walking", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
             // ⚠️ held through the wait: a fixed time walked was reached, at a headless run's pace, only as the player came
             // up to the barrel
             g.timeoutMs(15_000).waitUntil("the barrel pushed half a block on ahead of the player", ctx -> {
                 net.minecraft.world.phys.Vec3 before = ctx.get(BEFORE);
-                double moved = EsUiTest.studioEntity(ctx).position().subtract(before).horizontalDistance();
+                double moved = EsUiTest.nearestStudioEntity(ctx).position().subtract(before).horizontalDistance();
                 return moved > 0.5;
             });
             g.step("stop", ctx -> {
                 ctx.log("the player at " + ctx.mc().player.position() + ", the barrel at "
-                        + EsUiTest.studioEntity(ctx).position());
+                        + EsUiTest.nearestStudioEntity(ctx).position());
                 HeldKeys.release(ctx.mc().player);
             });
             g.check("pushed ahead of the player, not passed through", ctx ->
-                    EsUiTest.studioEntity(ctx).getZ() - ctx.mc().player.getZ() > 0.7);
+                    EsUiTest.nearestStudioEntity(ctx).getZ() - ctx.mc().player.getZ() > 0.7);
             g.screenshot("rigid_crate_01_pushed");
         });
         s.teardown("release the keys, take the barrel away", ctx -> {
@@ -116,18 +116,12 @@ public class RigidCrateScenario implements UIScenario {
                 HeldKeys.release(ctx.mc().player);
             }
         });
-        s.teardownServer("discard the barrel", sc -> {
-            for (var entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
-                if (entity instanceof StudioEntity) {
-                    entity.discard();
-                }
-            }
-        });
+        s.teardownServer("discard the barrel", EsUiTest::discardAllSubjects);
     }
 
     @Nullable
     private static RigidBodyComponent body(TestContext ctx) {
-        StudioEntity crate = EsUiTest.studioEntity(ctx);
+        StudioEntity crate = EsUiTest.nearestStudioEntity(ctx);
         ESEntityRuntime runtime = crate == null ? null : ESEntityRuntime.of(crate);
         if (runtime == null) {
             return null;

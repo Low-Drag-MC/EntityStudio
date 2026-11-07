@@ -89,27 +89,13 @@ public class WorldRagdollScenario implements UIScenario {
                 .server("her, three blocks ahead", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es spawn " + ((PhysicsAssetExample.Installed) sc.get(BUILT)).character()));
-        int[] polls = {0};
         s.timeoutMs(30_000).waitUntil("she is posed on the client", ctx -> {
             AnimationBlueprintComponent blueprint = blueprint(ctx);
-            if (++polls[0] % 100 == 0) {
-                // DIAG-TEMP
-                StringBuilder all = new StringBuilder();
-                for (var studio : EsUiTest.studioEntities(ctx)) {
-                    var b = EsUiTest.blueprintOf(studio);
-                    all.append(studio.getId()).append(' ').append(studio.position()).append(" mounts=")
-                            .append(studio.getExistingDataOrNull(
-                                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get()))
-                            .append(" bp=").append(b).append(" pose=").append(b == null ? null : b.modelPose())
-                            .append(" skel=").append(b == null ? null : b.poseSkeleton()).append(" | ");
-                }
-                ctx.log("subjects: " + all);
-            }
             return blueprint != null && blueprint.modelPose() != null && blueprint.poseSkeleton() != null;
         });
         // ⚠️ landed and standing, not in the air: spawned, she may still be falling in her jump pose, a block shorter
         // than she stands (a run measured her standing at 1.03 and her fallen top was then too tall for it)
-        s.timeoutMs(10_000).settleMs(1000).waitUntil("she stands on the ground", ctx -> EsUiTest.studioEntity(ctx).onGround());
+        s.timeoutMs(10_000).settleMs(1000).waitUntil("she stands on the ground", ctx -> EsUiTest.nearestStudioEntity(ctx).onGround());
         s.screenshot("world_ragdoll_00_standing");
 
         s.group("let fall, she comes down onto the ground", g -> {
@@ -133,7 +119,7 @@ public class WorldRagdollScenario implements UIScenario {
             g.check("her bodies are made where she stands", ctx -> {
                 var running = blueprint(ctx).physics().instance();
                 Vector3d at = running.body(0).position(new Vector3d());
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                StudioEntity entity = EsUiTest.nearestStudioEntity(ctx);
                 ctx.log("her first body at " + at + ", she at " + entity.position());
                 return at.distance(entity.getX(), entity.getY(), entity.getZ()) < 3;
             });
@@ -181,7 +167,7 @@ public class WorldRagdollScenario implements UIScenario {
             g.settleMs(1500).step("say where she slid to",
                     ctx -> ctx.log("her root from " + ctx.get(ROOT_BEFORE) + " to " + rootInWorld(ctx)));
             g.check("her entity's box for culling holds where she lies now, off its own box", ctx -> {
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                StudioEntity entity = EsUiTest.nearestStudioEntity(ctx);
                 Vector3d root = rootInWorld(ctx);
                 Vec3 at = new Vec3(root.x, root.y, root.z);
                 ctx.log("own box " + entity.getBoundingBox() + ", for culling " + entity.getBoundingBoxForCulling());
@@ -404,11 +390,11 @@ public class WorldRagdollScenario implements UIScenario {
 
     @Nullable
     private static AnimationBlueprintComponent blueprint(TestContext ctx) {
-        return EsUiTest.blueprintOf(EsUiTest.studioEntity(ctx));
+        return EsUiTest.blueprintOf(EsUiTest.nearestStudioEntity(ctx));
     }
 
     private static double[] boneHeights(TestContext ctx) {
-        return boneHeights(blueprint(ctx), EsUiTest.studioEntity(ctx));
+        return boneHeights(blueprint(ctx), EsUiTest.nearestStudioEntity(ctx));
     }
 
     /** The lowest and highest of a body's bones drawn, over the ground its entity stands on. */

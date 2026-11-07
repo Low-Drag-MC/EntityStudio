@@ -5,27 +5,41 @@ import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.minebox3d.mc.sync.BodySyncPayload;
 import com.lowdragmc.minebox3d.mc.sync.SyncedRiders;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityAuthority;
 import com.lowdragmc.minebox3d.mc.entity.EntityBases;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.BoxSweep;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>A MineBox3D rigid body as something to stand on</b> — a ship's deck, a lift, a crate.
@@ -49,8 +63,8 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
 
     /**
      * Registers the kind, and tells MineBox3D what an EntityStudio mover does to the bodies it drives: it moves them on
-     * the server, its client only predicting ({@link EntityAuthority}), and carries them on their bases itself
-     * ({@link EntityBases#registerCarrier}). Both dists, from common setup.
+     * the server, its client only predicting ({@link EntityAuthority}), pushes no rigid body, and carries them on their
+     * bases itself ({@link EntityBases#registerCarrier}). Both dists, from common setup.
      */
     public static void bootstrap() {
         MovementBaseKinds.register(INSTANCE);
@@ -70,11 +84,39 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
                 return mover == null || entity.level().isClientSide ? null : mover.isSteeredByRequests();
             }
 
-            /** A frame replayed after a correction: what it pushed was pushed when it first ran. */
+            /**
+             * Unreal's Mover, which puts no force into physics bodies (MoverComponent.cpp: "TODO: Handle physics impacts
+             * here"): pushed on the server, a crate would go where the predicting client cannot foresee, and its player
+             * would be corrected at every push.
+             */
             @Override
-            public boolean isResimulating(Entity entity) {
-                var mover = DrivenEntities.drivingMover(entity);
-                return mover != null && mover.isResimulating();
+            public Boolean pushesBodies(Entity entity) {
+                return DrivenEntities.isDriven(entity) ? Boolean.FALSE : null;
+            }
+        });
+        // a body the physics moves is its own body there: no proxy besides (doc 61 §3.6)
+        EntityShapes.exclude(PhysicsMovementTarget::movesInThePhysics);
+        // which of a physics character's frames each server tick ran, for its client to hold the bodies against (§3.9)
+        SyncedBodies.setPrediction(new SyncedBodies.Prediction() {
+            @Override
+            public int frameOf(ServerPlayer player) {
+                var mover = DrivenEntities.drivingMover(player);
+                ServerPrediction prediction = mover == null ? null : mover.peekPrediction();
+                int frame = prediction == null ? ServerPrediction.NONE_HEARD
+                        : prediction.frameRanAt(player.level().getGameTime());
+                return frame == ServerPrediction.NONE_HEARD ? BodySyncPayload.NO_FRAME : frame;
+            }
+
+            @Override
+            public Vec3 centreOf(ServerPlayer player) {
+                return player.position();
+            }
+
+            @Nullable
+            @Override
+            public Body ownBodyOf(ServerPlayer player) {
+                var mover = DrivenEntities.drivingMover(player);
+                return mover != null && mover.target() instanceof PhysicsMovementTarget physical ? physical.body() : null;
             }
         });
         // the client's own body predicted into the bodies before they arrive falls through them
@@ -117,16 +159,26 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         // what MineBox3D kept is where the body's last move ended, which a teleport since has not cleared for a body it
         // does not carry: measured against where the feet are now
         float[] bounds = base.bounds(new float[6]);
-        search.offer(this, keyOf(base), BaseRef.NO_PART,
-                search.gapTo(new AABB(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5])));
+        double gap = search.gapTo(new AABB(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]));
+        int which = childBodyIndex(body.level(), base);
+        if (which >= 0) {
+            search.offer(this, base.userData(), which, gap);
+        } else {
+            search.offer(this, keyOf(base), BaseRef.NO_PART, gap);
+        }
     }
 
     @Nullable
     @Override
     public MovementBase resolve(Level level, long key, int part) {
         LevelPhysics physics = LevelPhysics.existing(level);
-        if (physics == null || part != BaseRef.NO_PART) {
+        if (physics == null) {
             return null;
+        }
+        if (part != BaseRef.NO_PART) {
+            Body child = childBody(level, key, part);
+            return child == null || child.world() != physics.world() ? null
+                    : new Handle(child, key, part, MovementBaseKinds.indexOf(this));
         }
         Body body;
         if (key >= 0) {
@@ -137,13 +189,79 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
         } else {
             body = level.isClientSide ? null : physics.world().body(-1L - key);
         }
-        return body == null || !body.isValid() ? null : new Handle(body, keyOf(body), MovementBaseKinds.indexOf(this));
+        return body == null || !body.isValid() ? null
+                : new Handle(body, keyOf(body), BaseRef.NO_PART, MovementBaseKinds.indexOf(this));
     }
 
     @Override
     public String describe(Level level, long key, int part) {
+        if (part != BaseRef.NO_PART) {
+            return "rigid body " + (part & IN_TREE) + " of mount " + (part >>> TREE_SHIFT) + " of entity #" + key;
+        }
         return "rigid body " + (key >= 0 ? "#" + key : "(server's own) " + (-1L - key));
     }
+
+    /**
+     * <b>Which of its entity's rigid bodies {@code body} is</b> — a prefab's body that is not synced, simulated on each end
+     * by its own (doc 56: only the root's is synced, as Unreal replicates only the root component's) — or -1 for any other.
+     * Named so, it is the same base on both ends, as Unreal names a base by its component: each end holds its own body,
+     * and the positions on it are compared on it ({@code ServerPrediction.Claim}), however far apart the two have drifted.
+     *
+     * <p>Named by its mount's place among the entity's declared mounts and its place in that tree, depth first: ⚠️ not by
+     * the order the trees were built in, which differs between the ends ({@code ESEntityRuntime.shapeEpoch}), and a tree
+     * one end has not built yet leaves the others' names as they are.
+     */
+    private static int childBodyIndex(Level level, Body body) {
+        if (!RigidBodyComponent.BODY_NAME.equals(body.name()) || SyncedBodies.networkId(body) >= 0
+                || SyncedBodies.isReplica(body) || body.userData() < 0 || body.userData() > Integer.MAX_VALUE) {
+            return -1;
+        }
+        Entity owner = level.getEntity((int) body.userData());
+        ESEntityRuntime runtime = owner == null ? null : ESEntityRuntime.of(owner);
+        ESMounts mounts = owner == null ? null : owner.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (runtime == null || mounts == null) {
+            return -1;
+        }
+        List<RigidBodyComponent> bodies = new ArrayList<>();
+        for (int m = 0; m < mounts.mounts().size() && m <= MAX_TREE; m++) {
+            PrefabInstance tree = runtime.instance(mounts.mounts().get(m).id());
+            if (tree == null) {
+                continue;
+            }
+            bodies.clear();
+            tree.root().getComponentsInChildren(RigidBodyComponent.class, bodies);
+            for (int i = 0; i < bodies.size() && i <= IN_TREE; i++) {
+                if (bodies.get(i).currentBody() == body) {
+                    return m << TREE_SHIFT | i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** The rigid body {@code part} names of entity {@code entityId}, as this end holds it; null where there is none. */
+    @Nullable
+    private static Body childBody(Level level, long entityId, int part) {
+        if (entityId < 0 || entityId > Integer.MAX_VALUE || part < 0) {
+            return null;
+        }
+        Entity owner = level.getEntity((int) entityId);
+        ESEntityRuntime runtime = owner == null ? null : ESEntityRuntime.of(owner);
+        ESMounts mounts = owner == null ? null : owner.getExistingDataOrNull(ESAttachments.MOUNTS);
+        int m = part >>> TREE_SHIFT;
+        if (runtime == null || mounts == null || m >= mounts.mounts().size()) {
+            return null;
+        }
+        PrefabInstance tree = runtime.instance(mounts.mounts().get(m).id());
+        List<RigidBodyComponent> bodies = tree == null ? List.of()
+                : tree.root().getComponentsInChildren(RigidBodyComponent.class, new ArrayList<>());
+        int i = part & IN_TREE;
+        Body body = i < bodies.size() ? bodies.get(i).currentBody() : null;
+        return body != null && body.isValid() ? body : null;
+    }
+
+    /** A child body's name: its mount's place in the bits above, its place in the tree in these. */
+    private static final int TREE_SHIFT = 16, IN_TREE = (1 << TREE_SHIFT) - 1, MAX_TREE = Short.MAX_VALUE;
 
     /**
      * A body standing another way up — on a wall, a ceiling — is swept by EntityStudio, not {@code Entity.move}, so
@@ -168,7 +286,12 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             return;
         }
         double gap = scratch.sweep.startPenetrating() ? 0.0 : scratch.sweep.fraction() * reach;
-        search.offer(this, keyOf(shape.body()), BaseRef.NO_PART, gap);
+        int which = childBodyIndex(body.level(), shape.body());
+        if (which >= 0) {
+            search.offer(this, shape.body().userData(), which, gap);
+        } else {
+            search.offer(this, keyOf(shape.body()), BaseRef.NO_PART, gap);
+        }
     }
 
     private static final ThreadLocal<Turned> TURNED = ThreadLocal.withInitial(Turned::new);
@@ -199,13 +322,15 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
 
         private final Body body;
         private final long key;
+        private final int part;
         private final int kind;
         private final Quaternionf rotation = new Quaternionf();
         private final Vector3f linear = new Vector3f();
 
-        Handle(Body body, long key, int kind) {
+        Handle(Body body, long key, int part, int kind) {
             this.body = body;
             this.key = key;
+            this.part = part;
             this.kind = kind;
         }
 
@@ -221,7 +346,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
 
         @Override
         public int part() {
-            return BaseRef.NO_PART;
+            return part;
         }
 
         @Override
@@ -240,7 +365,7 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             return System.identityHashCode(body) * 31 + kind;
         }
 
-        /** A client's replica answers for the server's body, whether it is driven or simulated there for now. */
+        /** A client's replica, driven after the server's body, answers for it. */
         @Override
         public boolean simulatesPhysics() {
             if (!body.isValid()) {

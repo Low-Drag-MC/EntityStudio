@@ -375,6 +375,9 @@ public abstract class MovementComponent extends ESComponent
      * down instead of being structural.
      */
     public void setTarget(@Nullable IMovementTarget target, boolean owned) {
+        if (this.target instanceof PhysicsMovementTarget physical && physical != target) {
+            endPhysics(physical);   // its body would go on walking at its last ask, for good
+        }
         this.target = target;
         this.ownsTarget = owned && target != null;
         // said explicitly, so the mount does not get to change its mind about it
@@ -699,14 +702,6 @@ public abstract class MovementComponent extends ESComponent
     /** Whether a client is driving this mover — i.e. whether anything has ever asked. */
     public boolean isDriven() {
         return prediction != null;
-    }
-
-    /**
-     * Whether the tick being run is a replay after a correction rather than lived through ({@link MoveEnv#resimulating}):
-     * what it meets it already met, so it gives nothing to the world it moves in.
-     */
-    public boolean isResimulating() {
-        return env.resimulating;
     }
 
     /**
@@ -1803,6 +1798,15 @@ public abstract class MovementComponent extends ESComponent
         }
         Entity entity = hostEntity();
         if (entity == null || !(backend instanceof ReplayBackend replay)) {
+            return;
+        }
+        if (target instanceof PhysicsMovementTarget physical) {
+            // its frames are run again with the physics, from the tick the late one went into (doc 61 §3.9)
+            long from = replay.physicsTickOf(earliestLate);
+            if (from != Long.MIN_VALUE) {
+                physical.physics().rewind().requestResimulation(from);
+                scheduledReplays++;
+            }
             return;
         }
         double wasX = entity.getX();
@@ -2911,6 +2915,11 @@ public abstract class MovementComponent extends ESComponent
         if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {
             IESEntity.of(entity).esSetBodyFrame(null);
         }
+        if (target instanceof PhysicsMovementTarget physical) {
+            endPhysics(physical);
+            // the entity's own again, as it was before the body was made
+            target = new EntityMovementTarget(physical.entity());
+        }
     }
 
     @Override
@@ -3587,6 +3596,8 @@ public abstract class MovementComponent extends ESComponent
                     // either end knows about. A tick later the client has moved on and the
                     // comparison would be against a moment that has passed.
                     MoveNetwork.correctIfNeeded(this, hostEntity());
+                    // a physics character's state goes every frame instead (doc 61 §3.9.4)
+                    MoveNetwork.sendFrameState(this, hostEntity());
                 } else {
                     gatherAndApply();
                     tickMovement();
@@ -3608,6 +3619,8 @@ public abstract class MovementComponent extends ESComponent
         dropCorrectionAlreadyAgreedWith();
         applyReceivedScheduled();   // before the correction, whose replay may be the one that places it
         applyPendingCorrection();
+        takeFrameStates();
+        resimulatePhysicsIfAsked();
         if (rolledBackSinceDispatch) {
             // what the rollback changed is a round of its own, marked as such: the tick about to run
             // is news, and a jump pressed on the tick a correction lands on is not a taken-back one
@@ -3657,6 +3670,34 @@ public abstract class MovementComponent extends ESComponent
         pendingCorrection = correction;
     }
 
+    /**
+     * A physics character's state after one of its frames, as the server ran it (doc 61 §3.9.4) — from the network, kept
+     * on this mover's next predicted tick for the frames run again.
+     */
+    public void receiveFrameState(MoveCorrection state) {
+        receivedFrameStates.add(state);
+        while (receivedFrameStates.size() > ReplayBackend.DEFAULT_HISTORY) {
+            receivedFrameStates.poll();
+        }
+    }
+
+    private final java.util.concurrent.ConcurrentLinkedQueue<MoveCorrection> receivedFrameStates =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** Reused: a frame state decoded on its way into the frame it is the start of. */
+    private final MoveSnapshot frameStateSnapshot = new MoveSnapshot();
+
+    /** The server's frame states put into the frames they start: what a run of the physics again starts those from. */
+    private void takeFrameStates() {
+        MoveCorrection state;
+        Entity entity = hostEntity();
+        while ((state = receivedFrameStates.poll()) != null) {
+            if (entity != null && backend instanceof ReplayBackend replay && target instanceof PhysicsMovementTarget physical
+                    && state.into(frameStateSnapshot, this, entity)) {
+                replay.serverStateAfter(physical, state.seq(), frameStateSnapshot);
+            }
+        }
+    }
+
     /** Reused: a correction hands the backend a snapshot and there is one at a time. */
     private final MoveSnapshot correctionSnapshot = new MoveSnapshot();
     /** Reused: where this copy stands now, when a correction names the newest frame. */
@@ -3677,8 +3718,9 @@ public abstract class MovementComponent extends ESComponent
     private void dropCorrectionAlreadyAgreedWith() {
         MoveCorrection correction = pendingCorrection;
         Entity entity = hostEntity();
-        if (correction == null || entity == null || !(backend instanceof ReplayBackend replay)) {
-            return;
+        if (correction == null || entity == null || !(backend instanceof ReplayBackend replay)
+                || target instanceof PhysicsMovementTarget) {
+            return;   // a physics character's is the server's state for a frame, kept as its frame states are
         }
         MoveState own;
         if (correction.seq() == replay.latestTick()) {
@@ -3747,6 +3789,16 @@ public abstract class MovementComponent extends ESComponent
         }
         // what the server ran by the move it names is in its state — see ScheduledMovementQueue.ranThrough
         scheduled.ranThrough(correction.seq());
+        if (target instanceof PhysicsMovementTarget physical) {
+            // put in where the physics runs again from, before this frame (doc 61 §3.9)
+            long from = replay.correctPhysicsAfter(this, entity, physical, correction.seq(), correctionSnapshot);
+            if (from != Long.MIN_VALUE) {
+                physical.physics().rewind().requestResimulation(from);
+            }
+            correctionsApplied++;
+            MoveDebug.clientCorrected(correction.seq(), 0, entity, this);
+            return;
+        }
         if (!replay.correctAfter(this, entity, correction.seq(), correctionSnapshot)) {
             // the move it names has aged out of the ring, so there is nothing to replay onto it.
             // Taking the state anyway is still right — it is newer than anything here — but every
@@ -3941,6 +3993,89 @@ public abstract class MovementComponent extends ESComponent
     private List<InputProducerComponent> producers = List.of();
     private int producersEpoch = -1;
 
+    /**
+     * The physics backend's target while it is on, this mover moves the body and the body rides nothing — on the server,
+     * and on the client predicting it, which runs its frames again when the physics runs again (doc 61 §3.9); the
+     * entity's otherwise. Swapped in place: the same body, so ownership and facing stand.
+     */
+    private void choosePhysicsTarget(Entity entity) {
+        boolean predicting = role == MovementRole.AUTONOMOUS;
+        boolean wanted = physicsBackend && ownsTarget && !entity.isPassenger()
+                && (predicting || !entity.level().isClientSide);
+        if (target instanceof PhysicsMovementTarget physical) {
+            if (wanted && physical.isFor(entity)) {
+                if (predicting && (physicsPrediction == null || !physicsPrediction.isFor(physical))) {
+                    predictWith(physical);
+                } else if (!predicting && physicsPrediction != null) {
+                    physicsPrediction.close();
+                    physicsPrediction = null;
+                }
+                return;
+            }
+            endPhysics(physical);
+            target = new EntityMovementTarget(entity);
+        } else if (wanted && target instanceof EntityMovementTarget) {
+            PhysicsMovementTarget physical = PhysicsMovementTarget.create(entity);
+            if (physical != null) {
+                target = physical;
+                if (predicting) {
+                    predictWith(physical);
+                }
+            }
+        }
+    }
+
+    /** The copy predicting a physics character's body — its client's (doc 61 §3.9); null otherwise. */
+    @Nullable
+    private PhysicsPrediction physicsPrediction;
+
+    private void predictWith(PhysicsMovementTarget physical) {
+        if (physicsPrediction != null) {
+            physicsPrediction.close();
+        }
+        physicsPrediction = new PhysicsPrediction(this, physical);
+    }
+
+    /** A physics target done with: the client's prediction of it ended, the feet on the blocks, its bodies gone. */
+    private void endPhysics(PhysicsMovementTarget physical) {
+        if (physicsPrediction != null) {
+            physicsPrediction.close();
+            physicsPrediction = null;
+        }
+        if (physical.isFor(physical.entity())) {
+            physical.standOnTheGround();
+        }
+        physical.destroy();
+    }
+
+    /** The body as the last steps left it, the shoves since in it: what a physics character's frame starts from. */
+    void pullPhysics(PhysicsMovementTarget physical) {
+        var character = settings.characterMovement();
+        physical.pull(state, character == null || !character.ignoreBaseRotation);
+    }
+
+    @Nullable
+    ReplayBackend replayBackend() {
+        return backend instanceof ReplayBackend replay ? replay : null;
+    }
+
+    /**
+     * What the server's word asked run again of the physics run now, the corrections just taken among it — before this
+     * frame, which starts from where the run ends — the drawing taken across it as a correction's is.
+     */
+    private void resimulatePhysicsIfAsked() {
+        Entity entity = hostEntity();
+        if (physicsPrediction == null || entity == null) {
+            return;
+        }
+        double wasX = entity.getX();
+        double wasY = entity.getY();
+        double wasZ = entity.getZ();
+        if (physicsPrediction.resimulateIfAsked()) {
+            noteVisualDisplacement(entity, wasX, wasY, wasZ);
+        }
+    }
+
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
     public void tickMovement() {
         Entity entity = hostEntity();
@@ -3958,6 +4093,7 @@ public abstract class MovementComponent extends ESComponent
         } else if (ownershipFollowsMount) {
             refreshOwnership(entity);
         }
+        choosePhysicsTarget(entity);
         adoptProxyRoleIfNotOurs(entity);
         settleInterpolating(entity);
         // ⚠️ Here as well as inside solve(), because a proxy's backend never calls solve at all —
@@ -3972,12 +4108,19 @@ public abstract class MovementComponent extends ESComponent
         renderRollO = state.roll;
         drawClock++;
         if (role == MovementRole.AUTONOMOUS && MovementHolds.isHeld(entity)) {
-            return;   // the world around it has not arrived: held still, nothing predicted or asked
+            // the world around it has not arrived: held still, nothing predicted or asked — a body in the physics too
+            if (target instanceof PhysicsMovementTarget physical) {
+                physical.holdStill();
+            }
+            return;
         }
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
+        if (target instanceof PhysicsMovementTarget physical) {
+            pullPhysics(physical);   // doc 61 §3.2
+        }
         backend.tick(this, entity);
         noteTravel(entity);
         frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
@@ -4086,6 +4229,29 @@ public abstract class MovementComponent extends ESComponent
 
     public void setSupportsBasedMovement(boolean supports) {
         this.supportsBasedMovement = supports;
+    }
+
+    /**
+     * <b>Whether the body is a rigid body the physics moves</b> — Unreal's ChaosMover backend (doc 61). Off: the default
+     * backend, which moves the entity by sweeping it and puts no force into the level's rigid bodies. On: the entity is a
+     * body in the level's physics, driven by its modes through a {@link PhysicsMovementTarget} — it pushes crates, weighs
+     * planks down, kicks off what it jumps from. Its client predicts the body and the bodies round it, and runs its frames
+     * again with the physics where the server disagrees ({@link PhysicsPrediction}).
+     */
+    @Configurable(name = "es.movement.physics_backend", tips = "es.movement.physics_backend.tips")
+    protected boolean physicsBackend;
+
+    public boolean isPhysicsBackend() {
+        return physicsBackend;
+    }
+
+    public void setPhysicsBackend(boolean on) {
+        this.physicsBackend = on;
+    }
+
+    /** Whether the body is a rigid body the physics moves now: the backend on, and not kept off it (a seat). */
+    public boolean movesInThePhysics() {
+        return target instanceof PhysicsMovementTarget;
     }
 
     /**
@@ -4226,6 +4392,13 @@ public abstract class MovementComponent extends ESComponent
             // the server's to decide, and it puts it on one of this copy's frames — see above
             MoveDebug.push(this, "left to the server", ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
                     (float) now.x, (float) now.y, (float) now.z);
+            return;
+        }
+        if (target instanceof PhysicsMovementTarget physical) {
+            // a body in the physics is shoved as one (doc 61): into its velocity, which its drive then meets
+            MoveDebug.push(this, "into the body", ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
+                    (float) now.x, (float) now.y, (float) now.z);
+            physical.push(dx * 20f, dy * 20f, dz * 20f);
             return;
         }
         // per tick out there, per second in here
@@ -4684,6 +4857,7 @@ public abstract class MovementComponent extends ESComponent
             // names a move in the old numbering, and a fresh ReplayBackend starts again at zero, so
             // it would resolve against a frame belonging to a different session
             pendingCorrection = null;
+            receivedFrameStates.clear();
             if (uplink != null) {
                 uplink.forget();
             }
@@ -6031,6 +6205,10 @@ public abstract class MovementComponent extends ESComponent
         // state that is about to be published — and possibly sent as a correction — exactly the
         // entity's position rather than a sum of narrowed sweep results.
         syncLocationFromWorld();
+        if (executor instanceof PhysicsMovementTarget physical) {
+            // the frame's end drives the body (doc 61 §3.11)
+            physical.drive(state, isGroundedMode(state.modeId));
+        }
         settleMovementBase(legs);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
@@ -6192,6 +6370,12 @@ public abstract class MovementComponent extends ESComponent
     private void settleMovementBase(@Nullable CharacterMoveBlock legs) {
         Entity entity = hostEntity();
         if (entity == null) {
+            return;
+        }
+        if (target instanceof PhysicsMovementTarget) {
+            // the joints carry it: what it stands on moves it in the physics, not as a base of this mover's (doc 61)
+            state.setMovementBase(null);
+            leftAt(entity);
             return;
         }
         MovementBase held = state.liveMovementBase();
@@ -6661,6 +6845,9 @@ public abstract class MovementComponent extends ESComponent
     public Entity hostEntity() {
         if (target instanceof EntityMovementTarget entityTarget) {
             return entityTarget.entity();
+        }
+        if (target instanceof PhysicsMovementTarget physical) {
+            return physical.entity();
         }
         return super.hostEntity();
     }

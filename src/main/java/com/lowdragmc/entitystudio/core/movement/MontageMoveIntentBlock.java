@@ -251,6 +251,12 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                 && turn == o.turn;
     }
 
+    /** A START or CANCEL is asked on the tick it is sent: run on again, it would start the move over. */
+    @Override
+    public boolean once() {
+        return op != NONE;
+    }
+
     @Override
     public void reset() {
         op = NONE;

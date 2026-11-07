@@ -58,6 +58,9 @@ public final class EsMpFixtures {
      */
     public static final ResourceLocation DOUBLE_JUMP = PrefabLoader.defaultId("mp_double_jump");
 
+    /** {@link #STRAFE_LOCKED} with its mover's physics backend on (doc 61). */
+    public static final ResourceLocation PHYSICS_BODY = PrefabLoader.defaultId("mp_physics_body");
+
     /** The mount id the scenarios attach under. */
     public static final String MOUNT = "control";
 
@@ -75,6 +78,7 @@ public final class EsMpFixtures {
         write(STRAFE_LOCKED, false);
         write(STRAFE_FREE, true);
         write(DOUBLE_JUMP, false, 1);
+        write(PHYSICS_BODY, false, 0, true);
         writeHighCollider();
         writeLitBlade();
         writeScriptRole();
@@ -935,13 +939,18 @@ public final class EsMpFixtures {
      * strafing", which reads as a replication fault and was an authoring one.
      */
     private static void write(ResourceLocation id, boolean orientToMovement) {
-        write(id, orientToMovement, 0);
+        write(id, orientToMovement, 0, false);
     }
 
     private static void write(ResourceLocation id, boolean orientToMovement, int airJumps) {
+        write(id, orientToMovement, airJumps, false);
+    }
+
+    private static void write(ResourceLocation id, boolean orientToMovement, int airJumps, boolean physicsBackend) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.setMaximumInAirJumps(airJumps);
+        mover.setPhysicsBackend(physicsBackend);
         root.addComponent(mover);
 
         var input = clientInputAssets();

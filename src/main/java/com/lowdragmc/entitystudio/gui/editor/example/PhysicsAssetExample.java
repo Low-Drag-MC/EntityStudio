@@ -127,7 +127,7 @@ public final class PhysicsAssetExample {
      * both with the snow sword missing).
      */
     public record Installed(String yunling, String ragdoll, String walk, String ragdollSkipped, String character,
-                            List<Prop> props) {
+                            String physicsCharacter, List<Prop> props) {
     }
 
     /**
@@ -142,27 +142,35 @@ public final class PhysicsAssetExample {
 
     public static Installed install(String name) {
         String[] walk = new String[1];
-        String[] character = new String[1];
+        String[] character = new String[2];
         String yunling = installYunling(name + "Yunling", walk, character);
         List<Prop> props = List.of(
                 new Prop(installCrate(name + "Crate"), "a barrel that is a rigid body", List.of(
-                        "walk into it to push it, jump on it, knock it off a ledge, drop a ragdoll on it",
+                        "as a vanilla player, walk into it to push it; jump on it, knock it off a ledge, drop a ragdoll "
+                                + "on it",
+                        "⚠ as an ES character (her, below) it is a wall: her mover pushes no rigid body, as Unreal's "
+                                + "Mover does not — worn with the physics backend (her twin, below) she pushes it",
                         "spawn a few and stack them")),
                 new Prop(installLidCrate(name + "LidCrate"), "the barrel with a lid on a hinge", List.of(
-                        "push it over and the lid swings open about its back edge")),
+                        "push it over as a vanilla player and the lid swings open about its back edge")),
                 new Prop(installBentPost(name + "LampPost"), "a lamp post that stays bent (angular plasticity)", List.of(
-                        "walk into it as an ES character (her, below): leaned more than 10° it stays leaning where "
-                                + "you leave it, nudged less it springs back up",
-                        "⚠ as a vanilla player it barely gives: MineBox3D has a vanilla player push only by the speed "
-                                + "of each step, and a body a joint holds takes next to none of it")),
+                        "leaned more than 10° it stays leaning where you leave it, nudged less it springs back up",
+                        "lean it by walking into it as her physics twin (below); a vanilla player pushes only by the "
+                                + "speed of each step, of which a body a joint holds takes next to none, and her default "
+                                + "mover pushes no rigid body")),
                 new Prop(installTurnstile(name + "Turnstile"), "a turnstile on a motor", List.of(
                         "a twist velocity drive: a quarter turn a second, at most 300 N·m",
-                        "stand in its way and it pushes you")));
+                        "stand in its way and it pushes you")),
+                new Prop(installSeesaw(name + "Seesaw"), "a seesaw: a board on a pivot", List.of(
+                        "as her physics twin (below), walk up one end and over the middle: it tips under her; jump near "
+                                + "the middle and the jump kicks her side down",
+                        "as her with the default mover it stays put: that mover puts no weight on rigid bodies")));
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
-            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], props);
+            return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], character[1],
+                    props);
         } catch (IllegalStateException skipped) {
-            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], props);
+            return new Installed(yunling, "", walk[0], skipped.getMessage(), character[0], character[1], props);
         }
     }
 
@@ -264,8 +272,8 @@ public final class PhysicsAssetExample {
      * A lamp post that stays bent (doc 56 §21.11.3): two fence posts and a lantern, one weightless rigid body, held to the
      * world at its foot by a Physics Constraint — free to lean up to 80°, not to twist or come off — whose swing drive
      * stands it up.
-     * With angular plasticity, leaned more than 10° past where the drive pulls, the drive pulls toward where it is: walked
-     * into, it stays leaning where it was left.
+     * With angular plasticity, leaned more than 10° past where the drive pulls, the drive pulls toward where it is: knocked
+     * over, it stays leaning where it was left.
      */
     public static ESObject bentPost(String name, boolean plastic) {
         ESObject root = new ESObject(name);
@@ -310,6 +318,51 @@ public final class PhysicsAssetExample {
         p.angularPlasticityThreshold = 10;
         foot.addComponent(joint);
         root.addChild(foot);
+        return root;
+    }
+
+    // ---- a seesaw ----
+
+    /** The seesaw's board: its half length, and its middle's height above the foot, where it turns */
+    public static final float SEESAW_REACH = 2.5f;
+    public static final float SEESAW_HEIGHT = 0.6f;
+
+    public static String installSeesaw(String name) {
+        return CharacterExample.writePrefab(name, seesaw(name)).toString();
+    }
+
+    /**
+     * A seesaw (doc 61): a board, one rigid body of 40 kg, held to the world at its middle by a Physics Constraint free only
+     * to tip about the horizontal across it. What stands on one end weighs it down — a body the physics moves does, a body
+     * the default mover moves does not.
+     */
+    public static ESObject seesaw(String name) {
+        ESObject root = new ESObject(name);
+        ColliderComponent board = new ColliderComponent();
+        board.shape().kind = EsShape.Kind.BOX;
+        board.shape().halfExtents.set(SEESAW_REACH, 0.1f, 0.5f);
+        board.offset().set(0f, SEESAW_HEIGHT, 0f);
+        board.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+        root.addComponent(board);
+        root.addChild(block("Board", Blocks.STRIPPED_OAK_LOG, 0, SEESAW_HEIGHT, 0, 2 * SEESAW_REACH, 0.2f, 1));
+        // the stand it tips on, drawn with it: turning about its own top it barely moves
+        root.addChild(block("Stand", Blocks.OAK_FENCE, 0, SEESAW_HEIGHT / 2 - 0.1f, 0, 1, SEESAW_HEIGHT - 0.2f, 1));
+        RigidBodyComponent body = new RigidBodyComponent();
+        body.setMassOverrideInKg(40, true);
+        root.addComponent(body);
+
+        ESObject pivot = new ESObject("Pivot");
+        pivot.transform().localPosition(0f, SEESAW_HEIGHT, 0f);
+        // the twist is about the constraint's x: across the board
+        pivot.transform().localRotation(new Quaternionf().rotationY((float) Math.PI / 2));
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(body, null);
+        ConstraintProfile p = joint.profile();
+        p.twistMotion = JointMotion.FREE;
+        p.swing1Motion = JointMotion.LOCKED;
+        p.swing2Motion = JointMotion.LOCKED;
+        pivot.addComponent(joint);
+        root.addChild(pivot);
         return root;
     }
 
@@ -396,12 +449,22 @@ public final class PhysicsAssetExample {
         String assetRef = write(name, asset, registered.ref(), walk[0]);
         // and her walking about (doc 56 §18): the snow sword's character on her body, her asset simulated by its
         // blueprint's Rigid Body node
-        character[0] = snow == null ? "" : SnowSwordExample.install(SnowSwordExample.SOURCE, name,
-                CHARACTER_FOLDER + "/" + name.toLowerCase(java.util.Locale.ROOT), CHARACTER_FOLDER,
+        if (snow == null) {
+            character[0] = "";
+            character[1] = "";
+            return assetRef;
+        }
+        String prefab = CHARACTER_FOLDER + "/" + name.toLowerCase(java.util.Locale.ROOT);
+        var built = SnowSwordExample.install(SnowSwordExample.SOURCE, name, prefab, CHARACTER_FOLDER,
                 new SnowSwordExample.OtherModel(registered.model(), assetRef,
-                        root -> YunlingKeys.addTo(root, name, CHARACTER_FOLDER))).prefabRef().toString();
+                        root -> YunlingKeys.addTo(root, name, CHARACTER_FOLDER), prefab + PHYSICS_TWIN));
+        character[0] = built.prefabRef().toString();
+        character[1] = built.physicsTwinRef() == null ? "" : built.physicsTwinRef().toString();
         return assetRef;
     }
+
+    /** Her character again with the physics backend on (doc 61), named so. */
+    public static final String PHYSICS_TWIN = "_physics";
 
     @Nullable
     private static SnowSwordExample.Registered snowSword() {

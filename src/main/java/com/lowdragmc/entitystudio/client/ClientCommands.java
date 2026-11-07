@@ -595,5 +595,14 @@ public class ClientCommands {
             point(source, "⚠ seen on your own client only: down, mobs push her about but go through her, as the "
                     + "server moving them has no ragdoll of her");
         }
+        if (!built.physicsCharacter().isEmpty()) {
+            say(source, "her with the physics backend — a rigid body the physics moves, Unreal's ChaosMover: "
+                    + "{c:/es mount @s body " + built.physicsCharacter() + " replace}");
+            point(source, "walk into a barrel and she pushes it; into the lamp post and it leans; over the seesaw and "
+                    + "it tips — each with the force her drive has, as Unreal's ChaosMover character");
+            point(source, "stand on a barrel and walk: her steps push it back under her");
+            point(source, "swim to a bank and she climbs out, up a ladder, into flight — her modes as with the default "
+                    + "backend; ⚠ up a ladder she goes about two thirds faster for now");
+        }
     }
 }

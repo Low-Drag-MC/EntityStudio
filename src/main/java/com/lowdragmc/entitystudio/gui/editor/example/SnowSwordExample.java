@@ -417,11 +417,13 @@ public final class SnowSwordExample {
      *
      * @param lockedClips the locomotion clips the state machine plays with their root held — the four walks, the run
      *                    and the jump — and {@code landRef}, the one it plays as authored
+     * @param physicsTwinRef the same character with its mover's physics backend on, when asked for; else null
      */
     public record Installed(ResourceLocation prefabRef, String folder, String blueprintRef, String walkSpaceRef,
                             Map<String, String> montages, Map<String, String> abilities, Map<String, String> effects,
                             String abilitySetRef, String tagTableRef, String guardScriptRef,
-                            SnowSwordInput.Built input, List<String> lockedClips, String landRef, String comboGraphRef) {
+                            SnowSwordInput.Built input, List<String> lockedClips, String landRef, String comboGraphRef,
+                            @Nullable ResourceLocation physicsTwinRef) {
     }
 
     /** The ability that runs the combo graph — every move — by its key in {@link Installed#abilities}. */
@@ -452,10 +454,29 @@ public final class SnowSwordExample {
      * what swings trails and meets the world. {@code dress} adds what that character has besides the snow sword's, to
      * its root before it is written (the physics example's keys, doc 56 §20.10).
      */
-    public record OtherModel(SourceModel model, String physicsAssetRef, Consumer<ESObject> dress) {
+    public record OtherModel(SourceModel model, String physicsAssetRef, Consumer<ESObject> dress,
+                             @Nullable String physicsTwin) {
         public OtherModel(SourceModel model, String physicsAssetRef) {
             this(model, physicsAssetRef, root -> {
-            });
+            }, null);
+        }
+    }
+
+    /** The physics twin's prefab, when {@link OtherModel#physicsTwin} asked for one (doc 61): else null. */
+    @Nullable
+    private static ResourceLocation physicsTwin(@Nullable OtherModel body, ESObject root) {
+        if (body == null || body.physicsTwin() == null) {
+            return null;
+        }
+        var mover = root.getComponentInChildren(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class);
+        if (mover == null) {
+            return null;
+        }
+        mover.setPhysicsBackend(true);
+        try {
+            return CharacterExample.writePrefab(body.physicsTwin(), root);
+        } finally {
+            mover.setPhysicsBackend(false);
         }
     }
 
@@ -585,9 +606,10 @@ public final class SnowSwordExample {
             body.dress().accept(root);
         }
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
+        ResourceLocation twinRef = physicsTwin(body, root);
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
-                guardRef, input, List.of(walkF, walkB, walkL, walkR, run, jump), locomotion.land(), comboRef);
+                guardRef, input, List.of(walkF, walkB, walkL, walkR, run, jump), locomotion.land(), comboRef, twinRef);
     }
 
     // ---- the source ----

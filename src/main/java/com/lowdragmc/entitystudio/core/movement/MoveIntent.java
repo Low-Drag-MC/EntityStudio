@@ -241,6 +241,35 @@ public final class MoveIntent {
         return copy;
     }
 
+    /** A copy of what this holds, without what it asks once ({@link MoveIntentBlock#once}): this run again on a frame that did not come. */
+    public MoveIntent heldOnly() {
+        MoveIntent copy = copy();
+        for (int i = 0; i < copy.blocks.length; i++) {
+            if (copy.blocks[i] != null && copy.blocks[i].once()) {
+                copy.blocks[i] = null;
+            }
+        }
+        return copy;
+    }
+
+    /**
+     * What {@code dropped} — a request that will not be run — asked once and this does not ask itself, handed on to this:
+     * a START it carried starts the move a frame late rather than never. Only on a request nobody else has seen yet.
+     */
+    public void takeOnceFrom(MoveIntent dropped) {
+        for (int i = 0; i < dropped.blocks.length; i++) {
+            MoveIntentBlock theirs = dropped.blocks[i];
+            if (theirs == null || !theirs.once()) {
+                continue;
+            }
+            MoveIntentBlock mine = i < blocks.length ? blocks[i] : null;
+            if (mine != null && mine.once()) {
+                continue;   // its own ask is the later one
+            }
+            block(MoveIntentBlocks.byIndex(i)).copyFrom(theirs);
+        }
+    }
+
     /**
      * Empties this — back to asking for nothing at all.
      *

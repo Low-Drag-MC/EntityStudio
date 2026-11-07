@@ -70,6 +70,26 @@ public final class MovePayloads {
     }
 
     /**
+     * Server to the driving client of a physics character, every frame of its the server runs: the state it ended that
+     * frame in, as a {@link MoveCorrection} is written — Unreal's replicated physics state, which a client runs again from
+     * wherever it runs its frames again (doc 61 §3.9.4). Not a correction: it asks for nothing.
+     */
+    public record FrameState(byte[] message) implements CustomPacketPayload {
+
+        public static final Type<FrameState> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_frame_state"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, FrameState> STREAM_CODEC =
+                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
+                        buf -> new FrameState(readMessage(buf, "movement frame state")));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
      * Server to the driving client: an instant effect or a layered move scheduled for one of that
      * client's own frames — see {@code MovementComponent.scheduleInstantEffect}. Like the other two,
      * about the receiver's own body and nothing else.

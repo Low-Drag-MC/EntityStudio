@@ -719,6 +719,22 @@ public final class EsUiTest {
         });
     }
 
+    /**
+     * Discards every subject in the server's level, for a teardown. ⚠️ Not those near the player: teardowns run in the order
+     * they were added, and {@link #restorePlayerOnTeardown}'s, added first, has already taken the player home — a subject
+     * left where the scenario was stays in its chunk, out of the next scenario's {@code /es clear}, and comes back as
+     * that scenario's subject when a later one goes there.
+     */
+    public static void discardAllSubjects(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        java.util.List<net.minecraft.world.entity.Entity> subjects = new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.Entity entity : sc.level().getAllEntities()) {
+            if (entity instanceof StudioEntity) {
+                subjects.add(entity);
+            }
+        }
+        subjects.forEach(net.minecraft.world.entity.Entity::discard);
+    }
+
     private static final String PLAYER_HOME = "es.uitest.player_home";
 
     /**
@@ -869,6 +885,24 @@ public final class EsUiTest {
             }
         }
         return all.isEmpty() ? null : all.getFirst();
+    }
+
+    /**
+     * The mounted subject nearest the player: the one a scenario spawned a few blocks ahead, not one an earlier run left
+     * where this scenario plays, which comes back with its chunk.
+     */
+    public static StudioEntity nearestStudioEntity(TestContext ctx) {
+        StudioEntity nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var studio : studioEntities(ctx)) {
+            var mounts = studio.getExistingDataOrNull(com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            double distance = studio.distanceToSqr(ctx.mc().player);
+            if (mounts != null && !mounts.isEmpty() && distance < best) {
+                nearest = studio;
+                best = distance;
+            }
+        }
+        return nearest;
     }
 
     /** Every {@code StudioEntity} the client is rendering — for a scenario that spawned a crowd. */

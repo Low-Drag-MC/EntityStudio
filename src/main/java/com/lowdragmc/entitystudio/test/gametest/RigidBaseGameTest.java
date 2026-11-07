@@ -2,11 +2,15 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DBodyKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityAuthority;
 import com.lowdragmc.minebox3d.mc.entity.EntityBases;
@@ -25,6 +29,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>An EntityStudio body standing on a MineBox3D rigid body</b> (doc 58-3a): found through what MineBox3D knows of the
@@ -489,12 +496,12 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A driven body walking into a crate pushes it</b>: the server moves the body, so MineBox3D's own sweep of the
-     * move is where the push comes from — its client no longer reports one.
+     * ⭐ <b>A driven body walking into a crate stops at it and leaves it be</b>: the mover pushes no rigid body — Unreal's
+     * Mover, which puts no force into physics bodies — so the crate is a wall to it, as a block is.
      */
     @GameTest(template = "empty", batch = "es_rigid_crate", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
-    public static void aDrivenBodyWalkingIntoACratePushesIt(GameTestHelper helper) {
+    public static void aDrivenBodyWalkingIntoACrateStopsAtIt(GameTestHelper helper) {
         area(helper, 7, 12);
         LevelPhysics physics = LevelPhysics.of(helper.getLevel());
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 2.4, 4.5));
@@ -513,13 +520,59 @@ public final class RigidBaseGameTest {
                 .thenExecute(() -> walking[0] = true)
                 .thenExecuteAfter(40, () -> {
                     walking[0] = false;
-                    double went = crate.position(new Vector3d()).z - at.z;
-                    EntityStudio.LOGGER.info("[es] a driven body walked to z {} and the crate went {}",
-                            walker.getZ() - helper.absoluteVec(Vec3.ZERO).z, went);
-                    helper.assertTrue(went > 0.5, "the crate was pushed along: it went " + went);
+                    double went = crate.position(new Vector3d()).distance(at.x, at.y, at.z);
+                    double gap = (at.z - 0.4) - (walker.getZ() + walker.getBbWidth() / 2);
+                    EntityStudio.LOGGER.info("[es] a driven body walked to {} short of the crate, which went {}", gap, went);
+                    helper.assertTrue(went < 0.01, "the crate stayed: it went " + went);
+                    helper.assertTrue(gap > -0.01 && gap < 0.05, "the body walked up to it and stopped: " + gap + " short");
                     crate.destroy();
                     walker.discard();
                     forceChunks(helper, 7, 12, false);
+                    helper.succeed();
+                });
+    }
+
+    /**
+     * ⭐⭐ <b>A body standing on a prefab's child rigid body names it by its entity and its place among the entity's
+     * bodies</b> (doc 61 §3.10): the lid is not synced — each end simulates its own — so its body's id names nothing on
+     * the other end; named so, it is the same base on both, as Unreal names a base by its component, and is found again
+     * from the name. The barrel under it, synced, is still named by its network number.
+     */
+    @GameTest(template = "empty", batch = "es_rigid_child", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAChildRigidBodyNamesItByItsEntity(GameTestHelper helper) {
+        area(helper, 7, 7);
+        StudioEntity crate = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        helper.assertTrue(MoverPrefabs.giveBody(crate, () -> PhysicsAssetExample.lidCrate("ChildBase")) != null,
+                "the barrel with its lid built");
+        StudioEntity rider = rider(helper, 3.5, 3.4, 3.5);
+        CharacterMovementComponent mover = rider.movement();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(onDeck(helper, rider, mover),
+                        "the body stands on the lid: " + mover.state().movementBase()))
+                .thenExecute(() -> {
+                    List<RigidBodyComponent> bodies = ESEntityRuntime.instance(crate, MoverPrefabs.MOUNT).root()
+                            .getComponentsInChildren(RigidBodyComponent.class, new ArrayList<>());
+                    RigidBodyComponent lid = bodies.stream().filter(b -> "Lid".equals(b.owner().name())).findFirst()
+                            .orElseThrow();
+                    MoveState state = mover.state();
+                    helper.assertTrue(state.movementBaseKey() == crate.getId()
+                                    && state.movementBasePart() == bodies.indexOf(lid),
+                            "named by the barrel's entity and the lid's place among its bodies: "
+                                    + state.movementBase() + ", the entity #" + crate.getId());
+                    MovementBase found = MovementBaseKinds.resolve(helper.getLevel(), state.movementBaseKind(),
+                            state.movementBaseKey(), state.movementBasePart());
+                    helper.assertTrue(found != null && found.equals(mover.getMovementBase()),
+                            "and found again from the name: " + found);
+                    Vector3d at = new Vector3d();
+                    found.pose(at, new org.joml.Quaterniond());
+                    helper.assertTrue(at.distance(lid.currentBody().position(new Vector3d())) < 1e-9, "the lid itself");
+                    RigidBodyComponent barrel = bodies.getFirst();
+                    helper.assertTrue(com.lowdragmc.minebox3d.mc.sync.SyncedBodies.networkId(barrel.currentBody()) >= 0,
+                            "while the barrel's body is synced, named by its network number");
+                    crate.discard();
+                    rider.discard();
+                    forceChunks(helper, 7, 7, false);
                     helper.succeed();
                 });
     }
@@ -541,6 +594,8 @@ public final class RigidBaseGameTest {
         helper.assertTrue(!EntityAuthority.clientMoves(driven), "a driven body is the server's");
         helper.assertTrue(!EntityCollisions.isClientMoved(driven), "swept among the bodies on the server");
         helper.assertTrue(!EntityAuthority.pushesShowLate(driven), "and a push shows on its next move: no client steers it");
+        helper.assertTrue(!EntityAuthority.pushesBodies(driven), "its moves push no rigid body: Unreal's Mover");
+        helper.assertTrue(EntityAuthority.pushesBodies(loose), "while what nothing drives pushes them, as a mob does");
         helper.succeed();
     }
 
@@ -550,7 +605,7 @@ public final class RigidBaseGameTest {
      * Clears the area of the barriers GameTest walls a structure in (MineBox3D streams them into its terrain like any
      * block), lays a floor, and keeps its chunks ticking: an entity beyond the structure's own chunk may not tick at all.
      */
-    private static void area(GameTestHelper helper, int x1, int z1) {
+    static void area(GameTestHelper helper, int x1, int z1) {
         for (int x = -1; x <= x1; x++) {
             for (int y = 0; y <= 7; y++) {
                 for (int z = -1; z <= z1; z++) {
@@ -568,7 +623,7 @@ public final class RigidBaseGameTest {
         helper.succeed();
     }
 
-    private static void forceChunks(GameTestHelper helper, int x1, int z1, boolean forced) {
+    static void forceChunks(GameTestHelper helper, int x1, int z1, boolean forced) {
         BlockPos from = helper.absolutePos(new BlockPos(-1, 0, -1));
         BlockPos to = helper.absolutePos(new BlockPos(x1, 0, z1));
         for (int cx = Math.min(from.getX(), to.getX()) >> 4; cx <= Math.max(from.getX(), to.getX()) >> 4; cx++) {

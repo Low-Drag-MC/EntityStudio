@@ -61,4 +61,15 @@ public interface MoveIntentBlock {
      */
     default void sanitise() {
     }
+
+    /**
+     * <b>Whether it asks for something once</b> — a change on the tick it is sent, rather than what is held while it is
+     * sent. A server running a physics character's frame on the last request because none came runs it without these
+     * ({@link MoveIntent#heldOnly}), and one dropping a frame to catch up hands them on to the next
+     * ({@link MoveIntent#takeOnceFrom}) — Unreal merging a late input into the next. Default: held, as buttons are (the
+     * simulation takes their edges against its own state).
+     */
+    default boolean once() {
+        return false;
+    }
 }

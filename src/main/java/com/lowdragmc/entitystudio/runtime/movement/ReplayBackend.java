@@ -69,6 +69,11 @@ public final class ReplayBackend implements MoveBackend {
         final MoveSnapshot before = new MoveSnapshot();
         final MoveInput input = new MoveInput();
         int tick;
+        /** A physics character's (doc 61 §3.9): the physics tick it went into, and what of its body it started from. */
+        long physicsTick = Long.MIN_VALUE;
+        final PhysicsMovementTarget.Memo memo = new PhysicsMovementTarget.Memo();
+        /** {@link #before} is the server's state ({@link #serverStateAfter}), which a run of the physics again starts it from. */
+        boolean fromServer;
     }
 
     public ReplayBackend() {
@@ -101,6 +106,13 @@ public final class ReplayBackend implements MoveBackend {
         // would want the mover put back to
         frame.before.capture(mover, entity);
         frame.tick = sequence++;
+        frame.fromServer = false;
+        if (target instanceof PhysicsMovementTarget physical) {
+            frame.physicsTick = physical.nextTick();
+            frame.memo.copyFrom(physical.pulledTo());
+        } else {
+            frame.physicsTick = Long.MIN_VALUE;
+        }
 
         MoveInput input = mover.consumeInput();
         input.tick = frame.tick;
@@ -108,6 +120,88 @@ public final class ReplayBackend implements MoveBackend {
 
         mover.sampleEnv(entity, false);
         mover.solve(input, target);
+    }
+
+    /** The physics tick a physics character's frame {@code tick} went into, or {@link Long#MIN_VALUE} (doc 61 §3.9). */
+    public long physicsTickOf(int tick) {
+        int index = indexOf(tick);
+        return index < 0 ? Long.MIN_VALUE : frames[index].physicsTick;
+    }
+
+    /**
+     * <b>Runs again, inside a run of the level's physics again, the frame that went into physics tick {@code physicsTick}</b>
+     * (doc 61 §3.9) — Unreal's resimulation running each step's recorded input. A frame the server's state was put into
+     * ({@link #serverStateAfter}) starts from that, as Unreal puts in the state it received at every frame it runs again
+     * ({@code NetworkPhysicsComponent.cpp:3199-3230}); the first one run again from its own start; the rest from where the
+     * one before ended. Each reads its body as the run has it, and its start is recorded again as it goes, as
+     * {@link #correctAfter}'s are.
+     *
+     * @return whether a frame went into that tick
+     */
+    boolean rerunPhysicsTick(MovementComponent mover, Entity entity, PhysicsMovementTarget physical, long physicsTick,
+                             boolean first) {
+        int index = -1;
+        for (int i = 0; i < stored; i++) {
+            int at = (oldest() + i) % frames.length;
+            if (frames[at].physicsTick == physicsTick) {
+                index = at;
+            }
+        }
+        if (index < 0) {
+            return false;
+        }
+        Frame frame = frames[index];
+        if (first) {
+            mover.rollBackTo(frame.before, entity, frame.tick);
+            physical.rewind(frame.memo);
+        } else if (frame.fromServer) {
+            mover.rollBackTo(frame.before, entity, frame.tick);
+            physical.keepTheBody();
+        }
+        mover.pullPhysics(physical);
+        frame.memo.copyFrom(physical.pulledTo());
+        frame.before.capture(mover, entity);
+        mover.sampleEnv(entity, true);
+        mover.solve(frame.input, physical);
+        return true;
+    }
+
+    /**
+     * <b>The server's state after a physics character's move {@code tick}</b>, put in as the next frame's start (doc 61
+     * §3.9.4): kept for whichever run of the physics again comes through that frame — the body's place is the bodies'
+     * sync's, so only what the physics does not hold comes of it. The state only: what the entity had walked then is the
+     * frame's own.
+     *
+     * @return the physics tick of the frame it was put into, or {@link Long#MIN_VALUE} where it was not — no next frame
+     *         held, or not one the physics can run again from
+     */
+    long serverStateAfter(PhysicsMovementTarget physical, int tick, MoveSnapshot server) {
+        int next = indexOf(tick + 1);
+        if (next < 0 || frames[next].physicsTick == Long.MIN_VALUE
+                || !physical.physics().rewind().canResimulateFrom(frames[next].physicsTick)) {
+            return Long.MIN_VALUE;
+        }
+        frames[next].before.state().copyFrom(server.state());
+        frames[next].fromServer = true;
+        return frames[next].physicsTick;
+    }
+
+    /**
+     * <b>A physics character's correction</b> — sent only while the server was not yet running it in the physics, its
+     * frames' states going without one otherwise: {@link #serverStateAfter}, the physics run again from there; with no
+     * frame to put it in, this copy's state now, as {@link #correctAfter}'s caller takes one it cannot replay onto.
+     *
+     * @return the physics tick to run again from, or {@link Long#MIN_VALUE} where it was taken now
+     */
+    long correctPhysicsAfter(MovementComponent mover, Entity entity, PhysicsMovementTarget physical, int tick,
+                             MoveSnapshot authoritative) {
+        long from = serverStateAfter(physical, tick, authoritative);
+        if (from != Long.MIN_VALUE) {
+            return from;
+        }
+        mover.rollBackTo(authoritative, entity, tick + 1);
+        physical.keepTheBody();
+        return Long.MIN_VALUE;
     }
 
     /**

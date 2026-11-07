@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
@@ -166,5 +167,45 @@ public final class PhysicsPropsGameTest {
             assertTrue(helper, "turning where it stands: moved " + moved, moved < 0.02);
             helper.succeed();
         });
+    }
+
+    /**
+     * ⭐ The seesaw (doc 61): standing on one end, a body the physics moves tips it down; a body the default mover moves
+     * stands on it as on a wall, and it stays level.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_seesaw", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theSeesawTipsUnderABodyThePhysicsMoves(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity tipped = carrying(helper, new BlockPos(3, 2, 2), () -> PhysicsAssetExample.seesaw("Seesaw"));
+        StudioEntity level = carrying(helper, new BlockPos(3, 2, 6), () -> PhysicsAssetExample.seesaw("Seesaw"));
+        StudioEntity physical = standingOn(helper, 2.5, true);
+        StudioEntity swept = standingOn(helper, 6.5, false);
+        helper.runAfterDelay(60, () -> {
+            float down = eastEnd(tipped);
+            float still = eastEnd(level);
+            assertTrue(helper, "the one under a body the physics moves tipped its way: " + down, down < -0.14f);
+            assertTrue(helper, "the other stays level: " + still, Math.abs(still) < 0.035f);
+            physical.discard();
+            swept.discard();
+            helper.succeed();
+        });
+    }
+
+    /** A body with a mover over a seesaw's east end, its physics backend on or not. */
+    private static StudioEntity standingOn(GameTestHelper helper, double z, boolean physicsBackend) {
+        StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 3, (int) z));
+        walker.setPos(helper.absoluteVec(new Vec3(5.5, 3.0, z)));
+        MoverPrefabs.give(walker, mover -> mover.setPhysicsBackend(physicsBackend));
+        return walker;
+    }
+
+    /** How far up the board's east end points, in the world (its entity may face either way): the sine of its tip. */
+    private static float eastEnd(StudioEntity seesaw) {
+        Vector3f along = body(seesaw, null).currentBody().rotation(new Quaternionf()).transform(new Vector3f(1, 0, 0));
+        return along.x >= 0 ? along.y : -along.y;
     }
 }

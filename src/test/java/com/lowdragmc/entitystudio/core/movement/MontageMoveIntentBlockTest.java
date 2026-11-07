@@ -38,6 +38,37 @@ class MontageMoveIntentBlockTest {
         assertTrue(received.matches(sent), "field for field");
     }
 
+    /**
+     * A START is asked once (doc 61 §3.9): a request run again on a frame that did not come runs without it — the legs
+     * still held — and one dropped to catch up hands it on to the next, unless the next asks its own.
+     */
+    @Test
+    void aStartIsAskedOnceNotHeld() {
+        MoveIntent started = new MoveIntent(4);
+        started.block(CharacterIntentBlock.TYPE).forward = 1f;
+        started.block(MontageMoveIntentBlock.TYPE).start("m", 0.5f, 1f, 3);
+        assertTrue(started.peek(MontageMoveIntentBlock.TYPE).once());
+        assertFalse(started.peek(CharacterIntentBlock.TYPE).once(), "the legs are held");
+
+        MoveIntent again = started.heldOnly();
+        assertNull(again.peek(MontageMoveIntentBlock.TYPE), "run again without the START");
+        assertEquals(1f, again.peek(CharacterIntentBlock.TYPE).forward, 0f, "still walking");
+        assertNotNull(started.peek(MontageMoveIntentBlock.TYPE), "and the request itself untouched");
+
+        MoveIntent next = new MoveIntent(5);
+        next.block(CharacterIntentBlock.TYPE).forward = 0.5f;
+        next.takeOnceFrom(started);
+        MontageMoveIntentBlock handed = next.peek(MontageMoveIntentBlock.TYPE);
+        assertNotNull(handed, "handed on");
+        assertTrue(handed.isStart() && handed.startPosition == 0.5f && handed.predictionKey == 3);
+        assertEquals(0.5f, next.peek(CharacterIntentBlock.TYPE).forward, 0f, "what the next holds is its own");
+
+        MoveIntent asking = new MoveIntent(6);
+        asking.block(MontageMoveIntentBlock.TYPE).cancel("m");
+        asking.takeOnceFrom(started);
+        assertFalse(asking.peek(MontageMoveIntentBlock.TYPE).isStart(), "a later ask of its own wins");
+    }
+
     /** How the play mixes in rides the request too: a replay has nothing else to rebuild the move from. */
     @Test
     void aStartCarriesHowItsPlayMixesIn() {

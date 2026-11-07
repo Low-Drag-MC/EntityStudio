@@ -76,6 +76,11 @@ public class PhysicsExampleScenario implements UIScenario {
                         ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("she has the snow sword's walk to play", ctx -> !built(ctx).walk().isEmpty())
                 .check("and the ragdoll was made beside her", ctx -> !built(ctx).ragdoll().isEmpty())
+                .check("and her twin with the physics backend (doc 61)", ctx -> {
+                    String twin = built(ctx).physicsCharacter();
+                    return !twin.isEmpty() && com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(
+                            net.minecraft.resources.ResourceLocation.parse(twin)).isFile();
+                })
                 .step("her asset, opened", ctx -> ctx.put(PATH, EsUiTest.openByRef(ctx, PhysicsAssetResource.INSTANCE,
                         built(ctx).yunling())))
                 .waitUntil("her tab on her model, playing the walk", ctx -> view(ctx) != null

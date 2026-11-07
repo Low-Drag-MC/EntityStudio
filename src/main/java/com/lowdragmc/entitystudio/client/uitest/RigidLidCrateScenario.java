@@ -221,13 +221,7 @@ public class RigidLidCrateScenario implements UIScenario {
             ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
             OutlineView.set(OutlineView.ALL);
         });
-        s.teardownServer("discard the barrel", sc -> {
-            for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(32))) {
-                if (entity instanceof StudioEntity) {
-                    entity.discard();
-                }
-            }
-        });
+        s.teardownServer("discard the barrel", EsUiTest::discardAllSubjects);
     }
 
     /** The server's barrel with a lid near the player: its hinge and its lid's rigid body. */
@@ -279,12 +273,15 @@ public class RigidLidCrateScenario implements UIScenario {
     }
 
     /**
-     * The barrel with a lid's tree: the one with a Hinge. ⚠️ Not the first StudioEntity — another scenario's barrel, taken
-     * away on the server, can still be on this client when this one starts (es_rigid_crate run just before it).
+     * The barrel with a lid's tree: the nearest one with a Hinge. ⚠️ Not the first StudioEntity — another scenario's barrel,
+     * taken away on the server, can still be on this client when this one starts (es_rigid_crate run just before it); nor
+     * the first with a Hinge — one an earlier run left out here comes back with its chunk.
      */
     @Nullable
     private static ESObject root(TestContext ctx) {
-        for (StudioEntity crate : EsUiTest.studioEntities(ctx)) {
+        var crates = new java.util.ArrayList<>(EsUiTest.studioEntities(ctx));
+        crates.sort(java.util.Comparator.comparingDouble(crate -> crate.distanceToSqr(ctx.mc().player)));
+        for (StudioEntity crate : crates) {
             ESEntityRuntime runtime = ESEntityRuntime.of(crate);
             if (runtime == null) {
                 continue;

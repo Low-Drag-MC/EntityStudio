@@ -201,8 +201,10 @@ public final class ServerPrediction {
             for (MoveIntent move : batch.moves()) {
                 newest = Math.max(newest, move.seq());
                 newestHeard = Math.max(newestHeard, move.seq());
-                if (move.seq() <= lastAppliedSeq) {
-                    continue;   // already simulated; one of the redundant copies
+                if (move.seq() <= lastAppliedSeq || pending.containsKey(move.seq())) {
+                    // already simulated, or already waiting: one of the redundant copies. ⚠️ The one waiting is kept, not
+                    // replaced — what a dropped frame asked once may have been handed on to it (tickPhysics)
+                    continue;
                 }
                 // in place, on the decoded object nothing else has seen. The old form returned a
                 // sanitised copy, which reads as safer and is not: a caller that dropped the result
@@ -297,6 +299,11 @@ public final class ServerPrediction {
         credit = 0;
         behind = 0;
         numbering = false;
+        lastRun = null;
+        lastHeld = null;
+        fault = true;
+        ranAt = Long.MIN_VALUE;
+        ranFrame = NONE_HEARD;
     }
 
     /**
@@ -310,7 +317,8 @@ public final class ServerPrediction {
      * pay for smoothness somebody else saw. A gap costs nothing: the entity stands still for that
      * tick and covers the ground when the moves arrive, which is exactly the ground the client
      * covered. ⚠️ Not Unreal's: its fixed tick runs a starved frame on the previous input and corrects the client after
-     * ({@code NetworkPredictionService_Input.inl:141-165}) — a known difference (doc 54 §11).
+     * ({@code NetworkPredictionService_Input.inl:141-165}) — a known difference (doc 54 §11). A physics character, whose
+     * body steps every tick anyway, does run it so ({@link #tickPhysics}).
      */
     public void tick(MovementComponent mover) {
         boolean renumber;
@@ -330,6 +338,11 @@ public final class ServerPrediction {
                 mover.state().stop();
                 mover.consumeInput();
                 credit = 0;   // these ticks are being spent below, not banked
+                synchronized (this) {
+                    // a physics character's fault, after: the body stopped, not the last request again
+                    lastRun = null;
+                    lastHeld = null;
+                }
             }
             // no request, so no new number: the body is simulated as the last request again, which
             // keeps what is scheduled for the client's frames waiting for the client
@@ -338,6 +351,10 @@ public final class ServerPrediction {
             return;
         }
 
+        if (mover.movesInThePhysics()) {
+            tickPhysics(mover);
+            return;
+        }
         // drained under the lock and simulated outside it: a request arrives on the network thread,
         // and running the solver — which moves an entity through the world — inside a lock a packet
         // handler takes is how a deadlock gets built
@@ -382,6 +399,98 @@ public final class ServerPrediction {
     /** Whether the mover has been told its frames are this stream's request numbers. */
     private boolean numbering;
 
+    // ---- a physics character: one frame a tick (doc 61 §3.9) ----
+
+    /** The request last run, and what of it is run again while the stream is in fault ({@link MoveIntent#heldOnly}). */
+    @Nullable
+    private MoveIntent lastRun, lastHeld;
+    /** Waiting for {@link #TARGET_BACKLOG} requests before running the next — as a stream starts, and after it starved. */
+    private boolean fault = true;
+    /** The game time a request of the client's last ran at, and its number: the frame a tick ran, to the bodies' sync. */
+    private long ranAt = Long.MIN_VALUE;
+    private int ranFrame = NONE_HEARD;
+
+    /**
+     * <b>One of the client's frames a tick, and a tick with none still steps.</b> The physics steps every tick whatever
+     * came, so on the server as on the client each of the client's frames is one step — what the client's record of each
+     * tick is held against. Unreal's fixed-tick input service, rule for rule ({@code NetworkPredictionService_Input.inl:
+     * 141-166}): a stream starts in fault and runs nothing new until {@link #TARGET_BACKLOG} are waiting; a tick with none
+     * waiting is in fault again; a tick in fault runs the last request again as no frame of the client's, its states sent
+     * unnumbered, and the client is put right by the next one compared.
+     *
+     * <p>⚠️ Not ChaosMover's way of running the last one as the next frame and dropping that frame when it comes: with
+     * nothing slowing the client (Unreal's time dilation), a client whose frames have come to arrive just late — a longer
+     * route — has every frame of it guessed and dropped, the server running one stale request for good. Waiting for the
+     * cushion again moves the server's reading of the stream later instead. A backlog standing above the cushion for
+     * {@link #CATCH_UP_EVERY} ticks loses its oldest, the client unable to be slowed for it to drain either.
+     */
+    private void tickPhysics(MovementComponent mover) {
+        Entity host = mover.hostEntity();
+        long now = host == null ? Long.MIN_VALUE : host.level().getGameTime();
+        MoveIntent move;
+        int seq;
+        boolean real;
+        synchronized (this) {
+            if (fault && pending.size() >= TARGET_BACKLOG) {
+                fault = false;
+            } else if (!fault && pending.isEmpty()) {
+                fault = true;
+            }
+            real = !fault;
+            if (fault) {
+                // what it held, not what it asked once: a START run again would start the move over
+                if (lastRun != null && lastHeld == null) {
+                    lastHeld = lastRun.heldOnly();
+                }
+                move = lastHeld;
+                seq = lastAppliedSeq;
+            } else {
+                if (pending.size() > TARGET_BACKLOG) {
+                    if (++behind >= CATCH_UP_EVERY) {
+                        behind = 0;
+                        // what it asked once goes on with the next, a frame late rather than never
+                        MoveIntent dropped = pending.pollFirstEntry().getValue();
+                        pending.firstEntry().getValue().takeOnceFrom(dropped);
+                    }
+                } else {
+                    behind = 0;
+                }
+                Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
+                move = lastRun = next.getValue();
+                lastHeld = null;
+                seq = lastAppliedSeq = next.getKey();
+                ranAt = now;
+                ranFrame = seq;
+            }
+        }
+        if (move == null) {
+            return;   // nothing heard of this stream yet: nothing to run again
+        }
+        if (real) {
+            MoveDebug.drained(List.of(move));
+        }
+        move.applyTo(mover);
+        mover.simulateAsFrame(seq);
+        mover.tickMovement();
+    }
+
+    /** The client's frame a physics character ran in the server tick at {@code gameTime} (doc 61 §3.9), or {@code NONE_HEARD}. */
+    public synchronized int frameRanAt(long gameTime) {
+        return ranAt == gameTime ? ranFrame : NONE_HEARD;
+    }
+
+    /**
+     * <b>A physics character's state after the frame of its client's the server tick at {@code gameTime} ran</b>, to send
+     * that client every frame (doc 61 §3.9.4): Unreal's networked physics replicates the character's whole state and a
+     * client running its frames again puts it in at every frame it has one for ({@code NetworkPhysicsComponent.cpp:
+     * 3199-3230}) — the mode, the layered moves, the facing, what a body off only shows. Null on a tick that ran none.
+     */
+    @Nullable
+    public MoveCorrection frameStateFor(MovementComponent mover, long gameTime) {
+        int frame = frameRanAt(gameTime);
+        return frame == NONE_HEARD || !mover.movesInThePhysics() ? null : MoveCorrection.of(frame, mover);
+    }
+
     /**
      * Whether the server and the client disagree about where {@code entity} ended up, and the
      * correction to send if they do.
@@ -399,7 +508,10 @@ public final class ServerPrediction {
             Claim claim = claims.remove(lastAppliedSeq);
             // everything older describes a moment that has passed and will never be compared
             claims.headMap(lastAppliedSeq, true).clear();
-            if (claim == null) {
+            // ⚠️ a physics character is not corrected: its state goes to its client every frame instead, and its
+            // client runs its frames again from it where its body is off — Unreal's networked physics, which does not
+            // hold the mover's state against the client's (doc 61 §3.9.4)
+            if (claim == null || mover.movesInThePhysics()) {
                 return null;
             }
             if (everCorrected && lastAppliedSeq - lastCorrectionSeq < CORRECTION_COOLDOWN) {
@@ -408,7 +520,7 @@ public final class ServerPrediction {
             // ⭐ Unreal's FMoverSyncState::ShouldReconcile: the position, AND the mode, AND which
             // modifiers are on the body (MoverSimulationTypes.h:290-295). The last two do not show in
             // the position until they have already moved it wrongly — or ever, for a modifier that
-            // only slows a turn — so the client would predict a body the server is not running
+            // only slows a turn — so the client would predict a body the server is not running.
             boolean agrees = claim.distanceSquared(mover, entity)
                     <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
                     && claim.mode().equals(mover.state().modeId)
