@@ -362,41 +362,43 @@ public class VanillaRulesGameTest {
     // ---- how being struck looks and sounds ---------------------------------------------------
 
     /**
-     * ⭐ <b>The hurt tilt and the hurt sound are the struck body's to say</b> — whatever struck it: Minecraft's whole for a
-     * body with no ability system, as its dials say for one with: the tilt at nothing, the sound at a half. What the
-     * client's camera and the damage event's sound are scaled by (GameRendererMixin, LivingEntityMixin).
+     * ⭐ <b>The hurt sound is the struck body's to say</b> — whatever struck it: Minecraft's whole for a body with no
+     * ability system, as its dial says for one with. What the damage event's sound is scaled by (LivingEntityMixin).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theHurtTiltAndSoundAreTheStruckBodysToSay(GameTestHelper helper) {
+    public static void theHurtSoundIsTheStruckBodysToSay(GameTestHelper helper) {
         Fixture f = body(helper);
-        assertEq(helper, "a body with no ability system: Minecraft's tilt", 1f,
-                VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SHAKE), 0f);
-        assertEq(helper, "and its sound", 1f, VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SOUND), 0f);
-        assertEq(helper, "untouched dials: Minecraft's", 1f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SHAKE),
+        assertEq(helper, "a body with no ability system: Minecraft's sound", 1f,
+                VanillaDamageBridge.factor(f.attacker(), VanillaRule.HURT_SOUND), 0f);
+        assertEq(helper, "an untouched dial: Minecraft's", 1f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND),
                 0f);
-        f.dial(VanillaRule.HURT_SHAKE, 0f);
         f.dial(VanillaRule.HURT_SOUND, 0.5f);
-        assertEq(helper, "⭐ the tilt at nothing", 0f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SHAKE), 0f);
         assertEq(helper, "⭐ the sound at a half", 0.5f, VanillaDamageBridge.factor(f.body(), VanillaRule.HURT_SOUND), 0f);
         helper.succeed();
     }
 
     /**
-     * ⭐ <b>The snow sword's wearer is struck without the tilt, and with the sound</b> (the user, 10-27): its own set, granted
-     * before the rules', gives the tilt at nothing and leaves the sound alone.
+     * ⭐ <b>The hurt tilt is the struck body's camera's to say</b> (the user, 10-27, and 11-08: not the ability system's)
+     * — whatever struck it: Minecraft's whole for a body with no camera of ours, its camera's number for one with. What
+     * the client's tilt is scaled by (GameRendererMixin).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theSnowSwordsWearerIsStruckWithoutTheTiltAndWithTheSound(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.attributes.AttributeContainer attributes =
-                new com.lowdragmc.entitystudio.core.attributes.AttributeContainer();
-        // in the order its ability system grants them (SnowSwordExample.buildPrefab): its own first
-        attributes.grant(com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.feel().toDef("estest:feel"));
-        attributes.grant(com.lowdragmc.entitystudio.core.attributes.AttributeSets.get(
-                com.lowdragmc.entitystudio.core.attributes.AttributeSets.VANILLA));
-        assertEq(helper, "⭐ no hurt tilt", 0f, attributes.current(VanillaRule.HURT_SHAKE.attribute()), 0f);
-        assertEq(helper, "⭐ the hurt sound as it is", 1f, attributes.current(VanillaRule.HURT_SOUND.attribute()), 0f);
+    public static void theHurtTiltIsTheStruckBodysCameraToSay(GameTestHelper helper) {
+        Fixture f = body(helper);
+        assertEq(helper, "a body with nothing of ours: Minecraft's tilt", 1f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.attacker()), 0f);
+        assertEq(helper, "a body with no camera: Minecraft's tilt", 1f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
+        var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
+        camera.hurtTilt = 0f;
+        f.system().owner().addComponent(camera);
+        assertEq(helper, "⭐ its camera's: none", 0f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
+        camera.hurtTilt = 2f;
+        assertEq(helper, "⭐ and twice Minecraft's", 2f,
+                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(f.body()), 0f);
         helper.succeed();
     }
 

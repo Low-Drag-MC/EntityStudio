@@ -350,6 +350,8 @@ public final class AresWitherQueenInput {
         wire(model, cancelled, "started",
                 addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)), "trigger");
 
+        // her walk is four-way and her run forward only: running, she faces where she goes
+        InputExample.faceTravelWhileSprinting(model, y + 400);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

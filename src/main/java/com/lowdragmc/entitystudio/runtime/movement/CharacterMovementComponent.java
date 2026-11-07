@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import net.minecraft.world.entity.Entity;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
@@ -131,6 +132,65 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     public void setMaximumInAirJumps(int jumps) {
         this.maximumInAirJumps = Math.max(0, jumps);
     }
+
+    // ---- the dust a run kicks up ----
+
+    /**
+     * <b>Whether running kicks up Minecraft's dust</b> — the block particles vanilla scatters at the feet of a sprinting
+     * body ({@code Entity.spawnSprintParticle}). Off, none at all.
+     */
+    @Configurable(name = "es.movement.run_particles", tips = "es.movement.run_particles.tips")
+    protected boolean runParticles = true;
+
+    /**
+     * <b>How fast the body has to go for the dust</b>, as a share of its sprint speed (the walk speed times the sprint
+     * multiplier). ⚠️ Vanilla asks only whether the body is sprinting, and a sprint is a held key with a push forward —
+     * into a wall too, or through a move that holds the body where it stands. This asks how fast it is going: a dash a
+     * move carries it on kicks the dust up, a walk does not.
+     */
+    @Configurable(name = "es.movement.run_particle_speed", tips = "es.movement.run_particle_speed.tips")
+    @ConfigNumber(range = {0, 2}, wheel = 0.05)
+    protected float runParticleSpeed = 0.9f;
+
+    public boolean runParticles() {
+        return runParticles;
+    }
+
+    public void setRunParticles(boolean on) {
+        this.runParticles = on;
+    }
+
+    public float runParticleSpeed() {
+        return runParticleSpeed;
+    }
+
+    public void setRunParticleSpeed(float share) {
+        this.runParticleSpeed = Math.max(0f, share);
+    }
+
+    /**
+     * Whether the body kicks up its run's dust this tick — what {@code Entity.canSpawnSprintParticle} asks in place of
+     * {@code isSprinting} for a body this mover drives (EntityMixin); vanilla's other conditions (water, lava,
+     * crouching, dead) still apply. On whichever copy draws it, from the replicated velocity.
+     */
+    public boolean kicksUpRunParticles() {
+        if (!runParticles) {
+            return false;
+        }
+        SharedSettings settings = settings();
+        CharacterMovementSettings character = settings.characterMovement();
+        if (character == null) {
+            return false;
+        }
+        StanceSettings stances = settings.get(StanceSettings.TYPE);
+        float sprint = character.maxSpeed * (stances == null ? 1f : stances.sprintMultiplier);
+        float speed = horizontalSpeed();
+        // a body standing still never kicks anything up, whatever the share says
+        return speed > STILL_SPEED && speed >= runParticleSpeed * sprint;
+    }
+
+    /** Blocks a second below which a body is standing, not going. */
+    private static final float STILL_SPEED = 0.05f;
 
     /**
      * Unreal's {@code CanActorJump}: {@code IsOnGround}, which is holding

@@ -219,6 +219,9 @@ public final class SnowSwordInput {
         NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(800, y + 280));
         setInputConstant(again, "inputID", SnowSwordMoves.BLOCK_HELD_INPUT);
         wire(model, free, "falseExec", again, "trigger");
+
+        // the walk is four-way and the run forward only: running, the body faces where it goes
+        InputExample.faceTravelWhileSprinting(model, y + 600);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }

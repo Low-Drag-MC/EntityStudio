@@ -59,8 +59,7 @@ public final class VanillaDamageBridge {
 
     /**
      * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
-     * body with none. What the client's hurt tilt and hurt sound are scaled by ({@link VanillaRule#HURT_SHAKE},
-     * {@link VanillaRule#HURT_SOUND}).
+     * body with none. What the client's hurt sound is scaled by ({@link VanillaRule#HURT_SOUND}).
      */
     public static float factor(@org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity body,
                                VanillaRule rule) {

@@ -454,6 +454,56 @@ public final class VanillaMovementGameTest {
     }
 
     /**
+     * ⭐ <b>A driven body kicks up its run's dust by how fast it goes</b> (the user, 11-08: 粒子效果应该由速度来决定) —
+     * {@code canSpawnSprintParticle} with its sprint term replaced (EntityMixin). Flat out it does; stopped dead with the
+     * flag still up (a wall, a move holding it where it stands) it does not; switched off it does not; walking is short
+     * of the share, and a lower share makes even a walk kick it up; a body with nothing of ours is vanilla's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodyKicksUpRunDustByHowFastItGoes(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig runner = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent running = MoverPrefabs.give(runner);
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
+        CharacterMovementComponent walking = MoverPrefabs.give(walker);
+        running.setSprintHeld(true);
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            push(running, runner);
+            push(walking, walker);
+            ESGameTestHelpers.tick(runner);
+            ESGameTestHelpers.tick(walker);
+        }
+
+        assertTrue(helper, "the runner sprints", runner.isSprinting());
+        assertTrue(helper, "⭐ flat out: dust, at " + running.horizontalSpeed(), runner.canSpawnSprintParticle());
+        running.setRunParticles(false);
+        assertTrue(helper, "⭐ switched off: none", !runner.canSpawnSprintParticle());
+        running.setRunParticles(true);
+        running.stopMovementImmediately();
+        assertTrue(helper, "stopped dead, the flag is still up", runner.isSprinting());
+        assertTrue(helper, "⭐ and no dust", !runner.canSpawnSprintParticle());
+
+        assertTrue(helper, "the walker walks flat out, at " + walking.horizontalSpeed(),
+                walking.horizontalSpeed() > walking.settings().characterMovement().maxSpeed * 0.9f
+                        && !walker.isSprinting());
+        assertTrue(helper, "⭐ short of the share: no dust", !walker.canSpawnSprintParticle());
+        walking.setRunParticleSpeed(0.5f);
+        assertTrue(helper, "⭐ at half the sprint speed, a walk kicks it up — not sprinting", walker.canSpawnSprintParticle());
+
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(7, 2, 1));
+        plain.setSprinting(true);
+        assertTrue(helper, "a body with nothing of ours: vanilla's flag, standing still", plain.canSpawnSprintParticle());
+        helper.succeed();
+    }
+
+    /** Pushes forward the way the pig faces: vanilla sprints on a forward push only. */
+    private static void push(CharacterMovementComponent mover, Pig pig) {
+        float yaw = pig.getYRot() * Mth.DEG_TO_RAD;
+        mover.addInputVector(-Mth.sin(yaw), 0f, Mth.cos(yaw));
+    }
+
+    /**
      * <b>Levitation lifts a driven body, from a real potion.</b>
      *
      * <p>One of the four effects {@code LivingEntityMixin} listed as given up. The mode's arithmetic

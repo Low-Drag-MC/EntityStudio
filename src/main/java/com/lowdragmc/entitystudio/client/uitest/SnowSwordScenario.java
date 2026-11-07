@@ -180,8 +180,7 @@ public class SnowSwordScenario implements UIScenario {
             // ⭐ struck, its camera does not tilt and the sound plays (the user, 10-27) — on the client that draws it
             g.check("⭐ struck, its camera does not tilt, and it sounds as it is", ctx -> {
                 var self = ctx.mc().player;
-                float tilt = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(self,
-                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SHAKE);
+                float tilt = com.lowdragmc.entitystudio.runtime.camera.CameraComponent.hurtTiltOf(self);
                 float sound = com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge.factor(self,
                         com.lowdragmc.entitystudio.core.ability.VanillaRule.HURT_SOUND);
                 ctx.log("its hurt tilt " + tilt + ", its hurt sound " + sound);
@@ -200,6 +199,7 @@ public class SnowSwordScenario implements UIScenario {
         locomotion(s);
         strafeSwitch(s);
         strides(s);
+        runFacing(s);
         jump(s);
         lightChain(s);
         chainRhythm(s);
@@ -472,6 +472,56 @@ public class SnowSwordScenario implements UIScenario {
                 return straight.time > 0.15f && diagonal.time > 0.15f && diagonal.speed() < straight.speed();
             });
         });
+    }
+
+    /**
+     * ⭐ <b>On a diagonal it walks facing the camera and runs facing where it goes</b> (the user, 11-08: 斜着奔跑的时候进入到
+     * 移动方向决定角色朝向): the walk is four-way and the run forward only, so its input script turns Orient To Movement
+     * on while it sprints ({@code InputExample.faceTravelWhileSprinting}) — and off again once it walks.
+     */
+    private static void runFacing(ScenarioBuilder s) {
+        s.group("on a diagonal it walks facing the camera, and runs facing where it goes", g -> {
+            g.step("clear the record", ctx -> ctx.put(STATES, new ArrayList<String>()));
+            walkDiagonal(g, "walking");
+            g.step("and sprint", ctx -> ClientKeys.hold(SPRINT, 1f));
+            g.timeoutMs(10_000).waitUntil("it runs", ctx -> reached(ctx, SnowSwordExample.RUN));
+            g.timeoutMs(5_000).waitUntil("⭐ running, it faces where it goes, off the camera", ctx -> {
+                float[] off = facing(ctx);
+                ctx.log("running: " + off[0] + "° off the camera, " + off[1] + "° off its travel");
+                return Math.abs(off[1]) < 10f && Math.abs(off[0]) > 35f;
+            });
+            g.screenshot("71b_snow_run_diagonal");
+            g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("and stands", ctx -> reached(ctx, SnowSwordExample.IDLE));
+            walkDiagonal(g, "walking again");
+            g.step("let go again", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("and stands again", ctx -> reached(ctx, SnowSwordExample.IDLE));
+        });
+    }
+
+    /** W and D held until it walks facing the camera, its travel some 45° off. */
+    private static void walkDiagonal(ScenarioBuilder g, String label) {
+        g.step(label + ": hold W and D", ctx -> HeldKeys.hold(ctx.mc().player, 1f, -1f, false));
+        g.timeoutMs(10_000).waitUntil(label + ": it walks", ctx -> reached(ctx, SnowSwordExample.WALK));
+        g.timeoutMs(5_000).waitUntil("⭐ " + label + ", it faces the camera, off its travel", ctx -> {
+            float[] off = facing(ctx);
+            ctx.log(label + ": " + off[0] + "° off the camera, " + off[1] + "° off its travel");
+            return Math.abs(off[0]) < 5f && Math.abs(off[1]) > 35f;
+        });
+    }
+
+    /** How far the body faces from the camera, and from where it is going, in degrees. */
+    private static float[] facing(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
+        if (mover == null) {
+            return new float[]{Float.NaN, Float.NaN};
+        }
+        Vector3f velocity = mover.getVelocity();
+        float travel = (float) Math.toDegrees(Math.atan2(-velocity.x, velocity.z));
+        float body = bodyYaw();
+        return new float[]{net.minecraft.util.Mth.wrapDegrees(body - player.getYRot()),
+                net.minecraft.util.Mth.wrapDegrees(body - travel)};
     }
 
     /**

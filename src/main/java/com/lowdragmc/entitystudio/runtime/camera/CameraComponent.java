@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -121,6 +122,22 @@ public class CameraComponent extends ESComponent {
     @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")
     @ScriptProperty(keywords = "use pawn control rotation")
     public boolean followViewRotation = true;
+
+    /**
+     * <b>How much of Minecraft's hurt tilt this view shows</b> as the body is struck — by anything, a mob's blow or a
+     * fall as much as an ability's — on top of the player's own Damage Tilt option. 1 is Minecraft's, 0 none, above 1
+     * harder.
+     */
+    @Configurable(name = "es.camera.hurt_tilt", tips = "es.camera.hurt_tilt.tip")
+    @ConfigNumber(range = {0f, 4f}, wheel = 0.1f)
+    @ScriptProperty(keywords = {"hurt shake", "damage tilt", "camera shake"})
+    public float hurtTilt = 1f;
+
+    /** The hurt tilt of whatever {@code body} looks through: its camera's, Minecraft's whole for a body with none. */
+    public static float hurtTiltOf(@Nullable Entity body) {
+        CameraComponent camera = body == null ? null : ESEntityRuntime.find(body, CameraComponent.class);
+        return camera == null ? 1f : Math.max(0f, camera.hurtTilt);
+    }
 
     @Override
     public String type() {

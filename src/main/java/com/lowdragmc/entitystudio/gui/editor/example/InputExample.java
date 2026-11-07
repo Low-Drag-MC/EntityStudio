@@ -475,4 +475,29 @@ public final class InputExample {
     static String pin(MoveInputField field) {
         return EsInputNodes.SetMovementInput.pinId(field);
     }
+
+    /**
+     * <b>Faces where it runs while it sprints, the camera otherwise</b> (the user, 11-08) — for a body whose walk has a
+     * four-way blend and whose run only a forward clip: walking it faces the camera, so the angle to its travel picks
+     * the strafe; sprinting a diagonal it would face the camera and slide sideways along it. Unreal has no flag for
+     * this either; a game's character script switches {@code bOrientRotationToMovement} with its gait, as here.
+     *
+     * <pre>
+     * Tick ─► Set Orient To Movement(Is Sprinting)
+     * </pre>
+     *
+     * <p>Whether the mover sprints, not whether the key is down: a held key that the sprint's rules turned down
+     * (crouching, using an item) leaves the body on the camera.
+     */
+    static void faceTravelWhileSprinting(CustomGraphModelImpl model, float y) {
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, y));
+        NodeModel sprinting = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class, "isSprinting",
+                new Vector2f(0, y + 140));
+        NodeModel face = GraphAuthoring.addSetter(model,
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class, "orientToMovement",
+                new Vector2f(320, y));
+        GraphAuthoring.wire(model, tick, "next", face, "trigger");
+        GraphAuthoring.wire(model, sprinting, MemberNodes.RESULT, face, MemberNodes.VALUE);
+    }
 }

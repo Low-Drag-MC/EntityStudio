@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -58,7 +57,6 @@ import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
-import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
@@ -70,7 +68,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -596,8 +593,7 @@ public final class SnowSwordExample {
         String marksRef = write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.MARKS,
                 TargetHealthBars.marksScript(barRef));
 
-        String feelRef = write(AttributeSetResource.INSTANCE, folder, prefix + "Feel", feel());
-        ESObject root = buildPrefab(prefabName, body == null ? source : body.model(), blueprintRef, setRef, feelRef, input,
+        ESObject root = buildPrefab(prefabName, body == null ? source : body.model(), blueprintRef, setRef, input,
                 guardRef, marksRef, shoveRef);
         if (body != null) {
             AnimationBlueprintComponent graph = root.getComponent(AnimationBlueprintComponent.class);
@@ -1748,21 +1744,6 @@ public final class SnowSwordExample {
         joint.addChild(blade);
     }
 
-    /**
-     * <b>How being struck feels to whoever wears it</b> — a set of its own, first, so that what it gives wins over the
-     * rules' own defaults: no hurt tilt of the camera ({@link VanillaRule#HURT_SHAKE} 0) for any blow — a zombie's, an
-     * arrow, a fall, hers — and the hurt sound as it is (the user, 10-27: 受击音效可以保留，但是屏幕效果可以屏蔽).
-     */
-    public static AttributeSetDocument feel() {
-        AttributeSetDocument set = new AttributeSetDocument();
-        AttributeSetDocument.Row shake = new AttributeSetDocument.Row();
-        shake.id = VanillaRule.HURT_SHAKE.attribute();
-        shake.base.value = 0f;
-        shake.min = "0";
-        set.rows().add(shake);
-        return set;
-    }
-
     /** Every joint of the graph's rig to the object of its name under {@code root}. */
     private static void bindByName(AnimationBlueprintComponent graph, ESObject root) {
         var skeleton = AssetLookup.findByRef(
@@ -1781,7 +1762,7 @@ public final class SnowSwordExample {
     }
 
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        String feelRef, SnowSwordInput.Built input, String guardRef, String marksRef,
+                                        SnowSwordInput.Built input, String guardRef, String marksRef,
                                         String shoveRef) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
@@ -1813,7 +1794,7 @@ public final class SnowSwordExample {
 
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(List.of(setRef));
-        abilities.setAttributeSets(List.of(feelRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        abilities.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         root.addComponent(abilities);
         // what each move is aimed at as it plays — the warp targets its windows bend toward (ComboGraphs.aimFunction)
         root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
@@ -1827,7 +1808,8 @@ public final class SnowSwordExample {
         root.addComponent(mover);
 
         PlayerInputComponent playerInput = new PlayerInputComponent();
-        // the body faces the camera, so the angle between that and where it walks is the four-way axis
+        // the body faces the camera, so the angle between that and where it walks is the four-way axis; sprinting, its
+        // input script turns this on (InputExample.faceTravelWhileSprinting)
         playerInput.setOrientRotationToMovement(false);
         root.addComponent(playerInput);
         root.addComponent(new ControllerComponent());
@@ -1858,7 +1840,10 @@ public final class SnowSwordExample {
         arm.positionLagSpeed = AresWitherQueenExample.CAMERA_POSITION_LAG;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
-        lens.addComponent(new CameraComponent());
+        CameraComponent camera = new CameraComponent();
+        // struck by anything, the view does not tilt; the hurt sound stays (the user, 10-27: 受击音效可以保留，但是屏幕效果可以屏蔽)
+        camera.hurtTilt = 0f;
+        lens.addComponent(camera);
         boom.addChild(lens);
         root.addChild(boom);
         return root;

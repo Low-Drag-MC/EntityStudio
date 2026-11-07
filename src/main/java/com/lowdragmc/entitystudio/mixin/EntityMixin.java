@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -366,6 +367,20 @@ public abstract class EntityMixin implements IESEntity {
         if (ours != null) {
             callback.setReturnValue(ours);
         }
+    }
+
+    /**
+     * <b>A driven body kicks up its run's dust by how fast it goes</b>, not by its sprint flag
+     * ({@code CharacterMovementComponent.kicksUpRunParticles}): the flag stays up against a wall and through a move that
+     * holds the body still, and vanilla asks nothing else. Only the sprint term is replaced — water, lava, crouching and
+     * being alive still decide as vanilla has them.
+     */
+    @ModifyExpressionValue(method = "canSpawnSprintParticle",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isSprinting()Z"))
+    private boolean entitystudio$runDustBySpeed(boolean sprinting) {
+        MovementComponent mover = ESEntityRuntime.drivingMover((Entity) (Object) this);
+        return mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent legs
+                ? legs.kicksUpRunParticles() : sprinting;
     }
 
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))

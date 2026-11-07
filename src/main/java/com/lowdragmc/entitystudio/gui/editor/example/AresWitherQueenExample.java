@@ -2785,7 +2785,8 @@ public final class AresWitherQueenExample {
                                         AresWitherQueenInput.Built input, String guardRef, Looks looks, float size) {
         ESObject root = body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, size, steered -> {
             PlayerInputComponent playerInput = new PlayerInputComponent();
-            // the body faces the camera, so the angle between that and where she walks is the four-way axis
+            // the body faces the camera, so the angle between that and where she walks is the four-way axis; sprinting,
+            // her input script turns this on (InputExample.faceTravelWhileSprinting)
             playerInput.setOrientRotationToMovement(false);
             steered.addComponent(playerInput);
             steered.addComponent(new ControllerComponent());

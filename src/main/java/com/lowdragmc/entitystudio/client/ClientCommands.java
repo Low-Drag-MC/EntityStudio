@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client;
 
-import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
@@ -488,9 +487,8 @@ public class ClientCommands {
                         "every move is a Gameplay Ability in the {n:" + its + "Moves} ability set; everything of it is "
                                 + "in the {n:" + built.folder() + "} folder of each resource panel, its tags with what "
                                 + "each means in {n:" + its + "Tags}",
-                        "struck by anything, your camera does not tilt — the hurt sound plays as ever: {n:" + its
-                                + "Feel}, the first attribute set of its ability system, sets {n:"
-                                + VanillaRule.HURT_SHAKE.attribute() + "} to 0",
+                        "struck by anything, your camera does not tilt — the hurt sound plays as ever: its "
+                                + "{n:FollowCamera}'s {n:Hurt Tilt} is 0",
                         "⚠ the mouse is the blade's behind the shoulder: mining, placing and using items come back in "
                                 + "first person");
             } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {
