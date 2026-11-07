@@ -139,6 +139,50 @@ public final class PhysicsBackendGameTest {
                 });
     }
 
+    /**
+     * ⭐ <b>Standing on blocks, its feet are on them exactly</b>, as {@code Entity.move} puts a body's: the spring holds the
+     * body a few millimetres off its rest and a shape cast stops a hair off the floor, and feet a hair under a block's top
+     * are in that block to vanilla — its shadow, drawn on the blocks under the feet' block, went (the user, 11-08: the
+     * physics yunling's shadow flickered), and a mob's move control jumped at it.
+     */
+    @GameTest(template = "empty", batch = "es_physics_feet", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void itsFeetAreOnTheBlocksExactly(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        double floor = helper.absoluteVec(new Vec3(0, 2, 0)).y;
+        double[] off = {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY};
+        int[] under = new int[1];
+        boolean[] watching = new boolean[1];
+        boolean[] walking = new boolean[1];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                mover.addInputVector(0f, 0f, 1f);
+            }
+            if (watching[0] && mover.isGrounded()) {
+                double y = walker.getY() - floor;
+                off[0] = Math.min(off[0], y);
+                off[1] = Math.max(off[1], y);
+                under[0] += walker.getY() < floor ? 1 : 0;
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenIdle(5)
+                .thenExecute(() -> watching[0] = true)
+                .thenIdle(30)
+                .thenExecute(() -> walking[0] = true)
+                .thenExecuteAfter(30, () -> {
+                    walking[0] = false;
+                    EntityStudio.LOGGER.info("[es] its feet stood {}..{} off the floor, {} tick(s) in it", off[0], off[1],
+                            under[0]);
+                    helper.assertTrue(under[0] == 0 && off[0] > -1.0E-9 && off[1] < 1.0E-9,
+                            "on the floor exactly: " + off[0] + ".." + off[1] + ", " + under[0] + " tick(s) in it");
+                    finish(helper, walker, 7, 14);
+                });
+    }
+
     /** ⭐ <b>It weighs a plank down</b>: what holds it up pushes on what it stands on — a seesaw tips under it. */
     @GameTest(template = "empty", batch = "es_physics_plank", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)

@@ -34,6 +34,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
+import java.util.List;
+
 /**
  * <b>The physics backend's executor</b> (doc 61 §3.2) — Unreal ChaosMover's: the entity is a body in its level's physics,
  * and the physics moves it. The modes are what they always are. What they ask of {@link #sweep} moves nothing: it is
@@ -443,15 +445,18 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         // the frame's end takes it off again; with no frame run this tick it falls as any body
         body.setGravityScale(1);
         standingOn = findGround(at, velocity);
-        // standing, its feet on the ground the foot met: the spring holds the body a few millimetres under its rest, and
-        // vanilla takes feet in the floor for feet in its block — a mob's move control jumps at it, the block is one it
-        // is inside
+        // standing, its feet on what they stand on: the spring holds the body a few millimetres off its rest, and vanilla
+        // takes feet a hair under a block's top for feet in that block — its shadow, drawn on the blocks under the feet's
+        // block, goes, and a mob's move control jumps at it
         double feet = at.y - hover;
         if (grounded) {
-            double floor = ground.point(new Vector3d()).y;
-            if (Math.abs(feet - floor) < FEET_ON_THE_GROUND) {
-                feet = floor;
+            double floor = blockTopUnder(at.x, feet, at.z);
+            if (Double.isNaN(floor)) {
+                // a rigid body, which no block collision sees: where the foot met it
+                double met = ground.point(new Vector3d()).y;
+                floor = Math.abs(feet - met) < FEET_ON_THE_GROUND ? met : feet;
             }
+            feet = floor;
         }
         entity.setPos(at.x, feet, at.z);
         placed.set(entity.getX(), entity.getY(), entity.getZ());
@@ -491,6 +496,19 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         pulledTo.cameWith.set(cameWith);
         pulledTo.lastPulled.set(lastPulled);
         pulledTo.slowdown.set(slowdown);
+    }
+
+    /**
+     * The top of the blocks under feet at {@code (x, feet, z)} within {@link #FEET_ON_THE_GROUND} either way, exactly — by
+     * the collision {@code Entity.move} puts a body's feet on them with, so the two backends stand on the same height — or
+     * NaN where none is that close.
+     */
+    private double blockTopUnder(double x, double feet, double z) {
+        AABB from = entity.getBoundingBox().move(x - entity.getX(), feet + FEET_ON_THE_GROUND - entity.getY(),
+                z - entity.getZ());
+        double reach = -2 * FEET_ON_THE_GROUND;
+        double made = Entity.collideBoundingBox(entity, new Vec3(0, reach, 0), from, entity.level(), List.of()).y;
+        return made > reach ? from.minY + made : Double.NaN;
     }
 
     /**
@@ -716,6 +734,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
                 if (now.y < groundVelocity.y) {
                     body.setLinearVelocity(now.x, groundVelocity.y, now.z);
                 }
+                // and the move it goes on with goes without it: told it came down still, a slime block bounced it twice
+                lastPulled.y = Math.max(lastPulled.y, groundVelocity.y);
             }
             return;
         }
