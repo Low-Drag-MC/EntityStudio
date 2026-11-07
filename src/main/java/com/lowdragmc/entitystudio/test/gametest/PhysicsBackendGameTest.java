@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -358,7 +359,7 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(first.size() == 2, "its body and the anchor its joints hold to: " + first);
                     first.forEach(body -> firstJoints.addAll(body.joints()));
                     helper.assertTrue(firstJoints.size() >= 2, "the drive and the pogo: " + firstJoints);
-                    mover.setPhysicsBackend(false);
+                    mover.setRigidBodies(RigidBodyInteraction.WALLS);
                 })
                 .thenExecuteAfter(5, () -> {
                     helper.assertTrue(first.stream().noneMatch(Body::isValid), "its bodies went");
@@ -367,7 +368,7 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(!EntityShapes.isExcluded(walker), "its proxy back");
                     // the spring held its feet to a hair over the floor: a hair in, Entity.move would have let it fall
                     helper.assertTrue(mover.isGrounded(), "standing on");
-                    mover.setPhysicsBackend(true);
+                    mover.setRigidBodies(RigidBodyInteraction.PHYSICS);
                 })
                 .thenExecuteAfter(5, () -> {
                     helper.assertTrue(mover.target() instanceof PhysicsMovementTarget, "a body again");
@@ -468,8 +469,8 @@ public final class PhysicsBackendGameTest {
         Pig grown = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 3));
         Pig tiny = helper.spawn(EntityType.PIG, new BlockPos(6, 2, 3));
         scale(tiny, 0.05);
-        MoverPrefabs.give(grown, mover -> mover.setPhysicsBackend(true));
-        MoverPrefabs.give(tiny, mover -> mover.setPhysicsBackend(true));
+        MoverPrefabs.give(grown, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
+        MoverPrefabs.give(tiny, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(grown.tickCount > 5 && PhysicsMovementTarget.movesInThePhysics(grown)
                         && grown.onGround(), "the pig a body, standing"))
@@ -669,7 +670,7 @@ public final class PhysicsBackendGameTest {
     private static StudioEntity walker(GameTestHelper helper, double x, double y, double z) {
         StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos((int) x, (int) y + 1, (int) z));
         walker.setPos(helper.absoluteVec(new Vec3(x, y, z)));
-        MoverPrefabs.give(walker, mover -> mover.setPhysicsBackend(true));
+        MoverPrefabs.give(walker, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
         return walker;
     }
 

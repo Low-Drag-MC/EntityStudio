@@ -555,7 +555,8 @@ public final class PhysicsModesGameTest {
 
     private static CharacterMovementComponent mover(boolean physics) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.setPhysicsBackend(physics);
+        mover.setRigidBodies(physics ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
         return mover;
     }
 

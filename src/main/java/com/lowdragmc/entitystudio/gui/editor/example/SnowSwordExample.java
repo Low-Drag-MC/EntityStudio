@@ -472,11 +472,12 @@ public final class SnowSwordExample {
         if (mover == null) {
             return null;
         }
-        mover.setPhysicsBackend(true);
+        var was = mover.getRigidBodies();
+        mover.setRigidBodies(com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS);
         try {
             return CharacterExample.writePrefab(body.physicsTwin(), root);
         } finally {
-            mover.setPhysicsBackend(false);
+            mover.setRigidBodies(was);
         }
     }
 

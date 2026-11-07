@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -85,13 +86,15 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             }
 
             /**
-             * Unreal's Mover, which puts no force into physics bodies (MoverComponent.cpp: "TODO: Handle physics impacts
-             * here"): pushed on the server, a crate would go where the predicting client cannot foresee, and its player
-             * would be corrected at every push.
+             * As the mover is set ({@link RigidBodyInteraction}): by default Unreal's Mover, which puts no force into
+             * physics bodies (MoverComponent.cpp: "TODO: Handle physics impacts here") — pushed on the server, a crate
+             * goes where a predicting client cannot foresee, and its player is corrected at every push; set to push, as
+             * a vanilla entity does. A physics backend's body pushes in the physics, not by its moves.
              */
             @Override
             public Boolean pushesBodies(Entity entity) {
-                return DrivenEntities.isDriven(entity) ? Boolean.FALSE : null;
+                var mover = DrivenEntities.drivingMover(entity);
+                return mover == null ? null : mover.getRigidBodies() == RigidBodyInteraction.PUSHES;
             }
         });
         // a body the physics moves is its own body there: no proxy besides (doc 61 §3.6)

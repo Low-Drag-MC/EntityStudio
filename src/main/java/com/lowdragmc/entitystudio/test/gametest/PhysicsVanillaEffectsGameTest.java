@@ -341,7 +341,8 @@ public final class PhysicsVanillaEffectsGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject(physics ? "Physical" : "Swept");
             CharacterMovementComponent mover = new CharacterMovementComponent();
-            mover.setPhysicsBackend(physics);
+            mover.setRigidBodies(physics ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                    : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
             root.addComponent(mover);
             return root;
         });

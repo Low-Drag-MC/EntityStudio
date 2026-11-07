@@ -950,7 +950,8 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.setMaximumInAirJumps(airJumps);
-        mover.setPhysicsBackend(physicsBackend);
+        mover.setRigidBodies(physicsBackend ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS);
         root.addComponent(mover);
 
         var input = clientInputAssets();

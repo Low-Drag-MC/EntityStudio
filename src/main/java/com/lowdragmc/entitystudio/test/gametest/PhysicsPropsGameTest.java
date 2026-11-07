@@ -199,7 +199,9 @@ public final class PhysicsPropsGameTest {
     private static StudioEntity standingOn(GameTestHelper helper, double z, boolean physicsBackend) {
         StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 3, (int) z));
         walker.setPos(helper.absoluteVec(new Vec3(5.5, 3.0, z)));
-        MoverPrefabs.give(walker, mover -> mover.setPhysicsBackend(physicsBackend));
+        MoverPrefabs.give(walker, mover -> mover.setRigidBodies(physicsBackend
+                ? com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.PHYSICS
+                : com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction.WALLS));
         return walker;
     }
 

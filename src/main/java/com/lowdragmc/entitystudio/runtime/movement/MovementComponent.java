@@ -4000,7 +4000,7 @@ public abstract class MovementComponent extends ESComponent
      */
     private void choosePhysicsTarget(Entity entity) {
         boolean predicting = role == MovementRole.AUTONOMOUS;
-        boolean wanted = physicsBackend && ownsTarget && !entity.isPassenger()
+        boolean wanted = isPhysicsBackend() && ownsTarget && !entity.isPassenger()
                 && (predicting || !entity.level().isClientSide);
         if (target instanceof PhysicsMovementTarget physical) {
             if (wanted && physical.isFor(entity)) {
@@ -4232,21 +4232,25 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>Whether the body is a rigid body the physics moves</b> — Unreal's ChaosMover backend (doc 61). Off: the default
-     * backend, which moves the entity by sweeping it and puts no force into the level's rigid bodies. On: the entity is a
-     * body in the level's physics, driven by its modes through a {@link PhysicsMovementTarget} — it pushes crates, weighs
-     * planks down, kicks off what it jumps from. Its client predicts the body and the bodies round it, and runs its frames
-     * again with the physics where the server disagrees ({@link PhysicsPrediction}).
+     * <b>What the body is to the level's rigid bodies</b> ({@link RigidBodyInteraction}): walls to it, as to Unreal's Mover
+     * (the default); pushed by its body's shape, as by a vanilla entity; or the body a rigid body itself — the physics
+     * backend, Unreal's ChaosMover (doc 61), driven by its modes through a {@link PhysicsMovementTarget}, its client
+     * predicting it and running its frames again with the physics where the server disagrees ({@link PhysicsPrediction}).
      */
-    @Configurable(name = "es.movement.physics_backend", tips = "es.movement.physics_backend.tips")
-    protected boolean physicsBackend;
+    @Configurable(name = "es.movement.rigid_bodies", tips = "es.movement.rigid_bodies.tips")
+    protected RigidBodyInteraction rigidBodies = RigidBodyInteraction.WALLS;
 
-    public boolean isPhysicsBackend() {
-        return physicsBackend;
+    public RigidBodyInteraction getRigidBodies() {
+        return rigidBodies;
     }
 
-    public void setPhysicsBackend(boolean on) {
-        this.physicsBackend = on;
+    public void setRigidBodies(RigidBodyInteraction interaction) {
+        this.rigidBodies = interaction == null ? RigidBodyInteraction.WALLS : interaction;
+    }
+
+    /** Whether the physics backend is chosen: the body a rigid body the physics moves. */
+    public boolean isPhysicsBackend() {
+        return rigidBodies == RigidBodyInteraction.PHYSICS;
     }
 
     /** Whether the body is a rigid body the physics moves now: the backend on, and not kept off it (a seat). */

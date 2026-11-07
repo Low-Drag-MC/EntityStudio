@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DBodyKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -573,6 +574,50 @@ public final class RigidBaseGameTest {
                     crate.discard();
                     rider.discard();
                     forceChunks(helper, 7, 7, false);
+                    helper.succeed();
+                });
+    }
+
+    /**
+     * ⭐ <b>A driven body set to push pushes the crate it walks into</b>, as a vanilla entity does (doc 61 §3.12.2): the
+     * mover's {@link RigidBodyInteraction#PUSHES} is MineBox3D's own push, nothing of ours — and the crate goes on ahead of
+     * it rather than stopping it.
+     */
+    @GameTest(template = "empty", batch = "es_rigid_crate_push", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodySetToPushPushesACrate(GameTestHelper helper) {
+        area(helper, 7, 12);
+        LevelPhysics physics = LevelPhysics.of(helper.getLevel());
+        Vec3 at = helper.absoluteVec(new Vec3(3.5, 2.4, 4.5));
+        Body crate = physics.createBody(new BodyDef().type(BodyType.DYNAMIC).position(at.x, at.y, at.z));
+        crate.createShape(new ShapeDef().density(20f), Geometry.Box.of(0.4f, 0.4f, 0.4f));
+        StudioEntity walker = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 3, 2));
+        walker.setPos(helper.absoluteVec(new Vec3(3.5, 2.0, 2.0)));
+        CharacterMovementComponent mover = MoverPrefabs.give(walker,
+                m -> m.setRigidBodies(RigidBodyInteraction.PUSHES));
+        boolean[] walking = new boolean[1];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                mover.addInputVector(0f, 0f, 1f);
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(walker.tickCount > 2 && mover.isGrounded(), "standing"))
+                .thenExecute(() -> {
+                    helper.assertTrue(EntityAuthority.pushesBodies(walker), "its moves push the bodies they meet");
+                    walking[0] = true;
+                })
+                .thenExecuteAfter(40, () -> {
+                    walking[0] = false;
+                    double went = crate.position(new Vector3d()).z - at.z;
+                    double front = walker.getZ() + walker.getBbWidth() / 2;
+                    EntityStudio.LOGGER.info("[es] a driven body set to push took the crate {}, its front at {}", went,
+                            front - (at.z - 0.4));
+                    helper.assertTrue(went > 0.5, "the crate pushed along: " + went);
+                    helper.assertTrue(front > at.z - 0.4 + 0.5, "and the body went on behind it: " + (front - (at.z - 0.4)));
+                    crate.destroy();
+                    walker.discard();
+                    forceChunks(helper, 7, 12, false);
                     helper.succeed();
                 });
     }
