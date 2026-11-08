@@ -434,7 +434,10 @@ tasks.matching { it.name == 'runMpTest' }.configureEach {
 // exist at all — see gradle/ldlib2-uitest-par.gradle.
 if (project.hasProperty('ldTestJobs')) {
     def parAssetSeeds = (0..<(project.property('ldTestJobs').toString().toInteger())).collect { shard ->
-        tasks.register("syncParAssetsShard${shard}", Copy) {
+        // ⚠️ Sync, not Copy: a Copy never deletes, so what one run's scenarios left in a shard — a cache folder of a source
+        // they imported and took away — was there for every run after. A second fox's clips, sorting first, took the plain
+        // names "Walk", "Run", and the fox's own were listed as "Walk (fox)": es_deform_verify red for two days (11-08)
+        tasks.register("syncParAssetsShard${shard}", Sync) {
             group = 'entitystudio'
             description = "Seeds runs/uiTestShard${shard} with the dev client asset library."
             from mpAssetSource
