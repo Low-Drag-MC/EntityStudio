@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer;
+import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -23,12 +25,14 @@ import java.util.Map;
 /**
  * <b>What an entity carrying prefabs is culled by</b> — Unreal's primitive components' bounds (doc 62): each renderer says
  * where it draws ({@link IComponentDrawer#bounds}), its entity is culled by its own box grown by all of them, and inside an
- * entity drawn at all a renderer out of view is skipped ({@link #inView}), as Unreal culls a primitive at a time. A prop
- * with no box of its own is culled by what it draws, and seen as far as that is big — vanilla's rule for a box.
+ * entity drawn at all a renderer out of view or out of its draw distances is skipped ({@link #drawn}), as Unreal culls a
+ * primitive at a time. A prop with no box of its own is culled by what it draws, and seen as far as that is big —
+ * vanilla's rule for a box. What each renderer asks of it is its {@link BoundsSettings} (§7).
  *
  * <p>Asked by vanilla's culling ({@code EntityRenderer.shouldRender}) once a frame per entity, on the render thread. A
- * renderer that cannot say where it draws — an effect, an interface drawn at its own size — is never skipped, and its
- * entity never culled, as one with no box was before.
+ * renderer that cannot say where it draws — an effect, an interface drawn at its own size — is never skipped for the
+ * frustum, only for its draw distances (measured to its object), and keeps a prop with no box of its own from being
+ * culled, as one with no box was before — until it is given a box of its own.
  */
 public final class RenderBounds {
 
@@ -37,7 +41,7 @@ public final class RenderBounds {
 
     private static int frame = Integer.MIN_VALUE;
     private static final Map<Entity, AABB> ENTITIES = new IdentityHashMap<>();
-    private static final Map<ESComponent, AABB> COMPONENTS = new IdentityHashMap<>();
+    private static final Map<ESComponent, Seen> COMPONENTS = new IdentityHashMap<>();
     private static final RenderBox BOX = new RenderBox();
     private static final Matrix4f TO_WORLD = new Matrix4f();
     private static final Vector3f CORNER = new Vector3f();
@@ -63,27 +67,49 @@ public final class RenderBounds {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return null;
         }
+        rollFrame();
         boolean prop = entity instanceof StudioEntity studioEntity && !studioEntity.hasBox();
-        // vanilla's never-culled entity — a mod's boss, a display — stays so; a prop's is ours, for having no box
+        culled = entity;
+        BEYOND.remove(entity);
+        // too far as vanilla measures it, asked before anything is measured — every entity in the level is asked every
+        // frame — unless a renderer of it is never culled by distance (Unreal's bNeverDistanceCull): drawn for those
+        // alone then ({@link #drawn}, and not its own model: ESMountRenderer)
+        boolean beyond = !prop && !entity.shouldRender(camX, camY, camZ);
+        if (beyond && !anyNeverDistanceCulled(entity)) {
+            return entity.noCulling ? null : false;
+        }
+        // vanilla's never-culled entity — a mod's boss, a display — stays so, its renderers drawn whatever the frustum
+        // says; their own draw distances still hold ({@link #drawn}). A prop's is ours, for having no box
         if (entity.noCulling && !prop) {
+            culledBy = null;
+            cullingBox(entity);
+            if (beyond) {
+                BEYOND.add(entity);
+                return true;
+            }
             return null;
         }
-        culled = entity;
         culledBy = frustum;
-        // too far as vanilla measures it before anything is measured: every entity in the level is asked every frame
-        if (!prop && !entity.shouldRender(camX, camY, camZ)) {
-            return false;
-        }
         AABB box = cullingBox(entity);
-        if (box == NOT_CULLED) {
-            return entity.shouldRender(camX, camY, camZ);
-        }
+        Flags flags = FLAGS.get(entity);
         if (prop) {
-            double dx = entity.getX() - camX, dy = entity.getY() - camY, dz = entity.getZ() - camZ;
-            double range = Math.max(1.0, box.getSize()) * 64.0 * Entity.getViewScale();
-            if (dx * dx + dy * dy + dz * dz >= range * range) {
+            if (box == NOT_CULLED) {
+                beyond = !entity.shouldRender(camX, camY, camZ);
+            } else {
+                double dx = entity.getX() - camX, dy = entity.getY() - camY, dz = entity.getZ() - camZ;
+                double range = Math.max(1.0, box.getSize()) * 64.0 * Entity.getViewScale();
+                beyond = dx * dx + dy * dy + dz * dz >= range * range;
+            }
+        }
+        if (beyond) {
+            if (flags == null || !flags.neverDistanceCull) {
                 return false;
             }
+            BEYOND.add(entity);
+        }
+        // one that cannot say keeps it drawn, and a renderer never culled for being out of view — Minecraft's noCulling
+        if (box == NOT_CULLED || flags != null && flags.neverCulled) {
+            return true;
         }
         AABB seen = box.inflate(0.5);
         if (seen.hasNaN() || seen.getSize() == 0.0) {
@@ -102,12 +128,28 @@ public final class RenderBounds {
     }
 
     /**
-     * The frustum the entity was just culled by, while it is being drawn in the world — null anywhere else (an inventory
-     * doll, the editor, a shadow pass): its renderers are skipped against it ({@link #inView}).
+     * <b>How the world culls an entity's renderers as it draws them</b> ({@link #drawn}): the frustum it was culled by —
+     * none in a shader pack's shadow pass, which is the world seen from elsewhere, nor for an entity vanilla never culls
+     * — and whether it was drawn beyond its distance for a renderer that is never culled by distance, the rest of them
+     * not drawn then.
+     */
+    public record Cull(@Nullable Frustum frustum, boolean beyondReach) {
+    }
+
+    /**
+     * How the entity's renderers are culled as it is drawn now ({@link Cull}): in the world as it was just culled, and in
+     * a shader pack's shadow pass by their draw distances; null anywhere else — an inventory doll, the editor — which
+     * draws what it is given.
      */
     @Nullable
-    public static Frustum frustumFor(Entity entity) {
-        return culled == entity ? culledBy : null;
+    public static Cull cullFor(Entity entity, boolean shadowPass) {
+        if (shadowPass) {
+            // ⚠️ measured here if not yet: a shader pack culls its shadow pass by a frustum of its own, perhaps without
+            // asking vanilla's culling first
+            cullingBox(entity);
+            return new Cull(null, BEYOND.contains(entity));
+        }
+        return culled == entity ? new Cull(culledBy, BEYOND.contains(entity)) : null;
     }
 
     /** Done drawing the entity, or the level's entities: what was culled no longer says where anything is drawn. */
@@ -116,10 +158,68 @@ public final class RenderBounds {
         culledBy = null;
     }
 
-    /** Whether a renderer is in the frustum this frame; one whose bounds were not taken this frame, or cannot be, is. */
-    public static boolean inView(ESComponent component, Frustum frustum) {
-        AABB box = COMPONENTS.get(component);
-        return box == null || frustum.isVisible(box);
+    /**
+     * Whether the entity is being drawn in the world past its distance, for its renderers never culled by distance alone —
+     * its own model is not drawn then ({@code ESMountRenderer}), as Unreal's {@code bNeverDistanceCull} keeps one primitive,
+     * not its actor.
+     */
+    public static boolean drawnBeyondReach(Entity entity) {
+        return BEYOND.contains(entity)
+                && (culled == entity || com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
+    }
+
+    /**
+     * Whether a renderer is drawn, as {@code cull} has its entity drawn: not beyond its entity's distance unless it is never
+     * culled by distance; within its draw distances, as Unreal measures them ({@link BoundsSettings#drawnAt}: the ball
+     * round its bounds, from the camera, times Minecraft's Entity Distance); and in the frustum, unless it is never culled.
+     * One whose bounds were not taken this frame, or cannot be, is never skipped for the frustum, and is measured to where
+     * its object is.
+     */
+    public static boolean drawn(ESComponent component, Cull cull) {
+        BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
+        if (cull.beyondReach() && (settings == null || !settings.neverDistanceCull)) {
+            return false;
+        }
+        Seen seen = COMPONENTS.get(component);
+        if (settings != null && settings.cullsByDistance()) {
+            net.minecraft.world.phys.Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            double distance = -1, radius = 0;
+            if (seen != null) {
+                AABB box = seen.box();
+                distance = Math.sqrt(eye.distanceToSqr((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2,
+                        (box.minZ + box.maxZ) / 2));
+                radius = seen.radius();
+            } else {
+                net.minecraft.world.phys.Vec3 at = PLACES.get(component);
+                if (at != null) {
+                    distance = eye.distanceTo(at);
+                }
+            }
+            if (distance >= 0 && !settings.drawnAt(Math.max(0, distance - radius), distance + radius,
+                    Entity.getViewScale())) {
+                return false;
+            }
+        }
+        Frustum frustum = cull.frustum();
+        return frustum == null || seen == null || settings != null && settings.neverCulled
+                || frustum.isVisible(seen.box());
+    }
+
+    /** A renderer's box this frame, grown a little for the frustum, and the radius of the ball round it as it is */
+    private record Seen(AABB box, double radius) {
+    }
+
+    /** Forgets the last frame's boxes once a new frame asks. */
+    private static void rollFrame() {
+        int now = ESFrameDriver.frame();
+        if (now != frame) {
+            frame = now;
+            ENTITIES.clear();
+            COMPONENTS.clear();
+            PLACES.clear();
+            FLAGS.clear();
+            BEYOND.clear();
+        }
     }
 
     /**
@@ -127,18 +227,62 @@ public final class RenderBounds {
      * where it draws now — {@link #NOT_CULLED} when one cannot say.
      */
     public static AABB cullingBox(Entity entity) {
-        int now = ESFrameDriver.frame();
-        if (now != frame) {
-            frame = now;
-            ENTITIES.clear();
-            COMPONENTS.clear();
-        }
+        rollFrame();
         AABB box = ENTITIES.get(entity);
         if (box == null) {
+            neverCulled = false;
+            neverDistanceCull = false;
             box = measure(entity);
             ENTITIES.put(entity, box);
+            if (neverCulled || neverDistanceCull) {
+                FLAGS.put(entity, new Flags(neverCulled, neverDistanceCull));
+            }
         }
         return box;
+    }
+
+    /** What an entity's renderers asked of its culling this frame: never culled for being out of view, or for distance */
+    private record Flags(boolean neverCulled, boolean neverDistanceCull) {
+    }
+
+    private static final Map<Entity, Flags> FLAGS = new IdentityHashMap<>();
+    private static boolean neverCulled, neverDistanceCull;
+    /** Where a renderer that cannot say how big it is draws, for its draw distances: its object's place in the level */
+    private static final Map<ESComponent, net.minecraft.world.phys.Vec3> PLACES = new IdentityHashMap<>();
+    /** The entities drawn this frame beyond their distance, for a renderer never culled by distance — only those drawn */
+    private static final java.util.Set<Entity> BEYOND = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Whether any renderer the entity draws is never culled by distance — asked before anything is measured. */
+    private static boolean anyNeverDistanceCulled(Entity entity) {
+        ESEntityRuntime handle = ESEntityRuntime.of(entity);
+        if (handle == null) {
+            return false;
+        }
+        for (ESMount mount : IESEntity.of(entity).esMounts()) {
+            PrefabInstance instance = handle.instance(mount.id());
+            if (instance != null && !mount.hidesSelfRender() && neverDistanceCulled(instance.root())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean neverDistanceCulled(ESObject object) {
+        if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
+            return false;
+        }
+        for (ESComponent component : object.components()) {
+            if (component.isEnabled() && component instanceof BoundedRenderer bounded
+                    && bounded.boundsSettings().neverDistanceCull) {
+                return true;
+            }
+        }
+        for (ESObject child : object.childObjects()) {
+            if (neverDistanceCulled(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static AABB measure(Entity entity) {
@@ -192,13 +336,32 @@ public final class RenderBounds {
             if (!component.isEnabled()) {
                 continue;
             }
+            BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
+            if (settings != null) {
+                neverCulled |= settings.neverCulled;
+                neverDistanceCull |= settings.neverDistanceCull;
+            }
             BOX.reset();
-            if (!ComponentDrawers.bounds(component, BOX)) {
+            if (settings != null && settings.useCustomBounds) {
+                // a box of its own — Unity's renderer bounds, Niagara's Fixed Bounds
+                ESObject owner = component.owner();
+                if (owner != null) {
+                    Vector3f c = settings.customCenter, s = settings.customSize;
+                    BOX.add(customSpace(component, owner), c.x - s.x / 2, c.y - s.y / 2, c.z - s.z / 2,
+                            c.x + s.x / 2, c.y + s.y / 2, c.z + s.z / 2);
+                }
+            } else if (!ComponentDrawers.bounds(component, BOX)) {
                 known = false;
+                if (settings != null && settings.cullsByDistance() && component.owner() != null) {
+                    PLACES.put(component, placeOf(component.owner(), ox, oy, oz));
+                }
                 continue;
             }
             if (BOX.isEmpty()) {
                 continue;
+            }
+            if (settings != null) {
+                BOX.scale(settings.boundsScale);
             }
             AABB world = toWorld(ox, oy, oz);
             if (world.hasNaN()) {
@@ -207,7 +370,8 @@ public final class RenderBounds {
                 continue;
             }
             // kept grown a little, as the entity's is: a renderer at the frustum's edge is not lost a frame early
-            COMPONENTS.put(component, world.inflate(0.25));
+            double xs = world.getXsize(), ys = world.getYsize(), zs = world.getZsize();
+            COMPONENTS.put(component, new Seen(world.inflate(0.25), Math.sqrt(xs * xs + ys * ys + zs * zs) / 2));
             if (!started && !grew) {
                 GROWN[0] = world.minX;
                 GROWN[1] = world.minY;
@@ -230,6 +394,31 @@ public final class RenderBounds {
             grew |= walk(children.get(i), ox, oy, oz, started || grew);
         }
         return grew;
+    }
+
+    /**
+     * The space a renderer's own box is in: its object's — a skinned mesh's root bone's, which carries what it draws while
+     * its object stays where the rig is, as Unity's {@code SkinnedMeshRenderer} bounds are its root bone's.
+     */
+    private static org.joml.Matrix4fc customSpace(ESComponent component, ESObject owner) {
+        if (component instanceof com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent skinned) {
+            Matrix4f[] bones = skinned.boneMatrices();
+            com.lowdragmc.entitystudio.core.mesh.Mesh mesh = skinned.mesh();
+            if (bones != null && mesh != null) {
+                int joint = SkinBounds.rootJoint(skinned, mesh);
+                if (joint < bones.length) {
+                    return bones[joint];
+                }
+            }
+        }
+        return owner.transform().localToWorld();
+    }
+
+    /** Where {@code object} is in the level. */
+    private static net.minecraft.world.phys.Vec3 placeOf(ESObject object, double ox, double oy, double oz) {
+        org.joml.Matrix4fc local = object.transform().localToWorld();
+        TO_WORLD.transformPosition(local.m30(), local.m31(), local.m32(), CORNER);
+        return new net.minecraft.world.phys.Vec3(ox + CORNER.x, oy + CORNER.y, oz + CORNER.z);
     }
 
     /** {@link #BOX}, in its tree's space, as a box in the level about its eight corners. */

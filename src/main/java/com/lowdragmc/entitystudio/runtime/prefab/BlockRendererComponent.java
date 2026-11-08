@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>⭐ Drawn through {@code BlockRenderDispatcher}, so a chest, a sign and a bed draw too — NeoForge
  * routes those to the same renderer that draws them as items.
  */
-public class BlockRendererComponent extends ESComponent {
+public class BlockRendererComponent extends ESComponent implements BoundedRenderer {
 
     public static final String TYPE = "block_renderer";
 
@@ -30,6 +30,15 @@ public class BlockRendererComponent extends ESComponent {
             tips = "entitystudio.renderer.block_state.tips")
     @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")
     private BlockState blockState;
+
+    /** How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. */
+    @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
+    private final BoundsSettings bounds = new BoundsSettings();
+
+    @Override
+    public BoundsSettings boundsSettings() {
+        return bounds;
+    }
 
     @Override
     public String type() {

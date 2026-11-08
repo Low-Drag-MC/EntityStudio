@@ -64,6 +64,21 @@ public final class RenderBox {
         add(scratch.x + r, scratch.y + r, scratch.z + r);
     }
 
+    /** The box grown (or shrunk) about its middle by {@code scale} — Unreal's {@code BoundsScale}. */
+    public void scale(float scale) {
+        if (empty || scale == 1f) {
+            return;
+        }
+        float cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+        float hx = (maxX - minX) / 2 * scale, hy = (maxY - minY) / 2 * scale, hz = (maxZ - minZ) / 2 * scale;
+        minX = cx - hx;
+        minY = cy - hy;
+        minZ = cz - hz;
+        maxX = cx + hx;
+        maxY = cy + hy;
+        maxZ = cz + hz;
+    }
+
     public void add(float x, float y, float z) {
         if (empty) {
             minX = maxX = x;

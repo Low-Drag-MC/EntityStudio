@@ -33,7 +33,8 @@ public interface IComponentDrawer<T extends ESComponent> {
      * Where it draws, grown into {@code out} in the tree's space — Unreal's {@code CalcBounds} on a primitive component,
      * what it and its entity are culled by ({@link RenderBounds}). Nothing added for nothing drawn.
      *
-     * @return false when it cannot say: it is never culled, and neither is its entity
+     * @return false when it cannot say: it is never culled for the frustum — only by its draw distances, to where its
+     *         object is — and neither is a prop with no box of its own, unless it is given a box of its own
      */
     default boolean bounds(T component, RenderBox out) {
         return false;

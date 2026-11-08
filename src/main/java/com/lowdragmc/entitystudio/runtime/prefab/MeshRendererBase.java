@@ -50,11 +50,20 @@ import java.util.function.Supplier;
  * semantics): an unassigned slot renders visibly unassigned rather than silently falling back to
  * whatever the mesh file happened to carry.
  */
-public abstract class MeshRendererBase extends ESComponent {
+public abstract class MeshRendererBase extends ESComponent implements BoundedRenderer {
 
     @Configurable(name = "entitystudio.renderer.mesh")
     @ESAssetRef(ESAssetKinds.MESH_ID)
     private AssetRef mesh = AssetRef.EMPTY;
+
+    /** How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. */
+    @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
+    private final BoundsSettings bounds = new BoundsSettings();
+
+    @Override
+    public BoundsSettings boundsSettings() {
+        return bounds;
+    }
 
     /**
      * One reference per material slot, in slot order.

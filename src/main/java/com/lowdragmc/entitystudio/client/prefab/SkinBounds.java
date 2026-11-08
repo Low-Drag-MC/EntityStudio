@@ -28,16 +28,17 @@ final class SkinBounds {
     }
 
     /**
-     * Unreal's {@code UPhysicsAsset::CalcAABB}: every body set to Consider for Bounds whose bone is one of the mesh's
-     * joints, each shape where the bone is now. False when none is.
+     * Unreal's {@code UPhysicsAsset::CalcAABB}: every body set to Consider for Bounds — every body, with {@code all}
+     * ({@code bConsiderAllBodiesForBounds}) — whose bone is one of the mesh's joints, each shape where the bone is now.
+     * False when none is.
      */
-    static boolean addBodies(Mesh mesh, PhysicsAsset asset, Matrix4f[] bones, RenderBox out) {
+    static boolean addBodies(Mesh mesh, PhysicsAsset asset, Matrix4f[] bones, boolean all, RenderBox out) {
         int[] ofBody = jointsOf(mesh, asset);
         boolean any = false;
         for (int i = 0; i < ofBody.length && i < asset.bodies.size(); i++) {
             PhysicsBody body = asset.bodies.get(i);
             int joint = ofBody[i];
-            if (joint < 0 || joint >= bones.length || !body.considerForBounds) {
+            if (joint < 0 || joint >= bones.length || !(all || body.considerForBounds)) {
                 continue;
             }
             for (PhysicsShape shape : body.shapes) {
@@ -124,7 +125,8 @@ final class SkinBounds {
     private static final Matrix4f PALETTE = new Matrix4f();
     private static final Matrix4f IDENTITY = new Matrix4f();
 
-    private static int rootJoint(SkinnedMeshRendererComponent component, Mesh mesh) {
+    /** The joint a mesh's bind box — and a box of its own (RenderBounds) — is carried by. */
+    static int rootJoint(SkinnedMeshRendererComponent component, Mesh mesh) {
         ESObject owner = component.owner();
         ESObject root = owner == null ? null : component.rootBone().resolve(owner.root());
         String name = root == null ? "" : root.name();

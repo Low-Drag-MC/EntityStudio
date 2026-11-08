@@ -1,0 +1,65 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+
+/**
+ * A renderer whose bounds and culling can be set ({@link BoundsSettings}, doc 62 §7) — Unreal's primitive component, and
+ * what its blueprints reach of them: two setters, and the three settings that are {@code BlueprintReadOnly}.
+ */
+@ScriptClass(category = "es_rendering")
+public interface BoundedRenderer {
+
+    BoundsSettings boundsSettings();
+
+    /**
+     * Grows its bounds about their middle by {@code newBoundsScale} — Unreal's {@code SetBoundsScale}
+     * ({@code PrimitiveComponent.h:1558}), for a part animated past what it would be culled by. Less than 0, or no
+     * number, changes nothing.
+     *
+     * @param newBoundsScale how many times as big; 1 leaves them as they are
+     */
+    @ScriptCallable
+    default void setBoundsScale(@ScriptPin(defaultValue = "1") float newBoundsScale) {
+        if (newBoundsScale >= 0f) {
+            boundsSettings().boundsScale = newBoundsScale;
+        }
+    }
+
+    /**
+     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code SetCullDistance}
+     * ({@code PrimitiveComponent.h:3022}). Less than 0, or no number, changes nothing, as Unreal's
+     * ({@code PrimitiveComponent.cpp:2463}).
+     *
+     * @param newCullDistance blocks from the camera, 0 for none
+     */
+    @ScriptCallable(displayName = "Set Max Draw Distance")
+    default void setCullDistance(float newCullDistance) {
+        if (newCullDistance >= 0f) {
+            boundsSettings().maxDrawDistance = newCullDistance;
+        }
+    }
+
+    /**
+     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code LDMaxDrawDistance}, shown as
+     * Desired Max Draw Distance.
+     */
+    @ScriptProperty(keywords = {"ld max draw distance", "cull distance"})
+    default float desiredMaxDrawDistance() {
+        return boundsSettings().maxDrawDistance;
+    }
+
+    /** Blocks from the camera nearer than which it is not drawn, 0 for none — Unreal's {@code MinDrawDistance}. */
+    @ScriptProperty
+    default float minDrawDistance() {
+        return boundsSettings().minDrawDistance;
+    }
+
+    /** Whether it is drawn however far it is — Unreal's {@code bNeverDistanceCull}. */
+    @ScriptProperty
+    default boolean neverDistanceCull() {
+        return boundsSettings().neverDistanceCull;
+    }
+}

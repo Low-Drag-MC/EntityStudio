@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -36,6 +37,41 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      */
     @Configurable(name = "entitystudio.renderer.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
+
+    /**
+     * Bounded by the mesh's own box as imported, carried by its root, never by its pose source's physics bodies — Unreal's
+     * {@code bComponentUseFixedSkelBounds}.
+     */
+    @Configurable(name = "es.bounds.use_fixed_skel_bounds", tips = "es.bounds.use_fixed_skel_bounds.tips")
+    @ScriptProperty(name = "componentUseFixedSkelBounds", getter = "useFixedSkelBounds", setter = "setUseFixedSkelBounds",
+            category = "es_rendering")
+    private boolean useFixedSkelBounds;
+
+    /**
+     * Bounded by every body of its pose source's physics asset, not only those set to Consider for Bounds — Unreal's
+     * {@code bConsiderAllBodiesForBounds}.
+     */
+    @Configurable(name = "es.bounds.consider_all_bodies", tips = "es.bounds.consider_all_bodies.tips")
+    @ScriptProperty(getter = "considerAllBodiesForBounds", setter = "setConsiderAllBodiesForBounds",
+            category = "es_rendering")
+    private boolean considerAllBodiesForBounds;
+
+    public boolean useFixedSkelBounds() {
+        return useFixedSkelBounds;
+    }
+
+    public void setUseFixedSkelBounds(boolean useFixedSkelBounds) {
+        this.useFixedSkelBounds = useFixedSkelBounds;
+    }
+
+    public boolean considerAllBodiesForBounds() {
+        return considerAllBodiesForBounds;
+    }
+
+    public void setConsiderAllBodiesForBounds(boolean considerAllBodiesForBounds) {
+        this.considerAllBodiesForBounds = considerAllBodiesForBounds;
+    }
+
     /**
      * One per MESH skin joint, in the mesh's own order. Unset entries do not deform.
      *

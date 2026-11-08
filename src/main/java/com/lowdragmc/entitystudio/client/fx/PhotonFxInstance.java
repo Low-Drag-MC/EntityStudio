@@ -89,6 +89,13 @@ public final class PhotonFxInstance implements FxHandle {
         return aliveProbe != null && aliveProbe.getAsBoolean();
     }
 
+    /** Holds it to an FX player's draw distances ({@link PhotonFxExecutor#setDrawDistances}). Nothing on a test double. */
+    public void setDrawDistances(@Nullable com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings) {
+        if (executor != null) {
+            executor.setDrawDistances(settings);
+        }
+    }
+
     /**
      * How much of the anchor's movement this effect takes from now on, {@code [0, 1]} — what a Timed
      * Effect pushes every tick from its Attached curve. Nothing on a test double.

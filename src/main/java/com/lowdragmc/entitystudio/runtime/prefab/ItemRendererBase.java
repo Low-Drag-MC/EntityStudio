@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * components do not unless told to — so a change every player should see is made on every copy: a multicast, or the
  * state it follows from.
  */
-public abstract class ItemRendererBase extends ESComponent {
+public abstract class ItemRendererBase extends ESComponent implements BoundedRenderer {
 
     /**
      * Which of the item model's authored transforms to apply first.
@@ -31,6 +31,18 @@ public abstract class ItemRendererBase extends ESComponent {
             tips = "entitystudio.renderer.display_context.tips")
     @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")
     private ItemDisplayContext displayContext = ItemDisplayContext.NONE;
+
+    /**
+     * How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. ⚠️ Above the
+     * kinds' own rows, a superclass's being made first.
+     */
+    @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
+    private final BoundsSettings bounds = new BoundsSettings();
+
+    @Override
+    public BoundsSettings boundsSettings() {
+        return bounds;
+    }
 
     public ItemDisplayContext displayContext() {
         return displayContext;

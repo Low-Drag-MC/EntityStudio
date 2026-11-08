@@ -112,9 +112,10 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
             Matrix4f viewInverse = RenderSystem.getModelViewMatrix().invert(new Matrix4f());
             Vector3f eye = viewInverse.getTranslation(new Vector3f());
-            // 0 or less — or no number at all — is no limit, as Unreal's 0 is (PrimitiveComponent.h:341)
-            float max = component.maxDrawDistance();
-            if (max > 0 && Float.isFinite(max) && eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()) > max * max) {
+            // in the world the walk has held it to its draw distances already, as every renderer (RenderBounds.drawn);
+            // anywhere else — the editor's preview — they are measured here, from the eye of the view
+            double distance = Math.sqrt(eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()));
+            if (context.cull() == null && !component.boundsSettings().drawnAt(distance, distance, 1)) {
                 return;
             }
 

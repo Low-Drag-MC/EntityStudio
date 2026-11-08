@@ -56,6 +56,12 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     /** Set by {@link #setRandomSeed}; null means the level's own random, which is what a world uses. */
     @Nullable
     private RandomSource random;
+    /** The draw distances it is held to — its FX player's ({@link #setDrawDistances}); null for none. */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings drawDistances;
+    /** Whether its draw distances hid it: the only time its root's visibility is ours to give back */
+    private boolean hiddenByDistance;
+    private final Vector3f boundsCenter = new Vector3f();
 
     /**
      * @param anchor   what the effect hangs from
@@ -83,6 +89,15 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     }
 
     /**
+     * Holds the effect to {@code settings}' draw distances from now on — Unreal's {@code LDMaxDrawDistance} and
+     * {@code MinDrawDistance} on the Niagara component it plays from (doc 62 §7): out of them it is hidden, as a whole, and
+     * goes on simulating. Read every frame, so a change to them shows at once; null for none.
+     */
+    public void setDrawDistances(@Nullable com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings) {
+        this.drawDistances = settings;
+    }
+
+    /**
      * Starts this effect's randomness from {@code seed} instead of the level's.
      *
      * <p>Photon seeds every object of the FX from the executor's random source
@@ -105,6 +120,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     public void start() {
         resetFinishedNotification();
         runtime = fx.createRuntime();
+        hiddenByDistance = false;
         if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
             // ⚠️⚠️ At FULL weight, whatever {@link #follow} says: the weight answers "do I keep up
             // from now on", not "where do I begin". Spawning through it lerped an unattached effect
@@ -148,6 +164,13 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
+        if (runtime != null && fxObject == runtime.root && drawDistances != null) {
+            boolean within = withinDrawDistances(fxObject);
+            if (!within || hiddenByDistance) {
+                fxObject.setSelfVisible(within);
+                hiddenByDistance = !within;
+            }
+        }
         if (runtime == null || fxObject != runtime.root || follow <= 0f) {
             // let go: the effect keeps whatever transform it had, and Photon carries it on from there
             holding = false;
@@ -157,6 +180,30 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             return;
         }
         place(fxObject, follow);
+    }
+
+    /**
+     * Whether the effect is within its draw distances of the camera, as {@code RenderBounds.drawn} has a renderer: measured
+     * to the ball round its own box when it has one, in the effect's frame — where it plays when it has not. Only in the
+     * world: an editor's preview has a camera of its own, and is not held to them.
+     */
+    private boolean withinDrawDistances(IFXObject root) {
+        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings = drawDistances;
+        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        if (settings == null || !settings.cullsByDistance() || getLevel() != minecraft.level) {
+            return true;
+        }
+        double radius = 0;
+        if (settings.useCustomBounds) {
+            root.transform().localToWorldMatrix().transformPosition(settings.customCenter, boundsCenter);
+            radius = settings.customSize.length() / 2 * Math.max(0f, settings.boundsScale);
+        } else {
+            boundsCenter.set(root.transform().position());
+        }
+        net.minecraft.world.phys.Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
+        double distance = Math.sqrt(eye.distanceToSqr(boundsCenter.x, boundsCenter.y, boundsCenter.z));
+        return settings.drawnAt(Math.max(0, distance - radius), distance + radius,
+                net.minecraft.world.entity.Entity.getViewScale());
     }
 
     /**

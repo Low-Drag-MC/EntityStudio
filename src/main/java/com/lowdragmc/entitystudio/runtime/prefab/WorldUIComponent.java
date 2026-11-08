@@ -66,7 +66,7 @@ import org.jetbrains.annotations.Nullable;
  * nothing looks at.
  */
 @ScriptClass(category = "es_world_ui")
-public class WorldUIComponent extends ESComponent {
+public class WorldUIComponent extends ESComponent implements BoundedRenderer {
 
     public static final String TYPE = "world_ui";
 
@@ -167,19 +167,6 @@ public class WorldUIComponent extends ESComponent {
     private boolean twoSided = true;
 
     /**
-     * Blocks past which it is not drawn at all; 0 or less draws it at any distance, as Unreal's cull distance
-     * of 0 does ({@code SetCullDistance}, {@code PrimitiveComponent.h:341}).
-     *
-     * <p>Unreal gets this from the primitive it is ({@code LDMaxDrawDistance}); here it is stated,
-     * because a chunk of Minecraft holds far more entities than a level of a shooter holds actors
-     * and one element tree each is not affordable.
-     */
-    @Configurable(name = "es.ui.max_distance", tips = "es.ui.max_distance.tips")
-    @ConfigNumber(range = {1, 256}, wheel = 1)
-    @ScriptProperty(getter = "maxDrawDistance", setter = "setMaxDrawDistance")
-    private float maxDrawDistance = 32f;
-
-    /**
      * Seconds between redraws of the off-screen target; {@code 0} redraws every frame.
      *
      * <p>Unreal's {@code RedrawTime}, and the main way either engine makes a crowd of world UIs
@@ -246,6 +233,20 @@ public class WorldUIComponent extends ESComponent {
     @DefaultValue(numberValue = {0, 0, 0, 0, 1})
     @ScriptProperty(getter = "backgroundColor", setter = "setBackgroundColor")
     private HDRColor backgroundColor = new HDRColor(0f, 0f, 0f, 0f, 1f);
+
+    /**
+     * How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. Its Max Draw
+     * Distance is the interface's own (Unreal's {@code LDMaxDrawDistance}, the primitive it is): 32 rather than none,
+     * because a chunk of Minecraft holds far more entities than a level of a shooter holds actors and one element tree
+     * each is not affordable; 0 draws it at any distance, as Unreal's cull distance of 0 does.
+     */
+    @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
+    private final BoundsSettings bounds = new BoundsSettings(32f);
+
+    @Override
+    public BoundsSettings boundsSettings() {
+        return bounds;
+    }
 
     /**
      * Bumped by {@link #requestRenderUpdate()}; the client redraws when it differs from what it last drew.
@@ -342,14 +343,6 @@ public class WorldUIComponent extends ESComponent {
 
     public void setTwoSided(boolean twoSided) {
         this.twoSided = twoSided;
-    }
-
-    public float maxDrawDistance() {
-        return maxDrawDistance;
-    }
-
-    public void setMaxDrawDistance(float maxDrawDistance) {
-        this.maxDrawDistance = maxDrawDistance;
     }
 
     public float redrawInterval() {

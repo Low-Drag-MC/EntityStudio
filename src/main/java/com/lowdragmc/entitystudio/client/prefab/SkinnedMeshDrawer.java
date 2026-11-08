@@ -50,9 +50,10 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
 
     /**
      * Unreal's {@code USkinnedMeshComponent::CalcMeshBound} ({@code SkinnedMeshComponent.cpp:2225}): its pose source's
-     * physics asset's bodies set to Consider for Bounds, each where its bone is now ({@code UPhysicsAsset::CalcAABB}) —
-     * or, with none of them on this mesh's joints, the mesh's own box as imported, moved as far as its root bone has
-     * moved from its bind pose. Unbound, where its object sits, as it is drawn then.
+     * physics asset's bodies set to Consider for Bounds — every body, with Consider All Bodies For Bounds — each where its
+     * bone is now ({@code UPhysicsAsset::CalcAABB}); or, with Use Fixed Skel Bounds or none of them on this mesh's joints,
+     * the mesh's own box as imported, moved as far as its root bone has moved from its bind pose. Unbound, where its
+     * object sits, as it is drawn then.
      */
     @Override
     public boolean bounds(SkinnedMeshRendererComponent component, RenderBox out) {
@@ -67,10 +68,12 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
             out.add(owner.transform().localToWorld(), box[0], box[1], box[2], box[3], box[4], box[5]);
             return true;
         }
-        PoseSourceComponent source = owner.root().getComponentInChildren(PoseSourceComponent.class);
-        PhysicsAsset asset = source == null ? null : source.physics().physicsAsset();
-        if (asset != null && SkinBounds.addBodies(mesh, asset, bones, out)) {
-            return true;
+        if (!component.useFixedSkelBounds()) {
+            PoseSourceComponent source = owner.root().getComponentInChildren(PoseSourceComponent.class);
+            PhysicsAsset asset = source == null ? null : source.physics().physicsAsset();
+            if (asset != null && SkinBounds.addBodies(mesh, asset, bones, component.considerAllBodiesForBounds(), out)) {
+                return true;
+            }
         }
         SkinBounds.addMoved(component, mesh, bones, out);
         return true;

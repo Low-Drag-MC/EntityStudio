@@ -70,6 +70,14 @@ public final class ESMountRenderer {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return;
         }
+        // drawn past its distance for its renderers never culled by distance alone: those, and not its own model — Unreal's
+        // bNeverDistanceCull keeps one primitive, not its actor (doc 62 §7)
+        if (com.lowdragmc.entitystudio.client.prefab.RenderBounds.drawnBeyondReach(entity)) {
+            event.setCanceled(true);
+            drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),
+                    event.getPackedLight(), event.getPartialTick());
+            return;
+        }
         for (ESMount mount : studio.esMounts()) {
             if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
                 event.setCanceled(true);
@@ -143,10 +151,11 @@ public final class ESMountRenderer {
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
-        // in the world, a renderer out of what the entity was culled by is skipped; a shader pack's shadow pass draws all
-        net.minecraft.client.renderer.culling.Frustum frustum =
-                com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass() ? null
-                        : com.lowdragmc.entitystudio.client.prefab.RenderBounds.frustumFor(entity);
+        // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass one
+        // out of its draw distances — the same world, seen from the sun
+        com.lowdragmc.entitystudio.client.prefab.RenderBounds.Cull cull =
+                com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullFor(entity,
+                        com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass());
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
@@ -196,7 +205,7 @@ public final class ESMountRenderer {
             // flush against the world camera using the GUI's 30x mirrored matrix. The editor's
             // preview passes false for exactly this reason.
             PrefabRenderWalk.render(instance.root(),
-                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, frustum));
+                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, cull));
             handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();
         }

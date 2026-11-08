@@ -49,7 +49,7 @@ public final class PrefabRenderWalk {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
-            if (component.isEnabled() && (context.frustum() == null || RenderBounds.inView(component, context.frustum()))) {
+            if (component.isEnabled() && (context.cull() == null || RenderBounds.drawn(component, context.cull()))) {
                 ComponentDrawers.draw(component, context);
             }
         }

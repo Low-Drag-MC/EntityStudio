@@ -193,6 +193,40 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
+    /** Every bounds setting of a renderer (doc 62 §7), and the two only a skinned one has, as written. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void skinnedRendererCarriesItsBoundsSettings(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = rigWithBone();
+        SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
+        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings bounds = renderer.boundsSettings();
+        bounds.useCustomBounds = true;
+        bounds.customCenter.set(0.5f, 1.25f, -2f);
+        bounds.customSize.set(3f, 4.5f, 0.75f);
+        bounds.neverCulled = true;
+        bounds.neverDistanceCull = true;
+        bounds.minDrawDistance = 2.5f;
+        renderer.setBoundsScale(1.75f);
+        renderer.setCullDistance(48f);
+        renderer.setUseFixedSkelBounds(true);
+        renderer.setConsiderAllBodiesForBounds(true);
+
+        SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
+        com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings back = reloaded.boundsSettings();
+        assertTrue(helper, "custom bounds on", back.useCustomBounds);
+        assertTrue(helper, "custom center", back.customCenter.equals(0.5f, 1.25f, -2f));
+        assertTrue(helper, "custom size", back.customSize.equals(3f, 4.5f, 0.75f));
+        assertEq(helper, "bounds scale", 1.75f, back.boundsScale, 1e-6f);
+        assertTrue(helper, "never culled", back.neverCulled);
+        assertTrue(helper, "never distance culled", reloaded.neverDistanceCull());
+        assertEq(helper, "max draw distance", 48f, reloaded.desiredMaxDrawDistance(), 1e-6f);
+        assertEq(helper, "min draw distance", 2.5f, reloaded.minDrawDistance(), 1e-6f);
+        assertTrue(helper, "fixed skel bounds", reloaded.useFixedSkelBounds());
+        assertTrue(helper, "all bodies for bounds", reloaded.considerAllBodiesForBounds());
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void animationCarriesClipSkeletonAndSpeed(GameTestHelper helper) {
@@ -550,7 +584,7 @@ public final class ComponentSerializationGameTest {
         ui.setFacing(WorldUIFacing.BILLBOARD_Y);
         ui.setDepthTest(false);
         ui.setTwoSided(false);
-        ui.setMaxDrawDistance(12f);
+        ui.setCullDistance(12f);
         ui.setRedrawInterval(0.25f);
         ui.setTickMode(WorldUITickMode.DISABLED);
         ui.setManuallyRedraw(true);
@@ -571,7 +605,7 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "facing", WorldUIFacing.BILLBOARD_Y, reloaded.facing());
         assertTrue(helper, "depth test off", !reloaded.depthTest());
         assertTrue(helper, "two sided off", !reloaded.twoSided());
-        assertEq(helper, "max distance", 12f, reloaded.maxDrawDistance(), 1e-6f);
+        assertEq(helper, "max distance", 12f, reloaded.desiredMaxDrawDistance(), 1e-6f);
         assertEq(helper, "redraw interval", 0.25f, reloaded.redrawInterval(), 1e-6f);
         assertEq(helper, "tick mode", WorldUITickMode.DISABLED, reloaded.tickMode());
         assertTrue(helper, "manually redraw", reloaded.manuallyRedraw());

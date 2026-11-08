@@ -45,7 +45,7 @@ public enum WorldUITickMode implements StringRepresentable {
      * Ticks and redraws only while something is drawing it — the default.
      *
      * <p>⚠️ "Seen" here means the level pass reached this component recently, which already accounts
-     * for the frustum, for {@code maxDrawDistance} and for the entity being tracked at all. An
+     * for the frustum, for its draw distances and for the entity being tracked at all. An
      * interface behind you costs one map lookup a frame, and one nobody has looked at for a few
      * seconds gives back its picture. Never its interface: that holds whatever a script put in it,
      * and lives as long as the component, as Unreal's widget does.

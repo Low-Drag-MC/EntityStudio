@@ -516,7 +516,7 @@ public final class WorldUIs {
          * level pass reaches it.
          *
          * <p>⚠️ {@code AUTOMATIC}'s "seen" already accounts for the frustum, for
-         * {@code maxDrawDistance} and for the entity being tracked at all, because the drawer only
+         * its draw distances and for the entity being tracked at all, because the drawer only
          * registers a sighting once it has decided to draw.
          */
         private boolean awake() {

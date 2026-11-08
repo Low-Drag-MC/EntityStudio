@@ -36,7 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@link LivePhotonFx#bindLevel}) in an editor — a preview that bound none shows nothing, and says
  * so once.
  */
-public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer {
+public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer,
+        com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer {
 
     public static final String TYPE = "fx_player";
 
@@ -64,6 +65,21 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
     /** Follows the object after spawning, or stays where it spawned. */
     @Configurable(name = "es.fx_player.attached", tips = "es.fx_player.attached.tips")
     private boolean attached = true;
+
+    /**
+     * How it is bounded and culled (doc 62 §7). How far its effect reaches nothing here knows, so it says nothing until it
+     * is given a box of its own — Niagara's Fixed Bounds — and keeps a prop it is on from being culled till then. Photon
+     * draws the effect, culling its emitters by their own boxes; its draw distances hide the whole of it
+     * ({@link PhotonFxExecutor#setDrawDistances}).
+     */
+    @Configurable(name = "es.bounds", tips = "es.fx_player.bounds.tips", subConfigurable = true)
+    private final com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings bounds =
+            new com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings();
+
+    @Override
+    public com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings boundsSettings() {
+        return bounds;
+    }
 
     @Nullable
     private transient PhotonFxInstance instance;
@@ -240,6 +256,8 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
             // an FX this client cannot make — a mistyped id, a pack it lacks — is not retried every frame: Photon
             // opens the resource again and says so again each time. Said once there; Set FX Asset starts over
             playing = false;
+        } else {
+            instance.setDrawDistances(bounds);
         }
     }
 

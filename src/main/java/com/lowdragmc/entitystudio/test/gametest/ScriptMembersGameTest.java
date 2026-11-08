@@ -598,6 +598,8 @@ public final class ScriptMembersGameTest {
     /** What this mod annotated, class by class — every table the runtime must be able to read. */
     private static final List<Class<?>> OURS = List.of(ColliderComponent.class, Body.class, CollisionLease.class,
             WorldUIComponent.class, MeshRendererBase.class, FxPlayer.class, FxHandle.class, ESTimers.class,
+            com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer.class,
+            com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
             com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
             com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,

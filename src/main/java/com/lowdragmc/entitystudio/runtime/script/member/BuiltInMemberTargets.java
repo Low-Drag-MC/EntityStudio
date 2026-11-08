@@ -89,6 +89,9 @@ public final class BuiltInMemberTargets {
         // and hands out no playbacks, and a node aimed at either there is a deliberate no-op, not a mistake
         MemberTargets.register(FxPlayer.class, MemberTargets.components(true));
         MemberTargets.register(FxHandle.class, MemberTargets.plain(true));
+        // a renderer's bounds and culling, the FX player's among them — which is the same no-op on a server
+        MemberTargets.register(com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer.class,
+                MemberTargets.components(true));
         // returning a lease that is not there is harmless by the lease's own contract
         MemberTargets.register(CollisionLease.class, MemberTargets.plain(true));
         // a body's motion warping is its own, wherever on it the script is: a weapon's warps its wearer, as the
