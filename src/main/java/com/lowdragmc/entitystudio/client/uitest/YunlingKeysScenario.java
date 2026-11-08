@@ -40,6 +40,7 @@ public class YunlingKeysScenario implements UIScenario {
     private static final String RISE_LAST = "es.yunling_keys.rise_last";
     private static final String RISE_STEP = "es.yunling_keys.rise_step";
     private static final String RISE_FRAMES = "es.yunling_keys.rise_frames";
+    private static final String PELVIS = "es.yunling_keys.pelvis";
     private static final KeySpec FALL = KeySpec.raw(YunlingKeys.FALL_KEY);
     private static final KeySpec SHOVE = KeySpec.raw(YunlingKeys.SHOVE_KEY);
     private static final KeySpec BLOW = KeySpec.raw(YunlingKeys.BLOW_KEY);
@@ -114,6 +115,14 @@ public class YunlingKeysScenario implements UIScenario {
                 ctx.log("moved " + moved + ", " + along + " of it along where she faces");
                 return along > 0.3;
             });
+            // her box with her body: the ground under her pelvis, told the server, teleported to on both ends
+            g.step("where her pelvis lies", ctx -> ctx.put(PELVIS, blueprint(ctx).getCenterOfMass("")));
+            g.timeoutMs(5_000).waitUntil("her box went with her, on this client", ctx -> {
+                double off = across(ctx.mc().player.position(), ctx.get(PELVIS));
+                ctx.log("her entity " + off + " across from her pelvis");
+                return off < 0.3;
+            });
+            g.timeoutMs(5_000).waitUntilServer("and on the server", sc -> across(sc.player().position(), sc.get(PELVIS)) < 0.3);
             g.screenshot("yunling_keys_02_shoved");
         });
 
@@ -155,6 +164,11 @@ public class YunlingKeysScenario implements UIScenario {
                     ctx -> !blueprint(ctx).isSimulatingPhysics("")
                             && WorldRagdollScenario.poseOffAnimation(blueprint(ctx)) < 1e-3);
             g.check("her walking back", ctx -> !controller(ctx).isMoveInputIgnored());
+            g.check("up where she lay, not where she fell", ctx -> {
+                double off = across(ctx.mc().player.position(), ctx.get(PELVIS));
+                ctx.log("standing " + off + " across from where her pelvis lay");
+                return off < 0.3;
+            });
             g.check("her box meets the level's bodies again", ctx -> EntityShapes.hasPhysicsCollision(ctx.mc().player));
             g.timeoutMs(5_000).waitUntilServer("and on the server", sc -> EntityShapes.hasPhysicsCollision(sc.player()));
             g.check("her bodies let go, what swings her Rigid Body node's again", ctx ->
@@ -237,6 +251,11 @@ public class YunlingKeysScenario implements UIScenario {
 
     private static ControllerComponent controller(TestContext ctx) {
         return blueprint(ctx).owner().root().getComponentInChildren(ControllerComponent.class);
+    }
+
+    /** How far apart two places are across the ground. */
+    private static double across(net.minecraft.world.phys.Vec3 entity, Vector3d place) {
+        return Math.hypot(entity.x - place.x, entity.z - place.z);
     }
 
     /** Her bodies' centre of mass, in the world. */

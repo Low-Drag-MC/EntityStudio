@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -17,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -28,8 +32,10 @@ import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -38,6 +44,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addSetter;
@@ -64,10 +71,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <p>⚠️ The keys' script runs on the machine with the keyboard (ScriptInputHost): her own client, where her pose is and
  * her bodies are. Another player sees none of it, and what the server moves — a mob, an armor stand — pushes her about
  * but goes through her: the server has no ragdoll of her to stop it. Which side a ragdoll runs on is batch 6's. Her
- * box's physics collision alone is the server's too, by a server RPC: what the server rolls at her is stopped by it.
+ * box's physics collision and where she lies are the server's too, by server RPCs.
  *
- * <p>Her box switched off while she lies, as a game turns off its character's capsule when the ragdoll takes over: the
- * box stays where she stood, and crates rolled at her would stop at nothing to be seen.
+ * <p>While she lies her box is switched off and kept with her body, as a game does with its character's capsule when the
+ * ragdoll takes over: switched off, crates rolled at her do not stop at nothing to be seen; kept with her — teleported every
+ * tick to the ground under her pelvis, which her client tells the server — it is where she lies, shoved along with her,
+ * and she gets up where she lay.
  *
  * <p>⚠️ While her bodies are in the level her Rigid Body node is let go: what it simulated — skirt, sleeves, hair — is
  * simulated by those bodies then, not twice over.
@@ -88,6 +97,11 @@ public final class YunlingKeys {
     private static final float BLOW_SECONDS = 3f;
     /** The server RPC her box's physics collision is set by there */
     private static final String BOX_COLLIDES = "boxCollides";
+    /** The server RPC her client tells where she lies by, and how far under her root body the ground is looked for */
+    private static final String FOLLOW = "lyingAt";
+    private static final float FOLLOW_REACH = 3f;
+    /** The instant movement effect nodes' kind option and settings */
+    private static final String EFFECT = "instantMovementEffect";
 
     private YunlingKeys() {
     }
@@ -155,6 +169,10 @@ public final class YunlingKeys {
      * handed back: Recreate Physics State ─► Set Allow Rigid Body Anim Node(true)
      * her box's physics collision: Set Physics Collision(on) ─► Call Server RPC "boxCollides"(on)
      * [Server RPC "boxCollides"(on)] ─► Set Physics Collision(on)
+     *
+     * [Tick] ─► Branch(Is Simulating Physics) ─yes─► Line Trace By Channel(Get Center Of Mass ─► 3 blocks under it)
+     *               ─hit─► Call Server RPC "lyingAt"(Break Hit Result.Location)
+     * [Server RPC "lyingAt"(at)] ─► Schedule Instant Movement Effect (Authority)(Teleport, Target Location = at)
      * </pre>
      *
      * <p>Is Simulating Physics with no bone asks the root body's, which simulates when she is down and not for an arm.
@@ -177,6 +195,15 @@ public final class YunlingKeys {
         NodeModel there = addSetter(model, BodyShapeComponent.class, "physicsCollision", new Vector2f(320, 1760));
         wire(model, serverSide, MemberNodes.NEXT, there, "trigger");
         wire(model, serverSide, EventParams.portId(0), there, MemberNodes.VALUE);
+        NodeModel moved = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 2400));
+        setOption(moved, "name", FOLLOW);
+        InputExample.declare(moved, new EventParams.Param("at", KGTypeHandles.VEC3));
+        NodeModel teleport = addFunction(model, MovementComponent.class, "scheduleInstantMovementEffectAsAuthority",
+                new Vector2f(320, 2400));
+        setOption(teleport, EFFECT, TeleportEffect.TYPE.id());
+        wire(model, moved, MemberNodes.NEXT, teleport, "trigger");
+        wire(model, moved, EventParams.portId(0), teleport, PinExpansions.pinId(EFFECT, "targetLocation"));
+        followHerRagdoll(model, 0, 2000);
 
         // ---- down, or up again
         NodeModel fallKey = InputExample.event(model, fall, 0);
@@ -259,6 +286,37 @@ public final class YunlingKeys {
             x += 240;
         }
         return last;
+    }
+
+    /**
+     * While she lies, every tick on the client her ragdoll is on: the ground under her root body, told the server, which
+     * teleports her there on the same frame as her client (Schedule Instant Movement Effect (Authority)) — her box with
+     * her body, and up again where she lay. A game's ragdoll update (ALS's), Unreal having none.
+     */
+    private static void followHerRagdoll(CustomGraphModelImpl model, float x, float y) {
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(x, y));
+        NodeModel lying = branchOnLying(model, x + 320, y);
+        wire(model, tick, "next", lying, "in");
+        // none for the bone: the root body, her pelvis
+        NodeModel pelvis = addFunction(model, PoseSourceComponent.class, "getCenterOfMass", new Vector2f(x + 560, y + 160));
+        NodeModel down = addNode(model, VectorNodes.Make.class, new Vector2f(x + 560, y + 320));
+        setInputConstant(down, "y", -FOLLOW_REACH);
+        NodeModel below = addNode(model, VectorNodes.Add.class, new Vector2f(x + 800, y + 240));
+        wire(model, pelvis, MemberNodes.RESULT, below, "a");
+        wire(model, down, "out", below, "b");
+        NodeModel ground = addFunction(model, CollisionLibrary.class, "lineTraceByChannel", new Vector2f(x + 1040, y));
+        wire(model, lying, "trueExec", ground, "trigger");
+        wire(model, pelvis, MemberNodes.RESULT, ground, "start");
+        wire(model, below, "out", ground, "end");
+        NodeModel onGround = addNode(model, BranchNode.class, new Vector2f(x + 1360, y));
+        wire(model, ground, MemberNodes.NEXT, onGround, "in");
+        wire(model, ground, "hit", onGround, "cond");
+        NodeModel where = addBreak(model, HitResult.class, new Vector2f(x + 1360, y + 160));
+        wire(model, ground, "blockingHit", where, MemberNodes.STRUCT);
+        NodeModel tell = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(x + 1600, y));
+        setOption(tell, "name", FOLLOW);
+        wire(model, onGround, "trueExec", tell, "trigger");
+        wire(model, where, "location", tell, EventParams.portId(0));
     }
 
     /** Her box meeting the level's rigid bodies or not, here and on the server, after {@code after}. The last node. */
