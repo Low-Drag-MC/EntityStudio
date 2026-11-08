@@ -30,6 +30,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import dev.vfyjxf.taffy.style.AlignItems;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -535,6 +536,9 @@ public class ESObjectInspector implements IConfigurable {
         // and took the "..." with it — the menu was not merely hard to hit, it was outside the panel.
         // Flex + no overflow + roll-on-hover is what LDLib2's own popup title does for the same reason.
         group.label.layout(layout -> layout.flex(1));
+        // the row's inline slot is flex 1 too and always empty here — left alone it took half the
+        // free width and cut the name short beside a blank gap
+        group.inlineContainer.layout(layout -> layout.flex(0));
         group.label.setOverflowVisible(false);
         group.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
         // addressable, so a scenario unfolds a group by pressing its name as an author does
@@ -580,6 +584,7 @@ public class ESObjectInspector implements IConfigurable {
             layout.setAspectRatio(1);
             layout.height(10);
             layout.marginRight(2);
+            layout.alignSelf(AlignItems.CENTER);
         }).style(style -> style.backgroundTexture(
                 ComponentIcons.of(component.componentType())));
         icon.setId("es_component_icon_" + idKey);
