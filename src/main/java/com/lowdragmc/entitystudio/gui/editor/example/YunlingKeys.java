@@ -52,7 +52,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <pre>
  *   G   down, or up again     Set Simulate Physics — the Rigid Body node let go first, her walking held and her box's
  *                             physics collision off while down; up, the pose she lay in kept and blended out of over
- *                             0.3 s, her box back, her bodies let go (Set Physics Asset, Force Re Init) and the node
+ *                             0.3 s, her box back, her bodies let go (Recreate Physics State) and the node
  *                             hers again
  *   V   a shove, down         Add Impulse To All Bodies Below, the whole body along where she faces
  *   H   a blow on her arm     a Physical Animation pull on her left arm, the arm simulating, an impulse on it; three
@@ -152,7 +152,7 @@ public final class YunlingKeys {
      *               ─► Branch(Is Simulating Physics) ─no─► Set All Bodies Below Simulate Physics(arm, false)
      *               ─► the arm's pulls let go ─► handed back
      *
-     * handed back: Set Physics Asset(Get Physics Asset, Force Re Init) ─► Set Allow Rigid Body Anim Node(true)
+     * handed back: Recreate Physics State ─► Set Allow Rigid Body Anim Node(true)
      * her box's physics collision: Set Physics Collision(on) ─► Call Server RPC "boxCollides"(on)
      * [Server RPC "boxCollides"(on)] ─► Set Physics Collision(on)
      * </pre>
@@ -284,11 +284,8 @@ public final class YunlingKeys {
 
     /** Her bodies in the level let go, and what swings her Rigid Body node's again, after {@code after}. */
     private static void handBack(CustomGraphModelImpl model, NodeModel after, float x, float y) {
-        NodeModel asset = addFunction(model, PoseSourceComponent.class, "getPhysicsAsset", new Vector2f(x, y + 160));
-        NodeModel again = addFunction(model, PoseSourceComponent.class, "setPhysicsAsset", new Vector2f(x, y));
+        NodeModel again = addFunction(model, PoseSourceComponent.class, "recreatePhysicsState", new Vector2f(x, y));
         wire(model, after, MemberNodes.NEXT, again, "trigger");
-        wire(model, asset, MemberNodes.RESULT, again, "newPhysicsAsset");
-        setInputConstant(again, "forceReInit", true);
         NodeModel node = allowNode(model, true, x + 240, y);
         wire(model, again, MemberNodes.NEXT, node, "trigger");
     }

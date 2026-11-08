@@ -267,8 +267,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Its bodies from another physics asset from now on — or, with Force Re Init, the same made again: those in the level
-     * let go, made again from it the next time they are needed, at the pose then. Unreal's {@code SetPhysicsAsset}: how a
-     * body that got up from a ragdoll hands what swings back to its Rigid Body node.
+     * let go, made again from it the next time they are needed, at the pose then. Unreal's {@code SetPhysicsAsset}.
      *
      * @param newPhysicsAsset the physics asset; none for none
      * @param forceReInit     the bodies made again even when it is the one they are made from
@@ -281,6 +280,18 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             physicsAsset = ref;
             physics.term();
         }
+    }
+
+    /**
+     * Its bodies in the level let go — a ragdoll, a struck arm, the cloth hanging off them — and made again from its
+     * physics asset the next time they are needed, at the pose then; the asset, the pose and where it stands untouched.
+     * How a body that got up from a ragdoll hands what swings back to its Rigid Body node: kept, the cloth hanging off the
+     * bodies that follow the animation again is yanked as they go back to standing. Unreal's {@code RecreatePhysicsState},
+     * which Unreal leaves to C++ — its blueprints set the same physics asset again with Force Re Init.
+     */
+    @ScriptCallable(category = "es_physics", keywords = {"reset physics", "term", "force re init"})
+    public void recreatePhysicsState() {
+        physics.term();
     }
 
     /**
