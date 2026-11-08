@@ -63,6 +63,8 @@ public final class ESClientComponents {
         // it plays an FX file: Photon's own icon for one
         ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
                 com.lowdragmc.photon.client.PhotonIcons.FX_FILE);
+        // Photon draws it, and how far its effect reaches nothing here knows (RenderBounds)
+        ComponentDrawers.drawnElsewhere(ESComponents.of(PhotonFxPlayerComponent.TYPE));
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have
         ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);

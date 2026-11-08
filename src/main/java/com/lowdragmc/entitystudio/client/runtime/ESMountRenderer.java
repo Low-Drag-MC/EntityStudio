@@ -143,6 +143,10 @@ public final class ESMountRenderer {
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
+        // in the world, a renderer out of what the entity was culled by is skipped; a shader pack's shadow pass draws all
+        net.minecraft.client.renderer.culling.Frustum frustum =
+                com.lowdragmc.entitystudio.client.render.iris.IrisCompat.isShadowPass() ? null
+                        : com.lowdragmc.entitystudio.client.prefab.RenderBounds.frustumFor(entity);
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
@@ -192,7 +196,7 @@ public final class ESMountRenderer {
             // flush against the world camera using the GUI's 30x mirrored matrix. The editor's
             // preview passes false for exactly this reason.
             PrefabRenderWalk.render(instance.root(),
-                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing));
+                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, frustum));
             handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();
         }

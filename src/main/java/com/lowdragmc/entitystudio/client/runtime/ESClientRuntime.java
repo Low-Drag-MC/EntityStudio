@@ -191,6 +191,8 @@ public final class ESClientRuntime {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
         }
+        // an entity culled and never drawn (the camera's own, in first person) leaves no frustum behind for a doll
+        com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
         // the prefabs with no entity under them, queued like the entity pass's and before its flush
         ClientLocalPrefabs.render(event.getPoseStack(),
                 net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),

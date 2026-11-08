@@ -56,6 +56,35 @@ public final class Mesh {
     public boolean isSkinned() { return skinJoints.length > 0; }
 
     /**
+     * The box round every vertex as imported — a skinned mesh's in its bind pose — {@code [minX, minY, minZ, maxX, maxY,
+     * maxZ]}, in the mesh's own space: Unreal's {@code UStaticMesh::GetBounds} / {@code USkinnedAsset::GetBounds}, what a
+     * renderer is culled by. Made once, on first asking. Do not write to it.
+     */
+    public float[] bounds() {
+        float[] box = bounds;
+        if (box == null) {
+            box = new float[]{Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
+                    -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            for (SubMesh submesh : submeshes) {
+                float[] positions = submesh.positions();
+                for (int i = 0; i + 2 < positions.length; i += 3) {
+                    for (int axis = 0; axis < 3; axis++) {
+                        box[axis] = Math.min(box[axis], positions[i + axis]);
+                        box[axis + 3] = Math.max(box[axis + 3], positions[i + axis]);
+                    }
+                }
+            }
+            if (box[0] > box[3]) {
+                box = new float[6];
+            }
+            bounds = box;
+        }
+        return box;
+    }
+
+    private volatile float[] bounds;
+
+    /**
      * The joints any vertex actually gives a non-zero weight to — Unreal's
      * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which is what its skeleton tree greys a bone on
      * ({@code SkeletonTreeBoneItem.cpp:290-337, 550-565}).

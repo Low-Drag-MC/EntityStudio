@@ -64,6 +64,25 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
     private WorldUIDrawer() {
     }
 
+    /**
+     * A ball round its object reaching the canvas's farthest corner from the pivot, half again for a curved geometry:
+     * however it faces, the canvas is in it. Drawn at its interface's desired size, it cannot say how big.
+     */
+    @Override
+    public boolean bounds(WorldUIComponent component, RenderBox out) {
+        var owner = component.owner();
+        if (component.drawAtDesiredSize()) {
+            return false;
+        }
+        if (owner != null) {
+            float ppb = Math.max(1e-3f, component.pixelsPerBlock());
+            float w = component.drawWidth() / ppb * Math.max(component.pivotX(), 1 - component.pivotX());
+            float h = component.drawHeight() / ppb * Math.max(component.pivotY(), 1 - component.pivotY());
+            out.addBall(owner.transform().localToWorld(), 0, 0, 0, 1.5f * (float) Math.hypot(w, h));
+        }
+        return true;
+    }
+
     @Override
     public void draw(WorldUIComponent component, PrefabRenderContext context) {
         var owner = component.owner();

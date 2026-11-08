@@ -19,7 +19,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * <b>Draws a corrected body where it is catching up to, not where it has been snapped to</b> —
@@ -165,6 +167,14 @@ public class EntityRenderDispatcherMixin {
             com.lowdragmc.entitystudio.client.render.TurnedShadow.render(stack, buffers, entity, weight,
                     partialTicks, level, size, frame);
         }
+    }
+
+    /** Drawn: what it was culled by no longer says where anything is drawn ({@code RenderBounds}). */
+    @Inject(method = "render", at = @At("RETURN"))
+    private void entitystudio$culledNoLonger(Entity entity, double x, double y, double z, float rotationYaw,
+                                            float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource,
+                                            int packedLight, CallbackInfo callback) {
+        com.lowdragmc.entitystudio.client.prefab.RenderBounds.forget();
     }
 
     /** The frame {@code entity} is drawn in, or null for the world's — the ordinary case. */

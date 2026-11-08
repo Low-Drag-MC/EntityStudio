@@ -28,4 +28,14 @@ public interface IComponentDrawer<T extends ESComponent> {
 
     /** Draws one component. The pose stack is at the tree root; see {@link PrefabRenderContext}. */
     void draw(T component, PrefabRenderContext context);
+
+    /**
+     * Where it draws, grown into {@code out} in the tree's space — Unreal's {@code CalcBounds} on a primitive component,
+     * what it and its entity are culled by ({@link RenderBounds}). Nothing added for nothing drawn.
+     *
+     * @return false when it cannot say: it is never culled, and neither is its entity
+     */
+    default boolean bounds(T component, RenderBox out) {
+        return false;
+    }
 }

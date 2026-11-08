@@ -20,4 +20,15 @@ public final class BlockDrawer implements IComponentDrawer<BlockRendererComponen
                     owner.transform().localToWorld());
         }
     }
+
+    /** The block's cube, centred on its object as it is drawn. */
+    @Override
+    public boolean bounds(BlockRendererComponent component, RenderBox out) {
+        var owner = component.owner();
+        var state = component.blockState();
+        if (owner != null && state != null && !state.isAir()) {
+            out.add(owner.transform().localToWorld(), -0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f);
+        }
+        return true;
+    }
 }

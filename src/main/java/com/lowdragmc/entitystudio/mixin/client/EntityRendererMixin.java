@@ -2,16 +2,20 @@ package com.lowdragmc.entitystudio.mixin.client;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * <b>A turned body's name still faces the camera</b> (doc 43, R9.6).
@@ -24,6 +28,20 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {
+
+    /**
+     * <b>An entity carrying prefabs is culled by where they draw</b> (doc 62): its own box grown by its renderers' bounds —
+     * a prop with no box of its own culled at all, a sword held past its holder's box not culled with the box. Vanilla's
+     * answer for everyone else.
+     */
+    @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$culledByWhereItDraws(Entity entity, Frustum frustum, double camX, double camY, double camZ,
+                                                  CallbackInfoReturnable<Boolean> callback) {
+        Boolean drawn = RenderBounds.shouldRender(entity, frustum, camX, camY, camZ);
+        if (drawn != null) {
+            callback.setReturnValue(drawn);
+        }
+    }
 
     @WrapOperation(method = "renderNameTag",
             at = @At(value = "INVOKE",

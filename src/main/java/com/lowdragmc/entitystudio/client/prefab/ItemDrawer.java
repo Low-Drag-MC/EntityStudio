@@ -31,4 +31,17 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
         VanillaDrawing.drawItem(context, stack, component.displayContext(),
                 owner.transform().localToWorld(), host);
     }
+
+    /**
+     * A block either way round its object: an item model is a block's size, and its display transform moves and scales it
+     * by less than that — vanilla keeps no bounds of a model to ask.
+     */
+    @Override
+    public boolean bounds(ItemRendererBase component, RenderBox out) {
+        var owner = component.owner();
+        if (owner != null) {
+            out.add(owner.transform().localToWorld(), -1f, -1f, -1f, 1f, 1f, 1f);
+        }
+        return true;
+    }
 }

@@ -61,4 +61,30 @@ public final class ComponentDrawers {
             drawer.draw(component, context);
         }
     }
+
+    /** The kinds drawn some other way than by a drawer — an effect Photon draws — whose bounds nothing here knows. */
+    private static final java.util.Set<ESComponentType> DRAWN_ELSEWHERE = new java.util.HashSet<>();
+
+    /** A kind drawn some other way than by a drawer: where it draws, nobody here can say ({@link #bounds}). */
+    public static void drawnElsewhere(ESComponentType type) {
+        DRAWN_ELSEWHERE.add(type);
+    }
+
+    /**
+     * Where a component draws, into {@code out} ({@link IComponentDrawer#bounds}). One with no drawer draws nothing — a
+     * mover, a script, a camera — unless its kind is {@link #drawnElsewhere}: that one cannot say.
+     *
+     * @return false when it cannot say
+     */
+    @SuppressWarnings("unchecked")
+    public static boolean bounds(ESComponent component, RenderBox out) {
+        ESComponentType type = component.componentType();
+        int index = type.localIndex();
+        IComponentDrawer<ESComponent> drawer = index < 0 || index >= byIndex.length ? null
+                : (IComponentDrawer<ESComponent>) byIndex[index];
+        if (drawer == null) {
+            return !DRAWN_ELSEWHERE.contains(type);
+        }
+        return drawer.bounds(component, out);
+    }
 }

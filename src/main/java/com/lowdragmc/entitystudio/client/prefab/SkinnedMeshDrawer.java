@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import org.joml.Matrix4f;
 
@@ -44,5 +46,33 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
         palette.update(bones);
         // the palette is already in tree-root space, and so is the pose stack
         MeshDrawing.draw(context, component, AT_ROOT, palette);
+    }
+
+    /**
+     * Unreal's {@code USkinnedMeshComponent::CalcMeshBound} ({@code SkinnedMeshComponent.cpp:2225}): its pose source's
+     * physics asset's bodies set to Consider for Bounds, each where its bone is now ({@code UPhysicsAsset::CalcAABB}) —
+     * or, with none of them on this mesh's joints, the mesh's own box as imported, moved as far as its root bone has
+     * moved from its bind pose. Unbound, where its object sits, as it is drawn then.
+     */
+    @Override
+    public boolean bounds(SkinnedMeshRendererComponent component, RenderBox out) {
+        var owner = component.owner();
+        Mesh mesh = component.mesh();
+        if (mesh == null || owner == null) {
+            return true;
+        }
+        float[] box = mesh.bounds();
+        Matrix4f[] bones = component.boneMatrices();
+        if (bones == null) {
+            out.add(owner.transform().localToWorld(), box[0], box[1], box[2], box[3], box[4], box[5]);
+            return true;
+        }
+        PoseSourceComponent source = owner.root().getComponentInChildren(PoseSourceComponent.class);
+        PhysicsAsset asset = source == null ? null : source.physics().physicsAsset();
+        if (asset != null && SkinBounds.addBodies(mesh, asset, bones, out)) {
+            return true;
+        }
+        SkinBounds.addMoved(component, mesh, bones, out);
+        return true;
     }
 }

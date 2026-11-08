@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
@@ -35,15 +36,24 @@ import java.util.function.Predicate;
  *                        because {@code client/prefab} must not know the editor exists
  *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}), and
  *                        because the answer is a question the editor gets to define.
+ * @param frustum         what its entity was culled by in the world, or null: a renderer out of it is skipped
+ *                        ({@link RenderBounds#inView}) — Unreal's culling a primitive at a time. Null in an inventory
+ *                        doll, the editor and a shader pack's shadow pass, which draw what they are given.
  */
 public record PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
                                   int packedLight, boolean allowInstancing,
-                                  @Nullable Predicate<ESObject> hiddenInEditor) {
+                                  @Nullable Predicate<ESObject> hiddenInEditor, @Nullable Frustum frustum) {
 
-    /** The world's context: no editor, so nothing is hidden by one. */
+    /** The world's context: no editor, so nothing is hidden by one, and nothing culled a renderer at a time. */
     public PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
                                int packedLight, boolean allowInstancing) {
-        this(poseStack, bufferSource, packedLight, allowInstancing, null);
+        this(poseStack, bufferSource, packedLight, allowInstancing, null, null);
+    }
+
+    /** The editor's: what it hides for the session is not drawn. */
+    public PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
+                               int packedLight, boolean allowInstancing, @Nullable Predicate<ESObject> hiddenInEditor) {
+        this(poseStack, bufferSource, packedLight, allowInstancing, hiddenInEditor, null);
     }
 
     public boolean isHiddenInEditor(ESObject object) {
