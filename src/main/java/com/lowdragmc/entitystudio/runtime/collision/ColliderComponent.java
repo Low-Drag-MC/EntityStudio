@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.collision.ResponseTable;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
@@ -170,6 +171,15 @@ public class ColliderComponent extends ESComponent {
      */
     @Configurable(name = "es.collider.contribute_to_mass", tips = "es.collider.contribute_to_mass.tips")
     protected boolean contributeToMass = true;
+
+    /**
+     * Whether an entity walking into it may step up onto it — Unreal's {@code CanCharacterStepUpOn}, yes as on Unreal's
+     * primitive components; and then, as Unreal asks the actor, the entity it is part of (a character's body shape says no
+     * for all of it). Its physics shapes only: a solid one, or a rigid body's.
+     */
+    @Configurable(name = "es.collider.can_character_step_up_on", tips = "es.collider.can_character_step_up_on.tips")
+    @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
+    protected CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.YES;
 
     /** The table the rules make, rebuilt when they change. */
     @Nullable
@@ -1518,6 +1528,7 @@ public class ColliderComponent extends ESComponent {
             solidMask = mask;
             want.scaled(1f, solidShape);
         }
+        solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
         double x = solidOrigin.x + solidPosition.x;
         double y = solidOrigin.y + solidPosition.y;
         double z = solidOrigin.z + solidPosition.z;
@@ -1541,6 +1552,16 @@ public class ColliderComponent extends ESComponent {
     /** Whether it weighs in a rigid body made of it — Unreal's shape element's Contribute To Mass. */
     public boolean contributesToMass() {
         return contributeToMass;
+    }
+
+    public CanBeCharacterBase canCharacterStepUpOn() {
+        return canCharacterStepUpOn;
+    }
+
+    public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
+        if (stepUpOn != null) {
+            canCharacterStepUpOn = stepUpOn;
+        }
     }
 
     /** Whether the solid shape is in the level's physics now. */

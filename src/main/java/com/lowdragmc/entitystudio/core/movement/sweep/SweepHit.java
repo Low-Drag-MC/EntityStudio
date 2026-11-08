@@ -23,6 +23,8 @@ public final class SweepHit {
      * whose face {@code OrientedMover.impactNormal} picks.
      */
     public boolean exactNormal;
+    /** Whether the mover may step up onto what was touched — Unreal's {@code CanStepUpOnHitSurface}; a block always. */
+    public boolean canStepUpOn = true;
 
     public SweepHit set(SweepHit other) {
         time = other.time;
@@ -32,6 +34,7 @@ public final class SweepHit {
         startPenetrating = other.startPenetrating;
         depth = other.depth;
         exactNormal = other.exactNormal;
+        canStepUpOn = other.canStepUpOn;
         return this;
     }
 
@@ -43,5 +46,6 @@ public final class SweepHit {
         startPenetrating = false;
         depth = 0.0;
         exactNormal = false;
+        canStepUpOn = true;
     }
 }

@@ -9,6 +9,7 @@ import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.LevelThreads;
+import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.natives.NativeLibrary;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -491,6 +492,15 @@ public final class MineBox3DBackend implements CollisionBackend {
         @Override
         public Vector3d position(Vector3d dest) {
             return destroyed || !body.isValid() ? dest.set(Double.NaN) : body.position(dest);
+        }
+
+        @Override
+        public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
+            if (!destroyed && body.isValid()) {
+                for (Shape shape : body.shapes()) {
+                    EntityCollisions.setStepUpOn(shape, stepUpOn.stepUpOn());
+                }
+            }
         }
 
         void stopUnlessDriven() {

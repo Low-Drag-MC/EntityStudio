@@ -170,6 +170,68 @@ public final class PhysicsPropsGameTest {
     }
 
     /**
+     * ⭐ The turnstile held by a block in its arms' way stops against it — and asleep there, a motor does not wake a body —
+     * and turns again at its speed once the block is gone (the user, 11-08: 「没东西挡的话都转」).
+     */
+    @GameTest(template = "empty", batch = BATCH + "_turnstile_block", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theTurnstileHeldByABlockTurnsAgainOnceItIsGone(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        // a corner its arms sweep through a few degrees on
+        BlockPos post = new BlockPos(5, 3, 5);
+        helper.setBlock(post, net.minecraft.world.level.block.Blocks.STONE);
+        StudioEntity turnstile = carrying(helper, new BlockPos(4, 2, 4),
+                () -> PhysicsAssetExample.turnstile("Turnstile"));
+        helper.runAfterDelay(40, () -> {
+            float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
+            helper.setBlock(post, net.minecraft.world.level.block.Blocks.AIR);
+            assertTrue(helper, "held by the block: " + spin, Math.abs(spin) < 1);
+        });
+        helper.runAfterDelay(70, () -> {
+            float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
+            assertTrue(helper, "turning again: " + spin, Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * ⭐ The turnstile held by a body that does not simulate — a player's proxy is one — stops against it, and turns again
+     * at its speed once the body moves off.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_turnstile_held", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theTurnstileHeldByABodyTurnsAgainOnceItMovesOff(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity turnstile = carrying(helper, new BlockPos(4, 2, 4),
+                () -> PhysicsAssetExample.turnstile("Turnstile"));
+        StudioEntity pusher = carrying(helper, new BlockPos(0, 4, 0), PhysicsPropsGameTest::pusher);
+        pusher.setNoGravity(true);
+        // in its arms' sweep, at their height, off both of them as they start
+        Vec3 at = helper.absoluteVec(new Vec3(5.6, 3.05, 5.6));
+        pusher.setPos(at.x, at.y, at.z);
+        helper.runAfterDelay(40, () -> {
+            float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
+            pusher.setPos(pusher.getX(), pusher.getY() + 3, pusher.getZ());
+            if (Math.abs(spin) >= 1) {
+                pusher.discard();
+            }
+            assertTrue(helper, "held by the body: " + spin, Math.abs(spin) < 1);
+        });
+        helper.runAfterDelay(70, () -> {
+            float spin = body(turnstile, null).getPhysicsAngularVelocityInDegrees().y;
+            pusher.discard();
+            assertTrue(helper, "turning again: " + spin, Math.abs(Math.abs(spin) - PhysicsAssetExample.TURNSTILE_SPEED) < 9);
+            helper.succeed();
+        });
+    }
+
+    /**
      * ⭐ The seesaw (doc 61): standing on one end, a body the physics moves tips it down; a body the default mover moves
      * stands on it as on a wall, and it stays level.
      */

@@ -11,6 +11,7 @@ import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.CastResult;
+import com.lowdragmc.minebox3d.physics.Filter;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.MassData;
 import com.lowdragmc.minebox3d.physics.MoverJoint;
@@ -94,6 +95,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private final float mass;
     /** The capsule, made again when the entity's box or step height changes ({@link #reshapeIfChanged}). */
     private Shape capsule;
+    /** Whether the capsule meets anything: the entity's physics collision as last followed. */
+    private boolean collides;
     private float shapedWidth, shapedHeight, shapedStep;
     private float hover;
     private Geometry.Sphere foot;
@@ -192,6 +195,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         body = physics.createBody(def);
         // what the entity's proxy was: bodies that never meet the entity (its own ragdoll's) never meet this either
         body.setTag(EntityShapes.tagOf(entity));
+        collides = EntityShapes.hasPhysicsCollision(entity);
         capsule = makeCapsule(shapedWidth, shapedHeight);
         float massOf = physics.entities().massOf(entity);
         MassData data = body.massData(new MassData());
@@ -242,13 +246,33 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         // the joints do the moving: friction would fight them
         shape.baseMaterial.friction = 0;
         shape.filter.categoryBits = CollisionCategories.ENTITY;
-        shape.filter.maskBits = ~CollisionCategories.ENTITY;
+        shape.filter.maskBits = maskOf(collides);
         // the tags are asked of a pair only where one of its shapes asks the custom filter (Body.setIgnoredTag)
         shape.enableCustomFiltering = true;
         Geometry geometry = top - 2 * radius > 1.0E-3f
                 ? new Geometry.Capsule(0, radius, 0, 0, top - radius, 0, radius)
                 : new Geometry.Sphere(0, radius, 0, radius);
         return body.createShape(shape, geometry);
+    }
+
+    private static long maskOf(boolean collides) {
+        return collides ? ~CollisionCategories.ENTITY : 0;
+    }
+
+    /**
+     * The capsule colliding as the entity's physics collision says ({@code EntityShapes}, a body shape's switch): off — as
+     * a game turns its character's capsule off when the ragdoll takes over — it meets nothing, a crate rolled at it goes
+     * through, and it stands on what the ground query finds as ever: ChaosMover's capsule with no collision. ⚠️ The
+     * default backend falls through a body it stood on then; this stands on it still — let into it, the capsule would be
+     * in it when it collides again, and the two thrown apart. The blocks are its moves' to meet (doc 61 §3.11 A) either way.
+     */
+    private void followPhysicsCollision() {
+        boolean on = EntityShapes.hasPhysicsCollision(entity);
+        if (on != collides) {
+            collides = on;
+            Filter filter = capsule.filter(new Filter());
+            capsule.setFilter(filter.categoryBits, maskOf(on), filter.groupIndex, true);
+        }
     }
 
     private void weigh() {
@@ -432,6 +456,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
             return;
         }
         reshapeIfChanged();
+        followPhysicsCollision();
         boolean putElsewhere = placed.distanceSquared(entity.getX(), entity.getY(), entity.getZ()) > 1.0E-8;
         if (putElsewhere) {
             Vector3f keep = body.linearVelocity(new Vector3f());
@@ -605,8 +630,9 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      */
     private boolean castFoot(Vector3d at, float reach, CastResult out) {
         float lift = foot.radius() + 0.05f;
-        return physics.world().castShapeClosest(foot, at.x, at.y + lift, at.z, 0, -(reach + 0.05f), 0, MEETS, out)
-                && out.body() != body && out.normal(new Vector3f()).y >= MIN_GROUND_NORMAL_Y;
+        // not its own ragdoll and cloth, which never meet it: let into the level by a blow, they hang about its feet
+        return physics.world().castShapeClosest(foot, at.x, at.y + lift, at.z, UPRIGHT, 0, -(reach + 0.05f), 0, MEETS,
+                EntityShapes.tagOf(entity), out) && out.body() != body && out.normal(new Vector3f()).y >= MIN_GROUND_NORMAL_Y;
     }
 
     private MoverJoint makeDrive(Body base) {

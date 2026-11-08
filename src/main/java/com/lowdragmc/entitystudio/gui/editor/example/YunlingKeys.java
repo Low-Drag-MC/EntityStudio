@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -22,12 +23,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -36,7 +40,9 @@ import org.joml.Vector2f;
 
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addSetter;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
@@ -44,9 +50,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * source's physics nodes as a game's would be.
  *
  * <pre>
- *   G   down, or up again     Set Simulate Physics — the Rigid Body node let go first and her walking held while down;
- *                             up, the pose she lay in kept and blended out of over 0.3 s, her bodies let go (Set
- *                             Physics Asset, Force Re Init) and the node hers again
+ *   G   down, or up again     Set Simulate Physics — the Rigid Body node let go first, her walking held and her box's
+ *                             physics collision off while down; up, the pose she lay in kept and blended out of over
+ *                             0.3 s, her box back, her bodies let go (Set Physics Asset, Force Re Init) and the node
+ *                             hers again
  *   V   a shove, down         Add Impulse To All Bodies Below, the whole body along where she faces
  *   H   a blow on her arm     a Physical Animation pull on her left arm, the arm simulating, an impulse on it; three
  *                             seconds on, the animation's again and handed back as up from G
@@ -56,7 +63,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <p>⚠️ The keys' script runs on the machine with the keyboard (ScriptInputHost): her own client, where her pose is and
  * her bodies are. Another player sees none of it, and what the server moves — a mob, an armor stand — pushes her about
- * but goes through her: the server has no ragdoll of her to stop it. Which side a ragdoll runs on is batch 6's.
+ * but goes through her: the server has no ragdoll of her to stop it. Which side a ragdoll runs on is batch 6's. Her
+ * box's physics collision alone is the server's too, by a server RPC: what the server rolls at her is stopped by it.
+ *
+ * <p>Her box switched off while she lies, as a game turns off its character's capsule when the ragdoll takes over: the
+ * box stays where she stood, and crates rolled at her would stop at nothing to be seen.
  *
  * <p>⚠️ While her bodies are in the level her Rigid Body node is let go: what it simulated — skirt, sleeves, hair — is
  * simulated by those bodies then, not twice over.
@@ -75,6 +86,8 @@ public final class YunlingKeys {
     private static final float BLOW_ALONG = 16f, BLOW_UP = 8f;
     /** How long a struck arm hangs on its pull before it is the animation's again */
     private static final float BLOW_SECONDS = 3f;
+    /** The server RPC her box's physics collision is set by there */
+    private static final String BOX_COLLIDES = "boxCollides";
 
     private YunlingKeys() {
     }
@@ -96,6 +109,10 @@ public final class YunlingKeys {
         root.addComponent(script);
         // nothing pulled until a blow says what
         root.addComponent(new PhysicalAnimationComponent());
+        // the box her fall switches the physics collision of; a player's sizes, as she had without it
+        if (root.getComponentInChildren(BodyShapeComponent.class) == null) {
+            root.addComponent(new BodyShapeComponent());
+        }
         AnimationBlueprintComponent graph = root.getComponent(AnimationBlueprintComponent.class);
         if (graph != null) {
             // a Physics Actor's physics: her ragdoll stops entities, and is stood on and pushed by them
@@ -124,9 +141,10 @@ public final class YunlingKeys {
      * <pre>
      * [Fall]  Triggered ─► Branch(Is Simulating Physics)
      *           no  ─► Set Allow Rigid Body Anim Node(false) ─► Set Ignore Move Input(true) ─► the arm's pulls let go
-     *               ─► Set Simulate Physics(true)
-     *           yes ─► Save Pose Snapshot(Ragdoll) ─► Set Simulate Physics(false) ─► Set Ignore Move Input(false)
- *               ─► handed back — her blueprint blends out of the snapshot over 0.3 s (SnowSwordExample.getUp)
+     *               ─► Set Simulate Physics(true) ─► her box's physics collision off
+     *           yes ─► Save Pose Snapshot(Ragdoll) ─► Set Simulate Physics(false) ─► her box's physics collision on
+     *               ─► Set Ignore Move Input(false)
+     *               ─► handed back — her blueprint blends out of the snapshot over 0.3 s (SnowSwordExample.getUp)
      * [Shove] Triggered ─► Branch(Is Simulating Physics) ─yes─► Add Impulse To All Bodies Below(ahead × 6 + up × 2)
      * [Blow]  Triggered ─► Branch(Is Simulating Physics) ─no─► Set Allow Rigid Body Anim Node(false)
      *               ─► Apply Physical Animation Settings(upper arm) ─► (forearm) ─► Set All Bodies Below Simulate Physics(arm)
@@ -135,6 +153,8 @@ public final class YunlingKeys {
      *               ─► the arm's pulls let go ─► handed back
      *
      * handed back: Set Physics Asset(Get Physics Asset, Force Re Init) ─► Set Allow Rigid Body Anim Node(true)
+     * her box's physics collision: Set Physics Collision(on) ─► Call Server RPC "boxCollides"(on)
+     * [Server RPC "boxCollides"(on)] ─► Set Physics Collision(on)
      * </pre>
      *
      * <p>Is Simulating Physics with no bone asks the root body's, which simulates when she is down and not for an arm.
@@ -150,6 +170,14 @@ public final class YunlingKeys {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
+        // ---- her box on the server as well: first, as a call's pins are its entry's
+        NodeModel serverSide = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 1760));
+        setOption(serverSide, "name", BOX_COLLIDES);
+        InputExample.declare(serverSide, new EventParams.Param("on", TypeHandles.BOOL));
+        NodeModel there = addSetter(model, BodyShapeComponent.class, "physicsCollision", new Vector2f(320, 1760));
+        wire(model, serverSide, MemberNodes.NEXT, there, "trigger");
+        wire(model, serverSide, EventParams.portId(0), there, MemberNodes.VALUE);
+
         // ---- down, or up again
         NodeModel fallKey = InputExample.event(model, fall, 0);
         NodeModel down = branchOnLying(model, 320, 0);
@@ -161,15 +189,17 @@ public final class YunlingKeys {
         NodeModel limp = pullArm(model, hold, null, 1040, 0);
         NodeModel ragdoll = simulate(model, true, 1520, 0);
         wire(model, limp, MemberNodes.NEXT, ragdoll, "trigger");
+        boxCollides(model, ragdoll, false, 1760, 0);
         // the pose she lies in kept, for her blueprint to get up out of: Unreal's Save Pose Snapshot, then letting go
         NodeModel keep = addFunction(model, AnimationBlueprintComponent.class, "savePoseSnapshot", new Vector2f(560, 320));
         setInputConstant(keep, "snapshotName", SnowSwordExample.GET_UP_SNAPSHOT);
         wire(model, down, "trueExec", keep, "trigger");
         NodeModel getUp = simulate(model, false, 800, 320);
         wire(model, keep, MemberNodes.NEXT, getUp, "trigger");
-        NodeModel walk = ignoreMoves(model, false, 1040, 320);
-        wire(model, getUp, MemberNodes.NEXT, walk, "trigger");
-        handBack(model, walk, 1280, 320);
+        NodeModel boxBack = boxCollides(model, getUp, true, 1040, 320);
+        NodeModel walk = ignoreMoves(model, false, 1520, 320);
+        wire(model, boxBack, MemberNodes.NEXT, walk, "trigger");
+        handBack(model, walk, 1760, 320);
 
         // ---- a shove, down
         NodeModel shoveKey = InputExample.event(model, shove, 640);
@@ -229,6 +259,18 @@ public final class YunlingKeys {
             x += 240;
         }
         return last;
+    }
+
+    /** Her box meeting the level's rigid bodies or not, here and on the server, after {@code after}. The last node. */
+    private static NodeModel boxCollides(CustomGraphModelImpl model, NodeModel after, boolean on, float x, float y) {
+        NodeModel here = addSetter(model, BodyShapeComponent.class, "physicsCollision", new Vector2f(x, y));
+        setInputConstant(here, MemberNodes.VALUE, on);
+        wire(model, after, MemberNodes.NEXT, here, "trigger");
+        NodeModel there = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(x + 240, y));
+        setOption(there, "name", BOX_COLLIDES);
+        setInputConstant(there, EventParams.portId(0), on);
+        wire(model, here, MemberNodes.NEXT, there, "trigger");
+        return there;
     }
 
     private static NodeModel armSimulates(CustomGraphModelImpl model, boolean simulate, float x, float y) {

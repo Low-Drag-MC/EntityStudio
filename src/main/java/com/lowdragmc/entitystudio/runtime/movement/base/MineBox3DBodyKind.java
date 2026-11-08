@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
@@ -29,6 +31,7 @@ import com.lowdragmc.minebox3d.physics.BoxSweep;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -60,6 +63,20 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
     public static final MineBox3DBodyKind INSTANCE = new MineBox3DBodyKind();
 
     private MineBox3DBodyKind() {
+    }
+
+    /**
+     * Unreal's {@code APawn::CanBeBaseForCharacter} for an entity whose part is set to its owner's answer: its body shape's
+     * own setting where that says yes or no ({@code Pawn.cpp}; the owner's answer there is yes, {@code AActor}'s); a living
+     * entity's own box no — a character's capsule ({@code Character.cpp}); anything else yes.
+     */
+    public static boolean canBeBaseForCharacter(Entity owner) {
+        var mover = DrivenEntities.drivingMover(owner);
+        BodyShapeComponent shape = mover == null ? null : mover.bodyShape();
+        if (shape != null && shape.isActive()) {
+            return shape.canCharacterStepUpOn() != CanBeCharacterBase.NO;
+        }
+        return !(owner instanceof LivingEntity);
     }
 
     /**
@@ -96,6 +113,12 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
                 var mover = DrivenEntities.drivingMover(entity);
                 return mover == null ? null : mover.getRigidBodies() == RigidBodyInteraction.PUSHES;
             }
+        });
+        // whether a shape may be stepped onto, asked of its owner as Unreal asks the actor: the entity it is part of, which
+        // its body never meets (LevelBodies) — an entity this mod carries; no say for any other's
+        EntityCollisions.registerStepUpOwner((body, mover) -> {
+            Entity owner = EntityShapes.entityOf(mover.level(), body.ignoredTag());
+            return owner == null || ESEntityRuntime.of(owner) == null ? null : canBeBaseForCharacter(owner);
         });
         // a body the physics moves is its own body there: no proxy besides (doc 61 §3.6)
         EntityShapes.exclude(PhysicsMovementTarget::movesInThePhysics);

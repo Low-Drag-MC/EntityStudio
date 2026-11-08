@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
@@ -90,6 +91,9 @@ public class YunlingKeysScenario implements UIScenario {
                     && WorldRagdollScenario.boneHeights(blueprint(ctx), ctx.mc().player)[1] < WorldRagdollScenario.DOWN);
             g.check("her Rigid Body node let go, her walking held", ctx -> !blueprint(ctx).allowsRigidBodyAnimNode()
                     && controller(ctx).isMoveInputIgnored());
+            g.check("her box lets the level's bodies through", ctx -> !EntityShapes.hasPhysicsCollision(ctx.mc().player));
+            g.timeoutMs(5_000).waitUntilServer("and on the server, by her script's server RPC",
+                    sc -> !EntityShapes.hasPhysicsCollision(sc.player()));
             g.settleMs(1500).step("say where her bones are", ctx -> {
                 double[] span = WorldRagdollScenario.boneHeights(blueprint(ctx), ctx.mc().player);
                 ctx.log("down, bones from " + span[0] + " to " + span[1] + " over her feet's ground");
@@ -151,6 +155,8 @@ public class YunlingKeysScenario implements UIScenario {
                     ctx -> !blueprint(ctx).isSimulatingPhysics("")
                             && WorldRagdollScenario.poseOffAnimation(blueprint(ctx)) < 1e-3);
             g.check("her walking back", ctx -> !controller(ctx).isMoveInputIgnored());
+            g.check("her box meets the level's bodies again", ctx -> EntityShapes.hasPhysicsCollision(ctx.mc().player));
+            g.timeoutMs(5_000).waitUntilServer("and on the server", sc -> EntityShapes.hasPhysicsCollision(sc.player()));
             g.check("her bodies let go, what swings her Rigid Body node's again", ctx ->
                     blueprint(ctx).allowsRigidBodyAnimNode() && blueprint(ctx).physics().instance() == null);
             // the node starts from the animation, her sleeves out level as modelled: they fall in a third of a second

@@ -12,6 +12,7 @@ import net.minecraft.world.phys.AABB;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
@@ -116,6 +117,15 @@ public class BodyShapeComponent extends ESComponent {
     protected boolean physicsCollision = true;
 
     /**
+     * Whether another body may step up onto a part of this one — Unreal's capsule's {@code CanCharacterStepUpOn}, no for a
+     * character ({@code Character.cpp}), which its pawn answers for every part of it ({@code APawn::CanBeBaseForCharacter}):
+     * its colliders' and rigid bodies' shapes, its ragdoll. Yes or the owner's: each part as it says.
+     */
+    @Configurable(name = "es.body.can_character_step_up_on", tips = "es.body.can_character_step_up_on.tips")
+    @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
+    protected CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.NO;
+
+    /**
      * <b>Whether navigation takes the body's box for something in the way</b> — Unreal's {@code bDynamicObstacle} on a
      * shape (doc 60 §3.1): the ground under it becomes the obstacle area, so a path goes round whenever there is a way
      * round, and it follows the body. Off by default: a body is in nobody's way.
@@ -167,6 +177,16 @@ public class BodyShapeComponent extends ESComponent {
         physicsCollision = enabled;
         if (host != null && isActive()) {
             EntityShapes.setPhysicsCollision(host, enabled);
+        }
+    }
+
+    public CanBeCharacterBase canCharacterStepUpOn() {
+        return canCharacterStepUpOn;
+    }
+
+    public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
+        if (stepUpOn != null) {
+            canCharacterStepUpOn = stepUpOn;
         }
     }
 

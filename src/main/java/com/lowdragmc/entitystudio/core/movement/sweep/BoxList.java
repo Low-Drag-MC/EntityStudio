@@ -97,6 +97,7 @@ public final class BoxList {
                     bounds[at + 3], bounds[at + 4], bounds[at + 5], probe)) {
                 continue;
             }
+            probe.canStepUpOn = true;
             if (!touched || earlier(probe, out)) {
                 out.set(probe);
                 touched = true;

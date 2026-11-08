@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -526,6 +527,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             hash = hash * 31 + Math.round(shape.halfExtents.y * 1.0e5f);
             hash = hash * 31 + Math.round(shape.halfExtents.z * 1.0e5f);
             hash = hash * 31 + (collider.contributesToMass() ? 1 : 0);
+            hash = hash * 31 + collider.canCharacterStepUpOn().ordinal();
             if (relativePlace(collider, relative)) {
                 // to a hundredth of a millimetre: a bone's float noise does not remake the body every tick
                 for (int i = 0; i < 16; i++) {
@@ -576,7 +578,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             def.baseMaterial.restitution = material.restitution;
             def.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
             def.baseMaterial.restitutionCombine = SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
-            body.createShape(def, geometry(collider.worldShape(shape), relative));
+            EntityCollisions.setStepUpOn(body.createShape(def, geometry(collider.worldShape(shape), relative)),
+                    collider.canCharacterStepUpOn().stepUpOn());
             made++;
         }
         return made;

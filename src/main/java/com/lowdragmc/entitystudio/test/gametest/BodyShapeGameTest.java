@@ -144,6 +144,32 @@ public final class BodyShapeGameTest {
     }
 
     /**
+     * What hangs off the host's own box stretches with the shape's box, through every stance change: a pig's riders sit
+     * 0.86875 up its 0.9 (vanilla's own number, not a plain box's top), so 0.86875 × 2.4 / 0.9 up the dragon's standing box
+     * — a player's seat (0.6 down into a vehicle) is the same kind of point, and was lost with it (it rode a boat high).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatHangsOffTheBoxStretchesWithIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon()));
+        CharacterMovementComponent mover = moverOf(pig);
+        float vanilla = 0.86875f;
+        mover.setSneaking(true);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "crouching: its riders' seat up the crouch box", vanilla * 1.5f / PIG_SIZE, riders(pig), 1e-4f);
+        mover.setSneaking(false);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "standing again: up the standing box", vanilla * 2.4f / PIG_SIZE, riders(pig), 1e-4f);
+        helper.succeed();
+    }
+
+    private static float riders(LivingEntity entity) {
+        return (float) entity.getAttachments().get(net.minecraft.world.entity.EntityAttachment.PASSENGER, 0, 0).y;
+    }
+
+    /**
      * The fit test itself, against a real ceiling: what {@code settle} is handed has to see blocks,
      * or every decision downstream of it is about an empty world.
      */

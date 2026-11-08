@@ -105,8 +105,22 @@ public final class BodyShapes {
     public static void onSize(EntityEvent.Size event) {
         EntityDimensions ours = dimensionsFor(event.getEntity(), event.getPose());
         if (ours != null) {
-            event.setNewSize(ours);
+            event.setNewSize(withItsOwnAttachments(ours, event.getNewSize()));
         }
+    }
+
+    /**
+     * {@code ours}, carrying what hangs off the entity's own box — where it sits on a vehicle (a player 0.6 down into the
+     * seat), where its riders sit, where its name shows — stretched as the box is, as vanilla's own scale stretches them.
+     * ⚠️ The shape's size alone puts them at a plain box's: a player wearing one rode a boat 0.6 high after a crouch.
+     */
+    private static EntityDimensions withItsOwnAttachments(EntityDimensions ours, EntityDimensions own) {
+        if (own.width() <= 0 || own.height() <= 0) {
+            return ours;
+        }
+        float width = ours.width() / own.width(), height = ours.height() / own.height();
+        return new EntityDimensions(ours.width(), ours.height(), ours.eyeHeight(),
+                own.attachments().scale(width, height, width), ours.fixed());
     }
 
     /**

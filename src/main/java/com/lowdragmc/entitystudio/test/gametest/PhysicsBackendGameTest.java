@@ -502,6 +502,55 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
+     * ⭐ <b>Its physics collision off, its capsule meets nothing</b> — a body shape's switch, off as a game turns its
+     * character's capsule off for the ragdoll (the physics yunling's fall, 11-08): a box inside it stays there, and it
+     * stands on the deck it stood on, found by the ground query as ChaosMover's is; on again, the box is pushed out.
+     */
+    @GameTest(template = "empty", batch = "es_physics_collision_off", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void itsPhysicsCollisionOffItsCapsuleMeetsNothing(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 7);
+        Vec3 deckAt = helper.absoluteVec(new Vec3(3.5, 2.75, 3.5));
+        Body deck = physics(helper).createBody(new BodyDef().type(BodyType.KINEMATIC).position(deckAt.x, deckAt.y, deckAt.z));
+        deck.createShape(new ShapeDef(), Geometry.Box.of(1.5f, 0.25f, 1.5f));
+        double deckTop = deckAt.y + 0.25;
+        StudioEntity walker = walker(helper, 3.5, 3.1, 3.5);
+        CharacterMovementComponent mover = walker.movement();
+        Body[] box = new Body[1];
+        Vector3d from = new Vector3d();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing on the deck"))
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    EntityShapes.setPhysicsCollision(walker, false);
+                    // inside its capsule, floating — above where the ground query starts, which takes what it starts in
+                    // for the ground (ChaosMover's sweep starts at the feet too)
+                    box[0] = physics(helper).createBody(new BodyDef().type(BodyType.DYNAMIC).gravityScale(0)
+                            .position(walker.getX(), walker.getY() + 1.5, walker.getZ()));
+                    box[0].createShape(new ShapeDef().density(5f), Geometry.Box.of(0.1f, 0.1f, 0.1f));
+                    box[0].position(from);
+                })
+                .thenExecuteAfter(10, () -> {
+                    double moved = box[0].position(new Vector3d()).distance(from);
+                    double onDeck = walker.getY() - deckTop;
+                    EntityShapes.setPhysicsCollision(walker, true);
+                    if (moved >= 0.01 || !mover.isGrounded() || Math.abs(onDeck) > 0.05) {
+                        box[0].destroy();
+                        deck.destroy();
+                    }
+                    helper.assertTrue(moved < 0.01, "a box in it stays where it is: moved " + moved);
+                    helper.assertTrue(mover.isGrounded() && Math.abs(onDeck) < 0.05, "on the deck still: " + onDeck);
+                })
+                .thenExecuteAfter(5, () -> {
+                    double moved = box[0].position(new Vector3d()).distance(from);
+                    box[0].destroy();
+                    deck.destroy();
+                    helper.assertTrue(moved > 0.05, "on again, pushed out: moved " + moved);
+                    finish(helper, walker, 7, 7);
+                });
+    }
+
+    /**
      * <b>Its capsule follows its box</b>, and a box too small for one stays with the default backend: a pig given the
      * physics backend, grown to twice its size, stands its capsule twice as tall; one shrunk to a twentieth is moved as
      * the default backend moves it — rather than taking the server down.

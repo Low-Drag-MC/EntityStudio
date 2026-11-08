@@ -164,7 +164,9 @@ public final class PhysicsAssetExample {
                 new Prop(installSeesaw(name + "Seesaw"), "a seesaw: a board on a pivot", List.of(
                         "as her physics twin (below), walk up one end and over the middle: it tips under her; jump near "
                                 + "the middle and the jump kicks her side down",
-                        "as her with the default mover it stays put: that mover puts no weight on rigid bodies")));
+                        "as her with the default mover it stays put: that mover puts no weight on rigid bodies",
+                        "with one end down, walk up it as yourself unmounted, or lead a mob up: vanilla entities step up "
+                                + "a rigid body as movers do - its collider's {n:Can Character Step Up On}")));
         // the ragdoll is the smaller half: without mc_man she is still worth opening
         try {
             return new Installed(yunling, installRagdoll(name + "Ragdoll"), walk[0], "", character[0], character[1],

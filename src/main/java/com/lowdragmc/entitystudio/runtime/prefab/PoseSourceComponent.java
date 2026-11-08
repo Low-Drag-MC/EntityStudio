@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -107,6 +108,16 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      */
     @Configurable(name = "entitystudio.animation.collision_preset", tips = "entitystudio.animation.collision_preset.tips")
     private ProfileName collisionProfile = ProfileName.of(CollisionProfiles.RAGDOLL);
+
+    /**
+     * Whether an entity walking into its bodies in the level may step up onto them — Unreal's skinned mesh's
+     * {@code CanCharacterStepUpOn}, its owner's answer as there ({@code SkinnedMeshComponent.cpp}): a character's ragdoll
+     * goes by its body shape, which says no.
+     */
+    @Configurable(name = "entitystudio.animation.can_character_step_up_on",
+            tips = "entitystudio.animation.can_character_step_up_on.tips")
+    @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
+    private CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.OWNER;
 
     /**
      * The radial pushes asked for since the Rigid Body nodes last read them — Unreal's {@code PendingRadialForces}, which
@@ -235,6 +246,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         ignoreRadialImpulse = other.ignoreRadialImpulse;
         ignoreRadialForce = other.ignoreRadialForce;
         collisionProfile = other.collisionProfile;
+        canCharacterStepUpOn = other.canCharacterStepUpOn;
         applyPhysicsSettings();
     }
 
@@ -370,11 +382,24 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
+    public CanBeCharacterBase canCharacterStepUpOn() {
+        return canCharacterStepUpOn;
+    }
+
+    @ConfigSetter(field = "canCharacterStepUpOn")
+    public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
+        if (stepUpOn != null) {
+            canCharacterStepUpOn = stepUpOn;
+            physics.setStepUpOn(stepUpOn.stepUpOn());
+        }
+    }
+
     /** What the physics half was set to before this was read or copied: the settings above. */
     private void applyPhysicsSettings() {
         physics.setKinematicBonesUpdate(kinematicBonesUpdateType);
         physics.setUpdateJointsFromAnimation(updateJointsFromAnimation);
         applyCollisionProfile();
+        physics.setStepUpOn(canCharacterStepUpOn.stepUpOn());
     }
 
     /** The radial pushes asked for since the last call, for a Rigid Body node to apply to its own bodies too. */

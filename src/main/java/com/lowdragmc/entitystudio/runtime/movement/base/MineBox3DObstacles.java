@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.sweep.SweepHit;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BoxSweep;
+import com.lowdragmc.minebox3d.physics.Shape;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -87,6 +88,8 @@ public final class MineBox3DObstacles implements ObstacleSource {
         out.startPenetrating = sweep.startPenetrating();
         out.depth = sweep.depth();
         out.exactNormal = true;
+        Shape shape = sweep.shape();
+        out.canStepUpOn = shape == null || mover == null || EntityCollisions.canStepUpOnto(shape, mover);
         return true;
     }
 

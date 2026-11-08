@@ -93,6 +93,8 @@ public final class OrientedMover {
 
         // collide: move, slide what is left along what stopped it
         s.floor.reset();
+        s.firstCanStepUpOn = true;
+        s.obstacleSeen = false;
         boolean floorFound = safeMoveAndSlide(box, world, dx, dy, dz, s, true);
 
         double ux = box.upX();
@@ -102,9 +104,10 @@ public final class OrientedMover {
         double madeUp = (box.x - startX) * ux + (box.y - startY) * uy + (box.z - startZ) * uz;
         boolean blockedAlongUp = Math.abs(askedUp - madeUp) > MADE;
 
-        // step up — when vanilla would: blocked across up, while on the ground or landing
+        // step up — when vanilla would: blocked across up, while on the ground or landing; not onto what stopped the move
+        // if that may not be stepped onto (Unreal's TryMoveToStepUp asks it of the move's hit first)
         if (stepHeight > 0.0 && (wasOnGround || (blockedAlongUp && askedUp < 0.0))
-                && !madeAcross(box, startX, startY, startZ, dx, dy, dz)) {
+                && !madeAcross(box, startX, startY, startZ, dx, dy, dz) && s.firstCanStepUpOn) {
             s.stepped.set(s.start);
             if (stepUp(s.stepped, world, dx, dy, dz, askedUp, stepHeight, s)
                     && acrossSq(s.stepped, startX, startY, startZ) > acrossSq(box, startX, startY, startZ)) {
@@ -142,7 +145,7 @@ public final class OrientedMover {
         if (!safeMove(box, world, dx, dy, dz, hit, s)) {
             return false;
         }
-        floor |= recordFloor && noteFloor(box, hit, dx, dy, dz, s);
+        floor |= recordFloor && noteHit(box, hit, dx, dy, dz, s);
         // what is left, along the surface
         double[] slide = s.slide;
         planeProject(dx, dy, dz, hit, 1.0 - hit.time, slide);
@@ -158,7 +161,7 @@ public final class OrientedMover {
         if (!safeMove(box, world, slideX, slideY, slideZ, hit, s)) {
             return floor;
         }
-        floor |= recordFloor && noteFloor(box, hit, slideX, slideY, slideZ, s);
+        floor |= recordFloor && noteHit(box, hit, slideX, slideY, slideZ, s);
         twoWall(slideX, slideY, slideZ, hit, s.firstNormal, dx, dy, dz, slide);
         if (nearlyZero(slide) || slide[0] * dx + slide[1] * dy + slide[2] * dz <= 0.0) {
             return floor;
@@ -167,9 +170,25 @@ public final class OrientedMover {
         slideY = slide[1];
         slideZ = slide[2];
         if (safeMove(box, world, slideX, slideY, slideZ, hit, s)) {
-            floor |= recordFloor && noteFloor(box, hit, slideX, slideY, slideZ, s);
+            floor |= recordFloor && noteHit(box, hit, slideX, slideY, slideZ, s);
         }
         return floor;
+    }
+
+    /**
+     * A hit of the move itself: the floor, noted, if it is one — or, the first that is not, what stopped the move, whose
+     * step-up answer a step asks first (Unreal's {@code TryMoveToStepUp} asks its move's hit; its walk does not hit the
+     * floor it moves along, this one's gravity does).
+     */
+    private static boolean noteHit(OrientedBox box, SweepHit hit, double dx, double dy, double dz, Scratch s) {
+        if (noteFloor(box, hit, dx, dy, dz, s)) {
+            return true;
+        }
+        if (!s.obstacleSeen) {
+            s.obstacleSeen = true;
+            s.firstCanStepUpOn = hit.canStepUpOn;
+        }
+        return false;
     }
 
     /**
@@ -313,6 +332,10 @@ public final class OrientedMover {
         }
         double rise = box.x * ux + box.y * uy + box.z * uz - startUp;
         if (rise > stepHeight + MADE) {
+            return false;
+        }
+        // Unreal: no step up onto a surface it may not step up onto
+        if (rise > MADE && !hit.canStepUpOn) {
             return false;
         }
         s.stepFloor.set(hit);
@@ -471,5 +494,8 @@ public final class OrientedMover {
         final double[] slide = new double[3];
         final double[] firstNormal = new double[3];
         final double[] impact = new double[3];
+        /** whether the first thing that stopped the move, not the floor, may be stepped up onto — and whether one did */
+        boolean firstCanStepUpOn = true;
+        boolean obstacleSeen;
     }
 }

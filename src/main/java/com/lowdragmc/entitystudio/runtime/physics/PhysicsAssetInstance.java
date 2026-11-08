@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.entity.StepUpOn;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyBatch;
@@ -108,6 +110,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
          */
         @Nullable
         public Entity hostEntity;
+        /** Whether an entity walking into a body may step up onto it (UE's skinned mesh's {@code CanCharacterStepUpOn}) */
+        public StepUpOn stepUpOn = StepUpOn.YES;
     }
 
     private final PhysicsWorld world;
@@ -327,7 +331,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             boolean collides = source.collisionEnabled && shape.collisionEnabled;
             shapeDef.filter(settings.category, collides ? mask(source) : 0, 0);
             shapeDef.enableCustomFiltering = true;
-            body.createShape(shapeDef, geometry(shape, scale));
+            EntityCollisions.setStepUpOn(body.createShape(shapeDef, geometry(shape, scale)), settings.stepUpOn);
         }
     }
 
@@ -1112,6 +1116,18 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         settings.category = category;
         settings.mask = mask;
         remakeShapes();
+    }
+
+    /** Whether an entity walking into a body may step up onto it, on every body's shapes. */
+    public void setStepUpOn(StepUpOn stepUpOn) {
+        settings.stepUpOn = stepUpOn;
+        for (int i = 0; i < bodies.size(); i++) {
+            if (!terminated[i]) {
+                for (Shape shape : bodies.get(i).shapes()) {
+                    EntityCollisions.setStepUpOn(shape, stepUpOn);
+                }
+            }
+        }
     }
 
     private void remakeShapes() {

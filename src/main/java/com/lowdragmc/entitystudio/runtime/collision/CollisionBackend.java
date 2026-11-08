@@ -162,6 +162,10 @@ public interface CollisionBackend {
 
         void setEnabled(boolean enabled);
 
+        /** Whether an entity walking into it may step up onto it ({@link CanBeCharacterBase}). */
+        default void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
+        }
+
         /** Where the physics has it now, in the level. */
         Vector3d position(Vector3d dest);
 

@@ -157,6 +157,80 @@ class OrientedMoverTest {
         });
     }
 
+    /** One box as a rigid body answers a sweep, saying whether it may be stepped up onto. */
+    private record BodyBox(double[] b, boolean canStepUpOn) implements ObstacleSource {
+        @Override
+        public boolean sweep(OrientedBox box, double dx, double dy, double dz, boolean ignoreExits, SweepHit out) {
+            if (!BoxCast.cast(box, dx, dy, dz, b[0], b[1], b[2], b[3], b[4], b[5], out)) {
+                return false;
+            }
+            out.canStepUpOn = canStepUpOn;
+            return true;
+        }
+    }
+
+    /** Standing the world's way up at the origin, moved by {@code (dx, 0, 0)} with a step of 0.6 over a floor and {@code body}. */
+    private static OrientedMover.Result moveOver(double[] block, BodyBox body, double dx) {
+        return block == null ? moveThrough(body, dx, FLOOR) : moveThrough(body, dx, FLOOR, block);
+    }
+
+    /** The same among {@code blocks} and {@code body}. */
+    private static OrientedMover.Result moveThrough(BodyBox body, double dx, double[]... blocks) {
+        BoxList world = new BoxList();
+        for (double[] block : blocks) {
+            world.add(block[0], block[1], block[2], block[3], block[4], block[5]);
+        }
+        world.setExtra(body);
+        Quaternionf frame = MovementUtils.worldToGravity(new Vector3f(0, 1, 0), new Quaternionf());
+        OrientedBox box = new OrientedBox().standing(0, 0, 0, frame, 0.3, 0.9);
+        OrientedMover.Result result = new OrientedMover.Result();
+        OrientedMover.move(box, world, dx, -0.005, 0, 0.6, true, result);
+        return result;
+    }
+
+    /** Unreal's TryMoveToStepUp: no step onto what stopped the move when that may not be stepped up onto. */
+    @Test
+    void aBodyThatMayNotBeSteppedOntoIsNoStep() {
+        double[] step = {0.5, 0, -8, 3, 0.5, 8};
+        assertTrue(moveOver(null, new BodyBox(step, true), 0.4).steppedUp, "a body that may be: stepped onto");
+        OrientedMover.Result refused = moveOver(null, new BodyBox(step, false), 0.4);
+        assertFalse(refused.steppedUp, "one that may not: no step");
+        assertEquals(0.2, refused.mx, EPS, "up against it");
+        assertTrue(refused.horizontalCollision);
+    }
+
+    /**
+     * What a step asks is what stopped the move, not the floor the move's gravity hit first: standing on a body that may
+     * not be stepped onto, a block step is climbed; a wall body that may not be stopping it, there is no step even where
+     * it would land on a block.
+     */
+    @Test
+    void aStepAsksWhatStoppedTheMoveNotTheFloor() {
+        double[] step = {0.5, 0, -8, 3, 0.5, 8};
+        assertTrue(moveThrough(new BodyBox(FLOOR, false), 0.4, step).steppedUp,
+                "on a floor that may not be stepped onto: a block step climbed");
+        double[] wall = {0.5, 0, -8, 0.6, 0.5, 8};
+        double[] behind = {0.6, 0, -8, 3, 0.5, 8};
+        assertTrue(moveThrough(new BodyBox(wall, true), 0.4, FLOOR, behind).steppedUp, "a wall that may: climbed");
+        OrientedMover.Result refused = moveThrough(new BodyBox(wall, false), 0.4, FLOOR, behind);
+        assertFalse(refused.steppedUp, "a wall that may not: no step, though the block behind it is where it lands");
+        assertEquals(0.2, refused.mx, EPS, "up against it");
+    }
+
+    /**
+     * Unreal's step down onto a surface it may not step up onto, going up: not taken. The block is what stops the move (it
+     * comes first of the two at the same face); the body's top, a little above the block's, is what the step lands on.
+     */
+    @Test
+    void aStepThatLandsOnABodyThatMayNotBeSteppedOntoIsNoStep() {
+        double[] block = {0.5, 0, -8, 3, 0.5, 8};
+        double[] top = {0.5, 0.45, -8, 3, 0.52, 8};
+        OrientedMover.Result taken = moveOver(block, new BodyBox(top, true), 0.4);
+        assertTrue(taken.steppedUp, "onto a body that may be stepped onto");
+        assertEquals(0.52, taken.my, EPS, "on its top");
+        assertFalse(moveOver(block, new BodyBox(top, false), 0.4).steppedUp, "onto one that may not: no step");
+    }
+
     /** ⭐ A half-block step: climbed, and stood on. */
     @Test
     void steppingUpAHalfBlock() {

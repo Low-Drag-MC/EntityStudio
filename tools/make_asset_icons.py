@@ -46,6 +46,8 @@ STEEL = ((96, 98, 104, 255), (128, 130, 136, 255))
 DARK = ((58, 62, 72, 255), (88, 94, 106, 255))
 GLASS = ((126, 156, 174, 255), (196, 218, 230, 255))
 CORK = ((118, 82, 50, 255), (158, 118, 78, 255))
+WOOD_TOP = ((158, 118, 78, 255), (190, 152, 106, 255))
+WOOD_DARK = ((86, 58, 34, 255), (118, 82, 50, 255))
 CYAN = ((78, 137, 172, 255), (150, 198, 222, 255))
 PINK = ((178, 56, 128, 255), (226, 120, 184, 255))
 VOLUME = (110, 200, 104)
@@ -777,6 +779,33 @@ def c_spring_arm():
     return img
 
 
+def c_rigid_body():
+    img = canvas()
+    # a crate falling: its sides each crossed by a plank's seam along the top edge
+    top, left, right = iso_box(7, 9, 11, 9)
+    draw(img, Part(top | left | right, CORK))
+    fill(img, top, WOOD_TOP)
+    fill(img, left, CORK)
+    fill(img, right, WOOD_DARK)
+    seam = set()
+    for face in (left, right):
+        for x in {x for x, _ in face}:
+            seam.add((x, min(y for fx, y in face if fx == x) + 4))
+    put(img, seam, darken(WOOD_DARK[0]))
+    put(img, rect(10, 3, 10, 7) | rect(16, 1, 16, 7) | rect(22, 3, 22, 7), LINE)
+    return img
+
+
+def c_physics_constraint():
+    img = canvas()
+    # two bodies joined, the joint's pin between them
+    draw(img, Part(line(9, 22, 22, 9, 3), STEEL),
+         Part(rbox(2, 19, 11, 28, 2), GRAY), Part(rbox(20, 3, 29, 12, 2), GRAY),
+         Part(disc(11, 11, 10), YELLOW))
+    put(img, rect(15, 15, 16, 16), WHITE)
+    return img
+
+
 COMPONENTS = {
     "character_movement": c_character_movement,
     "body_shape": c_body_shape,
@@ -800,6 +829,8 @@ COMPONENTS = {
     "motion_warping": c_motion_warping,
     "physical_animation": c_physical_animation,
     "spring_arm": c_spring_arm,
+    "rigid_body": c_rigid_body,
+    "physics_constraint": c_physics_constraint,
 }
 
 

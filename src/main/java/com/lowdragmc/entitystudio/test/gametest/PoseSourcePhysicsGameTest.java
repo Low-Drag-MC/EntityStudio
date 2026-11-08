@@ -13,8 +13,11 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsHandle;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourcePhysics;
+import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.entity.StepUpOn;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.MassData;
+import com.lowdragmc.minebox3d.physics.Shape;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -132,6 +135,40 @@ public final class PoseSourcePhysicsGameTest {
             scene.advance(FRAME);
             rig.evaluate();
         }
+    }
+
+    /**
+     * Whether an entity walking into the bodies may step up onto them: their owner's answer by default (Unreal's skinned
+     * mesh, {@code SkinnedMeshComponent.cpp}), and what it is set to on the running bodies.
+     */
+    @GameTest(template = "empty", batch = "es_pose_physics_step_up")
+    @PrefixGameTestTemplate(false)
+    public static void itsBodiesAreSteppedOntoAsTheirOwnerSaysUnlessSet(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
+            Rig rig = new Rig(model, 0, 2, 0);
+            rig.physics.setScene(scene);
+            rig.physics.setPhysicsAsset(assetOf(model));
+            rig.physics.setSimulatePhysics(true);
+            PhysicsAssetInstance bodies = rig.physics.instance();
+            assertTrue(helper, "the bodies are made", bodies != null && bodies.bodyCount() > 0);
+            assertTrue(helper, "their owner's answer, by default", allSay(bodies, StepUpOn.OWNER));
+            rig.physics.setStepUpOn(StepUpOn.NO);
+            assertTrue(helper, "no, set on the running bodies", allSay(bodies, StepUpOn.NO));
+            rig.physics.term();
+        }
+        helper.succeed();
+    }
+
+    private static boolean allSay(PhysicsAssetInstance bodies, StepUpOn stepUpOn) {
+        for (int i = 0; i < bodies.bodyCount(); i++) {
+            for (Shape shape : bodies.body(i).shapes()) {
+                if (EntityCollisions.stepUpOn(shape) != stepUpOn) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @GameTest(template = "empty", batch = "es_pose_physics_falls")

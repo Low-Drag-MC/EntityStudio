@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.RadialPushes;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
+import com.lowdragmc.minebox3d.mc.entity.StepUpOn;
 import com.lowdragmc.minebox3d.physics.AngularDriveMode;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -202,6 +203,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
      */
     private long collisionCategory = PhysicsCategories.PHYSICS_BODY;
     private long collisionMask = PhysicsCategories.mask(ragdollResponses());
+    /** Whether entities step up onto the bodies — the pose source's answer, its owner's by default */
+    private StepUpOn stepUpOn = StepUpOn.OWNER;
 
     private final Matrix4d modelToWorld = new Matrix4d();
     private final Matrix4d worldToModel = new Matrix4d();
@@ -337,6 +340,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         settings.materials = materials;
         settings.category = collisionCategory;
         settings.mask = collisionMask;
+        settings.stepUpOn = stepUpOn;
         settings.hostEntity = host.hostEntity();
         // at the pose drawn: where the frame drew it
         host.modelToWorld(modelToWorld, scene.partialTick());
@@ -1303,6 +1307,15 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         PhysicsAssetInstance running = instance;
         if (running != null) {
             running.setCollision(collisionCategory, collisionMask);
+        }
+    }
+
+    /** Whether an entity walking into the bodies may step up onto them; the running bodies too. */
+    public void setStepUpOn(StepUpOn stepUpOn) {
+        this.stepUpOn = stepUpOn;
+        PhysicsAssetInstance running = instance;
+        if (running != null) {
+            running.setStepUpOn(stepUpOn);
         }
     }
 

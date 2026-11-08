@@ -137,6 +137,8 @@ public final class ESClientComponents {
         icon(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE, "component_motion_warping");
         icon(com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.TYPE, "component_physical_animation");
         icon(com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.TYPE, "component_spring_arm");
+        icon(com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent.TYPE, "component_rigid_body");
+        icon(com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent.TYPE, "component_physics_constraint");
     }
 
     /** One of this mod's icons (textures/gui/icon) for a component type; drawn by tools/make_asset_icons.py. */
