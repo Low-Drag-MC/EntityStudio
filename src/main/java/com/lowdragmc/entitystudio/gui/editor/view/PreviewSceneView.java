@@ -3,26 +3,40 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The 3D viewport rendering the open prefab's object tree. Wraps LDLib2's {@link SceneEditor}; the
- * scene MUST have a level attached or the world render pass (and our draw hook) never runs. A
- * checkerboard platform below the origin gives orientation and drives camera framing.
+ * scene MUST have a level attached or the world render pass (and our draw hook) never runs. It is
+ * dressed as every other preview viewport here is: the {@link PreviewGrid} floor, {@link ViewAxes}
+ * bottom-left and {@link PreviewStatsOverlay} top-left.
  *
  * <p>The tree itself is plain data (design doc 17 §3'.4), so a {@link PrefabSceneAdapter} mirrors it
  * into the scene graph for the gizmo and for uuid lookup, and drives its per-frame updates.
  */
 public class PreviewSceneView extends View {
-    private static final int PLATFORM_RANGE = 3;
+    /** The View menu's button, for a test. */
+    public static final String VIEW_OPTIONS_ID = "es_prefab_view_options";
+    /**
+     * Left as air: the world renderer skips its whole pass when nothing is registered, and that pass
+     * is what draws and advances every scene object — see ClipPreviewPanel.
+     */
+    private static final BlockPos INVISIBLE_CORE = new BlockPos(0, -1, 0);
+    /** The distance Scene's auto camera framed the 5-block platform this viewport used to stand on. */
+    private static final float FRAMING_ZOOM = (float) (3.5 * Math.sqrt(5));
 
     public final SceneEditor sceneEditor = new SceneEditor();
     public final TrackedDummyWorld level = new TrackedDummyWorld();
@@ -31,6 +45,8 @@ public class PreviewSceneView extends View {
     public final ViewportOverlays overlays;
     /** The particle scene an FX Player on the previewed prefab plays into. */
     private final PreviewPhotonFx effects;
+    @Nullable
+    private PrefabInstance tree;
 
     public PreviewSceneView() {
         super("entitystudio.view.preview", Icons.MESH);
@@ -45,7 +61,11 @@ public class PreviewSceneView extends View {
                 .createScene(level)
                 .setTickWorld(true)
                 .useCacheBuffer();
-        buildPlatform();
+        // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
+        // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
+        sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
+        sceneEditor.scene.setRenderedCore(List.of(INVISIBLE_CORE));
+        sceneEditor.scene.setZoom(FRAMING_ZOOM);
         // ⚠️ After the gizmos have registered, and that is why it is built here rather than in a
         // field initialiser: the menu's entries ARE the registry, so one built before
         // ESEditorGizmos.register() ran would be permanently empty.
@@ -53,11 +73,15 @@ public class PreviewSceneView extends View {
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
         }
-        // the same, for the overlays: its menu IS the registry
-        var overlayOptions = OverlayOptions.button();
-        if (overlayOptions != null) {
-            sceneEditor.topBar.addChild(overlayOptions);
-        }
+        List<PreviewOptionsMenu.Option> viewOptions = new ArrayList<>();
+        viewOptions.add(PreviewStatsOverlay.option());
+        viewOptions.addAll(OverlayOptions.options());
+        sceneEditor.topBar.addChild(PreviewOptionsMenu.button(VIEW_OPTIONS_ID, "es.preview.options", viewOptions));
+        // before the overlays, so a component's frame — a camera's picture — is drawn over them
+        ViewAxes.attachTo(sceneEditor.scene);
+        PreviewStatsOverlay.attachTo(sceneEditor,
+                PreviewStatsOverlay.of(adapter, this::root, () -> PreviewStats.bones(root()), () -> effects),
+                PreviewStatsOverlay::isShown);
         overlays = ViewportOverlays.attachTo(sceneEditor, adapter);
         addChild(sceneEditor);
         // structure changes register scene objects, and the scene registers into the very map it
@@ -65,17 +89,15 @@ public class PreviewSceneView extends View {
         addEventListener(UIEvents.TICK, e -> adapter.syncStructure());
     }
 
-    /** Checker platform at y=-1 so a model standing at the origin rests on top of it. */
-    private void buildPlatform() {
-        int i = 0;
-        for (int x = -PLATFORM_RANGE + 1; x < PLATFORM_RANGE; x++) {
-            for (int z = -PLATFORM_RANGE + 1; z < PLATFORM_RANGE; z++) {
-                var state = (i++ % 2 == 0 ? Blocks.GRAY_CONCRETE : Blocks.LIGHT_GRAY_CONCRETE).defaultBlockState();
-                level.setBlockAndUpdate(new BlockPos(x, -1, z), state);
-            }
-        }
-        sceneEditor.scene.setRenderedCore(
-                level.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList());
+    private void drawGrid() {
+        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        PreviewGrid.draw(new PoseStack(), buffers, sceneEditor.scene);
+    }
+
+    @Nullable
+    private ESObject root() {
+        PrefabInstance current = tree;
+        return current == null ? null : current.root();
     }
 
     /**
@@ -90,6 +112,7 @@ public class PreviewSceneView extends View {
             // the tree rides no entity here; its effects go into this viewport's particle scene
             LivePhotonFx.of(tree).bindLevel(level);
         }
+        this.tree = tree;
         adapter.show(tree);
     }
 

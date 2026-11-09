@@ -8,17 +8,13 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.DockManager;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.DockSlot;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.List;
 
@@ -30,19 +26,16 @@ import java.util.List;
  * the component supplies the content ({@code Overlay.CreatePanelContent} /
  * {@code GetEditorPreviewInfo}), the viewport decides when it is up, frames it, and places it.
  *
- * <h2>Where they go — Unity's</h2>
+ * <h2>Where they go — Photon's</h2>
  *
- * <p>Each sits in a frame ({@link OverlayFrame}) with a title to drag it by. Let go in a corner of the
- * viewport it docks there, stacked with whatever else is docked in that corner — the corner lights up
- * while it would; let go anywhere else it floats where it was let go. It sizes from the edges its
- * place leaves free and folds down to its title. Unity's {@code Overlay.floating},
- * {@code floatingPosition}, {@code size} and {@code collapsed}, with the mechanics of LDLib2's own
- * docking panel ({@code GraphPanel} / {@code DockManager}).
+ * <p>Each sits in a frame ({@link OverlayFrame}) with a title to drag it by, as Photon's scene panels
+ * do: it goes where it is dropped, and from then on keeps to the viewport's corner nearest it, at the
+ * same share of the viewport's width and height away from that corner — so it stays put in a viewport
+ * that is resized, and is never pushed out of it.
  *
  * <p>⚠️ <b>Remembered per kind, not per overlay</b> ({@link EditorPrefs}): an overlay lives only as
  * long as its object is selected, and the next camera selected should come up where the author put
- * the last one — as a Unity overlay comes back where it was left. The pin is not: it is about the
- * object being watched now.
+ * the last one. The pin is not: it is about the object being watched now.
  *
  * <p>Reconciled on the UI tick, like the scene mirror: the selection, the components on the object,
  * their switches and the menu's all change under it, and asking every tick is the one way to follow
@@ -58,31 +51,23 @@ public final class ViewportOverlays {
     public static final String FOLD_ID = "es_overlay_fold";
     /** Each frame's title bar, what it is dragged by. */
     public static final String TITLE_ID = "es_overlay_title";
-    /** What lights up where a dragged frame would dock. */
-    public static final String HIGHLIGHT_ID = "es_overlay_dock_highlight";
 
-    /** Between a docked frame and the viewport's edge, and between two stacked in one corner. */
+    /** Between a frame and the viewport's edge it keeps to. */
     static final float MARGIN = 4f;
-    /** Where a kind's frame goes the first time it comes up: Unreal's previews sit bottom right. */
-    private static final DockSlot FIRST_SLOT = DockSlot.BOTTOM_RIGHT;
-    /** How far a frame is moved off one of its kind already floating where it would open. */
+    /** How far a frame is moved off one already where it would open. */
     private static final float CASCADE = 16f;
-    /** DockManager's own highlight. */
-    private static final int HIGHLIGHT = 0x554488FF;
 
-    private static final String SLOT = "slot";
-    private static final String LEFT = "left";
-    private static final String TOP = "top";
+    private static final String LEFT = "anchor_left";
+    private static final String TOP = "anchor_top";
+    private static final String FRAC_X = "frac_x";
+    private static final String FRAC_Y = "frac_y";
     private static final String WIDTH = "width";
     private static final String HEIGHT = "height";
     private static final String COLLAPSED = "collapsed";
 
     private final OverlayContext context;
     private final UIElement layer = new UIElement();
-    private final UIElement highlight = new UIElement();
     private final List<Shown> shown = new ArrayList<>();
-    /** How far along each corner the frames docked in it reach, as the last arrangement left them. */
-    private final EnumMap<DockSlot, Float> stacked = new EnumMap<>(DockSlot.class);
 
     /** One overlay on screen: what it is of, and its frame. */
     private record Shown(ComponentOverlays.Offer offer, ESObject owner, OverlayFrame frame) {
@@ -104,14 +89,6 @@ public final class ViewportOverlays {
         });
         // the layer only holds frames: everywhere between them is still the scene's to click
         layer.setAllowHitTest(false);
-
-        highlight.setId(HIGHLIGHT_ID);
-        highlight.layout(l -> l.positionType(TaffyPosition.ABSOLUTE));
-        highlight.style(s -> s.backgroundTexture(new ColorRectTexture(HIGHLIGHT)));
-        highlight.setAllowHitTest(false);
-        highlight.setDisplay(false);
-        layer.addChild(highlight);
-
         layer.addEventListener(UIEvents.TICK, e -> {
             reconcile();
             arrange();
@@ -134,9 +111,6 @@ public final class ViewportOverlays {
             Shown entry = it.next();
             boolean keep = entry.frame.pinned ? stillThere(entry) : isOffered(offered, entry);
             if (!keep) {
-                if (entry.frame.dragging) {
-                    hideDock();
-                }
                 entry.frame.removeSelf();
                 it.remove();
             }
@@ -227,41 +201,31 @@ public final class ViewportOverlays {
     // ---- where they are ----
 
     /**
-     * Puts every frame where it belongs: docked ones in their corners, stacked away from it in the
-     * order they came up; floating ones where they were left, kept inside the viewport. Sizes are
-     * what the author gave them, as far as the viewport has room. A frame the mouse is holding is
-     * the mouse's.
+     * Puts every frame at its anchor, sized as the author left it as far as the viewport has room. A
+     * frame the mouse is holding is the mouse's.
      */
     void arrange() {
         float width = viewportWidth();
         float height = viewportHeight();
-        stacked.clear();
         if (width <= 0f || height <= 0f) {
             return;
         }
         for (Shown entry : shown) {
             OverlayFrame frame = entry.frame;
-            if (frame.dragging) {
-                continue;   // lifted out of its corner until it is let go
+            if (frame.dragging || frame.resizing) {
+                continue;
             }
             float w = fit(frame.width, frame.minSize.x, frame.maxSize.x, width);
             float h = frame.collapsed ? OverlayFrame.foldedHeight()
                     : fit(frame.height, frame.minSize.y, frame.maxSize.y, height);
-            float x;
-            float y;
-            if (frame.slot.isCorner()) {
-                float along = stacked.getOrDefault(frame.slot, MARGIN);
-                stacked.put(frame.slot, along + h + MARGIN);
-                x = isLeft(frame.slot) ? MARGIN : width - MARGIN - w;
-                y = isTop(frame.slot) ? along : height - along - h;
-            } else {
-                x = Math.max(0f, Math.min(frame.left, width - w));
-                y = Math.max(0f, Math.min(frame.top, height - h));
-            }
-            if (!frame.resizing) {
-                frame.place(x, y, w, h);
-            }
+            float x = frame.anchorLeft ? MARGIN + frame.fracX * width : width - MARGIN - frame.fracX * width - w;
+            float y = frame.anchorTop ? MARGIN + frame.fracY * height : height - MARGIN - frame.fracY * height - h;
+            frame.place(clamp(x, width - w), clamp(y, height - h), w, h);
         }
+    }
+
+    private static float clamp(float at, float most) {
+        return Math.max(0f, Math.min(at, Math.max(0f, most)));
     }
 
     /** As big as asked, as far as the overlay allows and the viewport has room — never under its least. */
@@ -269,12 +233,24 @@ public final class ViewportOverlays {
         return Math.max(least, Math.min(Math.min(asked, most), room - MARGIN * 2));
     }
 
-    private static boolean isLeft(DockSlot slot) {
-        return slot == DockSlot.TOP_LEFT || slot == DockSlot.BOTTOM_LEFT;
-    }
-
-    private static boolean isTop(DockSlot slot) {
-        return slot == DockSlot.TOP_LEFT || slot == DockSlot.TOP_RIGHT;
+    /**
+     * Anchors a frame where it is now: to the corner its middle is nearest, at the share of the
+     * viewport it is away from it — Photon's {@code FloatView.captureAnchor}.
+     */
+    void anchor(OverlayFrame frame) {
+        float width = viewportWidth();
+        float height = viewportHeight();
+        if (width <= 0f || height <= 0f) {
+            return;
+        }
+        float x = frame.getLayoutX();
+        float y = frame.getLayoutY();
+        float w = frame.getSizeWidth();
+        float h = frame.getSizeHeight();
+        frame.anchorLeft = x + w / 2f < width / 2f;
+        frame.anchorTop = y + h / 2f < height / 2f;
+        frame.fracX = Math.max(0f, (frame.anchorLeft ? x - MARGIN : width - MARGIN - (x + w)) / width);
+        frame.fracY = Math.max(0f, (frame.anchorTop ? y - MARGIN : height - MARGIN - (y + h)) / height);
     }
 
     float viewportWidth() {
@@ -290,73 +266,6 @@ public final class ViewportOverlays {
         return new Vector2f(
                 Math.max(frame.minSize.x, Math.min(frame.maxSize.x, viewportWidth() - MARGIN * 2)),
                 Math.max(frame.minSize.y, Math.min(frame.maxSize.y, viewportHeight() - MARGIN * 2)));
-    }
-
-    /**
-     * The corner a point is in, or {@link DockSlot#CENTER} — {@code DockManager.detectSlot}, over the
-     * viewport rather than a graph's canvas, with its hit zone.
-     */
-    DockSlot slotAt(float worldX, float worldY) {
-        float x = layer.getPositionX();
-        float y = layer.getPositionY();
-        float w = layer.getSizeWidth();
-        float h = layer.getSizeHeight();
-        float zone = DockManager.CORNER_HIT_SIZE;
-        boolean left = worldX >= x && worldX <= x + zone;
-        boolean right = worldX >= x + w - zone && worldX <= x + w;
-        boolean top = worldY >= y && worldY <= y + zone;
-        boolean bottom = worldY >= y + h - zone && worldY <= y + h;
-        if (left && top) {
-            return DockSlot.TOP_LEFT;
-        }
-        if (right && top) {
-            return DockSlot.TOP_RIGHT;
-        }
-        if (left && bottom) {
-            return DockSlot.BOTTOM_LEFT;
-        }
-        if (right && bottom) {
-            return DockSlot.BOTTOM_RIGHT;
-        }
-        return DockSlot.CENTER;
-    }
-
-    /** Lights up where {@code frame} would land in {@code slot}: after whatever is docked there already. */
-    void showDock(DockSlot slot, OverlayFrame frame) {
-        // ⚠️ and not for a frame taken down under the mouse: its title still hears the drag until release
-        if (!slot.isCorner() || entryOf(frame) == null) {
-            hideDock();
-            return;
-        }
-        float w = frame.getSizeWidth();
-        float h = frame.getSizeHeight();
-        float along = stacked.getOrDefault(slot, MARGIN);
-        float x = isLeft(slot) ? MARGIN : viewportWidth() - MARGIN - w;
-        float y = isTop(slot) ? along : viewportHeight() - along - h;
-        highlight.layout(l -> {
-            l.left(x);
-            l.top(y);
-            l.width(w);
-            l.height(h);
-        });
-        highlight.setDisplay(true);
-    }
-
-    void hideDock() {
-        highlight.setDisplay(false);
-    }
-
-    /** A frame let go: docked in {@code slot}, at the end of what is there, or floating where it is. */
-    void dropped(OverlayFrame frame, DockSlot slot) {
-        hideDock();
-        frame.setSlot(slot);
-        Shown entry = entryOf(frame);
-        if (entry != null) {
-            // last in the list is last in its corner's stack, which is where the highlight said
-            shown.remove(entry);
-            shown.add(entry);
-        }
-        changed(frame);
     }
 
     /** A frame moved, sized or folded by the author: remembered for its kind, and everything re-placed. */
@@ -375,17 +284,18 @@ public final class ViewportOverlays {
     }
 
     private static void remember(String kindKey, OverlayFrame frame) {
-        EditorPrefs.setNumber(key(kindKey, SLOT), frame.slot.ordinal());
-        EditorPrefs.setNumber(key(kindKey, LEFT), frame.left);
-        EditorPrefs.setNumber(key(kindKey, TOP), frame.top);
+        EditorPrefs.setFlag(key(kindKey, LEFT), frame.anchorLeft);
+        EditorPrefs.setFlag(key(kindKey, TOP), frame.anchorTop);
+        EditorPrefs.setNumber(key(kindKey, FRAC_X), frame.fracX);
+        EditorPrefs.setNumber(key(kindKey, FRAC_Y), frame.fracY);
         EditorPrefs.setNumber(key(kindKey, WIDTH), frame.width);
         EditorPrefs.setNumber(key(kindKey, HEIGHT), frame.height);
         EditorPrefs.setFlag(key(kindKey, COLLAPSED), frame.collapsed);
     }
 
     /**
-     * A new frame where its kind was left — or, the first time, where the overlay asks to be and as
-     * big as it asks ({@link IComponentOverlay#defaultSize}).
+     * A new frame where its kind was left — or, the first time, in the bottom-right corner (where
+     * Unreal's previews sit) and as big as the overlay asks ({@link IComponentOverlay#defaultSize}).
      */
     private void restore(ComponentOverlays.Offer offer, OverlayFrame frame) {
         String kind = offer.kindKey();
@@ -397,24 +307,25 @@ public final class ViewportOverlays {
         Vector2f first = overlay.defaultSize(context);
         frame.width = EditorPrefs.number(key(kind, WIDTH), first.x + OverlayFrame.chromeWidth());
         frame.height = EditorPrefs.number(key(kind, HEIGHT), first.y + OverlayFrame.chromeHeight());
-        DockSlot[] slots = DockSlot.values();
-        int slot = Math.round(EditorPrefs.number(key(kind, SLOT), FIRST_SLOT.ordinal()));
-        frame.setSlot(slot >= 0 && slot < slots.length ? slots[slot] : FIRST_SLOT);
-        frame.left = EditorPrefs.number(key(kind, LEFT), MARGIN);
-        frame.top = EditorPrefs.number(key(kind, TOP), MARGIN);
+        frame.anchorLeft = EditorPrefs.flag(key(kind, LEFT), false);
+        frame.anchorTop = EditorPrefs.flag(key(kind, TOP), false);
+        frame.fracX = EditorPrefs.number(key(kind, FRAC_X), 0f);
+        frame.fracY = EditorPrefs.number(key(kind, FRAC_Y), 0f);
         frame.setCollapsed(EditorPrefs.flag(key(kind, COLLAPSED), false));
-        // ⚠️ Two of a kind — one pinned, one selected — would otherwise float exactly on each other
-        while (frame.slot == DockSlot.CENTER && floatingAt(frame.left, frame.top)) {
-            frame.left += CASCADE;
-            frame.top += CASCADE;
+        // ⚠️ Two of a kind — one pinned, one selected — would otherwise sit exactly on each other
+        float width = viewportWidth();
+        float height = viewportHeight();
+        while (width > 0f && height > 0f && anchoredAt(frame)) {
+            frame.fracX += CASCADE / width;
+            frame.fracY += CASCADE / height;
         }
     }
 
-    private boolean floatingAt(float left, float top) {
+    private boolean anchoredAt(OverlayFrame frame) {
         for (Shown entry : shown) {
             OverlayFrame other = entry.frame;
-            if (other.slot == DockSlot.CENTER && Math.abs(other.left - left) < 1f
-                    && Math.abs(other.top - top) < 1f) {
+            if (other.anchorLeft == frame.anchorLeft && other.anchorTop == frame.anchorTop
+                    && Math.abs(other.fracX - frame.fracX) < 1e-3f && Math.abs(other.fracY - frame.fracY) < 1e-3f) {
                 return true;
             }
         }
@@ -423,7 +334,7 @@ public final class ViewportOverlays {
 
     /** Forgets where a kind was left, so its next frame comes up where it asks to. */
     public static void forget(String kindKey) {
-        for (String field : new String[]{SLOT, LEFT, TOP, WIDTH, HEIGHT, COLLAPSED}) {
+        for (String field : new String[]{LEFT, TOP, FRAC_X, FRAC_Y, WIDTH, HEIGHT, COLLAPSED}) {
             EditorPrefs.remove(key(kindKey, field));
         }
     }
@@ -457,13 +368,6 @@ public final class ViewportOverlays {
     public boolean isCollapsed(ESComponent component, String kindKey) {
         OverlayFrame frame = frame(component, kindKey);
         return frame != null && frame.collapsed;
-    }
-
-    /** Where that frame is docked — {@link DockSlot#CENTER} when floating — or null when it is not up. */
-    @Nullable
-    public DockSlot slotOf(ESComponent component, String kindKey) {
-        OverlayFrame frame = frame(component, kindKey);
-        return frame == null ? null : frame.slot;
     }
 
     /** The layer the frames sit in — the viewport's area, for a test measuring against it. */

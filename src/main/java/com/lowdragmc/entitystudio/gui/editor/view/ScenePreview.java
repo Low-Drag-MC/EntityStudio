@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -18,20 +19,23 @@ import java.util.function.Supplier;
  * ({@code SLevelViewport::PreviewActors}): the same world drawn again from a view a component
  * supplies, with the game's show flags rather than the editor's.
  *
- * <p>So it draws what the game would — the floor, the particles, every mesh of the document — and
- * none of what the editor adds for the author: no gizmos, no transform handles, no overlays.
+ * <p>So it draws what the game would — a floor, the particles, every mesh of the document — and none of
+ * what the editor adds for the author: no grid, no gizmos, no transform handles, no overlays.
  *
- * <h2>Its own window onto the same level</h2>
+ * <h2>Its own level, the viewport's particles</h2>
  *
- * <p>A scene filters the blocks of the level it is given and keeps its own compiled copy of them, so
- * it is handed a {@link TrackedDummyWorld} wrapped round the viewport's rather than the viewport's
- * itself: the level behind it is shared, the filter and the buffers are its own. ⚠️ It never ticks
- * that level — the viewport does, and a second tick would run every particle in it at double speed.
+ * <p>The floor is a block platform in a level of its own. Not the viewport's: a scene filters the level
+ * it is given down to its own blocks ({@code Scene.createScene} sets the level's block filter), and
+ * the viewport, which draws a grid, registers none — so a window onto that level read nothing but air.
+ * The particle manager is the viewport's, so an effect plays in both. ⚠️ It never ticks it — the
+ * viewport does, and a second tick would run every particle at double speed.
  *
  * <p>Not interactive: it is a picture of what the component sees, and the component is what the
  * author edits to change it.
  */
 public class ScenePreview extends Scene {
+
+    private static final int FLOOR_RANGE = 3;
 
     private final OverlayContext viewport;
     private final Supplier<@Nullable CameraView> view;
@@ -47,18 +51,27 @@ public class ScenePreview extends Scene {
         setRenderSelect(false);
         setIntractable(false);
         setTickWorld(false);
+        TrackedDummyWorld ground = new TrackedDummyWorld();
         TrackedDummyWorld level = viewport.level();
-        if (level != null) {
-            TrackedDummyWorld window = new TrackedDummyWorld(level);
-            // ⚠️ Before createScene, which hands the level's particle manager to the renderer and
-            // then back to the level behind it: a new level brings an empty manager of its own, and
-            // that would have been handed to the viewport's level in place of the one it plays into.
-            window.setParticleManager(level.getParticleManager());
-            createScene(window).useCacheBuffer();
-            setRenderedCore(level.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList(),
-                    null, false);
+        // before createScene, which hands the level's particle manager to the renderer
+        if (level != null && level.getParticleManager() != null) {
+            ground.setParticleManager(level.getParticleManager());
         }
+        buildFloor(ground);
+        createScene(ground).useCacheBuffer();
+        setRenderedCore(ground.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList(), null, false);
         setAfterWorldRender(scene -> drawDocument());
+    }
+
+    /** The checker platform the prefab viewport stood on before it drew a grid: y = -1, so feet at 0 rest on it. */
+    private static void buildFloor(TrackedDummyWorld ground) {
+        int i = 0;
+        for (int x = -FLOOR_RANGE + 1; x < FLOOR_RANGE; x++) {
+            for (int z = -FLOOR_RANGE + 1; z < FLOOR_RANGE; z++) {
+                var state = (i++ % 2 == 0 ? Blocks.GRAY_CONCRETE : Blocks.LIGHT_GRAY_CONCRETE).defaultBlockState();
+                ground.setBlockAndUpdate(new BlockPos(x, -1, z), state);
+            }
+        }
     }
 
     private void drawDocument() {

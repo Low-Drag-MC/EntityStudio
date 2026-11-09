@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -119,6 +120,17 @@ public final class PreviewStatsOverlay extends UIElement {
                                          Supplier<@Nullable ESObject> root,
                                          Supplier<@Nullable Skeleton> rig,
                                          Supplier<@Nullable PreviewPhotonFx> effects) {
+        return of(adapter, root, () -> {
+            Skeleton skeleton = rig.get();
+            return skeleton == null ? 0 : skeleton.jointCount();
+        }, effects);
+    }
+
+    /** As above, for a viewport with no single previewed rig: its bones counted however it likes. */
+    public static PreviewStats.Source of(@Nullable PrefabSceneAdapter adapter,
+                                         Supplier<@Nullable ESObject> root,
+                                         IntSupplier bones,
+                                         Supplier<@Nullable PreviewPhotonFx> effects) {
         return new PreviewStats.Source() {
             @Override
             public float animationMillis() {
@@ -127,9 +139,7 @@ public final class PreviewStatsOverlay extends UIElement {
 
             @Override
             public PreviewStats.Counts counts() {
-                Skeleton skeleton = rig.get();
-                return PreviewStats.of(root.get())
-                        .withBones(skeleton == null ? 0 : skeleton.jointCount());
+                return PreviewStats.of(root.get()).withBones(bones.getAsInt());
             }
 
             @Override

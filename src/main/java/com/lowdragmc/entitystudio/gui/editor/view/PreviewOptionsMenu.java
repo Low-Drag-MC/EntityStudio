@@ -1,12 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
-import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Tuple;
 import org.joml.Vector2f;
@@ -104,7 +110,7 @@ public final class PreviewOptionsMenu {
         var at = root.worldToLocalLayoutOffset(
                 new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight()));
         Menu<Tuple<IGuiTexture, Component>, Runnable> opened =
-                new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider);
+                new Menu<>(menu.build(), PreviewOptionsMenu::row);
         opened.setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
                 // ⚠️ Several ticks in one go, which is what a menu of switches is for — LDLib2's own
@@ -120,16 +126,62 @@ public final class PreviewOptionsMenu {
     }
 
     /**
-     * ⚠️ The tick is the entry's icon and the icon is DYNAMIC — the toolkit's menu has no checkbox
-     * of its own, and an icon in that slot is where Unreal draws one. Dynamic because the menu no
-     * longer closes when an entry is picked: a texture chosen while building would keep showing the
-     * state the menu opened with.
+     * Marks an entry as an option in the slot the toolkit's menu keeps for an icon, so {@link #row}
+     * can put a switch there instead. Draws nothing itself.
      */
+    private record Tick(Option option) implements IGuiTexture {
+        @Override
+        public void draw(GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float width,
+                         float height, float partialTicks) {
+        }
+    }
+
     private static void tick(TreeBuilder.Menu menu, Option option) {
-        menu.leaf(DynamicTexture.of(() -> option.on().getAsBoolean()
-                        ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK),
-                Component.translatable(option.nameKey()),
+        menu.leaf(new Tick(option), Component.translatable(option.nameKey()),
                 () -> option.set().accept(!option.on().getAsBoolean()));
+    }
+
+    /**
+     * The toolkit's row, with a real {@link Toggle} where an option's tick goes — the Inspector's
+     * checkbox, themed by the same stylesheet.
+     *
+     * <p>⚠️ Display only: the row takes the click and flips the option, and a switch that took it too
+     * would flip it back. Followed on the tick because the menu stays open across a click.
+     */
+    private static UIElement row(Tuple<IGuiTexture, Component> node) {
+        if (!(node.getA() instanceof Tick tick)) {
+            return TreeBuilder.Menu.uiProvider(node);
+        }
+        Toggle toggle = new Toggle();
+        toggle.noText().setOn(tick.option().on().getAsBoolean(), false);
+        toggle.layout(l -> {
+            l.width(10);
+            l.height(10);
+            l.paddingAll(0);
+        });
+        for (UIElement part : List.of(toggle, toggle.toggleButton, toggle.markIcon, toggle.toggleLabel)) {
+            part.setAllowHitTest(false);
+        }
+        toggle.addEventListener(UIEvents.TICK, e -> {
+            boolean on = tick.option().on().getAsBoolean();
+            if (toggle.isOn() != on) {
+                toggle.setOn(on, false);
+            }
+        });
+        Label label = new Label();
+        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL)
+                        .adaptiveWidth(true))
+                .setText(node.getB())
+                .layout(l -> l.setFlexGrow(1))
+                .setOverflowVisible(false);
+        return new UIElement().layout(l -> {
+            l.height(12);
+            l.widthPercent(100);
+            l.gapAll(2);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.paddingLeft(2);
+        }).addChildren(toggle, label);
     }
 
     /**

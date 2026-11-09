@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -17,7 +16,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper;
 import com.lowdragmc.lowdraglib2.gui.util.WindowDragHelper.ResizeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.DockSlot;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -30,28 +28,25 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * <b>The frame an overlay sits in</b> — Unity's overlay panel: a title bar to drag it by, a toggle
- * that folds it down to that bar, a pin, and edges to size it from.
+ * <b>The frame an overlay sits in</b> — Photon's scene panel ({@code FloatView}): a title bar to drag
+ * it by, which folds it on a double click, a pin, and edges to size it from.
  *
- * <p>The mechanics are LDLib2's own docking panel's ({@code nodegraphtookit.gui.GraphPanel}), over the
- * same {@link WindowDragHelper}: dragged by its title it follows the mouse; let go in a corner of the
- * viewport it docks there, and anywhere else it floats where it was let go. Docked, only the edges
- * away from its corner size it ({@link DockSlot#allowedResizeHandles}); floating, all of them do.
+ * <p>Dragged, it follows the mouse and nothing else; let go, it keeps to the corner of the viewport it
+ * is nearest, at the same share of the viewport's size away from it, so a resized viewport carries it
+ * along. The title and the body are the stylesheet's {@code preview_bg} and {@code panel_bg}, as
+ * Photon's are, so the frame wears the editor's theme.
  *
- * <p>This is the mouse. Where a frame goes, how the frames in one corner stack, and what is remembered
- * for next time are the host's ({@link ViewportOverlays}).
+ * <p>This is the mouse. Where a frame is put and what is remembered for next time are the host's
+ * ({@link ViewportOverlays}).
  */
 final class OverlayFrame extends UIElement {
 
     /** How tall the title bar is. */
-    static final float TITLE = 12f;
-    /** The frame's padding — also the band along its edges that sizes it, as in GraphPanel. */
+    static final float TITLE = 20f;
+    /** The fold and the pin. */
+    private static final float ICON = 10f;
+    /** The band along the frame's edges that sizes it, as in GraphPanel. */
     static final float BORDER = 2f;
-    /** Between the title bar and the content. */
-    private static final float GAP = 1f;
-
-    private static final int BACKGROUND = 0xE0181818;
-    private static final int TITLE_COLOR = 0xFFE6E6E6;
 
     final UIElement titleBar = new UIElement();
     final Toggle fold = new Toggle();
@@ -61,12 +56,13 @@ final class OverlayFrame extends UIElement {
 
     private final ViewportOverlays host;
 
-    DockSlot slot = DockSlot.BOTTOM_RIGHT;
     boolean pinned;
     boolean collapsed;
-    /** Where it floats, when {@link #slot} is {@link DockSlot#CENTER}. Docked, the host places it. */
-    float left;
-    float top;
+    /** Which corner it keeps to, and how far from it as a share of the viewport — Photon's anchor. */
+    boolean anchorLeft;
+    boolean anchorTop;
+    float fracX;
+    float fracY;
     /** How big it is unfolded — what the author sized it to, before the viewport has its say. */
     float width;
     float height;
@@ -75,11 +71,9 @@ final class OverlayFrame extends UIElement {
 
     /** Its title is being dragged: the mouse places it, not the host. */
     boolean dragging;
-    /** …and has gone somewhere: a press and a release on the spot is a click, not a move. */
-    private boolean carried;
     /** An edge is being dragged. */
     boolean resizing;
-    private final Set<ResizeHandle> handles = EnumSet.noneOf(ResizeHandle.class);
+    private final Set<ResizeHandle> handles = EnumSet.allOf(ResizeHandle.class);
 
     /** What a title drag carries: which frame, and where it was when the drag began. */
     record DragFrame(OverlayFrame frame, float startLeft, float startTop) {
@@ -91,12 +85,10 @@ final class OverlayFrame extends UIElement {
         layout(l -> {
             l.positionType(TaffyPosition.ABSOLUTE);
             l.flexDirection(FlexDirection.COLUMN);
+            // the band the edges are grabbed by: the frame's own, so the title's drag does not take it
             l.paddingAll(BORDER);
-            l.gapAll(GAP);
         });
-        style(s -> s.backgroundTexture(new ColorRectTexture(BACKGROUND)));
 
-        // the node graph's panel's own fold, so the two kinds of panel in this editor fold alike
         fold.noText().setOnToggleChanged(folded -> {
             setCollapsed(folded);
             host.changed(this);
@@ -107,23 +99,22 @@ final class OverlayFrame extends UIElement {
                 .markTexture(Icons.RIGHT_ARROW_NO_BAR_S_WHITE)
                 .unmarkTexture(Icons.DOWN_ARROW_NO_BAR_S_WHITE));
         fold.layout(l -> {
-            l.width(TITLE - 2);
-            l.height(TITLE - 2);
+            l.width(ICON);
+            l.height(ICON);
         });
         fold.setId(ViewportOverlays.FOLD_ID);
         fold.style(s -> s.tooltips(Component.translatable("es.overlay.fold.tips")));
 
-        title.textStyle(s -> s.textColor(TITLE_COLOR).textShadow(true)
-                .textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER));
+        title.textStyle(s -> s.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER));
         title.layout(l -> {
             l.flex(1);
-            l.height(TITLE);
+            l.heightPercent(100);
         });
 
         pin.noText().addPreIcon(ESIcons.OVERLAY_PIN).setOnClick(e -> pinned = !pinned)
                 .layout(l -> {
-                    l.width(TITLE - 2);
-                    l.height(TITLE - 2);
+                    l.width(ICON);
+                    l.height(ICON);
                     l.paddingAll(1);
                 });
         pin.addClass("__white_icon__");
@@ -133,17 +124,19 @@ final class OverlayFrame extends UIElement {
                 .overlayTexture(DynamicTexture.of(() -> pinned
                         ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
 
+        titleBar.addClass("preview_bg");
         titleBar.layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
             l.height(TITLE);
-            l.gapAll(2);
         });
         titleBar.addChildren(fold, title, pin);
         titleBar.setId(ViewportOverlays.TITLE_ID);
 
+        body.addClass("panel_bg");
         body.layout(l -> {
             l.flex(1);
+            l.paddingAll(2);
             // the frame's size is the author's: what is in it fits, it does not push
             l.minWidth(0);
             l.minHeight(0);
@@ -159,34 +152,30 @@ final class OverlayFrame extends UIElement {
         titleBar.addEventListener(UIEvents.MOUSE_DOWN, this::onTitleDown);
         titleBar.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onTitleDrag);
         titleBar.addEventListener(UIEvents.DRAG_END, this::onTitleDrop);
+        titleBar.addEventListener(UIEvents.DOUBLE_CLICK, e -> {
+            if (!fold.isSelfOrChildHover() && !pin.isSelfOrChildHover()) {
+                setCollapsed(!collapsed);
+                host.changed(this);
+            }
+        });
         addEventListener(UIEvents.MOUSE_DOWN, this::onEdgeDown);
         addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onEdgeDrag);
         addEventListener(UIEvents.DRAG_END, this::onEdgeDrop);
-        setSlot(slot);
     }
 
     /** How much wider than its content a frame is. */
     static float chromeWidth() {
-        return BORDER * 2;
+        return BORDER * 2 + 4;
     }
 
     /** And how much taller: the title bar and the padding. */
     static float chromeHeight() {
-        return TITLE + GAP + BORDER * 2;
+        return TITLE + BORDER * 2 + 4;
     }
 
     /** How tall it is folded: its title bar. */
     static float foldedHeight() {
         return TITLE + BORDER * 2;
-    }
-
-    // ---- where it is ----
-
-    /** Docks or floats it, and opens the edges that may size it there. */
-    void setSlot(DockSlot slot) {
-        this.slot = slot;
-        handles.clear();
-        handles.addAll(slot.allowedResizeHandles());
     }
 
     /** Folds it down to its title bar, or opens it again. */
@@ -217,10 +206,8 @@ final class OverlayFrame extends UIElement {
         if (e.button != 0 || fold.isSelfOrChildHover() || pin.isSelfOrChildHover()) {
             return;
         }
-        titleBar.startDrag(new DragFrame(this, getLayoutX(), getLayoutY()), Icons.MOVE)
-                .setDragTexture(-6f, -6f, 12f, 12f);
+        titleBar.startDrag(new DragFrame(this, getLayoutX(), getLayoutY()), null);
         dragging = true;
-        carried = false;
         e.stopPropagation();
     }
 
@@ -228,13 +215,8 @@ final class OverlayFrame extends UIElement {
         if (!(e.dragHandler.draggingObject instanceof DragFrame drag) || drag.frame() != this) {
             return;
         }
-        // it follows the mouse wherever it is going to land, and the host says where that is
         var moved = titleBar.getLocalMouseNormal(e.x - e.dragStartX, e.y - e.dragStartY);
-        carried |= Math.abs(moved.x) > 1f || Math.abs(moved.y) > 1f;
-        left = drag.startLeft() + moved.x;
-        top = drag.startTop() + moved.y;
-        place(left, top, getSizeWidth(), getSizeHeight());
-        host.showDock(host.slotAt(e.x, e.y), this);
+        place(drag.startLeft() + moved.x, drag.startTop() + moved.y, getSizeWidth(), getSizeHeight());
     }
 
     private void onTitleDrop(UIEvent e) {
@@ -242,14 +224,8 @@ final class OverlayFrame extends UIElement {
             return;
         }
         dragging = false;
-        // ⚠️ LDLib2 ends a drag on every release, moved or not, and a docked frame's title is nowhere
-        // near its corner: taken as a drop, a click would float it wherever it last floated
-        if (carried) {
-            host.dropped(this, host.slotAt(e.x, e.y));
-        } else {
-            host.hideDock();
-            host.arrange();
-        }
+        host.anchor(this);
+        host.changed(this);
     }
 
     // ---- sized by its edges ----
@@ -276,11 +252,9 @@ final class OverlayFrame extends UIElement {
         }
         var moved = getLocalMouseNormal(e.x - e.dragStartX, e.y - e.dragStartY);
         Vector4f rect = WindowDragHelper.computeResizeRect(resize, moved.x, moved.y, minSize, host.maxSizeOf(this));
-        left = rect.x;
-        top = rect.y;
         width = rect.z;
         height = rect.w;
-        place(left, top, width, height);
+        place(rect.x, rect.y, width, height);
     }
 
     private void onEdgeDrop(UIEvent e) {
@@ -288,6 +262,7 @@ final class OverlayFrame extends UIElement {
             return;
         }
         resizing = false;
+        host.anchor(this);
         host.changed(this);
     }
 

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import org.jetbrains.annotations.Nullable;
@@ -68,6 +70,24 @@ public final class PreviewStats {
             counts = count(child, counts);
         }
         return counts;
+    }
+
+    /** Joints of every active rig under {@code root} — a prefab can carry several, each evaluated on its own. */
+    public static int bones(@Nullable ESObject root) {
+        if (root == null) {
+            return 0;
+        }
+        int bones = 0;
+        for (var component : root.components()) {
+            if (component instanceof AnimationComponent animation && animation.isActive()) {
+                Skeleton skeleton = animation.poseSkeleton();
+                bones += skeleton == null ? 0 : skeleton.jointCount();
+            }
+        }
+        for (ESObject child : root.childObjects()) {
+            bones += bones(child);
+        }
+        return bones;
     }
 
     private static Counts add(Counts counts, @Nullable Mesh mesh) {
