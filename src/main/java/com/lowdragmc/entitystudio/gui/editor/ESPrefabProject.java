@@ -8,9 +8,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
+import com.lowdragmc.entitystudio.gui.editor.resource.ESResourceGroups;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource;
@@ -22,8 +26,14 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SenseResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -33,7 +43,6 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
 import com.lowdragmc.lowdraglib2.editor.resource.ColorsResource;
-import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.Resources;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -48,8 +57,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * <b>The editor's document is a prefab.</b> Opening one, editing it and saving it is the whole of
@@ -85,53 +92,74 @@ public class ESPrefabProject implements IProject {
 
     public static final ProjectType TYPE = new PrefabProjectType();
 
-    @Getter
-    private final Resources resources;
+    @Nullable
+    private Resources resources;
 
     /** The tree this document is. Never null — an empty prefab is a root with nothing on it. */
     @Getter
     private ESObject prefabRoot = new ESObject("Root");
 
-    public ESPrefabProject() {
-        List<Resource<?>> shown = new ArrayList<>(List.of(
-                SourceModelResource.INSTANCE,
-                SkeletonResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource.INSTANCE,
-                MeshResource.INSTANCE,
-                MaterialResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource.INSTANCE,
-                ClipResource.INSTANCE,
-                BlendSpaceResource.INSTANCE,
-                MontageResource.INSTANCE,
-                AnimationBlueprintResource.INSTANCE,
-                MoveGraphResource.INSTANCE,
-                InputActionResource.INSTANCE,
-                InputContextResource.INSTANCE,
-                ScriptResource.INSTANCE,
-                TagTableResource.INSTANCE,
-                CollisionSettingsResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.TeamSettingsResource.INSTANCE,
-                EffectResource.INSTANCE,
-                AbilityResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource.INSTANCE,
-                AbilitySetResource.INSTANCE,
-                AttributeSetResource.INSTANCE,
-                CalculationResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.SenseResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource.INSTANCE,
-                TargetingPresetResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.resource.CurveResource.INSTANCE,
-                GameplayCueResource.INSTANCE,
-                // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
-                // already browsable, serialisable and network-coded, and LDLib2 ships the designer that
-                // authors one. Doc 40 §2.
-                UIResource.INSTANCE));
+    @Override
+    public Resources getResources() {
+        if (resources == null) {
+            resources = createResources();
+        }
+        return resources;
+    }
+
+    /**
+     * The asset types the Resources panel lists and how it groups them, in the order a fresh strip shows them — a group's
+     * tab stands where its first type is. Asked on first use rather than in the constructor, so an override can read its
+     * own fields.
+     */
+    protected Resources createResources() {
+        Resources.Builder shown = Resources.builder()
+                .add(SourceModelResource.INSTANCE,
+                        SkeletonResource.INSTANCE,
+                        MeshResource.INSTANCE,
+                        MaterialResource.INSTANCE)
+                .group(ESResourceGroups.ANIMATION,
+                        ClipResource.INSTANCE,
+                        BlendSpaceResource.INSTANCE,
+                        MontageResource.INSTANCE,
+                        AnimationBlueprintResource.INSTANCE)
+                .group(ESResourceGroups.PHYSICS,
+                        PhysicsAssetResource.INSTANCE,
+                        ChainPresetResource.INSTANCE,
+                        PhysicalMaterialResource.INSTANCE,
+                        CollisionSettingsResource.INSTANCE)
+                .group(ESResourceGroups.INPUT,
+                        InputActionResource.INSTANCE,
+                        InputContextResource.INSTANCE)
+                .group(ESResourceGroups.GAS,
+                        AbilityResource.INSTANCE,
+                        AbilitySetResource.INSTANCE,
+                        EffectResource.INSTANCE,
+                        AttributeSetResource.INSTANCE,
+                        CalculationResource.INSTANCE,
+                        GameplayCueResource.INSTANCE,
+                        ComboGraphResource.INSTANCE)
+                .group(ESResourceGroups.AI,
+                        StateTreeResource.INSTANCE,
+                        StateTreeGraphNodeResource.INSTANCE,
+                        SenseResource.INSTANCE,
+                        TeamSettingsResource.INSTANCE,
+                        TargetingPresetResource.INSTANCE)
+                .group(ESResourceGroups.SCRIPT,
+                        ScriptResource.INSTANCE,
+                        MoveGraphResource.INSTANCE)
+                .add(TagTableResource.INSTANCE,
+                        CurveResource.INSTANCE,
+                        // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
+                        // already browsable, serialisable and network-coded, and LDLib2 ships the designer that
+                        // authors one. Doc 40 §2.
+                        UIResource.INSTANCE);
         // an add-on's kinds, after ours
         AssetPickers.resources().stream().filter(resource -> !shown.contains(resource)).forEach(shown::add);
-        shown.add(ColorsResource.INSTANCE);
-        this.resources = Resources.of(shown.toArray(new Resource<?>[0]));
+        if (!shown.contains(ColorsResource.INSTANCE)) {
+            shown.add(ColorsResource.INSTANCE);
+        }
+        return shown.build();
     }
 
     /** Points the document at a tree — used when something other than a file load supplies one. */

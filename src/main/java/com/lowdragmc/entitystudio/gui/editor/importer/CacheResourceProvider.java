@@ -40,8 +40,8 @@ import java.util.Set;
  *
  * <p>Files use {@link FileResourceProvider}'s on-disk wrapper {@code {type: <resource name>,
  * data: <payload>}}; values are cached and invalidated per-file via {@code lastModified}.
- * {@link #checkAndUpdateResourceProvider()} rescans the uuid folders every container tick, so
- * freshly imported sources show up without a restart.
+ * {@link #checkAndUpdateResourceProvider()} rescans the uuid folders whenever a container polls it
+ * (about once a second), so freshly imported sources show up without a restart.
  */
 public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final ResourceInstance<T> resourceInstance;
