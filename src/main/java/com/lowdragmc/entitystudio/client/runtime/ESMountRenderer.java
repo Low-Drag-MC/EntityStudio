@@ -70,8 +70,7 @@ public final class ESMountRenderer {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return;
         }
-        // drawn past its distance for its renderers never culled by distance alone: those, and not its own model — Unreal's
-        // bNeverDistanceCull keeps one primitive, not its actor (doc 62 §7)
+        // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
         if (com.lowdragmc.entitystudio.client.prefab.RenderBounds.drawnBeyondReach(entity)) {
             event.setCanceled(true);
             drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),

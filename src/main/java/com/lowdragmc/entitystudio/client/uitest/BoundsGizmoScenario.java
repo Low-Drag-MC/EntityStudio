@@ -43,6 +43,7 @@ public class BoundsGizmoScenario implements UIScenario {
     private static final String EYES = "es.bounds_gizmos.eyes";
     private static final String EYES_X = "es.bounds_gizmos.eyes_x";
     private static final String CROUCH_EYES = "es.bounds_gizmos.crouch_eyes";
+    private static final String INSPECTOR = "es.bounds_gizmos.inspector";
     private static final String WITH_BLOCK = "es.bounds_gizmos.with_block";
     private static final String BOX_AT = "es.bounds_gizmos.box_at";
     private static final String FRAMES = "es.bounds_gizmos.frames";
@@ -137,7 +138,21 @@ public class BoundsGizmoScenario implements UIScenario {
         s.timeoutMs(5_000).waitUntil("the crouching row on top, and still its box drawn", ctx -> {
             var shape = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class);
             double[] red = rows(ctx, RED);
-            return shape.rowOf(MoverTags.IS_CROUCHING) == 0 && red[1] >= 20
+            return shape.shapes().indexOf(shape.rowOf(MoverTags.IS_CROUCHING)) == 0 && red[1] >= 20
+                    && Math.abs(red[0] - ctx.<Double>get(CROUCH_EYES)) < 2;
+        });
+        // the Inspector built anew (a refresh, an undo): the row is picked again and still the one drawn
+        s.step("the Inspector rebuilt", ctx -> {
+            ctx.put(INSPECTOR, EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable());
+            com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh.request();
+        });
+        s.timeoutMs(5_000).waitUntil("a new Inspector, its crouching row picked again, still drawn", ctx -> {
+            if (EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable() == ctx.get(INSPECTOR)) {
+                return false;
+            }
+            var list = (ArrayConfiguratorGroup<?>) field(ctx, BODY, BodyShapeComponent.class, "shapes");
+            double[] red = rows(ctx, RED);
+            return !list.isCollapse() && list.getSelected() == crouchRow(ctx) && red[1] >= 20
                     && Math.abs(red[0] - ctx.<Double>get(CROUCH_EYES)) < 2;
         });
         EsUiTest.clickPoint(s, "shut Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
@@ -285,9 +300,9 @@ public class BoundsGizmoScenario implements UIScenario {
         return null;
     }
 
-    /** The body's row in Boxes by Tag for a crouch. */
     private static ArrayConfiguratorGroup<?>.ItemConfigurator crouchRow(TestContext ctx) {
-        int row = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class).rowOf(MoverTags.IS_CROUCHING);
+        var shape = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class);
+        int row = shape.shapes().indexOf(shape.rowOf(MoverTags.IS_CROUCHING));
         var rows = rowsOf(ctx);
         ctx.require("the body has a crouching row", row >= 0 && row < rows.size());
         return rows.get(row);

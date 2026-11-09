@@ -61,8 +61,6 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
                 WorldUIGizmo.KIND, new WorldUIGizmo());
-        // a body's box per stance and a renderer's culling: numbers that mean nothing until they are drawn, each the
-        // one the Inspector has the author working on (doc 62 §7)
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE),
                 BodyShapeGizmo.KIND, new BodyShapeGizmo());

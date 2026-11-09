@@ -22,19 +22,14 @@ import org.jetbrains.annotations.Nullable;
  *                     one and nothing is picked. Only a blueprint's own preview sets it, because it
  *                     is the only viewport where a node in a graph is the thing being tuned.
  *                     ⚠️ Passed rather than looked up, for the same reason {@code selected} is.
- * @param inspectorFocus which field of a component the Inspector has the author working on ({@link #focusOf}) — null
- *                     where the viewport has no Inspector. Only the prefab editor's sets it.
+ * @param inspectorFocus the Inspector's focus per component ({@link #focusOf}); null where the viewport has no Inspector
  */
 public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
                            float partialTicks, boolean selected,
                            @Nullable String chainFocus,
                            @Nullable java.util.function.Function<ESComponent, String> inspectorFocus) {
 
-    /**
-     * The field of {@code component} the author is working on in the Inspector — its open group they last clicked, as
-     * {@code ESObjectInspector.focusOf} has it — or null: what a gizmo with more than one thing to show shows, as the chain
-     * a graph has chosen is what a blueprint's preview draws.
-     */
+    /** What a gizmo with more than one thing to show should show for {@code component}; see {@code ESObjectInspector.focusOf}. */
     @Nullable
     public String focusOf(ESComponent component) {
         return inspectorFocus == null ? null : inspectorFocus.apply(component);

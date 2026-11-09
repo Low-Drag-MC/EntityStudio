@@ -8,18 +8,12 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-/**
- * <b>A box a body wears while its mover holds a tag</b> — one row of {@link BodyShapeComponent}'s list: the first row
- * whose tag the mover's simulation gives the body is the box it wears, the standing one when none is. What a crouch, a
- * swim, a mode a mod adds is shaped by, without a stance of its own anywhere in the code (doc 28 §4).
- */
+/** One row of {@link BodyShapeComponent}'s list: the box a body wears while its mover's simulation holds the tag. */
 public final class TaggedShape {
 
-    /** The tag the body has to hold — a mode's, the legs' stance, a running modifier's or layered move's. */
     @Configurable(name = "es.body.shape_tag", tips = "es.body.shape_tag.tips")
     public GameplayTag tag = GameplayTag.NONE;
 
-    /** Its three numbers in the row itself, under the tag: flattened, so no title of its own. */
     @Configurable(subConfigurable = true, subFlattenConfigurable = true)
     public final StanceShape shape;
 

@@ -56,7 +56,6 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ESAssetRef(ESAssetKinds.MESH_ID)
     private AssetRef mesh = AssetRef.EMPTY;
 
-    /** How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 

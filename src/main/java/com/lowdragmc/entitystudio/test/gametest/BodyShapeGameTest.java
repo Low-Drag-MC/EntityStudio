@@ -67,7 +67,7 @@ public final class BodyShapeGameTest {
     }
 
     private static EntityDimensions crouchBox(BodyShapeComponent shape) {
-        return shape.dimensionsAt(shape.rowOf(MoverTags.IS_CROUCHING));
+        return shape.dimensionsOf(shape.rowOf(MoverTags.IS_CROUCHING));
     }
 
     /** A prefab root carrying a mover and the given shape — what a dragon prefab's root would be. */
@@ -198,6 +198,60 @@ public final class BodyShapeGameTest {
         assertEq(helper, "and drawn crouched", Stance.CROUCHING, mover.stance());
         helper.succeed();
     }
+
+    /** A running modifier's tag picks a row as a mode's does, and the row goes when the modifier does. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aModifiersTagPicksARowWhileItRuns(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon().when(DUCKING, 1.2f, 1.1f, 0.9f)));
+        CharacterMovementComponent mover = moverOf(pig);
+        int handle = mover.queueModifier(
+                com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier.of(1f, -1f).tagged(DUCKING));
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "the modifier running: its row's box", 1.1f, pig.getBbHeight(), 1e-4f);
+        assertEq(helper, "drawn standing: the pose reads the mode and legs only", Stance.STANDING, mover.stance());
+
+        assertTrue(helper, "cancelled", mover.cancelModifier(handle));
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "gone: the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * Switched on under a ceiling, the shape does not put the body in its standing box unasked: what the mover settled
+     * while it was off never saw its boxes, so it settles again from scratch, asking for room.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void switchingTheShapeOnUnderACeilingAsksForRoom(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int x = 3; x <= 5; x++) {
+            for (int z = 3; z <= 5; z++) {
+                helper.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+            }
+        }
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon()));
+        BodyShapeComponent live = moverOf(pig).bodyShape();
+        assertTrue(helper, "the mover found the shape on its tree", live != null);
+
+        live.setEnabled(false);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "off: the pig's own box", PIG_SIZE, pig.getBbHeight(), 1e-4f);
+
+        live.setEnabled(true);
+        assertTrue(helper, "on, before any tick: not the 2.4 standing box inside a 2-high gap (" + pig.getBbHeight() + ")",
+                pig.getBbHeight() < 2f);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "settled with room asked for: the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
+        helper.succeed();
+    }
+
+    private static final GameplayTag DUCKING = GameplayTag.of("estest.body_ducking");
 
     private static final String HOVER = "estest:body_hover";
     private static final GameplayTag HOVERING = GameplayTag.of("estest.body_hovering");

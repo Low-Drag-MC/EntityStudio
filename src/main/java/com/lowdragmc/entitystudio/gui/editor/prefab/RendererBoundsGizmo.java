@@ -17,23 +17,18 @@ import oshi.util.tuples.Pair;
 import java.util.List;
 
 /**
- * <b>Where a renderer is culled</b>, in the editor (doc 62 §7) — drawn while the author is working on its Bounds &amp;
- * Culling in the Inspector ({@link GizmoContext#focusOf}): the box the world culls it by ({@link RenderBounds#boxOf}: a box
- * of its own, or where it draws, grown by its bounds scale) and the spheres its draw distances end at, as they are measured
- * — from the camera to the ball round that box, times Minecraft's Entity Distance. A renderer that cannot say where it draws
- * and has no box of its own (an effect) has only its spheres, about its object, which is what it is measured to. With the
- * gizmo menu showing them all, every other renderer's box is drawn too, darker.
+ * A renderer's culling box ({@link RenderBounds#boxOf}) and the spheres its draw distances end at, drawn while its Bounds
+ * &amp; Culling group is the Inspector's focus ({@link GizmoContext#focusOf}). One with no box (an effect) gets only the
+ * spheres, about its object, which is what it is measured to.
  */
 public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
 
-    /** The kind's name in the viewport's gizmo menu. */
     public static final String KIND = "es.gizmo.render_bounds";
 
-    /** The field the settings are in, on every renderer that has them */
+    /** The settings' field name on every renderer that has them. */
     static final String FIELD = "bounds";
 
     private static final int BOX = 0xFF4FD3FF;
-    /** Every renderer's box, while the gizmo menu shows them all */
     private static final int IDLE = 0xFF2E7E99;
     private static final int FAR = 0xFFFF9F3F;
     private static final int NEAR = 0xFFB07FFF;
@@ -49,7 +44,7 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
         }
         Matrix4f toTree = new Matrix4f(owner.transform().localToWorld());
         if (Math.abs(toTree.determinant()) < 1e-12f) {
-            return;   // an object scaled to nothing has no space to draw back out of
+            return;
         }
         RenderBox box = new RenderBox();
         boolean known = RenderBounds.boxOf(component, box) && !box.isEmpty();
@@ -59,7 +54,7 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
         var poseStack = context.poseStack();
         poseStack.pushPose();
         try {
-            // the box is in the tree's space, as the drawers measure it
+            // the box is in the tree's space
             poseStack.mulPose(toTree.invert());
             var buffer = context.lines();
             if (known) {
@@ -68,7 +63,6 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
             if (!focused) {
                 return;
             }
-            // one that cannot say how big it is is measured to its object, as the world measures it
             Matrix4f local = new Matrix4f(owner.transform().localToWorld());
             Vector3f middle = known ? new Vector3f((box.minX() + box.maxX()) / 2, (box.minY() + box.maxY()) / 2,
                     (box.minZ() + box.maxZ()) / 2) : local.getTranslation(new Vector3f());
@@ -76,7 +70,7 @@ public final class RendererBoundsGizmo implements IComponentGizmo<ESComponent> {
                     box.maxZ() - box.minZ()).length() / 2 : 0f;
             BoundsSettings settings = bounded.boundsSettings();
             float scale = (float) Entity.getViewScale();
-            // past the far one by the ball's nearest point, nearer than the near one by its furthest
+            // as BoundsSettings.drawnAt measures: far limit to the ball's nearest point, near limit to its furthest
             if (!settings.neverDistanceCull && settings.maxDrawDistance > 0) {
                 RenderBufferUtils.drawEdges(poseStack, buffer, sphere(middle, settings.maxDrawDistance * scale + radius),
                         FAR);

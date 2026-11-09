@@ -144,7 +144,7 @@ public class ESObjectInspector implements IConfigurable {
             group.setCollapse(!UNFOLDED.contains(foldKey(component)));
             pickAgain(component, group);
             father.addConfigurators(group);
-            // capture phase: the group the pointer is in, before a click opens or closes it
+            // capture phase: before a click opens or closes the group under the pointer
             group.addEventListener(UIEvents.MOUSE_DOWN, e -> touch(component, group, e.target, false), true);
             group.addEventListener(UIEvents.MOUSE_WHEEL, e -> touch(component, group, e.target, true), true);
             detailsEpochs.put(component, component.detailsEpoch());
@@ -168,7 +168,6 @@ public class ESObjectInspector implements IConfigurable {
     /** Own-property rows → their path. */
     private final Map<Configurator, List<String>> ownRows = new IdentityHashMap<>();
 
-    /** A component's group and its field rows → path in the component's data. */
     /** The group {@code component} is drawn in, or null when it is not this object's. */
     @Nullable
     public ConfiguratorGroup groupOf(ESComponent component) {
@@ -182,15 +181,12 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * <b>The part of a component the author is working on</b> — of its kind, the field whose group they last clicked, or
-     * turned a number's wheel in, while that group is open here: what the component's gizmo draws (a body shape's box for
-     * a crouch, a renderer's bounds), as the chain chosen in a graph is what a blueprint's preview draws. In a list, the
-     * row picked in it ({@code "shapes#3"}), the list alone with none picked. Null when that group is shut, or nothing of
-     * the kind has been worked on.
+     * What {@code component}'s gizmo should draw: of its kind, the field whose group was last clicked (or wheeled over a
+     * number) while that group is open here — {@code "bounds"}; in a list, the row picked in it, {@code "shapes#3"}.
+     * Null when that group is shut or nothing of the kind has been worked on.
      *
-     * <p>⚠️ Kept by kind, outside this Inspector: one is built again for every selection and every refresh, and LDLib2
-     * gives the new one back the groups the old one had open (by their labels) — so the group open on the next object of
-     * the kind, or on this one after an undo, is the one drawn.
+     * <p>⚠️ Kept by kind, outside this Inspector: one is built again for every selection, refresh and undo, and LDLib2
+     * restores the open groups by label, so the group open on the rebuilt one is still the one drawn.
      */
     @Nullable
     public String focusOf(ESComponent component) {
@@ -199,14 +195,13 @@ public class ESObjectInspector implements IConfigurable {
         if (rows == null) {
             return null;
         }
-        // a list's row is the list's field and the row's place in it: "shapes#2"
         int item = focus.indexOf('#');
         String field = item < 0 ? focus : focus.substring(0, item);
         ConfiguratorGroup group = fieldGroup(rows.group(), field);
         if (group == null || group.isCollapse()) {
             return null;
         }
-        // in a list, the row picked in it, where it is now: a drag or an undo moves the row and not the place clicked
+        // the selected row where it is now: a drag or an undo moves the row, not the index clicked
         if (group instanceof ArrayConfiguratorGroup<?> list) {
             int at = items(list).indexOf(list.getSelected());
             focus = at < 0 ? field : field + "#" + at;
@@ -215,7 +210,6 @@ public class ESObjectInspector implements IConfigurable {
         return focus;
     }
 
-    /** The group of {@code componentGroup} for its component's field {@code field}, or null. */
     @Nullable
     private static ConfiguratorGroup fieldGroup(ConfiguratorGroup componentGroup, String field) {
         for (Configurator child : componentGroup.getConfigurators()) {
@@ -231,10 +225,7 @@ public class ESObjectInspector implements IConfigurable {
         return list.getConfigurators().stream().filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance).toList();
     }
 
-    /**
-     * The row of a list the author last picked, picked again in the group built anew — the row its kind's gizmo draws,
-     * highlighted where it is drawn from.
-     */
+    /** Selects the list row {@link #FOCUS} names in a rebuilt group, so the highlighted row is the one drawn. */
     private static void pickAgain(ESComponent component, ConfiguratorGroup componentGroup) {
         String focus = FOCUS.get(component.type());
         int item = focus == null ? -1 : focus.indexOf('#');
@@ -245,7 +236,6 @@ public class ESObjectInspector implements IConfigurable {
             try {
                 select(list, Integer.parseInt(focus.substring(item + 1)));
             } catch (NumberFormatException ignored) {
-                // not a row
             }
         }
     }
@@ -258,13 +248,12 @@ public class ESObjectInspector implements IConfigurable {
         }
     }
 
-    /** Of each kind of component, the field the author last worked on — {@link #focusOf} */
+    /** Component type → focus; see {@link #focusOf}. Bounded by the number of component types. */
     private static final Map<String, String> FOCUS = new HashMap<>();
 
     /**
-     * The field group of {@code component} the pointer is in — the outermost below the component's own — becomes what it
-     * draws, and in a list, the row it is in (from then on, the row picked in the list — {@link #focusOf}). Its own rows
-     * change nothing, nor does a wheel turned anywhere but over a number: that is the panel scrolling.
+     * Focuses the outermost field group under the pointer (and the list row in it). The component's own rows change
+     * nothing, nor does a wheel turned anywhere but over a text field — that is the panel scrolling.
      */
     private static void touch(ESComponent component, ConfiguratorGroup componentGroup, @Nullable UIElement target,
                               boolean wheel) {
@@ -272,6 +261,8 @@ public class ESObjectInspector implements IConfigurable {
         String focus = null;
         boolean overText = false;
         ArrayConfiguratorGroup<?>.ItemConfigurator row = null;
+        ArrayConfiguratorGroup<?> pickedList = null;
+        int picked = -1;
         for (UIElement at = target; at != null && at != componentGroup; at = at.getParent()) {
             overText |= at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
             if (at instanceof ArrayConfiguratorGroup<?>.ItemConfigurator item) {
@@ -280,14 +271,20 @@ public class ESObjectInspector implements IConfigurable {
             if (at instanceof ConfiguratorGroup group && group.getSourceField() != null) {
                 field = group;
                 focus = group.getSourceField().getName();
+                pickedList = null;
                 if (row != null && group instanceof ArrayConfiguratorGroup<?> list) {
-                    int index = items(list).indexOf(row);
-                    if (index >= 0) {
-                        focus += "#" + index;
+                    picked = items(list).indexOf(row);
+                    if (picked >= 0) {
+                        focus += "#" + picked;
+                        pickedList = list;
                     }
                 }
                 row = null;
             }
+        }
+        if (field != null && (!wheel || overText) && pickedList != null) {
+            // a left click selects the row itself; a wheel or a right click does not, and the selection is what is drawn
+            select(pickedList, picked);
         }
         if (field != null && (!wheel || overText)) {
             FOCUS.put(component.type(), focus);

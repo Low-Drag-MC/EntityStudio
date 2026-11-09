@@ -13,16 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The room a body takes up</b>, in the editor: {@link BodyShapeComponent}'s box — the one Minecraft moves, pushes and
- * looks out of — and its eye height, in the colours F3+B draws them in the game, about where the body stands: the tree's
- * origin, whatever object the component sits on.
- *
- * <p>The row of its list the author is working on in the Inspector is the box drawn — standing otherwise — with the
- * standing box faint behind it to measure the other against ({@link GizmoContext#focusOf}).
+ * {@link BodyShapeComponent}'s box and eye height in F3+B's colours, at the tree's origin (where the entity stands),
+ * whichever object the component sits on. The row picked in the Inspector's list is drawn, with the standing box faint
+ * behind it ({@link GizmoContext#focusOf}); otherwise the standing box.
  */
 public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent> {
 
-    /** The kind's name in the viewport's gizmo menu. */
     public static final String KIND = "es.gizmo.body_shape";
 
     private static final int BOX = 0xFFFFFFFF;
@@ -33,24 +29,23 @@ public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent>
     public void draw(BodyShapeComponent component, ESObject owner, GizmoContext context) {
         Matrix4f toTree = new Matrix4f(owner.transform().localToWorld());
         if (Math.abs(toTree.determinant()) < 1e-12f) {
-            return;   // an object scaled to nothing has no space to draw back out of
+            return;
         }
         var poseStack = context.poseStack();
         poseStack.pushPose();
         try {
-            // the box is the entity's, about where it stands: the tree's origin, not the object the component is on
             poseStack.mulPose(toTree.invert());
             var buffer = context.lines();
             if (!context.selected()) {
-                // the gizmo menu showing every body: the standing box alone
                 RenderBufferUtils.drawEdges(poseStack, buffer, box(component.standing()), STANDING);
                 return;
             }
             int row = rowOf(context.focusOf(component), component.shapes().size());
+            StanceShape shape = component.standing();
             if (row >= 0) {
-                RenderBufferUtils.drawEdges(poseStack, buffer, box(component.standing()), STANDING);
+                RenderBufferUtils.drawEdges(poseStack, buffer, box(shape), STANDING);
+                shape = component.shapes().get(row).shape;
             }
-            StanceShape shape = component.shapeAt(row);
             RenderBufferUtils.drawEdges(poseStack, buffer, box(shape), BOX);
             RenderBufferUtils.drawEdges(poseStack, buffer, eyes(shape), EYES);
         } finally {
@@ -58,20 +53,19 @@ public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent>
         }
     }
 
-    /** The row of the list the focus is on — {@code "shapes#2"} — or -1, the standing box, for anything else. */
+    /** The row index of a {@code "shapes#2"} focus, or -1 (the standing box) for anything else. */
     static int rowOf(@Nullable String focus, int rows) {
         if (focus == null || !focus.startsWith("shapes#")) {
             return -1;
         }
         try {
             int row = Integer.parseInt(focus.substring("shapes#".length()));
-            return row < rows ? row : -1;
+            return row >= 0 && row < rows ? row : -1;
         } catch (NumberFormatException e) {
             return -1;
         }
     }
 
-    /** The body's box: its width square about where it stands, its height up from its feet. */
     private static List<Pair<Vector3f, Vector3f>> box(StanceShape shape) {
         float r = shape.width / 2;
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(12);
@@ -84,7 +78,6 @@ public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent>
         return lines;
     }
 
-    /** Where the eyes are, round the box at their height — F3+B's red rectangle. */
     private static List<Pair<Vector3f, Vector3f>> eyes(StanceShape shape) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(4);
         square(lines, shape.width / 2, shape.eyeHeight);

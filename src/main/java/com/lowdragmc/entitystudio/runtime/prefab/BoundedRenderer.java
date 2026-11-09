@@ -23,7 +23,8 @@ public interface BoundedRenderer {
      */
     @ScriptCallable
     default void setBoundsScale(@ScriptPin(defaultValue = "1") float newBoundsScale) {
-        if (newBoundsScale >= 0f) {
+        // an infinite box makes the frustum test NaN (0 × ∞) and culls it whenever the view is level
+        if (newBoundsScale >= 0f && Float.isFinite(newBoundsScale)) {
             boundsSettings().boundsScale = newBoundsScale;
         }
     }

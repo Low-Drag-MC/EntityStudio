@@ -4,10 +4,17 @@ import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
 import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavModifier;
@@ -40,14 +47,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>Per tag the mover holds</h2>
  *
- * <p>A standing box, and a list of others each for while the driving mover holds a tag — the first
- * row whose tag its simulation gives the body (its mode's, its legs' crouch or prone, a running
- * modifier's or layered move's) is the box it wears ({@link #rowFor}). Never the shift key's: a mover
- * that only ever stands has a body that only ever has the standing box, and pressing shift does
- * nothing to it. A body with no row for a tag keeps its standing box while it holds it — a dragon
- * needs no "no crouching" anywhere — and a mode a mod adds is given a box by a row for its tag (doc
- * 28 §4, doc 62 §10). The vanilla pose the body is drawn in is still its {@link Stance}, read off the
- * same tags.
+ * <p>A standing box, and a list of others: the first row whose tag the driving mover's simulation
+ * holds is the box the body wears ({@link #rowFor}); none held, the standing box (doc 62 §10). Only
+ * simulation tags count, so the server and a predicting client reach the same box. The vanilla pose
+ * is decided apart from this, by {@link Stance}.
  *
  * <p>The boxes reach the entity through NeoForge's {@code EntityEvent.Size}, fired from
  * {@code Entity.refreshDimensions()} for players as for everything else, so no mixin is involved
@@ -71,16 +74,10 @@ public class BodyShapeComponent extends ESComponent {
 
     public static final String TYPE = "body_shape";
 
-    /** The box the body wears holding none of {@link #shapes}' tags. */
     @Configurable(name = "es.body.standing", subConfigurable = true)
     protected final StanceShape standing = new StanceShape(0.6f, 1.8f, 1.62f);
 
-    /**
-     * <b>The other boxes</b>, each for while the body's mover holds a tag — the first row whose tag its simulation gives
-     * the body is the box it wears (doc 62 §10). A glide, a swim, flat on the ground and a crouch by default, the
-     * player's; a body that never does one has no row for it and keeps its standing box, and a mode a mod adds is
-     * given a box by a row for its tag. Built in {@link #buildConfigurator}, under the standing box.
-     */
+    /** Defaults are the vanilla player's. Its Inspector rows are built in {@link #buildConfigurator}. */
     @Persisted
     protected final List<TaggedShape> shapes = new ArrayList<>(List.of(
             new TaggedShape(MoverTags.IS_GLIDING, 0.6f, 0.6f, 0.4f),
@@ -215,48 +212,49 @@ public class BodyShapeComponent extends ESComponent {
         return TYPE;
     }
 
-    /** The box the body wears holding none of the rows' tags, unscaled. */
     public StanceShape standing() {
         return standing;
     }
 
-    /** The rows, in the order they are asked — the first whose tag the body holds wins. An author's to change. */
     public List<TaggedShape> shapes() {
         return shapes;
     }
 
+    /** The first row whose tag {@code holds}, or null for the standing box. A row with no tag is never worn. */
+    @Nullable
+    public TaggedShape rowFor(Predicate<GameplayTag> holds) {
+        for (TaggedShape row : shapes) {
+            if (!row.tag.isNone() && holds.test(row.tag)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
     /**
-     * The row the body wears holding what {@code holds} says it holds — the first whose tag it holds, or one under it — or
-     * -1 for none: the standing box. A row with no tag is never worn.
+     * A row's box, unscaled; the standing one for null. A row since taken out of the list still answers its own box, so a
+     * body wearing it keeps it until its mover settles again and asks for room.
      */
-    public int rowFor(Predicate<GameplayTag> holds) {
-        for (int row = 0; row < shapes.size(); row++) {
-            GameplayTag tag = shapes.get(row).tag;
-            if (tag != null && !tag.isNone() && holds.test(tag)) {
+    public StanceShape boxOf(@Nullable TaggedShape row) {
+        return row == null ? standing : row.shape;
+    }
+
+    public EntityDimensions dimensionsOf(@Nullable TaggedShape row) {
+        return boxOf(row).dimensions();
+    }
+
+    /** The first row for exactly {@code tag}, or null. */
+    @Nullable
+    public TaggedShape rowOf(@Nullable GameplayTag tag) {
+        if (tag == null || tag.isNone()) {
+            return null;
+        }
+        for (TaggedShape row : shapes) {
+            if (tag.equals(row.tag)) {
                 return row;
             }
         }
-        return -1;
-    }
-
-    /** A row's box, unscaled — the standing one for -1, or for a row since taken out. */
-    public StanceShape shapeAt(int row) {
-        return row >= 0 && row < shapes.size() ? shapes.get(row).shape : standing;
-    }
-
-    /** A row's box as vanilla's record, unscaled. */
-    public EntityDimensions dimensionsAt(int row) {
-        return shapeAt(row).dimensions();
-    }
-
-    /** The first row for exactly {@code tag}, -1 when it has none. */
-    public int rowOf(@Nullable GameplayTag tag) {
-        for (int row = 0; row < shapes.size(); row++) {
-            if (tag != null && !tag.isNone() && tag.equals(shapes.get(row).tag)) {
-                return row;
-            }
-        }
-        return -1;
+        return null;
     }
 
     public boolean overridesStepHeight() {
@@ -298,21 +296,16 @@ public class BodyShapeComponent extends ESComponent {
         }
     }
 
-    /** Authors the standing box — what a test or an importer does instead of clicking rows. */
     public BodyShapeComponent standing(float width, float height, float eyeHeight) {
-        standing.width = width;
-        standing.height = height;
-        standing.eyeHeight = eyeHeight;
-        return this;
+        return when(GameplayTag.NONE, width, height, eyeHeight);
     }
 
-    /** Authors the box for while the body holds {@code tag}: its row, or a new last one. */
-    public BodyShapeComponent when(GameplayTag tag, float width, float height, float eyeHeight) {
-        int row = rowOf(tag);
-        if (row < 0) {
+    /** Sets the box for {@code tag} — its row, else a new last row; no tag is the standing box. */
+    public BodyShapeComponent when(@Nullable GameplayTag tag, float width, float height, float eyeHeight) {
+        StanceShape target = boxNamed(tag);
+        if (target == null) {
             shapes.add(new TaggedShape(tag, width, height, eyeHeight));
         } else {
-            StanceShape target = shapes.get(row).shape;
             target.width = width;
             target.height = height;
             target.eyeHeight = eyeHeight;
@@ -320,14 +313,14 @@ public class BodyShapeComponent extends ESComponent {
         return this;
     }
 
-    /** The box a script names: none for the standing one, else the row for exactly that tag — null when it has none. */
+    /** No tag names the standing box; any other, its row's box, or null when it has no row. */
     @Nullable
     private StanceShape boxNamed(@Nullable GameplayTag tag) {
         if (tag == null || tag.isNone()) {
             return standing;
         }
-        int row = rowOf(tag);
-        return row < 0 ? null : shapes.get(row).shape;
+        TaggedShape row = rowOf(tag);
+        return row == null ? null : row.shape;
     }
 
     // ---- what a script changes (doc 47) ----
@@ -495,7 +488,6 @@ public class BodyShapeComponent extends ESComponent {
     /** The highest step, as the Inspector's. */
     private static final float MAX_STEP = 4f;
 
-    /** The body wears the change now, not at its next stance change. */
     private void reapply() {
         if (host != null && isActive()) {
             BodyShapes.applyIfChanged(host);
@@ -506,14 +498,11 @@ public class BodyShapeComponent extends ESComponent {
         return host instanceof net.minecraft.world.entity.LivingEntity living ? living.getScale() : 1f;
     }
 
-    // ---- the Inspector ----
-
     @Override
-    public void buildConfigurator(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup father) {
+    public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        // shut, as the standing box's group above it starts
-        var rows = new com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup<TaggedShape>("es.body.shapes",
-                true, () -> shapes, BodyShapeComponent::row, true);
+        var rows = new ArrayConfiguratorGroup<TaggedShape>("es.body.shapes", true, () -> shapes, BodyShapeComponent::row,
+                true);
         rows.setTips("es.body.shapes.tips");
         rows.setAddDefault(() -> new TaggedShape(GameplayTag.NONE, standing.width, standing.height, standing.eyeHeight));
         rows.setCanAdd(true);
@@ -525,9 +514,8 @@ public class BodyShapeComponent extends ESComponent {
             shapes.addAll(kept);
             reapply();
         });
-        // the field it edits, so the Inspector can say which row the author is working on (the editor's gizmo)
+        // how the Inspector tells the editor's gizmo which row is picked
         rows.setSourceField(SHAPES_FIELD);
-        // under the standing box: the boxes the body wears other than it
         var configurators = father.getConfigurators();
         int at = configurators.size();
         for (int i = 0; i < configurators.size(); i++) {
@@ -540,16 +528,14 @@ public class BodyShapeComponent extends ESComponent {
         father.addConfiguratorAt(rows, at);
     }
 
-    /** One row: its tag by the tag picker, its box's three numbers. */
-    private static com.lowdragmc.lowdraglib2.configurator.ui.Configurator row(
-            java.util.function.Supplier<TaggedShape> get, java.util.function.Consumer<TaggedShape> set) {
-        var row = new com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup("", false);
+    private static Configurator row(Supplier<TaggedShape> get, Consumer<TaggedShape> set) {
+        var row = new ConfiguratorGroup("", false);
         row.setCanCollapse(false);
-        com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser.createConfigurators(row, get.get());
+        ConfiguratorParser.createConfigurators(row, get.get());
         return row;
     }
 
-    private static final java.lang.reflect.Field SHAPES_FIELD;
+    private static final Field SHAPES_FIELD;
 
     static {
         try {
@@ -571,6 +557,11 @@ public class BodyShapeComponent extends ESComponent {
     @Override
     public void onEnable() {
         if (host != null) {
+            // what the mover settled into while this was off was never checked against this shape's boxes
+            var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(host);
+            if (mover != null && mover.bodyShape() == this) {
+                mover.forgetSettled();
+            }
             BodyShapes.applyIfChanged(host);
             // only ever turned off by this: on is the entity's own, which another mod may have its say on
             if (!physicsCollision) {

@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.world.entity.Entity;
@@ -96,7 +98,7 @@ public final class BodyShapes {
         if (settled == null) {
             return null;
         }
-        EntityDimensions base = shape.dimensionsAt(settled.row());
+        EntityDimensions base = shape.dimensionsOf(settled.row());
         float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
         return base.scale(scale);
     }
@@ -195,55 +197,45 @@ public final class BodyShapes {
                 dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
-    /** Whether going from one row's box to another's needs more room in any direction. */
-    public static boolean grows(BodyShapeComponent shape, int from, int to) {
-        StanceShape a = shape.shapeAt(from);
-        StanceShape b = shape.shapeAt(to);
-        return b.height > a.height + 1e-4f || b.width > a.width + 1e-4f;
+    public static boolean grows(StanceShape from, StanceShape to) {
+        return to.height > from.height + 1e-4f || to.width > from.width + 1e-4f;
     }
 
     /**
-     * <b>What a body settled into this tick</b>: the vanilla pose it is drawn in, read off its mover's tags, and the
-     * row of its shape it wears, -1 for the standing box — one answer, held together while there is no room to grow
-     * into the next (so a body kept crouched under a ceiling is drawn crouched too).
+     * The vanilla pose a body is drawn in and the row it wears (null = standing), held together while there is no room
+     * to grow, so a body kept crouched under a ceiling is drawn crouched too. The row is held by identity, not index:
+     * reordering or removing rows must not change the box a body is already in.
      */
-    public record Settled(Stance stance, int row) {
+    public record Settled(Stance stance, @Nullable TaggedShape row) {
     }
 
-    /** What a first settle with no room falls back to: a crouch's box, then a body flat on the ground's — vanilla's two. */
     private static final Stance[] SMALLER = {Stance.CROUCHING, Stance.PRONE};
-    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag[] SMALLER_TAGS =
-            {com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING,
-                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_PRONE};
+    private static final GameplayTag[] SMALLER_TAGS = {MoverTags.IS_CROUCHING, MoverTags.IS_PRONE};
 
     /**
-     * The pose and box a body may actually be in this tick.
-     *
-     * @param wanted  what the mover asked for: the pose its tags mean, the first row whose tag it holds
-     * @param current what the body was in last tick; null on the first settle, when the body is still
-     *                wearing whatever box it had before the shape arrived
-     * @param fits    whether a box has room where the body stands — the world, or a test's stand-in
-     * @return {@code wanted} when its box fits or is no bigger than {@code current}'s; otherwise
-     *         {@code current}, held until there is room (UE's {@code CanExpand}); on a first settle
-     *         with no room, the row for a crouch, then for lying flat, that is smaller and fits, and
-     *         failing all of that {@code wanted} — stuck exactly as vanilla would be
+     * The pose and box a body may be in this tick (UE's {@code CanExpand}): {@code wanted} when it fits or does not grow
+     * from {@code current}, else {@code current} until there is room. On a first settle ({@code current} null) with no
+     * room: the standing box, then a crouch's row, then a prone one, whichever is no bigger and fits; else
+     * {@code wanted}, stuck as vanilla would be.
      */
     public static Settled settle(Settled wanted, @Nullable Settled current, BodyShapeComponent shape,
                                  Predicate<EntityDimensions> fits) {
         if (wanted.equals(current)) {
             return wanted;
         }
-        if (fits.test(shape.dimensionsAt(wanted.row()))) {
+        StanceShape box = shape.boxOf(wanted.row());
+        if (fits.test(box.dimensions())) {
             return wanted;
         }
         if (current != null) {
-            // shrinking never needs room; growing waits for it
-            return grows(shape, current.row(), wanted.row()) ? current : wanted;
+            return grows(shape.boxOf(current.row()), box) ? current : wanted;
+        }
+        if (wanted.row() != null && !grows(box, shape.standing()) && fits.test(shape.standing().dimensions())) {
+            return new Settled(wanted.stance(), null);
         }
         for (int i = 0; i < SMALLER.length; i++) {
-            int row = shape.rowOf(SMALLER_TAGS[i]);
-            if (row >= 0 && row != wanted.row() && !grows(shape, wanted.row(), row)
-                    && fits.test(shape.dimensionsAt(row))) {
+            TaggedShape row = shape.rowOf(SMALLER_TAGS[i]);
+            if (row != null && row != wanted.row() && !grows(box, row.shape) && fits.test(row.shape.dimensions())) {
                 return new Settled(SMALLER[i], row);
             }
         }

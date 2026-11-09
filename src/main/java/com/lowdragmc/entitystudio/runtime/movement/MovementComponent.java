@@ -6870,16 +6870,15 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * The stance the body is actually in — the request, unless growing into it had no room.
-     *
-     * <p>Null until the first {@link #settleStance}, which is how that first settle knows the body
-     * is still wearing whatever box it had before this mover arrived. Not replicated: both sides
-     * derive it from the same replicated state against the same world, so a watcher's copy reaches
-     * the same answer on its own; the one place they could differ — a ceiling exactly at the boundary
-     * — heals on the next tick.
+     * The pose and box the body is actually in — the request, unless growing into it had no room. Null until the first
+     * {@link #settleStance}. Not replicated: both sides derive it from the same replicated state against the same world;
+     * a ceiling exactly at the boundary may differ for a tick.
      */
     @Nullable
     private transient BodyShapes.Settled settled;
+
+    private final java.util.function.Predicate<com.lowdragmc.entitystudio.core.tags.GameplayTag> heldBySimulation =
+            tag -> env.tags.heldBySimulation(state, tag, false);
 
     @Override
     public Stance stance() {
@@ -6887,35 +6886,31 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * The pose and box once this mover has decided them, or null before its first tick.
-     *
-     * <p>The difference from {@link #stance()} matters to exactly one reader: the box. Until the
-     * first settle has asked whether there is room, nobody knows what the body may wear, and the
-     * honest answer is "what it already had" — not the standing box, which is what a mount under a
-     * low ceiling would otherwise spend one tick inside the ceiling in.
+     * Null before the first tick, when the body should keep whatever box it already had: a mount under a low ceiling
+     * must not spend a tick inside it in the standing box.
      */
     @Nullable
     public BodyShapes.Settled settled() {
         return settled;
     }
 
+    /** Settles again as if for the first time, asking for room: a shape switched on must not size the body unasked. */
+    public void forgetSettled() {
+        settled = null;
+    }
+
     /**
-     * Decides this tick's stance and, when the box it means differs from the one the entity is
-     * wearing, refreshes the entity. Runs after the simulation, on the copy that owns the body —
-     * every copy of a driving mount does, so a watcher's entity wears the same box as the driver's.
-     *
-     * <p>With no shape on the tree the stance is simply what was asked: it still decides the pose a
-     * driven player shows (see {@code PlayerMixin}), just not the box.
+     * Decides this tick's pose and box and refreshes the entity when the box changed. Runs after the simulation on the
+     * copy that owns the body. With no shape on the tree the pose is simply what was asked.
      */
     private void settleStance(Entity entity) {
         BodyShapeComponent shape = bodyShape();
         Stance wanted = requestedStance();
-        int row = -1;
+        com.lowdragmc.entitystudio.runtime.body.TaggedShape row = null;
         if (shape != null && shape.isActive()) {
-            // the simulation's own tags, never one added from outside: the box is where the body collides, and both
-            // sides have to reach it from the same rolled-back state (StateTags.heldBySimulation)
+            // simulation tags only, never one added from outside: both sides must reach the box from the same state
             modes();
-            row = shape.rowFor(tag -> env.tags.heldBySimulation(state, tag, false));
+            row = shape.rowFor(heldBySimulation);
         }
         BodyShapes.Settled was = settled;
         if (was == null || was.stance() != wanted || was.row() != row) {
@@ -6924,7 +6919,6 @@ public abstract class MovementComponent extends ESComponent
                     : BodyShapes.settle(asked, was, shape, dims -> BodyShapes.fits(entity, dims));
         }
         BodyShapes.applyIfChanged(entity);
-        // the step height goes through the attribute vanilla's move() reads — see BodyShapes
         BodyShapes.applyStepHeight(entity, shape);
     }
 

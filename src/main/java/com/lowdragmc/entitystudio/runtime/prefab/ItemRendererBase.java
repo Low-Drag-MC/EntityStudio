@@ -32,10 +32,7 @@ public abstract class ItemRendererBase extends ESComponent implements BoundedRen
     @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")
     private ItemDisplayContext displayContext = ItemDisplayContext.NONE;
 
-    /**
-     * How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. ⚠️ Above the
-     * kinds' own rows, a superclass's being made first.
-     */
+    /** ⚠️ Shown above the subclasses' own rows: LDLib2 builds a superclass's fields first. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 

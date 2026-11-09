@@ -66,12 +66,7 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
     @Configurable(name = "es.fx_player.attached", tips = "es.fx_player.attached.tips")
     private boolean attached = true;
 
-    /**
-     * How it is bounded and culled (doc 62 §7). How far its effect reaches nothing here knows, so it says nothing until it
-     * is given a box of its own — Niagara's Fixed Bounds — and keeps a prop it is on from being culled till then. Photon
-     * draws the effect, culling its emitters by their own boxes; its draw distances hide the whole of it
-     * ({@link PhotonFxExecutor#setDrawDistances}).
-     */
+    /** With no custom box (Niagara's Fixed Bounds) an effect cannot say how far it reaches, and its prop is never culled. */
     @Configurable(name = "es.bounds", tips = "es.fx_player.bounds.tips", subConfigurable = true)
     private final com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings bounds =
             new com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings();

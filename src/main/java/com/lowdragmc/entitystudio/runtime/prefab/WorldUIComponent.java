@@ -234,12 +234,7 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     @ScriptProperty(getter = "backgroundColor", setter = "setBackgroundColor")
     private HDRColor backgroundColor = new HDRColor(0f, 0f, 0f, 0f, 1f);
 
-    /**
-     * How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. Its Max Draw
-     * Distance is the interface's own (Unreal's {@code LDMaxDrawDistance}, the primitive it is): 32 rather than none,
-     * because a chunk of Minecraft holds far more entities than a level of a shooter holds actors and one element tree
-     * each is not affordable; 0 draws it at any distance, as Unreal's cull distance of 0 does.
-     */
+    /** Max draw distance 32 rather than none: a chunk holds far more entities than a level holds actors. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings(32f);
 

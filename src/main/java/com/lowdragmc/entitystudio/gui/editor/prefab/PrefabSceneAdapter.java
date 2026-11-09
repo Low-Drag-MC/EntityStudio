@@ -161,10 +161,7 @@ public class PrefabSceneAdapter {
     @Nullable
     private Supplier<String> chainFocus;
 
-    /**
-     * Which field of a component the Inspector has the author working on — see {@link GizmoContext#focusOf}. Null in
-     * every viewport but the prefab editor's.
-     */
+    /** See {@link GizmoContext#focusOf}; only the prefab editor's viewport has one. */
     public void setInspectorFocus(@Nullable java.util.function.Function<ESComponent, String> focus) {
         this.inspectorFocus = focus;
     }

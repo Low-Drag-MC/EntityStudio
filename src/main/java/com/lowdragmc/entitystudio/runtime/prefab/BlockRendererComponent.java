@@ -31,7 +31,6 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     @ScriptProperty(getter = "blockState", setter = "setBlockState", category = "es_rendering")
     private BlockState blockState;
 
-    /** How it is bounded and culled (doc 62 §7) — Unreal's primitive component's bounds and cull settings. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 

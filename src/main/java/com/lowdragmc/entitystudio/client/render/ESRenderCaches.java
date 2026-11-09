@@ -52,5 +52,6 @@ public final class ESRenderCaches {
         MeshDrawCall.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
+        com.lowdragmc.entitystudio.client.prefab.RenderBounds.clear();
     }
 }

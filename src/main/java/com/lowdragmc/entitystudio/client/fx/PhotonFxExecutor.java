@@ -56,10 +56,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     /** Set by {@link #setRandomSeed}; null means the level's own random, which is what a world uses. */
     @Nullable
     private RandomSource random;
-    /** The draw distances it is held to — its FX player's ({@link #setDrawDistances}); null for none. */
     @Nullable
     private com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings drawDistances;
-    /** Whether its draw distances hid it: the only time its root's visibility is ours to give back */
+    /** Only a root these distances hid is ours to show again; anyone else's visibility is left alone. */
     private boolean hiddenByDistance;
     private final Vector3f boundsCenter = new Vector3f();
 
@@ -88,11 +87,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         return anchor;
     }
 
-    /**
-     * Holds the effect to {@code settings}' draw distances from now on — Unreal's {@code LDMaxDrawDistance} and
-     * {@code MinDrawDistance} on the Niagara component it plays from (doc 62 §7): out of them it is hidden, as a whole, and
-     * goes on simulating. Read every frame, so a change to them shows at once; null for none.
-     */
+    /** Out of these draw distances the whole effect is hidden and keeps simulating; read every frame. Null for none. */
     public void setDrawDistances(@Nullable com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings) {
         this.drawDistances = settings;
     }
@@ -164,7 +159,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
-        if (runtime != null && fxObject == runtime.root && drawDistances != null) {
+        if (runtime != null && fxObject == runtime.root && (drawDistances != null || hiddenByDistance)) {
             boolean within = withinDrawDistances(fxObject);
             if (!within || hiddenByDistance) {
                 fxObject.setSelfVisible(within);
@@ -183,10 +178,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     }
 
     /**
-     * Whether the effect is within its draw distances of the camera, as {@code RenderBounds.drawn} has a renderer: measured
-     * to the ball round its own box when it has one, in the effect's frame — where it plays when it has not. Only in the
-     * world: an editor's preview has a camera of its own this cannot see, and an effect there is not held to them, where
-     * every other renderer is (doc 62 §9) — its gizmo draws the spheres they end at instead.
+     * As {@code RenderBounds.drawn} measures a renderer: to the ball round its custom box (in the effect's frame), else to
+     * where it plays. World only: an editor preview's camera is not visible from here (doc 62 §9).
      */
     private boolean withinDrawDistances(IFXObject root) {
         com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings = drawDistances;

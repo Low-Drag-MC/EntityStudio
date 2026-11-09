@@ -35,10 +35,8 @@ import java.util.function.Predicate;
  *                        because {@code client/prefab} must not know the editor exists
  *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}), and
  *                        because the answer is a question the editor gets to define.
- * @param cull            how the world culled its entity, or null: a renderer out of view or out of its draw distances is
- *                        skipped ({@link RenderBounds#drawn}) — Unreal's culling a primitive at a time. Null in an
- *                        inventory doll, which draws what it is given, and in the editor, whose views hold a renderer to
- *                        its draw distances alone ({@link RenderBounds#drawnInEditor}).
+ * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and in
+ *                        the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
  */
 public record PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
                                   int packedLight, boolean allowInstancing,

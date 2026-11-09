@@ -112,12 +112,11 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
             Matrix4f viewInverse = RenderSystem.getModelViewMatrix().invert(new Matrix4f());
             Vector3f eye = viewInverse.getTranslation(new Vector3f());
-            // the world and the editor's views have held it to its draw distances already, as every renderer
-            // (RenderBounds.drawn / drawnInEditor); anything else — a prefab placed on this client alone — is measured
-            // here, from the eye of the view
+            // the world and the editor have culled it by distance already; a client-local placed prefab has not
             double distance = Math.sqrt(eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()));
             if (context.cull() == null && context.hiddenInEditor() == null
-                    && !component.boundsSettings().drawnAt(distance, distance, 1)) {
+                    && !component.boundsSettings().drawnAt(distance, distance,
+                    net.minecraft.world.entity.Entity.getViewScale())) {
                 return;
             }
 
