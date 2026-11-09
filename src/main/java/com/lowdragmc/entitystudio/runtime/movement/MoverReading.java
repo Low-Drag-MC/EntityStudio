@@ -243,6 +243,13 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         fields.add(new Field("at", fixed(state.locationX()) + ", " + fixed(state.locationY()) + ", "
                 + fixed(state.locationZ())));
         fields.add(new Field("stance", lower(mover.stance())));
+        // the box it wears: its shape's row for a tag it holds, or standing (doc 62 §10)
+        var shape = mover.bodyShape();
+        var settled = mover.settled();
+        if (shape != null && settled != null) {
+            fields.add(new Field("box", settled.row() < 0 || settled.row() >= shape.shapes().size() ? "standing"
+                    : shape.shapes().get(settled.row()).tag.name()));
+        }
         if (state.hasMovementBase()) {
             base(mover, state, body, fields);
         }

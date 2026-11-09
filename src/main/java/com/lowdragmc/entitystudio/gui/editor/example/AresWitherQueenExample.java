@@ -85,7 +85,6 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.StanceShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -2913,7 +2912,9 @@ public final class AresWitherQueenExample {
      */
     static BodyShapeComponent bodyShape(float size) {
         BodyShapeComponent shape = new BodyShapeComponent();
-        StanceShape standing = shape.shape(Stance.STANDING);
+        StanceShape standing = shape.standing();
+        // no other box, as she has no other stance
+        shape.shapes().clear();
         standing.width = StudioEntity.CHARACTER_BOX.width() * size;
         standing.height = StudioEntity.CHARACTER_BOX.height() * size;
         standing.eyeHeight = StudioEntity.CHARACTER_BOX.height() * 0.85f * size;

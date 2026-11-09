@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
@@ -138,7 +137,7 @@ public final class FlyingNavigationGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Wyvern");
             root.addComponent(new WyvernMovement());
-            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.5f));
+            root.addComponent(new BodyShapeComponent().standing(0.6f, 0.6f, 0.5f));
             root.addComponent(new AIControllerComponent());
             root.addComponent(new PathFollowingComponent());
             NavMoverComponent nav = new NavMoverComponent();
@@ -173,7 +172,7 @@ public final class FlyingNavigationGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Walker");
             root.addComponent(new CharacterMovementComponent());
-            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.5f));
+            root.addComponent(new BodyShapeComponent().standing(0.6f, 0.6f, 0.5f));
             root.addComponent(new AIControllerComponent());
             root.addComponent(new PathFollowingComponent());
             NavMoverComponent nav = new NavMoverComponent();
@@ -316,7 +315,7 @@ public final class FlyingNavigationGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Diver");
             root.addComponent(new CharacterMovementComponent());
-            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, width, height, height * 0.8f));
+            root.addComponent(new BodyShapeComponent().standing(width, height, height * 0.8f));
             root.addComponent(new AIControllerComponent());
             root.addComponent(new PathFollowingComponent());
             NavMoverComponent nav = new NavMoverComponent();
@@ -348,7 +347,7 @@ public final class FlyingNavigationGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Fish");
             root.addComponent(new CharacterMovementComponent());
-            root.addComponent(new BodyShapeComponent().set(Stance.STANDING, 0.6f, 0.6f, 0.4f));
+            root.addComponent(new BodyShapeComponent().standing(0.6f, 0.6f, 0.4f));
             root.addComponent(new AIControllerComponent());
             root.addComponent(new PathFollowingComponent());
             NavMoverComponent nav = new NavMoverComponent();
@@ -697,7 +696,7 @@ public final class FlyingNavigationGameTest {
                 CharacterMovementComponent mover = new CharacterMovementComponent();
                 mover.setStartingMovementMode(MovementModes.FLYING);
                 root.addComponent(mover);
-                root.addComponent(new BodyShapeComponent().set(Stance.STANDING, width, height, height * 0.8f));
+                root.addComponent(new BodyShapeComponent().standing(width, height, height * 0.8f));
                 root.addComponent(new AIControllerComponent());
                 root.addComponent(new PathFollowingComponent());
                 NavMoverComponent nav = new NavMoverComponent();

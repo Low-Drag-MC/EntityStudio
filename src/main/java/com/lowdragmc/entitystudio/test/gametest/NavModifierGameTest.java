@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavArea;
 import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
@@ -284,7 +283,7 @@ public final class NavModifierGameTest {
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Obstacle");
             root.addComponent(new CharacterMovementComponent());
-            BodyShapeComponent template = new BodyShapeComponent().set(Stance.STANDING, 0.8f, 1.9f, 1.6f);
+            BodyShapeComponent template = new BodyShapeComponent().standing(0.8f, 1.9f, 1.6f);
             template.setDynamicObstacle(true);
             root.addComponent(template);
             return root;

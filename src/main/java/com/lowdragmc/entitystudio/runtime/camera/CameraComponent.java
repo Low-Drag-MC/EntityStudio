@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
@@ -315,7 +314,7 @@ public class CameraComponent extends ESComponent {
     private static float restEyeHeight(@Nullable PrefabInstance tree) {
         BodyShapeComponent shape = tree == null ? null
                 : tree.root().getComponentInChildren(BodyShapeComponent.class);
-        return shape != null && shape.isActive() ? shape.shape(Stance.STANDING).eyeHeight
+        return shape != null && shape.isActive() ? shape.standing().eyeHeight
                 : Player.DEFAULT_EYE_HEIGHT;
     }
 

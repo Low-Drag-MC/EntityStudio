@@ -137,8 +137,8 @@ public abstract class PlayerMixin {
      * pose the mover's stance draws as (doc 28 §4.4). An early return — another mod's
      * {@code forcedPose} — never reaches the tail, and so is respected too.
      *
-     * <p>The box does not depend on this: {@code BodyShapes} sizes it from the stance directly, so
-     * a wrong pose here would be a wrong picture, not a wrong hitbox. What this fixes is everything
+     * <p>The box does not depend on this: {@code BodyShapes} sizes it from the row of the body shape
+     * the mover settled into, so a wrong pose here would be a wrong picture, not a wrong hitbox. What this fixes is everything
      * that reads the pose as gameplay — {@code isCrouching()}, the scaffolding descent, the nametag
      * — and the vanilla model of a mount that keeps the host's look.
      */

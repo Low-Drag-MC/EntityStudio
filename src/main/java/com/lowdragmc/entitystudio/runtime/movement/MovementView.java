@@ -47,7 +47,8 @@ public interface MovementView {
     boolean hasBody();
 
     /**
-     * <b>How the body is holding itself</b>, which decides the box it wears (doc 28 §4).
+     * <b>How the body is holding itself</b>, which decides the vanilla pose it is drawn in (doc 28 §4). Not the box it
+     * wears: that is the row of its body shape for a tag its mover holds (doc 62 §10).
      *
      * <p>On the base view rather than on {@link CharacterMovementView} because everything that has a
      * body has an answer — it is just that for most of them the answer never changes. A mover that

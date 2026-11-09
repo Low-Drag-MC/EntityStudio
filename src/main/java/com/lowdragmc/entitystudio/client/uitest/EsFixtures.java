@@ -629,9 +629,8 @@ public final class EsFixtures {
         ESObject root = new ESObject("BodyControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
         root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
-                .set(com.lowdragmc.entitystudio.core.movement.Stance.STANDING, 1.0f,
-                        BODY_STANDING_HEIGHT, BODY_STANDING_EYE)
-                .set(com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING, 1.0f,
+                .standing(1.0f, BODY_STANDING_HEIGHT, BODY_STANDING_EYE)
+                .when(com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING, 1.0f,
                         BODY_CROUCH_HEIGHT, BODY_CROUCH_EYE));
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
         // Unreal's AController: what turns the view and what holds the two input locks. The input

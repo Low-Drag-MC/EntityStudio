@@ -132,6 +132,15 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.collision.ChannelRule::copy)
                 .build(), 100);
 
+        // A body shape's row (doc 62 §10) — for the element, as ChannelRule: a component holding List<TaggedShape>.
+        // Mutable, so a copy is a new instance.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.runtime.body.TaggedShape.class)
+                .codec(com.lowdragmc.entitystudio.runtime.body.TaggedShape.CODEC)
+                .streamCodec(com.lowdragmc.entitystudio.runtime.body.TaggedShape.STREAM_CODEC)
+                .copyMark(com.lowdragmc.entitystudio.runtime.body.TaggedShape::copy)
+                .build(), 100);
+
         // One material slot's overlays (doc 48 §5.5) — registered for the element for the same reason
         // ChannelRule is: a renderer holds List<SlotOverlays>, and a bare JUnit run has no accessor
         // for a nested persisted class. Immutable, so no copy mark.

@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementForNavigation;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -102,7 +101,7 @@ public final class NavAgents {
     private static EntityDimensions standingSize(Entity entity, MovementComponent mover) {
         BodyShapeComponent shape = mover.bodyShape();
         if (shape != null && shape.isActive()) {
-            EntityDimensions standing = shape.dimensions(Stance.STANDING);
+            EntityDimensions standing = shape.standing().dimensions();
             return entity instanceof LivingEntity living ? standing.scale(living.getScale()) : standing;
         }
         return entity.getDimensions(Pose.STANDING);

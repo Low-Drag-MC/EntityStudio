@@ -327,7 +327,7 @@ public final class CameraAimGameTest {
     public static void theBodyShapeSaysWhereTheEyesAre(GameTestHelper helper) {
         ESObject root = new ESObject("TallRig");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
-                .set(com.lowdragmc.entitystudio.core.movement.Stance.STANDING, 0.8f, 2.8f, 2.5f));
+                .standing(0.8f, 2.8f, 2.5f));
         root.addComponent(new CameraComponent());
 
         CameraView view = restingCamera(helper, root).restView(true, new CameraView());

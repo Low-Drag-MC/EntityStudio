@@ -21,8 +21,8 @@ import java.util.function.Predicate;
  *
  * <h2>The answer</h2>
  *
- * <p>{@link #dimensionsFor}: the driving mover's {@link BodyShapeComponent}, at the mover's
- * {@link Stance}, scaled by the entity's own scale — or null, meaning "vanilla's". Null is also the
+ * <p>{@link #dimensionsFor}: the driving mover's {@link BodyShapeComponent}, the box of the row the
+ * mover settled into, scaled by the entity's own scale — or null, meaning "vanilla's". Null is also the
  * answer for a pose that is not a movement stance at all: a sleeping or dying player keeps vanilla's
  * box, because {@code Pose} carries those alongside crouching and swimming, and taking the whole
  * field would take the bed with it (doc 28 §4.4, and the sixth time that shape has been met).
@@ -92,11 +92,11 @@ public final class BodyShapes {
         }
         // before the mover's first settle nothing has asked whether there is room, so the body keeps
         // the box it had: a mount under a low ceiling must not spend a tick inside the ceiling
-        Stance stance = mover.settledStance();
-        if (stance == null) {
+        Settled settled = mover.settled();
+        if (settled == null) {
             return null;
         }
-        EntityDimensions base = shape.dimensions(stance);
+        EntityDimensions base = shape.dimensionsAt(settled.row());
         float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
         return base.scale(scale);
     }
@@ -195,44 +195,56 @@ public final class BodyShapes {
                 dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
-    /** Whether going from one stance's box to another's needs more room in any direction. */
-    public static boolean grows(BodyShapeComponent shape, Stance from, Stance to) {
-        StanceShape a = shape.shape(from);
-        StanceShape b = shape.shape(to);
+    /** Whether going from one row's box to another's needs more room in any direction. */
+    public static boolean grows(BodyShapeComponent shape, int from, int to) {
+        StanceShape a = shape.shapeAt(from);
+        StanceShape b = shape.shapeAt(to);
         return b.height > a.height + 1e-4f || b.width > a.width + 1e-4f;
     }
 
-    /** Smaller stances to fall back to when the wanted one has no room and there is no current one to hold. */
+    /**
+     * <b>What a body settled into this tick</b>: the vanilla pose it is drawn in, read off its mover's tags, and the
+     * row of its shape it wears, -1 for the standing box — one answer, held together while there is no room to grow
+     * into the next (so a body kept crouched under a ceiling is drawn crouched too).
+     */
+    public record Settled(Stance stance, int row) {
+    }
+
+    /** What a first settle with no room falls back to: a crouch's box, then a body flat on the ground's — vanilla's two. */
     private static final Stance[] SMALLER = {Stance.CROUCHING, Stance.PRONE};
+    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag[] SMALLER_TAGS =
+            {com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING,
+                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_PRONE};
 
     /**
-     * The stance a body may actually be in this tick.
+     * The pose and box a body may actually be in this tick.
      *
-     * @param wanted  what the modes asked for
+     * @param wanted  what the mover asked for: the pose its tags mean, the first row whose tag it holds
      * @param current what the body was in last tick; null on the first settle, when the body is still
      *                wearing whatever box it had before the shape arrived
      * @param fits    whether a box has room where the body stands — the world, or a test's stand-in
-     * @return {@code wanted} when it fits or is no bigger than {@code current}; otherwise
+     * @return {@code wanted} when its box fits or is no bigger than {@code current}'s; otherwise
      *         {@code current}, held until there is room (UE's {@code CanExpand}); on a first settle
-     *         with no room, the largest smaller stance that fits, and failing all of that
-     *         {@code wanted} — stuck exactly as vanilla would be
+     *         with no room, the row for a crouch, then for lying flat, that is smaller and fits, and
+     *         failing all of that {@code wanted} — stuck exactly as vanilla would be
      */
-    public static Stance settle(Stance wanted, @Nullable Stance current, BodyShapeComponent shape,
-                                Predicate<EntityDimensions> fits) {
-        if (wanted == current) {
+    public static Settled settle(Settled wanted, @Nullable Settled current, BodyShapeComponent shape,
+                                 Predicate<EntityDimensions> fits) {
+        if (wanted.equals(current)) {
             return wanted;
         }
-        if (fits.test(shape.dimensions(wanted))) {
+        if (fits.test(shape.dimensionsAt(wanted.row()))) {
             return wanted;
         }
         if (current != null) {
             // shrinking never needs room; growing waits for it
-            return grows(shape, current, wanted) ? current : wanted;
+            return grows(shape, current.row(), wanted.row()) ? current : wanted;
         }
-        for (Stance smaller : SMALLER) {
-            if (smaller != wanted && !grows(shape, wanted, smaller)
-                    && fits.test(shape.dimensions(smaller))) {
-                return smaller;
+        for (int i = 0; i < SMALLER.length; i++) {
+            int row = shape.rowOf(SMALLER_TAGS[i]);
+            if (row >= 0 && row != wanted.row() && !grows(shape, wanted.row(), row)
+                    && fits.test(shape.dimensionsAt(row))) {
+                return new Settled(SMALLER[i], row);
             }
         }
         return wanted;

@@ -44,6 +44,8 @@ public final class MoverTags {
      * crouch and this project does not.
      */
     public static final GameplayTag IS_CROUCHING = GameplayTag.of("mover.stance.is_crouching");
+    /** Ours — flat on the ground, from the legs as the crouch is. Unreal's stance modifier has no prone. */
+    public static final GameplayTag IS_PRONE = GameplayTag.of("mover.stance.is_prone");
     /** A parent only: nothing carries it itself, so a non-exact ask covers every kind below it. */
     public static final GameplayTag ANIM_ROOT_MOTION = GameplayTag.of("mover.anim_root_motion");
     /** Carried by a montage's root motion move — Unreal's {@code Mover_AnimRootMotion_Montage}. */
@@ -90,6 +92,7 @@ public final class MoverTags {
         GameplayTags.define(IS_GLIDING.name(), "Gliding on a wing", SOURCE);
         GameplayTags.define(IS_CLIMBING.name(), "Climbing a ladder, a vine or a scaffold", SOURCE);
         GameplayTags.define(IS_CROUCHING.name(), "Crouching", SOURCE);
+        GameplayTags.define(IS_PRONE.name(), "Flat on the ground", SOURCE);
         GameplayTags.define(ANIM_ROOT_MOTION.name(),
                 "Moved by an animation's root motion — a parent, asked for any kind", SOURCE);
         GameplayTags.define(ANIM_ROOT_MOTION_MONTAGE.name(), "Moved by a montage's root motion", SOURCE);

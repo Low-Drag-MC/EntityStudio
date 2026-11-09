@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
@@ -65,7 +64,7 @@ public final class NavAgentsGameTest {
         // a body whose shape is wide and steps a whole block
         StudioEntity spider = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 1));
         MoverPrefabs.giveBody(spider, () -> {
-            BodyShapeComponent shape = new BodyShapeComponent().set(Stance.STANDING, 1.4f, 0.9f, 0.7f);
+            BodyShapeComponent shape = new BodyShapeComponent().standing(1.4f, 0.9f, 0.7f);
             shape.setStepHeight(1.0f, true);
             ESObject root = new ESObject("Spider");
             root.addComponent(new CharacterMovementComponent());

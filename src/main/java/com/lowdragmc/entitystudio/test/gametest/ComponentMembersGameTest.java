@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -185,12 +184,14 @@ public final class ComponentMembersGameTest {
 
         run(helper, shape.owner(), beginPlay((model, begin) -> {
             NodeModel size = call(model, begin, BodyShapeComponent.class, "setBodySize", 200);
-            GraphAuthoring.setInputConstant(size, "stance", Stance.STANDING);
+            // a tag pin's constant is the tag's name, as the picker saves it
+            GraphAuthoring.setInputConstant(size, "tag", GameplayTag.NONE.name());
             GraphAuthoring.setInputConstant(size, "width", 0.8f);
             GraphAuthoring.setInputConstant(size, "height", 1.1f);
             GraphAuthoring.setInputConstant(size, "eyeHeight", 0.9f);
             NodeModel crouch = call(model, size, BodyShapeComponent.class, "setBodyHeight", 400);
-            GraphAuthoring.setInputConstant(crouch, "stance", Stance.CROUCHING);
+            GraphAuthoring.setInputConstant(crouch, "tag",
+                    com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING.name());
             GraphAuthoring.setInputConstant(crouch, "height", 0.7f);
             NodeModel override = set(model, crouch, BodyShapeComponent.class, "overrideStepHeight", true, 600);
             NodeModel step = set(model, override, BodyShapeComponent.class, "stepHeight", 1.5f, 800);
@@ -201,11 +202,12 @@ public final class ComponentMembersGameTest {
         assertEq(helper, "the standing box is the new one, worn at once", 0.8f * 2f, pig.getBbWidth(), EPS);
         assertEq(helper, "its height", 1.1f * 2f, pig.getBbHeight(), EPS);
         assertEq(helper, "its eyes", 0.9f * 2f, pig.getEyeHeight(), EPS);
-        assertEq(helper, "the crouch box changed and left its width alone", 0.6f, shape.getBodyWidth(Stance.CROUCHING),
-                EPS);
-        assertEq(helper, "to the height it was given", 0.7f, shape.getBodyHeight(Stance.CROUCHING), EPS);
+        assertEq(helper, "the crouch box changed and left its width alone", 0.6f,
+                shape.getBodyWidth(com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING), EPS);
+        assertEq(helper, "to the height it was given", 0.7f,
+                shape.getBodyHeight(com.lowdragmc.entitystudio.core.movement.MoverTags.IS_CROUCHING), EPS);
         assertEq(helper, "the scaled height has the body's scale in it", 2.2f,
-                shape.getScaledBodyHeight(Stance.STANDING), EPS);
+                shape.getScaledBodyHeight(GameplayTag.NONE), EPS);
         assertEq(helper, "the body steps the height it was given", 1.5,
                 pig.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT), EPS);
         assertEq(helper, "and answers queries on the profile it was put on", CollisionProfiles.NO_COLLISION,
@@ -214,7 +216,7 @@ public final class ComponentMembersGameTest {
         CompoundTag reading = beginPlay((model, begin) -> {
             NodeModel height = GraphAuthoring.addFunction(model, BodyShapeComponent.class, "getScaledBodyHeight",
                     new Vector2f(200, 200));
-            GraphAuthoring.setInputConstant(height, "stance", Stance.STANDING);
+            GraphAuthoring.setInputConstant(height, "tag", GameplayTag.NONE.name());
             NodeModel kept = keep(model, begin, "height", height, MemberNodes.RESULT, 200);
             NodeModel name = GraphAuthoring.addFunction(model, BodyShapeComponent.class, "getCollisionProfileName",
                     new Vector2f(400, 200));

@@ -1,13 +1,16 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -20,8 +23,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The editor draws what a body's box and a renderer's culling mean</b> (doc 62 §7), and the one drawn is the one the
- * Inspector has the author working on: a body shape's box and its eye height — the crouching one while its group is open,
- * the standing one again once it is shut — and a block renderer's culling box and the sphere its Max Draw Distance ends at,
+ * Inspector has the author working on: a body shape's box and its eye height — the standing one until a row of its Boxes
+ * by Tag is clicked into, then that row's (the crouch's), still that row's once it is dragged to the top of the list, and
+ * the standing one again once the list is shut — and a block
+ * renderer's culling box and the sphere its Max Draw Distance ends at,
  * only while its Bounds &amp; Culling is open, with the block itself gone from the preview past that distance from the
  * editor's camera, as in the game.
  *
@@ -37,6 +42,7 @@ public class BoundsGizmoScenario implements UIScenario {
     private static final String BLOCK = "es.bounds_gizmos.block";
     private static final String EYES = "es.bounds_gizmos.eyes";
     private static final String EYES_X = "es.bounds_gizmos.eyes_x";
+    private static final String CROUCH_EYES = "es.bounds_gizmos.crouch_eyes";
     private static final String WITH_BLOCK = "es.bounds_gizmos.with_block";
     private static final String BOX_AT = "es.bounds_gizmos.box_at";
     private static final String FRAMES = "es.bounds_gizmos.frames";
@@ -103,13 +109,38 @@ public class BoundsGizmoScenario implements UIScenario {
             return red[1] >= 20 && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2
                     && Math.abs(red[2] - ctx.<Double>get(EYES_X)) < 2;
         });
-        EsUiTest.clickPoint(s, "open the crouching group", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "crouching")));
+        // the boxes by tag: the row clicked into is the box drawn
+        s.check("Boxes by Tag shut, as it starts", ctx -> field(ctx, BODY, BodyShapeComponent.class, "shapes").isCollapse());
+        EsUiTest.clickPoint(s, "open Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
+        s.timeoutMs(5_000).waitUntil("its rows shown", ctx -> crouchRow(ctx).isDisplayed());
+        s.step("count the frames from here", ctx -> ctx.put(FRAMES, 0));
+        s.timeoutMs(5_000).waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
+        s.check("opened, with no row clicked: still the standing box", ctx -> {
+            double[] red = rows(ctx, RED);
+            return red[1] >= 20 && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2;
+        });
+        EsUiTest.clickPoint(s, "click into the crouching row", ctx -> centre(heightIn(crouchRow(ctx))));
         s.timeoutMs(5_000).waitUntil("the crouching eye height drawn, lower", ctx -> {
             double[] red = rows(ctx, RED);
-            return red[1] >= 20 && red[0] > ctx.<Double>get(EYES) + 4;
+            if (red[1] < 20 || red[0] <= ctx.<Double>get(EYES) + 4) {
+                return false;
+            }
+            ctx.put(CROUCH_EYES, red[0]);
+            return true;
         });
         s.screenshot("bounds_gizmo_crouching");
-        EsUiTest.clickPoint(s, "shut it", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "crouching")));
+        // the row dragged to the top of the list is still the one drawn, not the one now where it was clicked
+        EsUiTest.drag(s, "drag the crouching row to the top", ctx -> centre(crouchRow(ctx).label), ctx -> {
+            var first = ElementBounds.of(rowsOf(ctx).getFirst());
+            return new float[]{ElementBounds.of(crouchRow(ctx).label).centerX(), first.y() + 2};
+        });
+        s.timeoutMs(5_000).waitUntil("the crouching row on top, and still its box drawn", ctx -> {
+            var shape = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class);
+            double[] red = rows(ctx, RED);
+            return shape.rowOf(MoverTags.IS_CROUCHING) == 0 && red[1] >= 20
+                    && Math.abs(red[0] - ctx.<Double>get(CROUCH_EYES)) < 2;
+        });
+        EsUiTest.clickPoint(s, "shut Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
         s.timeoutMs(5_000).waitUntil("the standing eye height again", ctx -> {
             double[] red = rows(ctx, RED);
             return red[1] >= 20 && Math.abs(red[0] - ctx.<Double>get(EYES)) < 2;
@@ -254,8 +285,40 @@ public class BoundsGizmoScenario implements UIScenario {
         return null;
     }
 
+    /** The body's row in Boxes by Tag for a crouch. */
+    private static ArrayConfiguratorGroup<?>.ItemConfigurator crouchRow(TestContext ctx) {
+        int row = ctx.<ESObject>get(BODY).getComponent(BodyShapeComponent.class).rowOf(MoverTags.IS_CROUCHING);
+        var rows = rowsOf(ctx);
+        ctx.require("the body has a crouching row", row >= 0 && row < rows.size());
+        return rows.get(row);
+    }
+
+    /** The rows of the body's Boxes by Tag, top to bottom. */
+    private static java.util.List<ArrayConfiguratorGroup<?>.ItemConfigurator> rowsOf(TestContext ctx) {
+        return field(ctx, BODY, BodyShapeComponent.class, "shapes").getConfigurators().stream()
+                .filter(ArrayConfiguratorGroup.ItemConfigurator.class::isInstance)
+                .<ArrayConfiguratorGroup<?>.ItemConfigurator>map(item -> (ArrayConfiguratorGroup<?>.ItemConfigurator) item)
+                .toList();
+    }
+
+    /** A row's Height, by its label — a click on it changes nothing. */
+    private static UIElement heightIn(ArrayConfiguratorGroup<?>.ItemConfigurator row) {
+        if (row.inner instanceof ConfiguratorGroup box) {
+            for (Configurator child : box.getConfigurators()) {
+                if (child.getSourceField() != null && child.getSourceField().getName().equals("height")) {
+                    return child.label;
+                }
+            }
+        }
+        throw new IllegalStateException("the row has no Height");
+    }
+
     private static float[] centre(ConfiguratorGroup group) {
-        var bounds = ElementBounds.of(group.lineContainer);
+        return centre(group.lineContainer);
+    }
+
+    private static float[] centre(UIElement element) {
+        var bounds = ElementBounds.of(element);
         return new float[]{bounds.centerX(), bounds.centerY()};
     }
 }

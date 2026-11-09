@@ -283,9 +283,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      */
     @Override
     protected com.lowdragmc.entitystudio.core.movement.Stance requestedStance() {
-        // the MODE's tags and the legs, not everything the body holds: this is the shape the body is
-        // boxed and drawn in, and a tag added from outside — one copy's, not rolled back — must not
-        // shrink a collision box the server does not shrink
+        // the MODE's tags and the legs, not everything the body holds: this is the pose the body is
+        // drawn in, and a tag added from outside — one copy's, not rolled back — must not change it
+        // on one copy alone (the box is the body shape's row, chosen from the simulation's tags too)
         var mode = modes().get(state.modeId);
         if (mode != null) {
             if (mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {

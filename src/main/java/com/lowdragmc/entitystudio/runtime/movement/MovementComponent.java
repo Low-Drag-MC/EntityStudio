@@ -6879,15 +6879,15 @@ public abstract class MovementComponent extends ESComponent
      * — heals on the next tick.
      */
     @Nullable
-    private transient Stance effectiveStance;
+    private transient BodyShapes.Settled settled;
 
     @Override
     public Stance stance() {
-        return effectiveStance == null ? Stance.STANDING : effectiveStance;
+        return settled == null ? Stance.STANDING : settled.stance();
     }
 
     /**
-     * The stance once this mover has decided one, or null before its first tick.
+     * The pose and box once this mover has decided them, or null before its first tick.
      *
      * <p>The difference from {@link #stance()} matters to exactly one reader: the box. Until the
      * first settle has asked whether there is room, nobody knows what the body may wear, and the
@@ -6895,8 +6895,8 @@ public abstract class MovementComponent extends ESComponent
      * low ceiling would otherwise spend one tick inside the ceiling in.
      */
     @Nullable
-    public Stance settledStance() {
-        return effectiveStance;
+    public BodyShapes.Settled settled() {
+        return settled;
     }
 
     /**
@@ -6909,11 +6909,19 @@ public abstract class MovementComponent extends ESComponent
      */
     private void settleStance(Entity entity) {
         BodyShapeComponent shape = bodyShape();
-        if (shape == null || !shape.isActive()) {
-            effectiveStance = requestedStance();
-        } else {
-            effectiveStance = BodyShapes.settle(requestedStance(), effectiveStance, shape,
-                    dims -> BodyShapes.fits(entity, dims));
+        Stance wanted = requestedStance();
+        int row = -1;
+        if (shape != null && shape.isActive()) {
+            // the simulation's own tags, never one added from outside: the box is where the body collides, and both
+            // sides have to reach it from the same rolled-back state (StateTags.heldBySimulation)
+            modes();
+            row = shape.rowFor(tag -> env.tags.heldBySimulation(state, tag, false));
+        }
+        BodyShapes.Settled was = settled;
+        if (was == null || was.stance() != wanted || was.row() != row) {
+            BodyShapes.Settled asked = new BodyShapes.Settled(wanted, row);
+            settled = shape == null || !shape.isActive() ? asked
+                    : BodyShapes.settle(asked, was, shape, dims -> BodyShapes.fits(entity, dims));
         }
         BodyShapes.applyIfChanged(entity);
         // the step height goes through the attribute vanilla's move() reads — see BodyShapes

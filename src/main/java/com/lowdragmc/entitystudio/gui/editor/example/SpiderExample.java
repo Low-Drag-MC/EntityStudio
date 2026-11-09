@@ -243,13 +243,11 @@ public final class SpiderExample {
         // person wearing it sees a wall of leg and none of the feet the example is about.
         // …a body the world can collide with, or three blocks of spider sit inside the wall it is
         // standing against (BODY_WIDTH says why it is the torso's size and not the whole animal's)
-        var body = new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent();
-        for (com.lowdragmc.entitystudio.core.movement.Stance stance
-                : com.lowdragmc.entitystudio.core.movement.Stance.values()) {
-            // every stance the same: a spider has no crouch and no swimming pose, and a stance left
-            // at the default would snap the box back to a player's 0.6 the moment it was entered
-            body.set(stance, BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
-        }
+        var body = new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
+                .standing(BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
+        // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box back to
+        // a player's 0.6 the moment its tag was held
+        body.shapes().clear();
         body.setStepHeight(STEP_HEIGHT, true);
         root.addComponent(body);
         // a boom of its own and the lens on its end — the third-person template's two parts

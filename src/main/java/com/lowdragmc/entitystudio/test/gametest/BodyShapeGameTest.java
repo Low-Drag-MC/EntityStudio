@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import net.minecraft.world.entity.EntityDimensions;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -54,9 +57,17 @@ public final class BodyShapeGameTest {
     /** A body taller than a pig, with a crouch that is a good deal lower — a small dragon. */
     private static BodyShapeComponent dragon() {
         return new BodyShapeComponent()
-                .set(Stance.STANDING, 1.2f, 2.4f, 2.0f)
-                .set(Stance.CROUCHING, 1.2f, 1.5f, 1.2f)
-                .set(Stance.PRONE, 1.2f, 0.8f, 0.5f);
+                .standing(1.2f, 2.4f, 2.0f)
+                .when(MoverTags.IS_CROUCHING, 1.2f, 1.5f, 1.2f)
+                .when(MoverTags.IS_PRONE, 1.2f, 0.8f, 0.5f);
+    }
+
+    private static EntityDimensions standingBox(BodyShapeComponent shape) {
+        return shape.standing().dimensions();
+    }
+
+    private static EntityDimensions crouchBox(BodyShapeComponent shape) {
+        return shape.dimensionsAt(shape.rowOf(MoverTags.IS_CROUCHING));
     }
 
     /** A prefab root carrying a mover and the given shape — what a dragon prefab's root would be. */
@@ -135,13 +146,97 @@ public final class BodyShapeGameTest {
         mover.setSneaking(false);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "mover stands again (at " + pig.position() + ", standing fits="
-                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, dragon().dimensions(Stance.STANDING))
-                        + ", crouch fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, dragon().dimensions(Stance.CROUCHING))
+                        + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon()))
+                        + ", crouch fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, crouchBox(dragon()))
                         + ", legs crouching=" + mover.isCrouching() + ")",
                 Stance.STANDING, mover.stance());
         assertEq(helper, "standing again", 2.4f, pig.getBbHeight(), 1e-4f);
         helper.succeed();
     }
+
+    /**
+     * A mode a mod adds is given its box by a row for its own tag (doc 62 §10) — no stance for it anywhere in the code,
+     * its vanilla pose still standing — and leaving it gives the standing box back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aModeAModAddsIsShapedByARowForItsTag(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon().when(HOVERING, 1.2f, 0.9f, 0.7f)));
+        CharacterMovementComponent mover = moverOf(pig);
+        assertTrue(helper, "the mode is added", mover.addMovementMode(HOVER_MODE));
+
+        mover.queueNextMode(HOVER);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "in the mode: holds its tag (mode " + mover.modeId() + ")", true,
+                mover.hasGameplayTag(HOVERING, true));
+        assertEq(helper, "and wears the row for it", 0.9f, pig.getBbHeight(), 1e-4f);
+        assertEq(helper, "its eyes too", 0.7f, pig.getEyeHeight(), 1e-4f);
+        assertEq(helper, "drawn standing: the tag is none of vanilla's poses", Stance.STANDING, mover.stance());
+
+        mover.queueNextMode(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING);
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "out of it: the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
+        helper.succeed();
+    }
+
+    /** A body with no row for a crouch keeps its standing box crouched — drawn crouched all the same. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithNoRowForItKeepsItsStandingBox(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        BodyShapeComponent shape = dragon();
+        shape.shapes().clear();
+        MoverPrefabs.giveBody(pig, () -> body(shape));
+        CharacterMovementComponent mover = moverOf(pig);
+        mover.setSneaking(true);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "crouching (legs " + mover.isCrouching() + ")", mover.isCrouching());
+        assertEq(helper, "with no row for it, the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
+        assertEq(helper, "and drawn crouched", Stance.CROUCHING, mover.stance());
+        helper.succeed();
+    }
+
+    private static final String HOVER = "estest:body_hover";
+    private static final GameplayTag HOVERING = GameplayTag.of("estest.body_hovering");
+
+    /** A mode of a mod's own, tagged with a tag of its own: the body floats as it is told */
+    private static final com.lowdragmc.entitystudio.core.movement.MovementMode HOVER_MODE =
+            new com.lowdragmc.entitystudio.core.movement.MovementMode() {
+                @Override
+                public String id() {
+                    return HOVER;
+                }
+
+                @Override
+                public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer gameplayTags() {
+                    return com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(HOVERING);
+                }
+
+                @Override
+                public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                         com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                         com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                         com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                                         com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+                    out.velocity.zero();
+                    out.delta.zero();
+                }
+
+                @Override
+                public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                     com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                     com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                                     com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                                     com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
+                                     com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
+                    sweep.reset();
+                    state.velocity.zero();
+                }
+            };
 
     /**
      * What hangs off the host's own box stretches with the shape's box, through every stance change: a pig's riders sit
@@ -185,13 +280,13 @@ public final class BodyShapeGameTest {
         }
         LivingEntity covered = ESGameTestHelpers.pig(helper, new BlockPos(7, 2, 4));
         BodyShapeComponent shape = dragon();
-        assertTrue(helper, "open air, standing fits: " + whyNoFit(open, shape.dimensions(Stance.STANDING)),
-                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(open, shape.dimensions(Stance.STANDING)));
+        assertTrue(helper, "open air, standing fits: " + whyNoFit(open, standingBox(shape)),
+                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(open, standingBox(shape)));
         assertTrue(helper, "under the ceiling, standing does not (pig at " + covered.position()
                         + ", ceiling " + helper.getBlockState(new BlockPos(7, 4, 4)) + ")",
-                !com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, shape.dimensions(Stance.STANDING)));
+                !com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, standingBox(shape)));
         assertTrue(helper, "but the crouch does",
-                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, shape.dimensions(Stance.CROUCHING)));
+                com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(covered, crouchBox(shape)));
         helper.succeed();
     }
 
@@ -217,7 +312,7 @@ public final class BodyShapeGameTest {
         // the first settle: asked to stand, no room for it, takes the largest stance that fits
         assertEq(helper, "under the ceiling the body arrives crouched (pig at " + pig.position()
                         + ", height " + pig.getBbHeight() + ", shape on tree=" + (mover.bodyShape() != null)
-                        + ", standing fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, dragon().dimensions(Stance.STANDING)) + ")",
+                        + ", standing fits=" + com.lowdragmc.entitystudio.runtime.body.BodyShapes.fits(pig, standingBox(dragon())) + ")",
                 Stance.CROUCHING, mover.stance());
         assertEq(helper, "and wears the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
 
@@ -416,7 +511,7 @@ public final class BodyShapeGameTest {
         body.setYRot(0f);
         MoverPrefabs.giveBody(body, () -> {
             BodyShapeComponent shape = new BodyShapeComponent()
-                    .set(Stance.STANDING, 0.9f, 0.9f, 0.7f);
+                    .standing(0.9f, 0.9f, 0.7f);
             shape.setStepHeight(stepHeight, override);
             ESObject root = body(shape);
             WalkForwardComponent walk = new WalkForwardComponent();
@@ -434,7 +529,7 @@ public final class BodyShapeGameTest {
         pig.yBodyRot = 0f;
         MoverPrefabs.giveBody(pig, () -> {
             BodyShapeComponent shape = new BodyShapeComponent()
-                    .set(Stance.STANDING, 0.9f, 0.9f, 0.7f);
+                    .standing(0.9f, 0.9f, 0.7f);
             shape.setStepHeight(stepHeight, override);
             ESObject root = body(shape);
             WalkForwardComponent walk = new WalkForwardComponent();

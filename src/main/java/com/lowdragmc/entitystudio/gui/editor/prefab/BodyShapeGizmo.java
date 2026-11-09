@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
-import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.StanceShape;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -18,7 +17,7 @@ import java.util.List;
  * looks out of — and its eye height, in the colours F3+B draws them in the game, about where the body stands: the tree's
  * origin, whatever object the component sits on.
  *
- * <p>The stance whose group the author is working on in the Inspector is the box drawn — standing otherwise — with the
+ * <p>The row of its list the author is working on in the Inspector is the box drawn — standing otherwise — with the
  * standing box faint behind it to measure the other against ({@link GizmoContext#focusOf}).
  */
 public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent> {
@@ -44,14 +43,14 @@ public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent>
             var buffer = context.lines();
             if (!context.selected()) {
                 // the gizmo menu showing every body: the standing box alone
-                RenderBufferUtils.drawEdges(poseStack, buffer, box(component.shape(Stance.STANDING)), STANDING);
+                RenderBufferUtils.drawEdges(poseStack, buffer, box(component.standing()), STANDING);
                 return;
             }
-            Stance shown = stanceOf(context.focusOf(component));
-            if (shown != Stance.STANDING) {
-                RenderBufferUtils.drawEdges(poseStack, buffer, box(component.shape(Stance.STANDING)), STANDING);
+            int row = rowOf(context.focusOf(component), component.shapes().size());
+            if (row >= 0) {
+                RenderBufferUtils.drawEdges(poseStack, buffer, box(component.standing()), STANDING);
             }
-            StanceShape shape = component.shape(shown);
+            StanceShape shape = component.shapeAt(row);
             RenderBufferUtils.drawEdges(poseStack, buffer, box(shape), BOX);
             RenderBufferUtils.drawEdges(poseStack, buffer, eyes(shape), EYES);
         } finally {
@@ -59,18 +58,17 @@ public final class BodyShapeGizmo implements IComponentGizmo<BodyShapeComponent>
         }
     }
 
-    /** The stance a field of the component holds the box of, standing for anything else. */
-    static Stance stanceOf(@Nullable String field) {
-        if (field == null) {
-            return Stance.STANDING;
+    /** The row of the list the focus is on — {@code "shapes#2"} — or -1, the standing box, for anything else. */
+    static int rowOf(@Nullable String focus, int rows) {
+        if (focus == null || !focus.startsWith("shapes#")) {
+            return -1;
         }
-        return switch (field) {
-            case "crouching" -> Stance.CROUCHING;
-            case "prone" -> Stance.PRONE;
-            case "swimming" -> Stance.SWIMMING;
-            case "gliding" -> Stance.GLIDING;
-            default -> Stance.STANDING;
-        };
+        try {
+            int row = Integer.parseInt(focus.substring("shapes#".length()));
+            return row < rows ? row : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     /** The body's box: its width square about where it stands, its height up from its feet. */

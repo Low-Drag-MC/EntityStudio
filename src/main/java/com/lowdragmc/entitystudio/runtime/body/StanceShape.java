@@ -5,7 +5,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.EntityDimensions;
 
 /**
- * The box a body occupies in one {@link com.lowdragmc.entitystudio.core.movement.Stance}, in blocks.
+ * One box a body can wear, in blocks — its standing box, or a row's for a tag its mover holds ({@link TaggedShape}).
  *
  * <p>Width serves as depth too, because Minecraft's entity box does: {@code EntityDimensions.makeBoundingBox}
  * uses half the width as both the x and the z radius. There is no way to author a long body here,
