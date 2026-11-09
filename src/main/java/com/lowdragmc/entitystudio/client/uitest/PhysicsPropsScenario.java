@@ -141,6 +141,33 @@ public class PhysicsPropsScenario implements UIScenario {
             });
             g.screenshot("physics_props_02_turnstile");
         });
+
+        // ⚠️ a vanilla player's push is worked out on its own client against a replica, which is kinematic: pushed where
+        // the replica's own centre is — its origin, the post's foot, the joint — it never bent (MineBox3D massCenter)
+        s.group("walked into as a vanilla player, it bends and stays bent", g -> {
+            g.server("the character off, a post ahead on fresh ground", sc -> {
+                discardAll(sc);
+                command(sc, "es unmount @s " + EsMpFixtures.MOUNT);
+                var player = sc.player();
+                double x = player.getX() + 40, z = player.getZ();
+                int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+                sc.level().getChunk(bx >> 4, bz >> 4);
+                int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                player.connection.teleport(x, y, z, 0f, 10f);
+                player.setDeltaMovement(0, 0, 0);
+                spawn(sc, sc.get(POST));
+            });
+            g.timeoutMs(20_000).settleMs(1000).waitUntil("on this client: the post standing on its joint", ctx -> {
+                PhysicsConstraintComponent foot = joint(ctx, "Foot");
+                return foot != null && foot.joint() != null && lean(ctx) < 3;
+            });
+            g.settleMs(2500).step("walk into it", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, false));
+            g.settleMs(2000).step("stop", ctx -> HeldKeys.release(ctx.mc().player));
+            g.check("it stays bent where it was pushed", ctx -> {
+                ctx.log("leaning " + lean(ctx) + "° two seconds after a vanilla player walked into it");
+                return lean(ctx) > 20;
+            });
+        });
         s.teardown("release the keys", ctx -> {
             if (ctx.mc().player != null) {
                 HeldKeys.release(ctx.mc().player);
