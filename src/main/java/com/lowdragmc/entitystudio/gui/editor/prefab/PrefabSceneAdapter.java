@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -159,6 +160,17 @@ public class PrefabSceneAdapter {
 
     @Nullable
     private Supplier<String> chainFocus;
+
+    /**
+     * Which field of a component the Inspector has the author working on — see {@link GizmoContext#focusOf}. Null in
+     * every viewport but the prefab editor's.
+     */
+    public void setInspectorFocus(@Nullable java.util.function.Function<ESComponent, String> focus) {
+        this.inspectorFocus = focus;
+    }
+
+    @Nullable
+    private java.util.function.Function<ESComponent, String> inspectorFocus;
 
     /** Whether this proxy is the one that draws the whole tree — see {@link ESObjectProxy#draw}. */
     boolean isRoot(ESObjectProxy proxy) {
@@ -395,7 +407,7 @@ public class PrefabSceneAdapter {
         ComponentGizmos.draw(object,
                 new GizmoContext(poseStack, buffers, partialTicks,
                         !selectionDriven || isSelected(object),
-                        chainFocus == null ? null : chainFocus.get()));
+                        chainFocus == null ? null : chainFocus.get(), inspectorFocus));
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

@@ -14,7 +14,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
  * {@code ESClientRuntime}, next to the other editor-layer bridges.
  *
  * <p>Most types are absent on purpose. A gizmo is for a component with <b>nothing else to look
- * at</b> — a camera, later a trigger volume or a spawn point. A mesh renderer draws itself.
+ * at</b> — a camera, a trigger volume, a spawn point — or for numbers on one that do: a mesh renderer
+ * draws itself, and not the box it is culled by.
  */
 public final class ESEditorGizmos {
 
@@ -60,6 +61,20 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
                 WorldUIGizmo.KIND, new WorldUIGizmo());
+        // a body's box per stance and a renderer's culling: numbers that mean nothing until they are drawn, each the
+        // one the Inspector has the author working on (doc 62 §7)
+        ComponentGizmos.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE),
+                BodyShapeGizmo.KIND, new BodyShapeGizmo());
+        RendererBoundsGizmo bounds = new RendererBoundsGizmo();
+        for (String renderer : new String[]{"mesh_renderer", "skinned_mesh_renderer",
+                com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE,
+                com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent.TYPE}) {
+            ComponentGizmos.register(ESComponents.of(renderer), RendererBoundsGizmo.KIND, bounds);
+        }
         // the bones the blueprint's Observe Bone nodes are watching — the same registration, for
         // the same reason: a skeletal control is a node in the graph, drawn over the previewed rig
         ComponentGizmos.register(

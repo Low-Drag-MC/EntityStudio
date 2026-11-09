@@ -49,7 +49,9 @@ public final class PrefabRenderWalk {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
-            if (component.isEnabled() && (context.cull() == null || RenderBounds.drawn(component, context.cull()))) {
+            // the world culls as its entity was culled, an editor's view by the draw distances alone, a doll not at all
+            if (component.isEnabled() && (context.cull() != null ? RenderBounds.drawn(component, context.cull())
+                    : context.hiddenInEditor() == null || RenderBounds.drawnInEditor(component, context.poseStack()))) {
                 ComponentDrawers.draw(component, context);
             }
         }

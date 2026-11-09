@@ -112,10 +112,12 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
             Matrix4f viewInverse = RenderSystem.getModelViewMatrix().invert(new Matrix4f());
             Vector3f eye = viewInverse.getTranslation(new Vector3f());
-            // in the world the walk has held it to its draw distances already, as every renderer (RenderBounds.drawn);
-            // anywhere else — the editor's preview — they are measured here, from the eye of the view
+            // the world and the editor's views have held it to its draw distances already, as every renderer
+            // (RenderBounds.drawn / drawnInEditor); anything else — a prefab placed on this client alone — is measured
+            // here, from the eye of the view
             double distance = Math.sqrt(eye.distanceSquared(pose.m30(), pose.m31(), pose.m32()));
-            if (context.cull() == null && !component.boundsSettings().drawnAt(distance, distance, 1)) {
+            if (context.cull() == null && context.hiddenInEditor() == null
+                    && !component.boundsSettings().drawnAt(distance, distance, 1)) {
                 return;
             }
 

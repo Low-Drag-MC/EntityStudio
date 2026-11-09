@@ -142,6 +142,9 @@ public class ESObjectInspector implements IConfigurable {
             // a component switched) would otherwise fold every component away again
             group.setCollapse(!UNFOLDED.contains(foldKey(component)));
             father.addConfigurators(group);
+            // capture phase: the group the pointer is in, before a click opens or closes it
+            group.addEventListener(UIEvents.MOUSE_DOWN, e -> touch(component, group, e.target, false), true);
+            group.addEventListener(UIEvents.MOUSE_WHEEL, e -> touch(component, group, e.target, true), true);
             detailsEpochs.put(component, component.detailsEpoch());
             componentRows.put(component, new ComponentRows(group, pathsUnder(group)));
             group.addMenuContributor((clicked, menu) -> componentPropertyMenu(component, group, clicked, menu));
@@ -174,6 +177,54 @@ public class ESObjectInspector implements IConfigurable {
     /** Remembers {@code component}'s group as open, as a click on its bar does. */
     public static void unfold(ESComponent component) {
         UNFOLDED.add(foldKey(component));
+    }
+
+    /**
+     * <b>The part of a component the author is working on</b> — of its kind, the field whose group they last clicked, or
+     * turned a number's wheel in, while that group is open here: what the component's gizmo draws (a body shape's
+     * crouching box, a renderer's bounds), as the chain chosen in a graph is what a blueprint's preview draws. Null when
+     * that group is shut, or nothing of the kind has been worked on.
+     *
+     * <p>⚠️ Kept by kind, outside this Inspector: one is built again for every selection and every refresh, and LDLib2
+     * gives the new one back the groups the old one had open (by their labels) — so the group open on the next object of
+     * the kind, or on this one after an undo, is the one drawn.
+     */
+    @Nullable
+    public String focusOf(ESComponent component) {
+        String field = FOCUS.get(component.type());
+        ComponentRows rows = field == null ? null : componentRows.get(component);
+        if (rows == null) {
+            return null;
+        }
+        for (Configurator child : rows.group().getConfigurators()) {
+            if (child instanceof ConfiguratorGroup group && group.getSourceField() != null
+                    && group.getSourceField().getName().equals(field)) {
+                return group.isCollapse() ? null : field;
+            }
+        }
+        return null;
+    }
+
+    /** Of each kind of component, the field the author last worked on — {@link #focusOf} */
+    private static final Map<String, String> FOCUS = new HashMap<>();
+
+    /**
+     * The field group of {@code component} the pointer is in — the outermost below the component's own — becomes what it
+     * draws. Its own rows change nothing, nor does a wheel turned anywhere but over a number: that is the panel scrolling.
+     */
+    private static void touch(ESComponent component, ConfiguratorGroup componentGroup, @Nullable UIElement target,
+                              boolean wheel) {
+        ConfiguratorGroup field = null;
+        boolean overText = false;
+        for (UIElement at = target; at != null && at != componentGroup; at = at.getParent()) {
+            overText |= at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+            if (at instanceof ConfiguratorGroup group && group.getSourceField() != null) {
+                field = group;
+            }
+        }
+        if (field != null && (!wheel || overText)) {
+            FOCUS.put(component.type(), field.getSourceField().getName());
+        }
     }
 
     private record ComponentRows(ConfiguratorGroup group, Map<Configurator, List<String>> rows) {

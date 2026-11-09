@@ -138,8 +138,8 @@ public final class RenderBounds {
 
     /**
      * How the entity's renderers are culled as it is drawn now ({@link Cull}): in the world as it was just culled, and in
-     * a shader pack's shadow pass by their draw distances; null anywhere else — an inventory doll, the editor — which
-     * draws what it is given.
+     * a shader pack's shadow pass by their draw distances; null anywhere else — an inventory doll, which draws what it is
+     * given.
      */
     @Nullable
     public static Cull cullFor(Entity entity, boolean shadowPass) {
@@ -208,6 +208,40 @@ public final class RenderBounds {
     /** A renderer's box this frame, grown a little for the frustum, and the radius of the ball round it as it is */
     private record Seen(AABB box, double radius) {
     }
+
+    /**
+     * Whether a renderer is drawn in an editor's view by its draw distances, as the world draws it
+     * ({@link BoundsSettings#drawnAt}) — measured from the view's own eye, its model-view's, which is the editor's camera
+     * or a camera's preview: a preview hides what the game would. One that cannot say how big it is is measured to its
+     * object, as in the world.
+     */
+    public static boolean drawnInEditor(ESComponent component, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+        if (!(component instanceof BoundedRenderer bounded) || !bounded.boundsSettings().cullsByDistance()) {
+            return true;
+        }
+        Matrix4f pose = poseStack.last().pose();
+        double radius = 0;
+        if (boxOf(component, VIEWED) && !VIEWED.isEmpty()) {
+            pose.transformPosition((VIEWED.minX + VIEWED.maxX) / 2, (VIEWED.minY + VIEWED.maxY) / 2,
+                    (VIEWED.minZ + VIEWED.maxZ) / 2, VIEWED_AT);
+            float sx = VIEWED.maxX - VIEWED.minX, sy = VIEWED.maxY - VIEWED.minY, sz = VIEWED.maxZ - VIEWED.minZ;
+            Vector3f scale = pose.getScale(CORNER);
+            radius = Math.sqrt(sx * sx + sy * sy + sz * sz) / 2 * Math.max(scale.x, Math.max(scale.y, scale.z));
+        } else if (component.owner() != null) {
+            org.joml.Matrix4fc local = component.owner().transform().localToWorld();
+            pose.transformPosition(local.m30(), local.m31(), local.m32(), VIEWED_AT);
+        } else {
+            return true;
+        }
+        com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix().invert(EYE_FROM).getTranslation(CORNER);
+        double distance = VIEWED_AT.distance(CORNER);
+        return bounded.boundsSettings().drawnAt(Math.max(0, distance - radius), distance + radius,
+                Entity.getViewScale());
+    }
+
+    private static final RenderBox VIEWED = new RenderBox();
+    private static final Vector3f VIEWED_AT = new Vector3f();
+    private static final Matrix4f EYE_FROM = new Matrix4f();
 
     /** Forgets the last frame's boxes once a new frame asks. */
     private static void rollFrame() {
@@ -341,16 +375,7 @@ public final class RenderBounds {
                 neverCulled |= settings.neverCulled;
                 neverDistanceCull |= settings.neverDistanceCull;
             }
-            BOX.reset();
-            if (settings != null && settings.useCustomBounds) {
-                // a box of its own — Unity's renderer bounds, Niagara's Fixed Bounds
-                ESObject owner = component.owner();
-                if (owner != null) {
-                    Vector3f c = settings.customCenter, s = settings.customSize;
-                    BOX.add(customSpace(component, owner), c.x - s.x / 2, c.y - s.y / 2, c.z - s.z / 2,
-                            c.x + s.x / 2, c.y + s.y / 2, c.z + s.z / 2);
-                }
-            } else if (!ComponentDrawers.bounds(component, BOX)) {
+            if (!boxOf(component, BOX)) {
                 known = false;
                 if (settings != null && settings.cullsByDistance() && component.owner() != null) {
                     PLACES.put(component, placeOf(component.owner(), ox, oy, oz));
@@ -359,9 +384,6 @@ public final class RenderBounds {
             }
             if (BOX.isEmpty()) {
                 continue;
-            }
-            if (settings != null) {
-                BOX.scale(settings.boundsScale);
             }
             AABB world = toWorld(ox, oy, oz);
             if (world.hasNaN()) {
@@ -394,6 +416,30 @@ public final class RenderBounds {
             grew |= walk(children.get(i), ox, oy, oz, started || grew);
         }
         return grew;
+    }
+
+    /**
+     * <b>The box a renderer is culled by</b>, in its tree's space: a box of its own when it has one (Unity's renderer
+     * bounds, Niagara's Fixed Bounds), else where it draws ({@link ComponentDrawers#bounds}), grown about its middle by
+     * its bounds scale — what the world culls it by, and what the editor draws for it. False when it cannot say.
+     */
+    public static boolean boxOf(ESComponent component, RenderBox out) {
+        out.reset();
+        BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
+        if (settings != null && settings.useCustomBounds) {
+            ESObject owner = component.owner();
+            if (owner != null) {
+                Vector3f c = settings.customCenter, s = settings.customSize;
+                out.add(customSpace(component, owner), c.x - s.x / 2, c.y - s.y / 2, c.z - s.z / 2,
+                        c.x + s.x / 2, c.y + s.y / 2, c.z + s.z / 2);
+            }
+        } else if (!ComponentDrawers.bounds(component, out)) {
+            return false;
+        }
+        if (settings != null) {
+            out.scale(settings.boundsScale);
+        }
+        return true;
     }
 
     /**

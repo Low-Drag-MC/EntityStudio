@@ -185,7 +185,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     /**
      * Whether the effect is within its draw distances of the camera, as {@code RenderBounds.drawn} has a renderer: measured
      * to the ball round its own box when it has one, in the effect's frame — where it plays when it has not. Only in the
-     * world: an editor's preview has a camera of its own, and is not held to them.
+     * world: an editor's preview has a camera of its own this cannot see, and an effect there is not held to them, where
+     * every other renderer is (doc 62 §9) — its gizmo draws the spheres they end at instead.
      */
     private boolean withinDrawDistances(IFXObject root) {
         com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings settings = drawDistances;

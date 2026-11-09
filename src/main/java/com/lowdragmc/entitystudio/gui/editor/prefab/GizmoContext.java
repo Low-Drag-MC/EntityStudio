@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
@@ -21,10 +22,23 @@ import org.jetbrains.annotations.Nullable;
  *                     one and nothing is picked. Only a blueprint's own preview sets it, because it
  *                     is the only viewport where a node in a graph is the thing being tuned.
  *                     ⚠️ Passed rather than looked up, for the same reason {@code selected} is.
+ * @param inspectorFocus which field of a component the Inspector has the author working on ({@link #focusOf}) — null
+ *                     where the viewport has no Inspector. Only the prefab editor's sets it.
  */
 public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
                            float partialTicks, boolean selected,
-                           @Nullable String chainFocus) {
+                           @Nullable String chainFocus,
+                           @Nullable java.util.function.Function<ESComponent, String> inspectorFocus) {
+
+    /**
+     * The field of {@code component} the author is working on in the Inspector — its open group they last clicked, as
+     * {@code ESObjectInspector.focusOf} has it — or null: what a gizmo with more than one thing to show shows, as the chain
+     * a graph has chosen is what a blueprint's preview draws.
+     */
+    @Nullable
+    public String focusOf(ESComponent component) {
+        return inspectorFocus == null ? null : inspectorFocus.apply(component);
+    }
 
     /**
      * <b>The line buffer a gizmo draws into.</b> Here rather than left to each gizmo, because the

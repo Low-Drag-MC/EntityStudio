@@ -211,6 +211,10 @@ public class ESEditor extends Editor {
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::onObjectSelected);
+        // what a component's gizmo shows is what the Inspector has the author working on in it
+        sceneView.adapter.setInspectorFocus(component ->
+                inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                        ? shown.focusOf(component) : null);
         // Unity's Create Prefab: a Hierarchy row dragged onto a folder of the asset browser
         resourceView.getAssetBrowser().addDropHandler(new AssetBrowser.DropHandler() {
             @Override
