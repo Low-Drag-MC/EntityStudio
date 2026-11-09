@@ -141,12 +141,12 @@ final class StateTreeParametersEditor {
                 e -> edit(Component.translatable("es.state_tree.editor.undo.add_property"), StateTreeEditorOps::addParameter,
                         ref));
         add.setId("es_st_add_parameter_" + ref.idPart());
-        StateTreeDetailsPanel.addToHeader(group, add);
+        StateTreeDetailsPanel.addCategoryButton(group, add);
         Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.parameters.empty",
                 e -> edit(Component.translatable("es.state_tree.editor.undo.remove_all_properties"),
                         StateTreePropertyBag::clear, ref));
         empty.setId("es_st_empty_parameters_" + ref.idPart());
-        StateTreeDetailsPanel.addToHeader(group, empty);
+        StateTreeDetailsPanel.addCategoryButton(group, empty);
     }
 
     // =====================================================================================================================

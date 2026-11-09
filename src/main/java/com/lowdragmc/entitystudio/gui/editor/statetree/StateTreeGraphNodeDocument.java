@@ -135,6 +135,8 @@ public class StateTreeGraphNodeDocument implements IConfigurable {
     private static Configurator tips(Configurator row, String setting) {
         row.setTips("es.state_tree_node.settings." + setting + ".tips");
         row.setId("es_st_node_setting_" + setting);
+        // the task flags' long names otherwise push their switches off a narrow pane, as the tree editor's Details do
+        StateTreeWidgets.capLabels(row);
         return row;
     }
 

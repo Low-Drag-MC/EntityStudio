@@ -224,8 +224,15 @@ public class StateTreeTabsScenario implements UIScenario {
                     })
                     .waitUntil("as before", ctx -> ctx.exists(rowTick(ctx, "Rated"))
                             && ctx.el(rowTick(ctx, "Rated")).element().getParent().getSizeHeight() == 12f);
-            EsUiTest.clickPoint(g, "click away, on Quiet's box", ctx -> boxOf(ctx, "Quiet"));
-            g.waitUntil("the panel gone", ctx -> !ctx.exists("#es_st_view_options_panel"));
+            // the header's gap left of the eye: the panel hangs below the header over the top rows, Quiet's among them
+            EsUiTest.clickPoint(g, "click away, on the States header", ctx -> {
+                UIElement add = ctx.el("#es_st_add_state").element();
+                UIElement eye = ctx.el("#es_st_view_options").element();
+                return new float[]{(add.getPositionX() + add.getSizeWidth() + eye.getPositionX()) / 2f,
+                        eye.getPositionY() + eye.getSizeHeight() / 2f};
+            });
+            g.waitUntil("the panel gone", ctx -> !ctx.exists("#es_st_view_options_panel"))
+                    .check("Quiet still selected", ctx -> selected(ctx, "Quiet"));
         });
         s.group("Display Nodes IDs, from the toolbar's Developer menu: ids by the states, on the chips, rows in Details", g -> {
             openDisplayIds(g);

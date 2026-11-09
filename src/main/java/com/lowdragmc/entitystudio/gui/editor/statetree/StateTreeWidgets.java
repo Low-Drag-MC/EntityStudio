@@ -85,6 +85,22 @@ public final class StateTreeWidgets {
         return text;
     }
 
+    /**
+     * {@code text} as wide as its words while its row has room, narrower — clipped, rolling on hover — once it has not: a
+     * title that must not push the buttons after it out of a narrow pane.
+     *
+     * @return {@code text}
+     */
+    public static <T extends TextElement> T yields(T text) {
+        text.textStyle(style -> style.adaptiveWidth(true).textWrap(TextWrap.HOVER_ROLL));
+        text.setOverflowVisible(false);
+        text.layout(l -> {
+            l.flexShrink(1);
+            l.minWidth(0);
+        });
+        return text;
+    }
+
     /** The most of its row a row's name takes ({@link #capLabels}): the rest is its value's. */
     public static final float LABEL_SHARE = 55;
 

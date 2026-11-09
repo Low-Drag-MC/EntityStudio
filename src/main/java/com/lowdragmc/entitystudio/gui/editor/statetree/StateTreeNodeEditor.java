@@ -249,7 +249,7 @@ final class StateTreeNodeEditor {
         }
         Button add = StateTreeDetailsPanel.headerButton("+", ref.addTipsKey(), e -> pick(e, ref, null));
         add.setId("es_st_add_node_" + ref.idPart());
-        StateTreeDetailsPanel.addToHeader(group, add);
+        StateTreeDetailsPanel.addCategoryButton(group, add);
         if (withEmpty) {
             Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.details.delete_all_nodes",
                     e -> edit("es.state_tree.editor.undo.delete_all_nodes", () -> {
@@ -259,7 +259,7 @@ final class StateTreeNodeEditor {
                         }
                     }));
             empty.setId("es_st_empty_" + ref.idPart());
-            StateTreeDetailsPanel.addToHeader(group, empty);
+            StateTreeDetailsPanel.addCategoryButton(group, empty);
         }
     }
 

@@ -565,8 +565,8 @@ final class StateTreeDetailsPanel extends UIElement {
                     });
                     requestRebuild();
                 });
-                addToHeader(group, add);
-                addToHeader(group, clear);
+                addCategoryButton(group, add);
+                addCategoryButton(group, clear);
             }
             for (StateTreeEditorTransition transition : state.transitions) {
                 group.addConfigurators(transitionGroup(stateId, transition.id));
@@ -893,6 +893,15 @@ final class StateTreeDetailsPanel extends UIElement {
         text.layout(l -> l.height(14));
         row.addInlineChild(text);
         return row;
+    }
+
+    /**
+     * A category's "+" or empty on its header: the category's title gives way to it in a narrow pane (the ore theme's Asset
+     * Details had them cut off the side).
+     */
+    static void addCategoryButton(ConfiguratorGroup group, Button button) {
+        StateTreeWidgets.yields(group.label);
+        addToHeader(group, button);
     }
 
     /** Puts {@code element} on a group's header line, before its help mark. */

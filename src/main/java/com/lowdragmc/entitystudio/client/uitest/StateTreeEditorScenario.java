@@ -1457,6 +1457,9 @@ public class StateTreeEditorScenario implements UIScenario {
                 }
             }
             ctx.require("it is in a scroller", scroller != null);
+            float left = scroller.viewPort.getPositionX();
+            ctx.require("it is across the pane's width, not pushed off its side", target.getPositionX() >= left - 0.5f
+                    && target.getPositionX() + target.getSizeWidth() <= left + scroller.viewPort.getSizeWidth() + 0.5f);
             float top = scroller.viewPort.getPositionY();
             float bottom = top + scroller.viewPort.getSizeHeight();
             if (target.getPositionY() >= top && target.getPositionY() + target.getSizeHeight() <= bottom) {

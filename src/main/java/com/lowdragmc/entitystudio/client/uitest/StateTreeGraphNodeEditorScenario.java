@@ -170,7 +170,20 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                             && ctx.exists("#es_st_node_setting_considered_for_completion"))
                     // the editor looks for changes about once a second: asked after it has looked more than once
                     .waitMs(2500)
-                    .check("not changed yet", ctx -> !view(ctx).graphEditor().isDirty());
+                    .check("not changed yet", ctx -> !view(ctx).graphEditor().isDirty())
+                    .check("every flag's switch is in its row, long name or not", ctx -> {
+                        for (String setting : List.of("state_change_on_reselect", "tick_only_on_events", "copy_on_tick",
+                                "copy_on_exit", "considered_for_completion", "can_edit_completion")) {
+                            BooleanConfigurator row = flagRow(ctx, setting);
+                            UIElement box = row.toggle.toggleButton;
+                            if (box.getPositionX() + box.getSizeWidth() > row.getPositionX() + row.getSizeWidth() + 0.5f) {
+                                ctx.log(setting + "'s switch ends at " + (box.getPositionX() + box.getSizeWidth())
+                                        + ", its row at " + (row.getPositionX() + row.getSizeWidth()));
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
             // its box, as below: the toggle stretches across the row, and its middle past the box is no button
             EsUiTest.clickPoint(g, "switch Copy on Tick off", ctx -> centre(flagRow(ctx, "copy_on_tick")
                     .toggle.toggleButton));

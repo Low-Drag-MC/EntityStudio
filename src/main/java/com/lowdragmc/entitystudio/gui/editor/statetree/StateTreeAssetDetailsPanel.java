@@ -237,7 +237,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             elements.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
             // on the group's header line, light in ore: the header's muted colour
             elements.addClass(StateTreeWidgets.HEADER_MUTED);
-            StateTreeDetailsPanel.addToHeader(colors, StateTreeWidgets.rigid(elements));
+            StateTreeDetailsPanel.addToHeader(colors, StateTreeWidgets.yields(elements));
             if (host.document().writable) {
                 Button add = StateTreeDetailsPanel.headerButton("+", "es.state_tree.editor.asset.add_element",
                         e -> editColors("es.state_tree.editor.undo.add_child",
@@ -247,8 +247,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                         e -> editColors("es.state_tree.editor.undo.clear_children",
                                 () -> host.document().data().colors.clear()));
                 empty.setId("es_st_empty_colors");
-                StateTreeDetailsPanel.addToHeader(colors, add);
-                StateTreeDetailsPanel.addToHeader(colors, empty);
+                StateTreeDetailsPanel.addCategoryButton(colors, add);
+                StateTreeDetailsPanel.addCategoryButton(colors, empty);
             }
             for (StateTreeEditorColor color : host.document().data().colors) {
                 colors.addConfigurators(colorRow(color.id));
