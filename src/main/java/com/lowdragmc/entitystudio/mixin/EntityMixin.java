@@ -262,21 +262,6 @@ public abstract class EntityMixin implements IESEntity {
     }
 
     /**
-     * <b>A ragdoll is drawn where its bodies are</b> (doc 56 §20, UE's {@code BoundsBodies}): its box for culling grown by
-     * them, or a body flung off its entity's box is culled away while still in view.
-     */
-    @Inject(method = "getBoundingBoxForCulling", at = @At("RETURN"), cancellable = true)
-    private void entitystudio$ragdollDrawnWhereItsBodiesAre(
-            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.AABB> callback) {
-        net.minecraft.world.phys.AABB box = callback.getReturnValue();
-        net.minecraft.world.phys.AABB grown =
-                com.lowdragmc.entitystudio.runtime.physics.RagdollBounds.cullingBox((Entity) (Object) this, box);
-        if (grown != box) {
-            callback.setReturnValue(grown);
-        }
-    }
-
-    /**
      * <b>The fluid over a turned body's eyes is the one at its eyes</b> (doc 43) — what drowning, a
      * swimmer's breath and the fog under water all read ({@code updateFluidOnEyes}). Vanilla takes
      * the feet's x and z and the eyes' height above them the world's way up: on a ceiling that is

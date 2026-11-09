@@ -878,35 +878,6 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         placeKnown = true;
     }
 
-    /**
-     * The world box of the bodies the pose is taken from — UE's {@code BoundsBodies}, the bodies set to Consider for Bounds —
-     * grown into {@code box} {@code [minX, minY, minZ, maxX, maxY, maxZ]}: what the source is drawn within while it
-     * simulates, which can be far from its entity. False, and the box as it was, while nothing is blended. On the scene's
-     * thread.
-     */
-    public boolean growBounds(double[] box) {
-        PhysicsAssetInstance running = instance;
-        if (running == null || !isBlending()) {
-            return false;
-        }
-        boolean grown = false;
-        for (int i = 0; i < running.bodyCount(); i++) {
-            Body body = running.body(i);
-            if (!running.bodySource(i).considerForBounds || !body.isValid()) {
-                continue;
-            }
-            body.bounds(boundsScratch);
-            for (int axis = 0; axis < 3; axis++) {
-                box[axis] = Math.min(box[axis], boundsScratch[axis]);
-                box[axis + 3] = Math.max(box[axis + 3], boundsScratch[axis + 3]);
-            }
-            grown = true;
-        }
-        return grown;
-    }
-
-    private final float[] boundsScratch = new float[6];
-
     /** UE's {@code WakeAllRigidBodies}. */
     public void wakeAllRigidBodies() {
         PhysicsAssetInstance running = bodies();

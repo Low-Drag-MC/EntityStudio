@@ -166,12 +166,14 @@ public class WorldRagdollScenario implements UIScenario {
                     ctx -> rootInWorld(ctx).distance(ctx.<Vector3d>get(ROOT_BEFORE)) > 1);
             g.settleMs(1500).step("say where she slid to",
                     ctx -> ctx.log("her root from " + ctx.get(ROOT_BEFORE) + " to " + rootInWorld(ctx)));
+            // culled by where her skinned mesh draws, its bounds her bodies where they lie (doc 62)
             g.check("her entity's box for culling holds where she lies now, off its own box", ctx -> {
                 StudioEntity entity = EsUiTest.nearestStudioEntity(ctx);
                 Vector3d root = rootInWorld(ctx);
                 Vec3 at = new Vec3(root.x, root.y, root.z);
-                ctx.log("own box " + entity.getBoundingBox() + ", for culling " + entity.getBoundingBoxForCulling());
-                return !entity.getBoundingBox().inflate(0.5).contains(at) && entity.getBoundingBoxForCulling().contains(at);
+                var culled = com.lowdragmc.entitystudio.client.prefab.RenderBounds.cullingBox(entity);
+                ctx.log("own box " + entity.getBoundingBox() + ", for culling " + culled);
+                return !entity.getBoundingBox().inflate(0.5).contains(at) && culled.contains(at);
             });
             g.screenshot("world_ragdoll_02_pushed");
         });
