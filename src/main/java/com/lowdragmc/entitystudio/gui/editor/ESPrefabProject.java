@@ -117,7 +117,10 @@ public class ESPrefabProject implements IProject {
                 .add(SourceModelResource.INSTANCE,
                         SkeletonResource.INSTANCE,
                         MeshResource.INSTANCE,
-                        MaterialResource.INSTANCE)
+                        MaterialResource.INSTANCE,
+                        TagTableResource.INSTANCE,
+                        CurveResource.INSTANCE,
+                        UIResource.INSTANCE)
                 .group(ESResourceGroups.ANIMATION,
                         ClipResource.INSTANCE,
                         BlendSpaceResource.INSTANCE,
@@ -147,13 +150,7 @@ public class ESPrefabProject implements IProject {
                         TargetingPresetResource.INSTANCE)
                 .group(ESResourceGroups.SCRIPT,
                         ScriptResource.INSTANCE,
-                        MoveGraphResource.INSTANCE)
-                .add(TagTableResource.INSTANCE,
-                        CurveResource.INSTANCE,
-                        // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
-                        // already browsable, serialisable and network-coded, and LDLib2 ships the designer that
-                        // authors one. Doc 40 §2.
-                        UIResource.INSTANCE);
+                        MoveGraphResource.INSTANCE);
         // an add-on's kinds, after ours
         AssetPickers.resources().stream().filter(resource -> !shown.contains(resource)).forEach(shown::add);
         if (!shown.contains(ColorsResource.INSTANCE)) {
