@@ -66,7 +66,7 @@ public final class PhysicsAssetCommands {
     }
 
     @Nullable
-    private Skeleton rig() {
+    Skeleton rig() {
         return preview.previewedSkeleton();
     }
 
@@ -923,25 +923,42 @@ public final class PhysicsAssetCommands {
         return roots;
     }
 
-    /** Whether a chain could be made: a model shown and a bone selected to start it at that no chain has yet. */
+    /** Whether chains can be made here at all: the asset writable and a model shown to fit them to. */
     public boolean canMakeChain() {
-        if (!state.writable || fits() == null) {
-            return false;
-        }
-        for (String root : chainRoots()) {
-            PhysicsBody body = state.asset().body(root);
-            if (body == null || Provenance.chainId(body.provenance.source) == null) {
-                return true;
-            }
-        }
-        return false;
+        return state.writable && fits() != null;
     }
 
-    /** A new chain from the selected bones, named after the first; its bodies made and selected. */
-    public void newChain() {
+    /**
+     * Why a chain could not start at {@code roots}, or null when it could: none given, one the model has not got, or every
+     * one already in a chain.
+     */
+    @Nullable
+    Component whyNotChain(List<String> roots) {
+        Skeleton skeleton = rig();
+        if (!canMakeChain() || skeleton == null) {
+            return Component.translatable("es.physics.chain.new.no_model");
+        }
+        if (roots.isEmpty()) {
+            return Component.translatable("es.physics.chain.new.no_bones");
+        }
+        for (String root : roots) {
+            if (skeleton.indexOf(root) < 0) {
+                return Component.translatable("es.physics.chain.new.missing", root);
+            }
+        }
+        for (String root : roots) {
+            PhysicsBody body = state.asset().body(root);
+            if (body == null || Provenance.chainId(body.provenance.source) == null) {
+                return null;
+            }
+        }
+        return Component.translatable("es.physics.chain.new.taken");
+    }
+
+    /** A chain called {@code name} from {@code roots}, with a preset's settings or the defaults; its bodies made and selected. */
+    public void newChain(List<String> roots, String name, String presetName, @Nullable PhysicsChain preset) {
         ChainGenerator.Fits fits = fits();
-        List<String> roots = chainRoots();
-        if (fits == null || !canMakeChain()) {
+        if (fits == null || whyNotChain(roots) != null) {
             return;
         }
         String[] id = new String[1];
@@ -949,15 +966,24 @@ public final class PhysicsAssetCommands {
             PhysicsAsset asset = state.asset();
             PhysicsChain chain = new PhysicsChain();
             chain.id = id[0] = ChainGenerator.newId(asset);
-            List<String> taken = new ArrayList<>();
-            asset.chains.forEach(other -> taken.add(other.name));
-            asset.collisionGroups.forEach(group -> taken.add(group.name));
-            chain.name = ProfileEdits.unique(taken, roots.getFirst());
+            if (preset != null) {
+                chain.setSettings(preset);
+                chain.preset = presetName;
+            }
+            chain.name = ProfileEdits.unique(chainNamesTaken(), name.isBlank() ? roots.getFirst() : name.trim());
             chain.roots.addAll(roots);
             asset.chains.add(chain);
             ChainGenerator.makeAll(asset, fits);
         });
         selectChain(id[0]);
+    }
+
+    /** The names a new chain may not take: the chains' and the collision groups' (a chain's group is named after it). */
+    List<String> chainNamesTaken() {
+        List<String> taken = new ArrayList<>();
+        state.asset().chains.forEach(other -> taken.add(other.name));
+        state.asset().collisionGroups.forEach(group -> taken.add(group.name));
+        return taken;
     }
 
     /** Edits to a chain's settings: each made into its bodies and joints at once, in the same undo step. */
@@ -990,43 +1016,30 @@ public final class PhysicsAssetCommands {
         });
     }
 
-    /** The chain starts at the selected bones now. */
-    public void setChainRoots(String id) {
-        List<String> roots = chainRoots();
-        if (roots.isEmpty() || state.asset().chain(id) == null) {
+    /**
+     * Which bones the chain covers: those under {@code roots}, but {@code excluded} and what is below them. A bone is not
+     * both: one made a start comes out of what is left out.
+     */
+    public void setChainBones(String id, List<String> wantedRoots, List<String> wantedExcluded) {
+        // ⚠️ copied first: a caller changing one list hands the chain's own other list back, and clearing it to refill it
+        // from itself emptied it
+        List<String> roots = List.copyOf(wantedRoots), excluded = List.copyOf(wantedExcluded);
+        PhysicsChain chain = state.asset().chain(id);
+        if (chain == null || chain.roots.equals(roots) && chain.excluded.equals(excluded)) {
             return;
         }
-        reachEdit("es.physics.edit.chain_roots", () -> {
-            PhysicsChain chain = state.asset().chain(id);
-            chain.roots.clear();
-            chain.roots.addAll(roots);
-            chain.excluded.removeAll(roots);
-        });
-    }
-
-    /** The selected bones left out of the chain, with everything below them. */
-    public void leaveOutOfChain(String id) {
-        List<String> bones = chainRoots();
-        if (bones.isEmpty() || state.asset().chain(id) == null) {
-            return;
-        }
-        reachEdit("es.physics.edit.chain_excluded", () -> {
-            PhysicsChain chain = state.asset().chain(id);
-            for (String bone : bones) {
-                if (!chain.excluded.contains(bone)) {
-                    chain.excluded.add(bone);
+        boolean starts = !chain.roots.equals(roots);
+        reachEdit(starts ? "es.physics.edit.chain_roots" : "es.physics.edit.chain_excluded", () -> {
+            PhysicsChain now = state.asset().chain(id);
+            now.roots.clear();
+            now.roots.addAll(roots);
+            now.excluded.clear();
+            for (String bone : excluded) {
+                if (!roots.contains(bone)) {
+                    now.excluded.add(bone);
                 }
             }
         });
-    }
-
-    /** Nothing left out of the chain any more. */
-    public void takeAllBackIntoChain(String id) {
-        PhysicsChain chain = state.asset().chain(id);
-        if (chain == null || chain.excluded.isEmpty()) {
-            return;
-        }
-        reachEdit("es.physics.edit.chain_excluded", () -> state.asset().chain(id).excluded.clear());
     }
 
     /** The chain out, with every body and joint it made and its pair rules — its group, left empty. */
@@ -1136,8 +1149,9 @@ public final class PhysicsAssetCommands {
             menu.leaf(Icons.DELETE, "es.physics.menu.delete", this::deleteSelection);
         }
         // ours (doc 56 §17.14): a strip made from where it starts, and what a chain made given back to it
-        if (canMakeChain()) {
-            menu.leaf(Icons.LINK, "es.physics.menu.new_chain", this::newChain);
+        if (canMakeChain() && anyBone) {
+            menu.leaf(com.lowdragmc.entitystudio.gui.editor.ESIcons.CHAIN_PRESET, "es.physics.menu.new_chain",
+                    () -> NewChainDialog.show(preview, state, this));
         }
         if (writable && !selectedChains().isEmpty()) {
             menu.leaf("es.physics.menu.give_back", this::giveBackToChains);

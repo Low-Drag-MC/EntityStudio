@@ -63,6 +63,8 @@ import java.util.function.Predicate;
 public class InputAssetEditorView<T extends IConfigurable> extends View {
 
     private static final String VIEW_NAME = "es.input.editor";
+    /** A style class for what stays clickable in a read-only tab */
+    public static final String LIVE_WHEN_READ_ONLY = "es-live-when-read-only";
 
     /**
      * ⚠️ <b>A detached copy, never the library's object.</b> This is what makes closing without
@@ -144,6 +146,10 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
      * subtree, so it still takes the wheel and a long document can still be read.
      */
     private static void refuseClicks(UIElement element) {
+        // a part that changes nothing in the asset — a chain preset's test rope — is there to be tried on a built-in too
+        if (element.hasClass(LIVE_WHEN_READ_ONLY)) {
+            return;
+        }
         element.setAllowHitTest(false);
         for (UIElement child : element.getChildren()) {
             refuseClicks(child);

@@ -889,8 +889,14 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     })
                     .awaitElement("#es_physics_chain_new")
                     .waitUntil("a chain can be made from it", ctx -> ctx.el("#es_physics_chain_new").element().isActive());
+            EsUiTest.clickPoint(g, "New Chain…", EsUiTest.at("#es_physics_chain_new"));
+            g.awaitElement("#es_physics_chain_create")
+                    .waitUntil("the dialog starts it at the selected bone, and can make it", ctx ->
+                            ctx.el("#es_physics_chain_create").element().isActive())
+                    .settleMs(200)
+                    .screenshot("physics_25_new_chain_dialog");
             // by the point: the page is built again as the chain is made
-            EsUiTest.clickPoint(g, "New Chain From Selected", EsUiTest.at("#es_physics_chain_new"));
+            EsUiTest.clickPoint(g, "Create", EsUiTest.at("#es_physics_chain_create"));
             g.waitUntil("a chain from Arm_L: the arm and the hand below it simulated, the hand hung from the arm", ctx -> {
                         var chains = asset(ctx).chains;
                         if (chains.size() != 1 || !chains.getFirst().roots.equals(List.of("Arm_L"))) {
@@ -907,6 +913,22 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .awaitElement("#es_physics_physicschain_swing_0")
                     .settleMs(300)
                     .screenshot("physics_26_chain")
+                    .step("the hand selected", ctx -> state(ctx).select(new PhysicsSelection.Body("Hand_L")))
+                    .awaitElement("#es_physics_chain_excluded_0_add_selected")
+                    .waitUntil("it can be left out", ctx ->
+                            ctx.el("#es_physics_chain_excluded_0_add_selected").element().isActive());
+            EsUiTest.clickPoint(g, "Add Selected Bones (left out)", EsUiTest.at("#es_physics_chain_excluded_0_add_selected"));
+            g.waitUntil("the hand left out: its body gone, the chain the arm alone", ctx ->
+                            asset(ctx).chains.getFirst().excluded.equals(List.of("Hand_L")) && asset(ctx).body("Hand_L") == null
+                                    && asset(ctx).body("Arm_L") != null)
+                    .awaitElement("#es_physics_chain_excluded_0_remove_0")
+                    .settleMs(200)
+                    .screenshot("physics_26_chain_left_out");
+            EsUiTest.clickPoint(g, "× (take it back)", EsUiTest.at("#es_physics_chain_excluded_0_remove_0"));
+            g.waitUntil("taken back: the hand's body made again, hung from the arm", ctx ->
+                            asset(ctx).chains.getFirst().excluded.isEmpty() && asset(ctx).body("Hand_L") != null
+                                    && asset(ctx).constraint("Hand_L") != null)
+                    .awaitElement("#es_physics_physicschain_swing_0")
                     .step("Swing 20", ctx -> {
                         NumberConfigurator row = (NumberConfigurator) ctx.el("#es_physics_physicschain_swing_0").element();
                         row.textField.setText("2", true);
@@ -1526,8 +1548,9 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     @Nullable
     private static PhysicsChain savedPreset() {
         File file = savedPresetFile();
-        return file == null || !file.isFile() ? null
+        var preset = file == null || !file.isFile() ? null
                 : ChainPresetResource.INSTANCE.getResourceInstance().getResource(new FilePath(file));
+        return preset == null ? null : preset.settings;
     }
 
     private static void deleteSavedPreset() {

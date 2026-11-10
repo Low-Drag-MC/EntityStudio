@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
-import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.physics.ChainPresets;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
@@ -9,15 +8,12 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorPanel;
-import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourcePages;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
@@ -38,23 +34,15 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
  * <b>Chains</b> (doc 56 §17.14, beyond UE — PhysBones, Magica Cloth): a page beside Tools and Profiles listing the asset's
- * chains — each one's settings, a change made into its bodies and joints at once; the curves that shape them along it; where
- * it starts and what it leaves out — and the button that makes one from the selected bones.
+ * chains — each one's settings, a change made into its bodies and joints at once; the curves that shape them along it; the
+ * bones it starts at and those it leaves out, as lists — and the button that asks for a new one ({@link NewChainDialog}).
  */
 public class PhysicsChainsPanel extends UIElement {
 
-    /**
-     * The settings' rows, in the page's order, the group's after them; the second swing only on a chain whose limits are
-     * ellipses
-     */
-    private static final String[] ROWS = {"shapeType", "thickness", "mass", "limitShape", "swing", "swing2", "twist",
-            "stiffness", "stiffnessDamping", "linearDamping", "angularDamping", "collidesWithOthers"};
-    private static final String[] CURVES = {"thicknessAlong", "massAlong", "swingAlong", "twistAlong", "stiffnessAlong"};
     private static final String SAVE_TITLE = "es.physics.chain.save_preset.title";
 
     private final PhysicsAssetEditorState state;
@@ -105,11 +93,12 @@ public class PhysicsChainsPanel extends UIElement {
         inspector.inspect(IConfigurable.create(father -> {
             if (state.writable) {
                 Button make = new Button();
-                make.setText("es.physics.chain.new").setOnClick(e -> commands.newChain()).setId("es_physics_chain_new");
+                make.setText("es.physics.chain.new").setOnClick(e -> NewChainDialog.show(this, state, commands))
+                        .setId("es_physics_chain_new");
                 boolean can = commands.canMakeChain();
                 // greyed, it says why
                 make.style(style -> style.tooltips(Component.translatable(can ? "es.physics.chain.new.tips"
-                        : "es.physics.chain.new.why_not")));
+                        : "es.physics.chain.new.no_model")));
                 make.layout(l -> l.widthPercent(100));
                 make.setActive(can);
                 father.addConfigurator(new PanelConfigurator(make));
@@ -160,12 +149,12 @@ public class PhysicsChainsPanel extends UIElement {
                             mirror,
                             state.writable ? button("es.physics.chain.delete", "es_physics_chain_delete_" + index,
                                     () -> commands.deleteChain(id)) : null));
-                    g.addConfigurator(PhysicsDetailsPanel.note(() -> Component.translatable("es.physics.chain.starts_at",
-                            String.join(", ", chain(id).roots)), PhysicsDetailsPanel.TEXT_DIM));
-                    if (!chain(id).excluded.isEmpty()) {
-                        g.addConfigurator(PhysicsDetailsPanel.note(() -> Component.translatable("es.physics.chain.leaves_out",
-                                String.join(", ", chain(id).excluded)), PhysicsDetailsPanel.TEXT_DIM));
-                    }
+                    g.addConfigurator(BoneListRows.group("es.physics.chain.starts", "es.physics.chain.starts.empty",
+                            () -> chain(id).roots, roots -> commands.setChainBones(id, roots, chain(id).excluded),
+                            commands::rig, commands::chainRoots, state.writable, "es_physics_chain_roots_" + index));
+                    g.addConfigurator(BoneListRows.group("es.physics.chain.excluded", "es.physics.chain.excluded.empty",
+                            () -> chain(id).excluded, excluded -> commands.setChainBones(id, chain(id).roots, excluded),
+                            commands::rig, commands::chainRoots, state.writable, "es_physics_chain_excluded_" + index));
                     // one line; what a built-in preset is for on hover
                     Configurator preset = PhysicsDetailsPanel.note(() -> presetNote(chain(id)), PhysicsDetailsPanel.TEXT_DIM);
                     ChainPresets.Preset loaded = builtin(chain(id).preset);
@@ -179,31 +168,10 @@ public class PhysicsChainsPanel extends UIElement {
                                 () -> openPresets(load[0], id));
                         g.addConfigurator(buttons(load[0], button("es.physics.chain.save_preset", "es_physics_chain_save_" + index,
                                 () -> savePreset(id))));
-                        boolean bonesPicked = !commands.chainRoots().isEmpty();
-                        Button start = button("es.physics.chain.start_here", "es_physics_chain_roots_" + index,
-                                () -> commands.setChainRoots(id));
-                        Button leave = button("es.physics.chain.leave_out", "es_physics_chain_exclude_" + index,
-                                () -> commands.leaveOutOfChain(id));
-                        Button back = button("es.physics.chain.take_back", "es_physics_chain_include_" + index,
-                                () -> commands.takeAllBackIntoChain(id));
-                        start.setActive(bonesPicked);
-                        leave.setActive(bonesPicked);
-                        back.setActive(!chain(id).excluded.isEmpty());
-                        g.addConfigurator(buttons(start, leave, back));
                     }
-                    for (String row : ROWS) {
-                        if (row.equals("swing2") && chain(id).limitShape != PhysicsChain.LimitShape.ELLIPSE) {
-                            continue;
-                        }
-                        g.addConfigurator(FieldRows.row(PhysicsChain.class, row, () -> List.of(chain(id)),
-                                commands.chainEdits(id), suffix));
-                    }
+                    ChainSettingsRows.settings(g, () -> chain(id), commands.chainEdits(id), suffix);
                     g.addConfigurator(groupRow(id, index));
-                    g.addConfigurator(PhysicsDetailsPanel.group(null, "es.physics.chain.along", true, along -> {
-                        for (String curve : CURVES) {
-                            along.addConfigurator(curveRow(id, curve, index));
-                        }
-                    }));
+                    g.addConfigurator(ChainSettingsRows.curves(() -> chain(id), commands.chainEdits(id), suffix));
                 });
     }
 
@@ -227,24 +195,24 @@ public class PhysicsChainsPanel extends UIElement {
 
     /** The library's presets under the button: the built-in ones, then the saved ones; one picked is copied in. */
     private void openPresets(UIElement anchor, String id) {
-        List<ResourceInstance.ResourceEntry<PhysicsChain>> entries = AssetLookup.listResourceEntries(ChainPresetResource.INSTANCE);
+        List<ResourceInstance.ResourceEntry<ChainPreset>> entries = AssetLookup.listResourceEntries(ChainPresetResource.INSTANCE);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        for (ResourceInstance.ResourceEntry<PhysicsChain> entry : entries) {
+        for (ResourceInstance.ResourceEntry<ChainPreset> entry : entries) {
             if (entry.path() instanceof BuiltinPath) {
                 ChainPresets.Preset builtin = builtin(entry.getResourceName());
-                PhysicsChain settings = entry.getResource();
-                if (settings != null) {
+                ChainPreset preset = entry.getResource();
+                if (preset != null) {
                     menu.leaf(builtin != null ? Component.translatable(builtin.nameKey())
-                            : Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), settings));
+                            : Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), preset.settings));
                 }
             }
         }
         menu.crossLine();
         boolean any = false;
-        for (ResourceInstance.ResourceEntry<PhysicsChain> entry : entries) {
-            PhysicsChain settings = entry.getResource();
-            if (!(entry.path() instanceof BuiltinPath) && settings != null) {
-                menu.leaf(Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), settings));
+        for (ResourceInstance.ResourceEntry<ChainPreset> entry : entries) {
+            ChainPreset preset = entry.getResource();
+            if (!(entry.path() instanceof BuiltinPath) && preset != null) {
+                menu.leaf(Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), preset.settings));
                 any = true;
             }
         }
@@ -284,7 +252,7 @@ public class PhysicsChainsPanel extends UIElement {
             return;
         }
         String suffix = ChainPresetResource.INSTANCE.getFileExtension();
-        FileResourceProvider<PhysicsChain> library = ResourceFolders.library(ChainPresetResource.INSTANCE);
+        FileResourceProvider<ChainPreset> library = ResourceFolders.library(ChainPresetResource.INSTANCE);
         File first = new File(library != null ? library.resourceLocation : ResourceFolders.root(), chain(id).name.replace(' ', '_'));
         Dialog.showFileDialog(SAVE_TITLE, LDLib2.getAssetsDir(), false, first, Dialog.suffixFilter(suffix), picked -> {
             if (picked == null || picked.isDirectory()) {
@@ -308,8 +276,8 @@ public class PhysicsChainsPanel extends UIElement {
         }).show(editor);
     }
 
-    private void writePreset(Editor editor, FileResourceProvider<PhysicsChain> provider, File file, String id) {
-        if (!provider.addResource(new FilePath(file), new PhysicsChain().setSettings(chain(id)))) {
+    private void writePreset(Editor editor, FileResourceProvider<ChainPreset> provider, File file, String id) {
+        if (!provider.addResource(new FilePath(file), new ChainPreset(chain(id)))) {
             Dialog.showNotification(SAVE_TITLE, "es.physics.chain.save_preset.write_error", null).show(editor);
             return;
         }
@@ -357,39 +325,6 @@ public class PhysicsChainsPanel extends UIElement {
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 
-    /**
-     * A setting's curve along the chain, the one every curve has (doc 53): edited in place on a working copy, each gesture
-     * kept into the chain — and made into its bodies — as one undo step.
-     */
-    private Configurator curveRow(String id, String fieldName, int index) {
-        Field field = FieldRows.field(PhysicsChain.class, fieldName);
-        Configurable configurable = field.getAnnotation(Configurable.class);
-        Component name = Component.translatable("es.physics.edit.set", Component.translatable(configurable.name()));
-        // one a row: a working copy kept past a rebuild would write its steps under a row no longer shown, all one step
-        CurveFieldConfigurator[] row = new CurveFieldConfigurator[1];
-        HeldCurve held = HeldCurve.ofCopy(() -> read(field, chain(id)), curve -> commands.chainEdits(id).edit(name,
-                row[0].editStep(), () -> write(field, chain(id), curve)));
-        row[0] = new CurveFieldConfigurator(configurable.name(), held::get, held::set);
-        row[0].setTips(configurable.tips());
-        row[0].setId("es_physics_chain_" + fieldName + "_" + index);
-        return row[0];
-    }
-
-    private static RichCurve read(Field field, PhysicsChain chain) {
-        try {
-            return (RichCurve) field.get(chain);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(field.getName(), e);
-        }
-    }
-
-    private static void write(Field field, PhysicsChain chain, RichCurve curve) {
-        try {
-            field.set(chain, curve);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(field.getName(), e);
-        }
-    }
 
     private static Button button(String textKey, String id, Runnable onClick) {
         Button button = new Button();
