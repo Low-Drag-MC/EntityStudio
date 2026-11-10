@@ -717,12 +717,11 @@ public class ClipPreviewPanel extends UIElement
         if (current == null || root == null || jointIndex < 0) {
             return null;
         }
-        var bones = current.bones();
-        if (jointIndex >= bones.length || bones[jointIndex] == null) {
-            return null;
-        }
-        return bones[jointIndex].resolve(root);
+        return boneObjects.get(current.bones(), jointIndex, root);
     }
+
+    private final com.lowdragmc.entitystudio.gui.editor.view.BoneObjects boneObjects =
+            new com.lowdragmc.entitystudio.gui.editor.view.BoneObjects();
 
     /**
      * The joints the previewed meshes are actually <b>skinned to</b> — Unreal's

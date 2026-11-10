@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.client.render.ModelPass;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointAngles;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;

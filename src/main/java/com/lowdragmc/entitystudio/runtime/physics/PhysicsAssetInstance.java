@@ -142,6 +142,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private final int[] jointOf;
     private final float[] scaleOf;
     private final List<ConstraintJoint> joints = new ArrayList<>();
+    /** By joint, its parent body and its child body */
+    private final it.unimi.dsi.fastutil.ints.IntArrayList jointBodies = new it.unimi.dsi.fastutil.ints.IntArrayList();
     private final List<PhysicsConstraint> jointSources = new ArrayList<>();
     /** What each body and joint was made or last brought up to date from — what {@link #refresh} tells an edit by */
     private final List<PhysicsBody> builtBodies = new ArrayList<>();
@@ -226,6 +228,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             breakThresholds(chosen, def);
             toJoint(chosen, def.settings);
             this.joints.add(world.createJoint(def));
+            jointBodies.add(parent);
+            jointBodies.add(child);
             jointSources.add(source);
             builtJoints.add(source.copy());
             applied.put(source, chosen.copy());
@@ -1257,6 +1261,16 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /** The scale body {@code index}'s shapes and joint frames were made at. */
     public float bodyScale(int index) {
         return scaleOf[index];
+    }
+
+    /** Joint {@code index}'s parent body. */
+    public int jointParent(int index) {
+        return jointBodies.getInt(index * 2);
+    }
+
+    /** Joint {@code index}'s child body. */
+    public int jointChild(int index) {
+        return jointBodies.getInt(index * 2 + 1);
     }
 
     /** The body on a bone, -1 for none. */

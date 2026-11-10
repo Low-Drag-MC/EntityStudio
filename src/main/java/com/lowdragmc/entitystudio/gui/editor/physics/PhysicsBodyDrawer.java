@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.ESShaders;
+import com.lowdragmc.entitystudio.client.render.ModelPass;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;

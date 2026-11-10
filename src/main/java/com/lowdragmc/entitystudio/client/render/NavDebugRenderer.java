@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavDebug;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugPayloads;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugView;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.minecraft.client.Camera;
@@ -76,22 +77,26 @@ public final class NavDebugRenderer {
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera) {
         if (NavDebugView.isEmpty()) {
+            releaseAll();
             return;
         }
         Vec3 eye = camera.getPosition();
         float partialTick = camera.getPartialTickTime();
         Matrix4f pose = poseStack.last().pose();
         NavDebugPayloads.Trace trace = NavDebugView.trace();
+        keepCells(eye);
+        PLACED.set(pose).translate((float) (keptAt.x - eye.x), (float) (keptAt.y - eye.y), (float) (keptAt.z - eye.z));
         bufferSource.endBatch(RenderType.debugQuads());
+        drawKept(squares, RenderType.debugQuads());
         VertexConsumer quads = bufferSource.getBuffer(RenderType.debugQuads());
-        cellSquares(quads, pose, eye);
         if (trace != null) {
             nodes(quads, null, pose, eye, trace, true);
         }
         bufferSource.endBatch(RenderType.debugQuads());
 
+        bufferSource.endBatch(RenderType.lines());
+        drawKept(outlines, RenderType.lines());
         VertexConsumer lines = bufferSource.getBuffer(RenderType.lines());
-        cellOutlines(lines, pose, eye);
         if (trace != null) {
             nodes(null, lines, pose, eye, trace, false);
             searchPath(lines, pose, eye, trace);
@@ -117,6 +122,60 @@ public final class NavDebugRenderer {
     }
 
     // ---- the cells ----
+
+    /**
+     * The cells' squares and outlines, kept on the GPU about {@link #keptAt}: a wide view is tens of thousands of cells,
+     * and they change only when the server sends new ones. Made again then, or when the eye has gone far enough that the
+     * far cut-off ({@link #DRAW_DISTANCE}) would leave out different sections.
+     */
+    @Nullable
+    private static VertexBuffer squares, outlines;
+    private static boolean kept;
+    private static int keptVersion;
+    private static long keptWhen;
+    private static Vec3 keptAt = Vec3.ZERO;
+    private static final double MOVED_TOO_FAR = 16;
+    private static final Matrix4f PLACED = new Matrix4f();
+    private static final Matrix4f IDENTITY = new Matrix4f();
+
+    private static void keepCells(Vec3 eye) {
+        boolean near = keptAt.distanceToSqr(eye) < MOVED_TOO_FAR * MOVED_TOO_FAR;
+        // a wide view arrives over many packets: made again at most a few times a second while they come
+        if (kept && near && (keptVersion == NavDebugView.cellsVersion() || System.currentTimeMillis() - keptWhen < 250)) {
+            return;
+        }
+        keptWhen = System.currentTimeMillis();
+        releaseAll();
+        Vec3 at = new Vec3(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z));
+        squares = ModelPass.upload(RenderType.debugQuads(), out -> cellSquares(out, IDENTITY, at));
+        outlines = ModelPass.upload(RenderType.lines(), out -> cellOutlines(out, IDENTITY, at));
+        keptAt = at;
+        keptVersion = NavDebugView.cellsVersion();
+        kept = true;
+    }
+
+    private static void drawKept(@Nullable VertexBuffer mesh, RenderType type) {
+        if (mesh != null) {
+            ModelPass pass = ModelPass.begin(type);
+            if (pass != null) {
+                pass.draw(mesh, PLACED, -1);
+                pass.end();
+            }
+        }
+    }
+
+    /** The cells kept on the GPU, given back. */
+    public static void releaseAll() {
+        if (squares != null) {
+            squares.close();
+            squares = null;
+        }
+        if (outlines != null) {
+            outlines.close();
+            outlines = null;
+        }
+        kept = false;
+    }
 
     private static void cellSquares(VertexConsumer quads, Matrix4f pose, Vec3 eye) {
         int level = NavDebugView.showingRegions();

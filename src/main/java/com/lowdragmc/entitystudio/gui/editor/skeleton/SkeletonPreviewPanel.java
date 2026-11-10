@@ -49,6 +49,9 @@ import java.util.List;
  */
 public class SkeletonPreviewPanel extends UIElement {
 
+    private final com.lowdragmc.entitystudio.gui.editor.view.BoneObjects boneObjects =
+            new com.lowdragmc.entitystudio.gui.editor.view.BoneObjects();
+
     /**
      * Weight 0 — the bone takes no part.
      *
@@ -214,7 +217,7 @@ public class SkeletonPreviewPanel extends UIElement {
         // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
         // which is what makes a weight colour readable at all.
         PreviewSkeletonLines.draw(poseStack, buffers, shown,
-                joint -> joint < bones.length && bones[joint] != null ? bones[joint].resolve(root) : null,
+                joint -> boneObjects.get(bones, joint, root),
                 (joint, name) -> {
                     if (edited.indexOf(name) < 0) {
                         return FOREIGN_COLOR;

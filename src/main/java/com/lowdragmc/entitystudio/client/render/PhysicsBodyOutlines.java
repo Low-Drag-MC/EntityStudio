@@ -24,6 +24,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Quaterniond;
@@ -69,8 +70,13 @@ public final class PhysicsBodyOutlines {
     private PhysicsBodyOutlines() {
     }
 
-    /** Every tracked entity's, in level space; {@code camera} taken off, as the other outlines are. */
-    public static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera, Minecraft minecraft, float partialTicks) {
+    /**
+     * Every tracked entity's, in level space; {@code camera} taken off, as the other outlines are.
+     *
+     * @param kept where the assets' bodies go, drawn from the GPU after the buffer is; null writes them into the buffer
+     */
+    public static void draw(PoseStack poseStack, VertexConsumer buffer, @Nullable ModelPass.Queue kept, Vec3 camera,
+                            Minecraft minecraft, float partialTicks) {
         if (minecraft.level == null) {
             return;
         }
@@ -78,7 +84,7 @@ public final class PhysicsBodyOutlines {
         List<PoseSourceComponent> sources = new ArrayList<>();
         List<RigidBodyComponent> rigid = new ArrayList<>();
         List<PhysicsConstraintComponent> constraints = new ArrayList<>();
-        Drawing drawing = new Drawing(buffer, pose);
+        Drawing drawing = new Drawing(buffer, pose, kept);
         for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
             Entity host = runtime.entity();
             // ⚠️ a dying one too, unlike a collider: a death ragdoll is on a body that is no longer alive
@@ -125,7 +131,7 @@ public final class PhysicsBodyOutlines {
                     (float) (at.z - camera.z), turn);
             drawing.colour = bodies.isDisabled(i) ? OFF : !bodies.isSimulating(i) ? FOLLOWING : held ? HELD
                     : bodies.body(i).isAwake() ? SIMULATING : ASLEEP;
-            LINES.body(bodies, i, frames[i], drawing);
+            drawing.body(bodies, i, frames[i]);
         }
         drawing.colour = JOINT;
         LINES.joints(bodies, frames, drawing);
@@ -172,7 +178,7 @@ public final class PhysicsBodyOutlines {
                         .mul(new Matrix4f(worldToModel.mul(place.translation(at).rotate(new Quaterniond(turn)), place)));
                 // ⚠️ not asked whether it is awake: that is a call into a world only the worker stepping it may hold
                 drawing.colour = bodies.isSimulating(i) ? SIMULATING : FOLLOWING;
-                LINES.body(bodies, i, frames[i], drawing);
+                drawing.body(bodies, i, frames[i]);
             }
             drawing.colour = JOINT;
             LINES.joints(bodies, frames, drawing);
@@ -314,13 +320,26 @@ public final class PhysicsBodyOutlines {
     private static final class Drawing implements BodyLines.Sink {
         private final VertexConsumer buffer;
         private final Matrix4f pose;
+        @Nullable
+        private final ModelPass.Queue kept;
         private final Vector3f a = new Vector3f();
         private final Vector3f b = new Vector3f();
+        private final Matrix4f placed = new Matrix4f();
         int colour;
 
-        Drawing(VertexConsumer buffer, Matrix4f pose) {
+        Drawing(VertexConsumer buffer, Matrix4f pose, @Nullable ModelPass.Queue kept) {
             this.buffer = buffer;
             this.pose = pose;
+            this.kept = kept;
+        }
+
+        /** An asset's body {@code index}, its frame in camera space, in {@link #colour}. */
+        void body(PhysicsAssetInstance bodies, int index, Matrix4f frame) {
+            if (kept != null) {
+                LINES.body(bodies, index, pose.mul(frame, placed), colour, kept);
+            } else {
+                LINES.body(bodies, index, frame, this);
+            }
         }
 
         @Override

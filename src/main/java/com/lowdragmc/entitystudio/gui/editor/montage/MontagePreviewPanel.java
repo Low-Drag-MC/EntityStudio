@@ -63,6 +63,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private static final String NEVER_BUILT = "\u0000";
 
     private final MontageEditorState state;
+    private final com.lowdragmc.entitystudio.gui.editor.view.BoneObjects boneObjects =
+            new com.lowdragmc.entitystudio.gui.editor.view.BoneObjects();
     @Nullable
     private final SceneEditor sceneEditor;
     @Nullable
@@ -194,7 +196,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
         var bones = current.bones();
         com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
-                joint -> joint < bones.length && bones[joint] != null ? bones[joint].resolve(root) : null,
+                joint -> boneObjects.get(bones, joint, root),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.emphasising(focused));
     }

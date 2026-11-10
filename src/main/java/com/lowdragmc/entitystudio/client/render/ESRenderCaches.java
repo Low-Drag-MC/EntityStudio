@@ -53,5 +53,8 @@ public final class ESRenderCaches {
         SkinPalettePool.clear();
         ESTextureCache.clear();
         com.lowdragmc.entitystudio.client.prefab.RenderBounds.clear();
+        com.lowdragmc.entitystudio.gui.editor.physics.BodyLines.releaseAll();
+        ColliderOutlines.releaseAll();
+        NavDebugRenderer.releaseAll();
     }
 }

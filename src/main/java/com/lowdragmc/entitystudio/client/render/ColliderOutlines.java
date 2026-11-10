@@ -10,7 +10,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -19,11 +21,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>Colliders drawn in the world, under F3+B</b> — beside the box vanilla already draws.
@@ -128,6 +133,64 @@ public final class ColliderOutlines {
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
         bufferSource.endBatch(ESRenderTypes.xrayLines());
+        KEPT.flush(ESRenderTypes.xrayLines());
+    }
+
+    /** This frame's outlines kept on the GPU — volumes and assets' bodies — drawn after the lines written out */
+    private static final ModelPass.Queue KEPT = new ModelPass.Queue();
+    private static final Matrix4f PLACED = new Matrix4f();
+
+    /** A volume's outline by what it is drawn from: the kind and the numbers that kind reads */
+    private record OutlineKey(EsShape.Kind kind, float radius, float halfHeight, float hx, float hy, float hz) {
+        static OutlineKey of(EsShape shape) {
+            return switch (shape.kind) {
+                case BOX -> new OutlineKey(shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z);
+                case SPHERE -> new OutlineKey(shape.kind, shape.radius, 0, 0, 0, 0);
+                case CAPSULE -> new OutlineKey(shape.kind, shape.radius, shape.halfHeight, 0, 0, 0);
+            };
+        }
+    }
+
+    /** Volumes' outlines on the GPU, white, in their own space; a growing body makes new ones, so it is bounded */
+    private static final Map<OutlineKey, VertexBuffer> OUTLINES = new HashMap<>();
+    private static final int OUTLINES_AT_MOST = 512;
+
+    @Nullable
+    private static VertexBuffer outline(EsShape shape) {
+        OutlineKey key = OutlineKey.of(shape);
+        VertexBuffer mesh = OUTLINES.get(key);
+        if (mesh == null && !OUTLINES.containsKey(key)) {
+            if (OUTLINES.size() >= OUTLINES_AT_MOST) {
+                // ⚠️ closed after this frame: draws of them may be queued already
+                List<VertexBuffer> dropped = new ArrayList<>(OUTLINES.values());
+                OUTLINES.clear();
+                RenderSystem.recordRenderCall(() -> dropped.forEach(ColliderOutlines::close));
+            }
+            List<float[]> lines = ShapeOutline.edges(shape);
+            mesh = ModelPass.upload(ESRenderTypes.xrayLines(), out -> {
+                Vector3f a = new Vector3f(), b = new Vector3f();
+                for (float[] line : lines) {
+                    segment(out, IDENTITY, a.set(line[0], line[1], line[2]), b.set(line[3], line[4], line[5]), -1);
+                }
+            });
+            OUTLINES.put(key, mesh);
+        }
+        return mesh;
+    }
+
+    private static final Matrix4f IDENTITY = new Matrix4f();
+
+    private static void close(@Nullable VertexBuffer mesh) {
+        if (mesh != null) {
+            mesh.close();
+        }
+    }
+
+    /** The outlines kept on the GPU, given back (render thread, between frames). */
+    public static void releaseAll() {
+        OUTLINES.values().forEach(ColliderOutlines::close);
+        OUTLINES.clear();
+        KEPT.clear();
     }
 
     private static void drawOutlines(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera,
@@ -148,17 +211,17 @@ public final class ColliderOutlines {
                 }
                 for (ColliderComponent collider : colliders) {
                     if (shows(collider)) {
-                        draw(poseStack, buffer, camera, collider, now);
+                        draw(poseStack, camera, collider, now);
                     }
                 }
             }
-            drawOpenWindows(poseStack, buffer, camera, minecraft);
+            drawOpenWindows(poseStack, camera, minecraft);
         }
         if (view.physics()) {
             // the physics on a body, on the same switch: the other thing about it that is invisible under its own
             // skin, and the one that only misbehaves once something is carrying it
             AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
-            PhysicsBodyOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
+            PhysicsBodyOutlines.draw(poseStack, buffer, KEPT, camera, minecraft, FrameTime.partialTicks());
         }
         if (view.animation()) {
             // where a montage is being bent toward, and what the feet are doing — the other half of "the pose is not
@@ -191,8 +254,7 @@ public final class ColliderOutlines {
      * client only draws its own — otherwise every swing would be two outlines a tick apart, and a
      * server-side one would be drawn over an entity the client is not even tracking.
      */
-    private static void drawOpenWindows(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
-                                        Minecraft minecraft) {
+    private static void drawOpenWindows(PoseStack poseStack, Vec3 camera, Minecraft minecraft) {
         List<AttackWindow> open = OpenAttackWindows.view();
         if (open.isEmpty()) {
             return;
@@ -206,19 +268,16 @@ public final class ColliderOutlines {
                 continue;
             }
             window.eachVolume((shape, x, y, z, rotation) -> {
-                Vector3f at = new Vector3f((float) (x - camera.x), (float) (y - camera.y),
-                        (float) (z - camera.z));
-                for (float[] line : ShapeOutline.edges(shape)) {
-                    segment(buffer, pose,
-                            place(line[0], line[1], line[2], rotation, at),
-                            place(line[3], line[4], line[5], rotation, at), SWINGING);
+                VertexBuffer mesh = outline(shape);
+                if (mesh != null) {
+                    KEPT.add(mesh, PLACED.set(pose).translate((float) (x - camera.x), (float) (y - camera.y),
+                            (float) (z - camera.z)).rotate(rotation), SWINGING);
                 }
             });
         }
     }
 
-    private static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
-                             ColliderComponent collider, long now) {
+    private static void draw(PoseStack poseStack, Vec3 camera, ColliderComponent collider, long now) {
         // faded is the answer to "why did that go straight through" for a volume that is switched on.
         // ⚠️ Compared this way round: `now - began` overflows for a volume that never began one
         // (Long.MIN_VALUE), and every outline was white.
@@ -229,18 +288,15 @@ public final class ColliderOutlines {
         // and subtracting the camera would be mixing two different frames; taking the absolute one
         // as a float first would throw away the very bits that make it land on the model.
         Vec3 absolute = collider.drawnPositionAbsolute();
-        Vector3f at = new Vector3f((float) (absolute.x - camera.x), (float) (absolute.y - camera.y),
-                (float) (absolute.z - camera.z));
-        Quaternionf turn = new Quaternionf(collider.drawnRotation());
-        Matrix4f pose = poseStack.last().pose();
         // ⚠️ At the scale the VOLUME was built at, not at the authored numbers. A collider follows
         // its object's world scale (`ColliderComponent.worldScale`), so an outline drawn from the
         // authored radius is a picture of a volume nothing tests against the moment anything in the
         // chain is scaled — which is the failure this whole drawing exists to catch.
-        for (float[] line : ShapeOutline.edges(scaled(collider))) {
-            segment(buffer, pose,
-                    place(line[0], line[1], line[2], turn, at),
-                    place(line[3], line[4], line[5], turn, at), colour);
+        VertexBuffer mesh = outline(scaled(collider));
+        if (mesh != null) {
+            KEPT.add(mesh, PLACED.set(poseStack.last().pose()).translate((float) (absolute.x - camera.x),
+                    (float) (absolute.y - camera.y), (float) (absolute.z - camera.z)).rotate(collider.drawnRotation()),
+                    colour);
         }
     }
 
@@ -263,12 +319,6 @@ public final class ColliderOutlines {
      */
     private static EsShape scaled(ColliderComponent collider) {
         return collider.worldShape(new EsShape());
-    }
-
-    private static Vector3f place(float x, float y, float z, Quaternionf turn, Vector3f at) {
-        Vector3f point = new Vector3f(x, y, z);
-        turn.transform(point);
-        return point.add(at);
     }
 
     /** One line, with the normal {@code RenderType.lines()} insists on. Shared with the chain view. */

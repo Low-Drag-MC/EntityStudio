@@ -67,24 +67,36 @@ public final class PreviewSkeletonLines {
         // with. A MultiBufferSource.BufferSource has one builder: getBuffer for a second render type
         // ENDS the batch the first one was writing into, so holding both at once crashes the frame
         // with "Not building!" the moment the older consumer is written to again. It did.
+        // Where each joint is, once for both passes: each is a child once and a parent many times
+        int count = rig.jointCount();
+        float[] at = new float[count * 3];
+        boolean[] placed = new boolean[count];
+        for (int joint = 0; joint < count; joint++) {
+            ESObject object = boneObject.apply(joint);
+            if (object != null) {
+                Vector3f p = object.transform().worldPosition();
+                at[joint * 3] = p.x;
+                at[joint * 3 + 1] = p.y;
+                at[joint * 3 + 2] = p.z;
+                placed[joint] = true;
+            }
+        }
         pass(poseStack, buffers.getBuffer(
                         com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines()),
-                rig, boneObject, colour, name -> !emphasise.test(name));
+                rig, at, placed, colour, name -> !emphasise.test(name));
         pass(poseStack, buffers.getBuffer(
                         com.lowdragmc.entitystudio.client.render.ESRenderTypes.thickNoDepthLines()),
-                rig, boneObject, colour, emphasise);
+                rig, at, placed, colour, emphasise);
     }
 
     /** One width's worth of the rig: every joint {@code include} accepts. */
-    private static void pass(PoseStack poseStack, VertexConsumer consumer, Skeleton rig,
-                             IntFunction<@Nullable ESObject> boneObject, JointColour colour,
-                             Predicate<String> include) {
+    private static void pass(PoseStack poseStack, VertexConsumer consumer, Skeleton rig, float[] at, boolean[] placed,
+                             JointColour colour, Predicate<String> include) {
         PoseStack.Pose pose = poseStack.last();
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();
         for (int joint = 0; joint < rig.jointCount(); joint++) {
-            ESObject object = boneObject.apply(joint);
-            if (object == null) {
+            if (!placed[joint]) {
                 continue;
             }
             String name = rig.joint(joint).name();
@@ -92,20 +104,16 @@ public final class PreviewSkeletonLines {
                 continue;
             }
             int color = colour.of(joint, name);
-            to.set(object.transform().worldPosition());
+            to.set(at[joint * 3], at[joint * 3 + 1], at[joint * 3 + 2]);
             // A marker at every joint, whether or not it has a segment leading to it. Without it the
             // root and every chain tip — the hand, the head, the toes — would have no colour of
             // their own on screen.
             marker(consumer, pose, to, color);
             int parent = rig.joint(joint).parent();
-            if (parent < 0) {
+            if (parent < 0 || !placed[parent]) {
                 continue;   // a root joint has no segment of its own to draw
             }
-            ESObject parentObject = boneObject.apply(parent);
-            if (parentObject == null) {
-                continue;
-            }
-            from.set(parentObject.transform().worldPosition());
+            from.set(at[parent * 3], at[parent * 3 + 1], at[parent * 3 + 2]);
             // ⚠️ The segment belongs to the CHILD joint, which is what a bone is in the tree: the
             // row an author clicked is the row this segment leads to.
             segment(consumer, pose, from, to, color);

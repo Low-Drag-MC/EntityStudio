@@ -76,6 +76,7 @@ public final class NavDebugView {
 
     static void receive(NavDebugPayloads.Sections payload, IPayloadContext context) {
         context.enqueueWork(() -> {
+            cellsVersion++;
             for (NavDebugPayloads.SectionCells section : payload.sections()) {
                 SECTIONS.put(section.key(), section.cells());
                 if (section.regions().length == section.cells().length && section.regions().length > 0) {
@@ -89,6 +90,7 @@ public final class NavDebugView {
 
     static void receive(NavDebugPayloads.Forget payload, IPayloadContext context) {
         context.enqueueWork(() -> {
+            cellsVersion++;
             if (payload.all()) {
                 SECTIONS.clear();
                 REGIONS.clear();
@@ -135,6 +137,13 @@ public final class NavDebugView {
 
     public static boolean isEmpty() {
         return SECTIONS.isEmpty() && bodies.isEmpty() && trace == null;
+    }
+
+    /** Moves on whenever the cells, or how they are coloured, may have changed — what a drawing of them is kept by */
+    private static int cellsVersion;
+
+    public static int cellsVersion() {
+        return cellsVersion;
     }
 
     /** Each section's key and cells — the entry is reused from one to the next, as fastutil's fast iteration does. Client thread. */
@@ -200,6 +209,7 @@ public final class NavDebugView {
 
     /** What is being shown: what the server says, or what F3+R has just asked, ahead of the server's word. */
     public static void setShowing(boolean paths, int cells, int regions) {
+        cellsVersion++;
         showingPaths = paths;
         showingCells = cells;
         showingRegions = regions;
@@ -207,6 +217,7 @@ public final class NavDebugView {
 
     /** Leaving a world, or F3+R switched off, leaves nothing drawn. */
     public static void reset() {
+        cellsVersion++;
         SECTIONS.clear();
         REGIONS.clear();
         bodies = List.of();
