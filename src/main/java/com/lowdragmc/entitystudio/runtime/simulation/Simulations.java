@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -129,7 +130,7 @@ public final class Simulations {
         player.setData(ESAttachments.SIMULATION, snapshot);
         // taken off in the world it was built in; it comes back with the snapshot
         unmountNow(player);
-        if (!move(player, sandbox, sandbox.start(), sandbox.startYaw(), 0f)) {
+        if (!move(player, sandbox, sandbox.start(), sandbox.startYaw(), sandbox.startPitch())) {
             restore(player, snapshot);
             player.removeData(ESAttachments.SIMULATION);
             Sandboxes.close(sandbox);
@@ -260,7 +261,9 @@ public final class Simulations {
         Vec3 start = sandbox.start();
         Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
         float facing = sandbox.startYaw() + 180f;
-        self.moveTo(start.x + forward.x * PLACE_DISTANCE, start.y, start.z + forward.z * PLACE_DISTANCE, facing, 0f);
+        BlockPos at = ground(sandbox, BlockPos.containing(start.x + forward.x * PLACE_DISTANCE, start.y,
+                start.z + forward.z * PLACE_DISTANCE), 16);
+        self.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, facing, 0f);
         if (self instanceof LivingEntity living) {
             living.setYBodyRot(facing);
             living.setYHeadRot(facing);
@@ -269,6 +272,37 @@ public final class Simulations {
         // after it is in the world: a mount is a synced attachment, and one set before reaches nobody
         body.setPrefabRef(prefab);
         return self;
+    }
+
+    /**
+     * Where a player who died in {@code sandbox} comes back: its start, set down on the floor under it. ⚠️ A copy of the
+     * world starts where the player was — perhaps flying, and Play makes them survival: respawned there, they would fall
+     * to their death again every time.
+     */
+    static Vec3 respawnPoint(SandboxLevel sandbox) {
+        BlockPos start = BlockPos.containing(sandbox.start());
+        return Vec3.atBottomCenterOf(ground(sandbox, start, start.getY() - sandbox.getMinBuildHeight()));
+    }
+
+    /** Up out of a wall or a fluid, then down at most {@code down} blocks to whatever floor is under it. */
+    private static BlockPos ground(SandboxLevel sandbox, BlockPos column, int down) {
+        BlockPos.MutableBlockPos at = column.mutable();
+        for (int i = 0; i < 8 && !room(sandbox, at); i++) {
+            at.move(Direction.UP);
+        }
+        for (int i = 0; i < down && room(sandbox, at.below()); i++) {
+            at.move(Direction.DOWN);
+        }
+        return at.immutable();
+    }
+
+    private static boolean room(SandboxLevel sandbox, BlockPos feet) {
+        return free(sandbox, feet) && free(sandbox, feet.above());
+    }
+
+    private static boolean free(SandboxLevel sandbox, BlockPos pos) {
+        return sandbox.getBlockState(pos).getCollisionShape(sandbox, pos).isEmpty()
+                && sandbox.getFluidState(pos).isEmpty();
     }
 
     /**

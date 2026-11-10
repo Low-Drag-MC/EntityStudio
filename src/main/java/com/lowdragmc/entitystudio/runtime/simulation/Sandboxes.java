@@ -1,18 +1,23 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
 import com.lowdragmc.entitystudio.mixin.MinecraftServerAccessor;
+import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.mojang.logging.LogUtils;
 import net.minecraft.Util;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
-import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.apache.commons.io.FileUtils;
@@ -47,16 +52,60 @@ public final class Sandboxes {
 
     public static SandboxLevel create(MinecraftServer server, SimulationStage stage, ServerPlayer owner) {
         var accessor = (MinecraftServerAccessor) server;
-        var dimensionType = server.registryAccess().registryOrThrow(Registries.DIMENSION_TYPE)
-                .getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD);
-        var data = new SandboxLevelData(server.getWorldData(), server.getWorldData().overworldData(), stage,
-                stage.dayTime(server));
+        SandboxSetup setup = stage.setUp(owner);
+        ServerLevel source = setup.source();
+        if (source != null) {
+            saveForCopy(source);
+        }
+        var data = new SandboxLevelData(server.getWorldData(), server.getWorldData().overworldData(), setup);
         var level = new SandboxLevel(server, accessor.entitystudio$executor(), accessor.entitystudio$storageSource(),
-                data, freeKey(server, owner), new LevelStem(dimensionType, stage.generator(server)), owner.getUUID());
+                data, freeKey(server, owner), owner.getUUID());
+        if (source != null) {
+            level.getWorldBorder().applySettings(source.getWorldBorder().createSettings());
+        }
         server.forgeGetWorldMap().put(level.dimension(), level);
         server.markWorldsDirty();
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));
         return level;
+    }
+
+    /**
+     * What is loaded of {@code source} written to its storage's queue, which a copy's reads see before it reaches the
+     * disk: a copy reads the save, and what the player just saw is newer. ⚠️ Not {@code ServerLevel.save}: without a
+     * flush a chunk is saved at most every ten seconds, and with one the server waits for the disk. Not at all while
+     * saving is off ({@code /save-off}, a backup running): the copy then shows the level as it was last saved.
+     */
+    private static void saveForCopy(ServerLevel source) {
+        if (source.noSave) {
+            LOGGER.warn("Saving is off for {}: its simulation copy shows it as it was last saved",
+                    source.dimension().location());
+            return;
+        }
+        var chunks = (ChunkMapAccessor) source.getChunkSource().chunkMap;
+        for (ChunkHolder holder : chunks.entitystudio$chunks()) {
+            saveForCopy(chunks, holder);
+        }
+        // out of the map, waiting to be unloaded — and saved only then, which a busy server puts off
+        for (ChunkHolder holder : List.copyOf(chunks.entitystudio$pendingUnloads().values())) {
+            saveForCopy(chunks, holder);
+        }
+        ((ServerLevelEntitiesAccessor) source).entitystudio$entityManager().autoSave();
+    }
+
+    /**
+     * ⚠️ A full chunk whatever is generating around it: generation holds every chunk near it (eleven chunks round a
+     * full one) for as long as it runs, and only ever reads a full one through a wrapper that drops its writes — so
+     * {@code isReadyForSaving}, which waits for that, would leave out most of what is near a player on the move. A
+     * chunk still generating is written only when nothing is working on it, as its unload writes it.
+     */
+    private static void saveForCopy(ChunkMapAccessor chunks, ChunkHolder holder) {
+        ChunkAccess chunk = holder.getLatestChunk();
+        if (chunk instanceof ImposterProtoChunk imposter) {
+            chunk = imposter.getWrapped();
+        }
+        if (chunk instanceof LevelChunk || (chunk instanceof ProtoChunk && holder.isReadyForSaving())) {
+            chunks.entitystudio$save(chunk);
+        }
     }
 
     /**

@@ -47,24 +47,38 @@ public final class SandboxLevel extends ServerLevel {
     private long closingSince = -1;
 
     SandboxLevel(MinecraftServer server, Executor executor, LevelStorageSource.LevelStorageAccess storage,
-                 SandboxLevelData data, ResourceKey<Level> key, LevelStem stem, UUID owner) {
+                 SandboxLevelData data, ResourceKey<Level> key, UUID owner) {
         // no custom spawners — phantoms, patrols, cats, sieges, traders (doc 63 §5.1); time ticked on its own data
-        super(server, executor, storage, data, key, stem, QUIET, false,
-                BiomeManager.obfuscateSeed(server.getWorldData().worldGenOptions().seed()), List.of(), true,
+        super(server, executor, storage, data, key, new LevelStem(data.setup().type(), data.setup().generator()), QUIET,
+                false, BiomeManager.obfuscateSeed(server.getWorldData().worldGenOptions().seed()), List.of(), true,
                 server.overworld().getRandomSequences());
         this.owner = owner;
     }
 
+    private SandboxSetup setup() {
+        return ((SandboxLevelData) getLevelData()).setup();
+    }
+
     public SimulationStage stage() {
-        return ((SandboxLevelData) getLevelData()).stage();
+        return setup().stage();
+    }
+
+    /** The level it is a copy of, or null. */
+    @Nullable
+    public ServerLevel source() {
+        return setup().source();
     }
 
     public Vec3 start() {
-        return stage().start();
+        return setup().start();
     }
 
     public float startYaw() {
-        return stage().startYaw();
+        return setup().startYaw();
+    }
+
+    public float startPitch() {
+        return setup().startPitch();
     }
 
     public UUID owner() {
@@ -87,6 +101,6 @@ public final class SandboxLevel extends ServerLevel {
 
     @Override
     public boolean isFlat() {
-        return stage().flat();
+        return setup().flat();
     }
 }

@@ -29,7 +29,7 @@ public final class SimulationEvents {
         SimulationSnapshot snapshot = Simulations.snapshot(player);
         if (snapshot != null && player.server.getLevel(snapshot.sandbox()) instanceof SandboxLevel sandbox
                 && !sandbox.isClosing()) {
-            event.setDimensionTransition(new DimensionTransition(sandbox, sandbox.start(), Vec3.ZERO,
+            event.setDimensionTransition(new DimensionTransition(sandbox, Simulations.respawnPoint(sandbox), Vec3.ZERO,
                     sandbox.startYaw(), 0f, DimensionTransition.DO_NOTHING));
         }
     }

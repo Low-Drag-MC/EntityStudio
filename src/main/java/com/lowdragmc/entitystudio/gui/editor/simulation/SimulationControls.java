@@ -29,17 +29,21 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Play / Stop and the mode, on the scene's top bar (doc 63 §5.5). The mode follows what the prefab's components
- * recommend until the author picks one, which is then remembered for the prefab in the editor's preferences.
+ * Play / Stop, the mode and the stage, on the scene's top bar (doc 63 §5.5). The mode follows what the prefab's
+ * components recommend until the author picks one, which is then remembered for the prefab; the stage is where the
+ * author tests rather than what, and the last one is remembered for every prefab.
  */
 public final class SimulationControls extends UIElement {
 
     private static final int SIZE = 14;
     /** {@link EditorPrefs} compound: prefab id → mode. */
     private static final String PREF = "simulation.mode";
+    /** {@link EditorPrefs} compound: {@code last} → stage. */
+    private static final String STAGE_PREF = "simulation.stage";
 
     private final ESEditor editor;
     private final Selector<SimulationMode> mode;
+    private final Selector<SimulationStage> stage;
     @Nullable
     private Object shownFor;
     @Nullable
@@ -89,7 +93,44 @@ public final class SimulationControls extends UIElement {
         mode.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.mode.tips")));
         addChild(mode);
 
+        stage = new Selector<SimulationStage>()
+                .setCandidates(List.of(SimulationStage.values()))
+                .setValue(lastStage(), false)
+                .setOnValueChanged(SimulationControls::rememberStage)
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style -> style
+                                .textAlignHorizontal(Horizontal.LEFT)
+                                .textAlignVertical(Vertical.CENTER))
+                        .setText(candidate == null ? Component.literal("---")
+                                : Component.translatable(candidate.translationKey())));
+        stage.setId("es_simulation_stage");
+        stage.layout(l -> {
+            l.width(90);
+            l.height(SIZE);
+            l.marginLeft(2);
+        });
+        stage.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.stage.tips")));
+        addChild(stage);
+
         addEventListener(UIEvents.TICK, e -> refresh());
+    }
+
+    private static SimulationStage lastStage() {
+        String name = EditorPrefs.compound(STAGE_PREF).getString("last");
+        for (SimulationStage candidate : SimulationStage.values()) {
+            if (candidate.getSerializedName().equals(name)) {
+                return candidate;
+            }
+        }
+        return SimulationStage.FLAT;
+    }
+
+    private static void rememberStage(@Nullable SimulationStage picked) {
+        if (picked != null) {
+            CompoundTag last = new CompoundTag();
+            last.putString("last", picked.getSerializedName());
+            EditorPrefs.setCompound(STAGE_PREF, last);
+        }
     }
 
     private Component label(@Nullable SimulationMode candidate) {
@@ -212,7 +253,8 @@ public final class SimulationControls extends UIElement {
             // picked before the document had a file to be remembered by
             remember(picked);
         }
-        ClientSimulation.requestStart(editor, id, picked, SimulationStage.FLAT);
+        ClientSimulation.requestStart(editor, id, picked,
+                stage.getValue() != null ? stage.getValue() : SimulationStage.FLAT);
     }
 
     private void notify(String message) {

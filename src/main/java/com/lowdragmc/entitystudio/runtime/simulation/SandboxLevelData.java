@@ -7,6 +7,7 @@ import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.level.timers.TimerCallbacks;
 import net.minecraft.world.level.timers.TimerQueue;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * A sandbox's own clock, day length, weather, spawn and {@code /schedule} queue. {@link DerivedLevelData}, the
@@ -16,7 +17,7 @@ import net.minecraft.world.level.timers.TimerQueue;
  */
 final class SandboxLevelData extends DerivedLevelData {
 
-    private final SimulationStage stage;
+    private final SandboxSetup setup;
     private final TimerQueue<MinecraftServer> events = new TimerQueue<>(TimerCallbacks.SERVER_CALLBACKS);
     private BlockPos spawn;
     private float spawnAngle;
@@ -30,18 +31,29 @@ final class SandboxLevelData extends DerivedLevelData {
     private boolean thundering;
     private int thunderTime;
 
-    SandboxLevelData(WorldData worldData, ServerLevelData overworld, SimulationStage stage, long dayTime) {
+    SandboxLevelData(WorldData worldData, ServerLevelData overworld, SandboxSetup setup) {
         super(worldData, overworld);
-        this.stage = stage;
-        this.spawn = BlockPos.containing(stage.start());
-        this.spawnAngle = stage.startYaw();
+        this.setup = setup;
+        this.spawn = BlockPos.containing(setup.start());
+        this.spawnAngle = setup.startYaw();
         this.gameTime = overworld.getGameTime();
-        this.dayTime = dayTime;
+        this.dayTime = setup.dayTime();
         this.dayTimePerTick = overworld.getDayTimePerTick();
+        if (setup.source() != null && setup.source().getLevelData() instanceof ServerLevelData weather) {
+            this.clearWeatherTime = weather.getClearWeatherTime();
+            this.raining = weather.isRaining();
+            this.rainTime = weather.getRainTime();
+            this.thundering = weather.isThundering();
+            this.thunderTime = weather.getThunderTime();
+        }
     }
 
-    SimulationStage stage() {
-        return stage;
+    SandboxSetup setup() {
+        return setup;
+    }
+
+    Vec3 start() {
+        return setup.start();
     }
 
     @Override

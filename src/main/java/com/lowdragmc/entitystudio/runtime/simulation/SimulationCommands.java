@@ -12,10 +12,15 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.StringRepresentable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
-/** {@code /es sim start <prefab> [play|place_living|place_prop]} and {@code /es sim stop} (doc 63 §5.5). */
+/**
+ * {@code /es sim start <prefab> [play|place_living|place_prop] [flat|world]} and {@code /es sim stop}
+ * (doc 63 §5.5).
+ */
 public final class SimulationCommands {
 
     private SimulationCommands() {
@@ -27,18 +32,23 @@ public final class SimulationCommands {
                         .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
                                         PrefabLoader.list(), builder))
-                                .executes(context -> start(context, null))
+                                .executes(context -> start(context, null, null))
                                 .then(Commands.argument("mode", StringArgumentType.word())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                                Arrays.stream(SimulationMode.values())
-                                                        .map(SimulationMode::getSerializedName), builder))
+                                                names(SimulationMode.values()), builder))
                                         .executes(context -> start(context,
-                                                StringArgumentType.getString(context, "mode"))))))
+                                                StringArgumentType.getString(context, "mode"), null))
+                                        .then(Commands.argument("stage", StringArgumentType.word())
+                                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                                        names(SimulationStage.values()), builder))
+                                                .executes(context -> start(context,
+                                                        StringArgumentType.getString(context, "mode"),
+                                                        StringArgumentType.getString(context, "stage")))))))
                 .then(Commands.literal("stop").executes(SimulationCommands::stop));
     }
 
-    private static int start(CommandContext<CommandSourceStack> context, String modeName)
-            throws CommandSyntaxException {
+    private static int start(CommandContext<CommandSourceStack> context, @Nullable String modeName,
+                             @Nullable String stageName) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
         if (!Simulations.canRead(prefab)) {
@@ -46,20 +56,24 @@ public final class SimulationCommands {
                     + " — it looked in " + PrefabLoader.fileFor(prefab)));
             return 0;
         }
-        SimulationMode mode = modeName == null ? Simulations.recommend(prefab) : Arrays.stream(SimulationMode.values())
-                .filter(m -> m.getSerializedName().equals(modeName)).findFirst().orElse(null);
+        SimulationMode mode = modeName == null ? Simulations.recommend(prefab) : named(SimulationMode.values(), modeName);
         if (mode == null) {
             context.getSource().sendFailure(Component.literal("no such mode '" + modeName
                     + "' — play, place_living or place_prop"));
             return 0;
         }
-        if (Simulations.start(player, prefab, mode, SimulationStage.FLAT) == null) {
+        SimulationStage stage = stageName == null ? SimulationStage.FLAT : named(SimulationStage.values(), stageName);
+        if (stage == null) {
+            context.getSource().sendFailure(Component.literal("no such stage '" + stageName + "' — flat or world"));
+            return 0;
+        }
+        if (Simulations.start(player, prefab, mode, stage) == null) {
             context.getSource().sendFailure(Component.literal("could not move you into the sandbox"));
             return 0;
         }
         context.getSource().sendSuccess(() -> Component.literal("simulating " + prefab + " ("
-                + mode.getSerializedName() + ") — /es sim stop, or Stop Simulation in the pause menu, ends it"),
-                false);
+                + mode.getSerializedName() + ", " + stage.getSerializedName()
+                + ") — /es sim stop, or Stop Simulation in the pause menu, ends it"), false);
         return 1;
     }
 
@@ -74,5 +88,14 @@ public final class SimulationCommands {
             return 0;
         }
         return 1;
+    }
+
+    private static String[] names(StringRepresentable[] values) {
+        return Arrays.stream(values).map(StringRepresentable::getSerializedName).toArray(String[]::new);
+    }
+
+    @Nullable
+    private static <T extends StringRepresentable> T named(T[] values, String name) {
+        return Arrays.stream(values).filter(value -> value.getSerializedName().equals(name)).findFirst().orElse(null);
     }
 }

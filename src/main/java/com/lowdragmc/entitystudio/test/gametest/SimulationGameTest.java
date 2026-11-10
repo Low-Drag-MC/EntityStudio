@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
+import com.lowdragmc.entitystudio.mixin.PersistentEntitySectionManagerAccessor;
+import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
@@ -29,6 +32,7 @@ import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -39,6 +43,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.entity.ChunkEntities;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -60,9 +66,11 @@ import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -654,8 +662,17 @@ public final class SimulationGameTest {
             command(player, "es sim start " + EMPTY);
             assertEq(helper, "no mode: the recommended one", SimulationMode.PLACE_PROP,
                     Simulations.snapshot(player).mode());
+            assertEq(helper, "no stage: superflat", SimulationStage.FLAT, Simulations.snapshot(player).stage());
             command(player, "es sim stop");
             assertTrue(helper, "home again", player.level() == home);
+            command(player, "es sim start " + EMPTY + " place_prop nowhere");
+            assertTrue(helper, "an unknown stage is refused", !Simulations.isSimulating(player));
+            command(player, "es sim start " + EMPTY + " place_prop world");
+            assertTrue(helper, "a named stage is used", Simulations.snapshot(player) != null
+                    && Simulations.snapshot(player).stage() == SimulationStage.WORLD
+                    && player.level() instanceof SandboxLevel copy && copy.source() == home);
+            command(player, "es sim stop");
+            assertTrue(helper, "and home from it", player.level() == home);
         } finally {
             leave(helper, player);
         }
@@ -782,6 +799,183 @@ public final class SimulationGameTest {
             leave(helper, player);
         }
         succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * ⭐ A copy of the world (doc 63 §6): entered where the player stands, with what is around them — a block placed this
+     * very tick, a pig — and nothing done in it reaches the world.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aCopyOfTheWorldHasWhatIsAroundThePlayer(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        ServerLevel home = player.serverLevel();
+        Vec3 stood = player.position();
+        BlockPos marker = helper.absolutePos(new BlockPos(2, 2, 2));
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.DIAMOND_BLOCK);
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.WORLD);
+        Entity[] copy = new Entity[1];
+        List<CompletableFuture<? extends ChunkEntities<?>>> reread = new ArrayList<>();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(helper, "in a copy of the world", sandbox != null && player.level() == sandbox
+                                && sandbox.source() == home && sandbox.dimensionType() == home.dimensionType());
+                        assertTrue(helper, "where they stood, looking as they did", near(player.position(), stood)
+                                && Math.abs(player.getYRot() - 30f) < 1e-3f && Math.abs(player.getXRot() - 10f) < 1e-3f);
+                        assertEq(helper, "the world's clock", home.getDayTime(), sandbox.getDayTime());
+                        assertEq(helper, "a block placed this tick, before anything was saved", Blocks.DIAMOND_BLOCK,
+                                sandbox.getBlockState(marker).getBlock());
+                    } catch (RuntimeException e) {
+                        pig.discard();
+                        leave(helper, player);
+                        throw e;
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    copy[0] = sandbox.getEntity(pig.getUUID());
+                    assertTrue(helper, "the pig, copied", copy[0] != null);
+                })
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(helper, "a copy where the pig is", copy[0] != pig
+                                && copy[0].position().distanceTo(pig.position()) < 1e-3);
+                        sandbox.setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
+                        copy[0].discard();
+                        // its chunk's entities read again: the copy's own record, not the world's pig. ⚠️ Not joined:
+                        // they are read into entities on the server thread
+                        sandbox.save(null, false, false);
+                        reread.add(((PersistentEntitySectionManagerAccessor) ((ServerLevelEntitiesAccessor) (Object)
+                                sandbox).entitystudio$entityManager()).entitystudio$permanentStorage()
+                                .loadEntities(new ChunkPos(pig.blockPosition())));
+                        assertEq(helper, "the world keeps its block", Blocks.DIAMOND_BLOCK,
+                                home.getBlockState(marker).getBlock());
+                        assertTrue(helper, "and its pig", pig.isAlive() && pig.level() == home);
+                    } catch (RuntimeException e) {
+                        pig.discard();
+                        leave(helper, player);
+                        throw e;
+                    }
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "read again", reread.getFirst().isDone()))
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(helper, "a copy gone stays gone", reread.getFirst().join().getEntities()
+                                .noneMatch(entity -> entity instanceof Entity loaded
+                                        && loaded.getUUID().equals(pig.getUUID())));
+                        Simulations.stop(player);
+                        assertTrue(helper, "home", player.level() == home && near(player.position(), stood));
+                    } finally {
+                        pig.discard();
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    /**
+     * A chunk the copy has not loaded is the world's when it is asked for — as it was the moment the copy was made, though
+     * world generation still holds it (it was generated this very tick); once the copy has changed and saved it, the copy
+     * reads its own, and the world's is as it was.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aChunkTheCopyChangesIsItsOwnFromThenOn(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        ServerLevel home = player.serverLevel();
+        ChunkPos far = new ChunkPos(player.chunkPosition().x + 40, player.chunkPosition().z);
+        BlockPos gold = far.getMiddleBlockPosition(helper.absolutePos(BlockPos.ZERO).getY());
+        home.setBlockAndUpdate(gold, Blocks.GOLD_BLOCK.defaultBlockState());
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.WORLD);
+        try {
+            ChunkMap own = sandbox.getChunkSource().chunkMap;
+            assertTrue(helper, "not in the copy's own storage", own.read(far).join().isEmpty());
+            assertTrue(helper, "but read from the world's",
+                    ((ChunkMapAccessor) own).entitystudio$readChunk(far).join().isPresent());
+            assertEq(helper, "with the world's gold in it", Blocks.GOLD_BLOCK, sandbox.getBlockState(gold).getBlock());
+            sandbox.setBlockAndUpdate(gold, Blocks.AIR.defaultBlockState());
+            sandbox.save(null, true, false);
+            assertTrue(helper, "changed and saved, the copy has its own", own.read(far).join().isPresent());
+            assertEq(helper, "and the world's gold is where it was", Blocks.GOLD_BLOCK,
+                    home.getBlockState(gold).getBlock());
+            Simulations.stop(player);
+        } finally {
+            home.setBlockAndUpdate(gold, Blocks.AIR.defaultBlockState());
+            leave(helper, player);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /** Died in a copy entered in mid-air: back on the floor under the start, not up there to fall again. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void dyingInACopyRespawnsOnTheFloorUnderTheStart(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        Vec3 hovering = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 8, 1)));
+        player.teleportTo(helper.getLevel(), hovering.x, hovering.y, hovering.z, 30f, 10f);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.WORLD);
+        player.setHealth(0f);
+        player.connection.handleClientCommand(new ServerboundClientCommandPacket(
+                ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        ServerPlayer reborn = player.connection.player;
+        try {
+            BlockPos feet = reborn.blockPosition();
+            assertTrue(helper, "in the copy", reborn.level() == sandbox);
+            assertTrue(helper, "under the start: " + reborn.position(), feet.getX() == BlockPos.containing(hovering).getX()
+                    && feet.getZ() == BlockPos.containing(hovering).getZ() && reborn.getY() < hovering.y - 1);
+            assertTrue(helper, "standing on its floor", !sandbox.getBlockState(feet.below())
+                    .getCollisionShape(sandbox, feet.below()).isEmpty());
+            Simulations.stop(reborn);
+            assertTrue(helper, "home, where they hovered", reborn.level() == helper.getLevel()
+                    && near(reborn.position(), hovering));
+        } finally {
+            leave(helper, reborn);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * Placed in a copy, the prefab stands in front of the player on the copy's ground — here a wall the world has where
+     * it would stand, which it is set on top of rather than inside.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabPlacedInACopyStandsOnItsGround(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        ServerLevel home = player.serverLevel();
+        Vec3 ahead = player.position().add(Vec3.directionFromRotation(0f, player.getYRot()).scale(5));
+        BlockPos wall = BlockPos.containing(ahead);
+        home.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        home.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_LIVING, SimulationStage.WORLD);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(helper, "one living body", 1,
+                        placed(sandbox, StudioLivingEntity.class).size()))
+                .thenExecute(() -> {
+                    try {
+                        Entity body = placed(sandbox, StudioLivingEntity.class).getFirst();
+                        Vec3 flat = new Vec3(body.getX() - sandbox.start().x, 0, body.getZ() - sandbox.start().z);
+                        assertTrue(helper, "in front of the player: " + flat, flat.length() > 4 && flat.length() < 6
+                                && flat.normalize().dot(Vec3.directionFromRotation(0f, sandbox.startYaw())) > 0.9);
+                        assertEq(helper, "up out of the wall, onto it", wall.above(2), body.blockPosition());
+                        BlockPos feet = body.blockPosition();
+                        assertTrue(helper, "not inside anything", sandbox.getBlockState(feet)
+                                .getCollisionShape(sandbox, feet).isEmpty());
+                        Simulations.stop(player);
+                    } finally {
+                        home.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+                        home.setBlockAndUpdate(wall.above(), Blocks.AIR.defaultBlockState());
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)

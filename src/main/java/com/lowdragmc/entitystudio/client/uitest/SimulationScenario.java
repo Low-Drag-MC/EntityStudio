@@ -26,6 +26,8 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -45,7 +47,7 @@ import java.util.function.Supplier;
  * Play in the editor, in a real world, and back (doc 63): a prefab someone can wear, the mode following its
  * components until one is picked, a prefab the server cannot read refused, an unsaved edit saved and Played — the
  * editor out of the way, the saved prefab worn in a sandbox — and stopped from the pause menu; then placed, the choice
- * remembered, and stopped with {@code /es sim stop}.
+ * remembered, and stopped with {@code /es sim stop} in a frozen world; then placed in a copy of this world.
  */
 @LDLRegisterClient(name = "es_simulation", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -56,7 +58,9 @@ public class SimulationScenario implements UIScenario {
     private static final String HOME_MODE = "es.sim.home_mode";
     private static final String ANSWER = "es.sim.answer";
     private static final String EDITOR = "es.sim.editor";
+    private static final String MARKER = "es.sim.marker";
     private static final String MODE_PREF = "simulation.mode";
+    private static final String STAGE_PREF = "simulation.stage";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -70,6 +74,12 @@ public class SimulationScenario implements UIScenario {
         // first, so the player is out of any sandbox before being put back where the scenario found them
         s.teardownServer("stop a simulation this left running", sc -> Simulations.stop(sc.player()));
         s.teardownServer("let a world this froze go on", sc -> sc.server().tickRateManager().setFrozen(false));
+        s.teardownServer("take away the gold this put in the world", sc -> {
+            BlockPos marker = sc.get(MARKER);
+            if (marker != null) {
+                sc.server().overworld().setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
+            }
+        });
         EsUiTest.restorePlayerOnTeardown(s);
         s.teardown("delete the prefab this wrote, and the mode remembered for it", ctx -> {
             ResourceLocation id = ctx.get(PREFAB);
@@ -102,6 +112,8 @@ public class SimulationScenario implements UIScenario {
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             return root != null && "Wearable".equals(root.name());
         }).step("hold on to the editor", ctx -> ctx.put(EDITOR, EsUiTest.editor(ctx)))
+                // the stage is remembered across sessions: whatever the author last picked, the first two runs are flat
+                .step("choose Superflat", ctx -> stage(ctx).setValue(SimulationStage.FLAT, true))
                 .waitUntil("Play as Player is what it recommends, and what is chosen", ctx ->
                 mode(ctx) != null && mode(ctx).getValue() == SimulationMode.PLAY)
                 .screenshot("the scene's top bar, Play and the mode");
@@ -199,6 +211,34 @@ public class SimulationScenario implements UIScenario {
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
                 })
                 .server("let the world go on", sc -> sc.server().tickRateManager().setFrozen(false));
+
+        // ---- 3. a copy of this world: entered where the player stands, with what is around them
+        s.server("mark a spot beside the player in the world", sc -> {
+            BlockPos marker = sc.player().blockPosition().east(2);
+            sc.player().serverLevel().setBlockAndUpdate(marker, Blocks.GOLD_BLOCK.defaultBlockState());
+            sc.state().put(MARKER, marker);
+        });
+        s.step("choose This World", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true))
+                .check("remembered for every prefab",
+                        ctx -> "world".equals(EditorPrefs.compound(STAGE_PREF).getString("last")))
+                .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input().moveTo(40, 300))
+                .screenshot("the stage beside the mode")
+                .step("press Play", ctx -> press(ctx, "#es_simulation_play"));
+        s.timeoutMs(30_000).waitUntil("in a copy of the world", ctx -> inSandbox(ctx))
+                .waitUntil("where they stood", ctx -> ctx.mc().player.position().distanceTo(ctx.get(HOME)) < 0.5)
+                .waitUntil("the world's gold beside them",
+                        ctx -> ctx.mc().level.getBlockState(ctx.get(MARKER)).is(Blocks.GOLD_BLOCK))
+                .waitUntil("and the placed body in front of them", ctx -> placed(ctx) != null
+                        && placed(ctx).distanceTo(ctx.mc().player) > 4)
+                .screenshot("a copy of the world");
+        EsUiTest.esCommand(s, "sim stop");
+        backHome(s, "stopped in the copy");
+        s.waitUntil("the same editor is back once more", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+                .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(20_000).waitUntil("no sandbox is left on the server", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
+                });
     }
 
     /** The editor put away for the trip back as it was, the document in it — not a new one built in its place. */
@@ -268,6 +308,13 @@ public class SimulationScenario implements UIScenario {
     private static Selector<SimulationMode> mode(TestContext ctx) {
         var found = ctx.query().select("#es_simulation_mode").list();
         return found.isEmpty() ? null : (Selector<SimulationMode>) found.getFirst().element();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Nullable
+    private static Selector<SimulationStage> stage(TestContext ctx) {
+        var found = ctx.query().select("#es_simulation_stage").list();
+        return found.isEmpty() ? null : (Selector<SimulationStage>) found.getFirst().element();
     }
 
     @Nullable
