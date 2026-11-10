@@ -23,7 +23,8 @@ import org.joml.Quaternionf;
 /**
  * <b>Yunling walking about, her loose parts simulated</b> (doc 56 §18, 3c): {@code /entitystudio_example physics}'s
  * character worn by the player — the snow sword's moves on her body, her blueprint's Rigid Body node simulating her physics
- * asset in World Space. Standing, the node runs and her parts hang; walking, they trail. How far a part trails is read as the
+ * asset in Component Space, half her going reaching her parts. Standing, the node runs and her parts hang; walking, they
+ * trail. How far a part trails is read as the
  * turn of its bone off where the animation leaves it (her clips do not move a {@code PHY_} bone: whatever turns one is the
  * node). The screenshots are what it looks like.
  */

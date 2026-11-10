@@ -493,6 +493,10 @@ public final class ChainGenerator {
             profile.slerpDrive.spring.dampingRatio = chain.stiffnessDamping;
         }
         profile.disableCollision = true;
+        // ⚠️ Box3D's joints are soft: a head yanked down on landing or up on getting up stretched a braid's limits by 50°
+        // and more (Box3D's own spherical joint just the same), and it flipped over the head. What is past a limit is put
+        // back each tick (UE's ProjectionAngularAlpha, 0 by default there) — doc 56 §23
+        profile.projectionAngularAlpha = 1;
     }
 
     private static float angle(float degrees) {

@@ -13,11 +13,11 @@ class ChainPresetsTest {
     @Test
     void eachSwingsFromItsRootsAngleToItsTipsInAStraightLine() {
         PhysicsChain longHair = ChainPresets.byId("long_hair").settings().get();
-        assertEquals(15, PhysicsChain.at(longHair.swing, longHair.swingAlong, 0), 1e-4f, "the root");
-        assertEquals(22.5f, PhysicsChain.at(longHair.swing, longHair.swingAlong, 0.5f), 1e-4f, "half way");
-        assertEquals(30, PhysicsChain.at(longHair.swing, longHair.swingAlong, 1), 1e-4f, "the tip");
+        assertEquals(7, PhysicsChain.at(longHair.swing, longHair.swingAlong, 0), 1e-4f, "the root");
+        assertEquals(10, PhysicsChain.at(longHair.swing, longHair.swingAlong, 0.5f), 1e-4f, "half way");
+        assertEquals(13, PhysicsChain.at(longHair.swing, longHair.swingAlong, 1), 1e-4f, "the tip");
         PhysicsChain pendant = ChainPresets.byId("pendant").settings().get();
-        assertEquals(45, PhysicsChain.at(pendant.swing, pendant.swingAlong, 0), 1e-4f, "the same all along");
+        assertEquals(25, PhysicsChain.at(pendant.swing, pendant.swingAlong, 0), 1e-4f, "the same all along");
         assertFalse(pendant.stiffness > 0, "nothing pulls it back");
     }
 

@@ -958,10 +958,18 @@ public final class SnowSwordExample {
             wire(model, slot, "pose", blend, "a");
             wire(model, snapshot, "pose", blend, "b");
             wire(model, alpha, "out", blend, "alpha");
-            // after the moves, so a swing swings what hangs off the body too; World Space, so it trails as she goes, and
-            // meets the world (the asset says what each part meets)
+            // after the moves, so a swing swings what hangs off the body too, and meets the world (the asset says what each
+            // part meets). Component Space with Unreal's sim space settings: half of her going trails her parts, a tenth of
+            // her rising and falling, each clamped — World Space handed a jump's whole kick and its weightless fall to her
+            // hair and ribbons, and they spun round (doc 56 §23)
             NodeModel physics = addNode(model, RigidBodyEditorNode.class, new Vector2f(520, 0));
-            setOption(physics, "simulationSpace", RigidBodySimulationSpace.WorldSpace.name());
+            setOption(physics, "simulationSpace", RigidBodySimulationSpace.ComponentSpace.name());
+            setOption(physics, "simSpaceWorldAlpha", 0.5f);
+            setOption(physics, "simSpaceVelocityScaleZ", 0.1f);
+            setOption(physics, "simSpaceMaxLinearVelocity", 6f);
+            setOption(physics, "simSpaceMaxLinearAcceleration", 8f);
+            setOption(physics, "simSpaceMaxAngularVelocity", 8f);
+            setOption(physics, "simSpaceMaxAngularAcceleration", 100f);
             setOption(physics, "enableWorldGeometry", true);
             wire(model, blend, "pose", physics, "source");
             last = physics;

@@ -972,14 +972,16 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .screenshot("physics_28_chain_presets");
             EsUiTest.clickMenuLeaf(g, "Long Hair", Component.translatable("es.physics.chain.preset.long_hair").getString());
             // the hand is the tip though mc_man's Tool_L is below it: a bone with no body is no link
-            g.waitUntil("Long Hair's settings copied in and made into the bodies at once: the root held to half the tip's "
-                            + "swing, the hand at the tip's", ctx -> {
+            g.waitUntil("Long Hair's settings copied in and made into the bodies at once: the root held to the preset's "
+                            + "swing at the root, the hand to its swing at the tip", ctx -> {
                         PhysicsChain chain = asset(ctx).chains.getFirst();
                         PhysicsChain longHair = longHair();
-                        return chain.settingsEqual(longHair) && "Long Hair".equals(chain.preset)
+                        float root = PhysicsChain.at(longHair.swing, longHair.swingAlong, 0);
+                        float tip = PhysicsChain.at(longHair.swing, longHair.swingAlong, 1);
+                        return chain.settingsEqual(longHair) && "Long Hair".equals(chain.preset) && root < tip
                                 && Math.abs(asset(ctx).body("Hand_L").massKg - longHair.mass) < 1e-6f
-                                && Math.abs(asset(ctx).constraint("Arm_L").profile.swing1Limit - longHair.swing / 2) < 1e-3f
-                                && Math.abs(asset(ctx).constraint("Hand_L").profile.swing1Limit - longHair.swing) < 1e-3f;
+                                && Math.abs(asset(ctx).constraint("Arm_L").profile.swing1Limit - root) < 1e-3f
+                                && Math.abs(asset(ctx).constraint("Hand_L").profile.swing1Limit - tip) < 1e-3f;
                     })
                     .settleMs(300)
                     .screenshot("physics_29_chain_preset_loaded");
