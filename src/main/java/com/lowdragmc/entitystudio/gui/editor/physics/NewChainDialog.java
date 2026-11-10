@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -73,10 +74,23 @@ final class NewChainDialog {
         dialog.setId("es_physics_chain_new_dialog");
         dialog.setTitle("es.physics.chain.new_dialog.title");
         UIElement root = ui.ui.rootElement;
+        // as tall as what it holds, so centred upright only once laid out. ⚠️ Added before windowMode: LDLib2 runs the
+        // last added listener first, and windowMode's places the window on its first layout too
+        dialog.addEventListener(UIEvents.LAYOUT_CHANGED, e -> {
+            dialog.overlay.getLayout().top((root.getSizeHeight() - dialog.overlay.getSizeHeight()) / 2);
+            e.currentElement.removeEventListener(UIEvents.LAYOUT_CHANGED, e.currentListener);
+        });
         // over the whole editor, and the editor still usable under it: bones are picked in the tree while it is open
         dialog.windowMode(root.getPositionX() + (root.getSizeWidth() - WIDTH) / 2,
                 root.getPositionY() + (root.getSizeHeight() - HEIGHT) / 2, WIDTH, HEIGHT);
+        dialog.overlay.getLayout().heightAuto();
+        // ⚠️ unset, not 0: any flex shorthand makes the basis 0, and the window then shrinks its own parts away
+        dialog.contentContainer.getLayout().flex(Float.NaN);
         dialog.allowInteraction();
+        // ⚠️ allowInteraction centres the dialog's own box, but windowMode places the window from the parent's origin:
+        // back to the origin, or it opens at the right edge; and its own box, no longer the window's, takes no clicks
+        dialog.getLayout().alignSelf(AlignItems.FLEX_START);
+        dialog.setAllowHitTest(false);
         dialog.setClickOutsideClose(false);
 
         UIElement body = new UIElement();
@@ -121,13 +135,16 @@ final class NewChainDialog {
         });
         Button cancel = new Button();
         cancel.setText("es.physics.chain.cancel").setOnClick(e -> dialog.close()).setId("es_physics_chain_cancel");
-        // ⚠️ from the body's tick, not the button's: LDLib2 does not tick an element that is not active
-        body.addEventListener(UIEvents.TICK, e -> {
+        Runnable refresh = () -> {
             Component reason = commands.whyNotChain(roots);
             create.setActive(reason == null);
             why.setText(reason == null ? Component.empty() : reason);
             why.setDisplay(reason != null);
-        });
+        };
+        // now as well: the first layout is what it is centred on
+        refresh.run();
+        // ⚠️ from the body's tick, not the button's: LDLib2 does not tick an element that is not active
+        body.addEventListener(UIEvents.TICK, e -> refresh.run());
         dialog.addButton(create);
         dialog.addButton(cancel);
         // it is not inside the editor that opened it: closing that document closes this too

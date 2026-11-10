@@ -41,6 +41,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsTreeNode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -901,7 +902,28 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .waitUntil("the dialog starts it at the selected bone, and can make it", ctx ->
                             ctx.el("#es_physics_chain_create").element().isActive())
                     .settleMs(200)
-                    .screenshot("physics_25_new_chain_dialog");
+                    .screenshot("physics_25_new_chain_dialog")
+                    .waitUntil("its window in the middle of the screen and as tall as its title, rows and buttons; "
+                            + "the dialog's own box takes no clicks", ctx -> {
+                        var dialog = (Dialog) ctx.el("#es_physics_chain_new_dialog").element();
+                        var screen = ElementBounds.of(dialog.getModularUI().ui.rootElement);
+                        var window = ElementBounds.of(dialog.overlay);
+                        var title = ElementBounds.of(dialog.titleBar);
+                        var rows = ElementBounds.of(dialog.contentContainer);
+                        var buttons = ElementBounds.of(dialog.buttonContainer);
+                        var create = ElementBounds.of(ctx.el("#es_physics_chain_create").element());
+                        var own = ElementBounds.of(dialog);
+                        var hit = dialog.getModularUI().ui.rootElement.hitTest(own.centerX(), own.centerY());
+                        boolean stacked = title.height() > 8 && Math.abs(title.y() - window.y()) < 1
+                                && Math.abs(rows.y() - title.bottom()) < 1 && Math.abs(buttons.y() - rows.bottom()) < 1
+                                && Math.abs(window.bottom() - buttons.bottom()) < 1
+                                && create.y() >= buttons.y() && create.bottom() <= buttons.bottom() && create.height() > 8;
+                        return stacked && Math.abs(window.centerX() - screen.centerX()) < 2
+                                && Math.abs(window.centerY() - screen.centerY()) < 2
+                                && (own.centerX() < window.x() || own.centerX() > window.right()
+                                        || own.centerY() < window.y() || own.centerY() > window.bottom())
+                                && (hit == null || hit.getA() != dialog);
+                    });
             EsUiTest.clickPoint(g, "× its start bone", EsUiTest.at("#es_physics_chain_new_bones_remove_0"));
             g.waitUntil("no start bone: it cannot be made, and says why", ctx ->
                             !ctx.el("#es_physics_chain_create").element().isActive()
