@@ -3,12 +3,16 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
 /**
  * Availability of the GPU drawing path (design doc 08 §2.3, §5): whether the built-in lit shader's
@@ -44,6 +48,32 @@ public final class ESShaders {
         // every shader's programs are thrown away (the GLSL may have changed), and the lit ones are
         // built again now, with this reload's resources, so a broken GPU path is reported at load
         ShaderPrograms.rebuild(event.getResourceProvider());
+        physicsBody = null;
+        try {
+            ShaderInstance body = new ShaderInstance(event.getResourceProvider(),
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "es_physics_body"),
+                    DefaultVertexFormat.POSITION_COLOR_NORMAL);
+            if (GL20.glGetProgrami(body.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE
+                    || body.getUniform("BodyMat") == null || body.getUniform("NormalMat") == null
+                    || body.getUniform("BodyColor") == null) {
+                EntityStudio.LOGGER.warn("[studio] the physics editor's body shader did not link: {}",
+                        GL20.glGetProgramInfoLog(body.getId()));
+                body.close();
+            } else {
+                event.registerShader(body, shader -> physicsBody = shader);
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("[studio] the physics editor's body shader is unavailable", e);
+        }
+    }
+
+    @Nullable
+    private static ShaderInstance physicsBody;
+
+    /** The physics asset editor's bodies, a mesh kept on the GPU a shape; null where it did not load — then drawn on the CPU. */
+    @Nullable
+    public static ShaderInstance physicsBody() {
+        return physicsBody;
     }
 
     @Nullable

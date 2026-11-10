@@ -17,10 +17,7 @@ import java.util.Map;
  */
 public final class ShapeTessellation {
 
-    /**
-     * Segments round a circle — half an outline's: the solid is shaded smooth under its outline, and its vertices are
-     * transformed and lit on the CPU every frame (a few hundred capsules at the outline's 24 were most of a frame)
-     */
+    /** Segments round a circle — half an outline's: the solid is shaded smooth under its outline */
     private static final int ROUND = ShapeOutline.SEGMENTS / 2;
     /** Rings from pole to equator */
     private static final int RINGS = 4;

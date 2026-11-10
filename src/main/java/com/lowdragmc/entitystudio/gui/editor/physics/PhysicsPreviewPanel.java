@@ -58,7 +58,9 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -640,9 +642,44 @@ public class PhysicsPreviewPanel extends UIElement {
         if (joint < 0 || joint >= bones.length || bones[joint] == null) {
             return null;
         }
-        ESObject object = bones[joint].resolve(root);
+        ESObject object = boneObject(bones, joint, root);
         // ⚠️ copied: localToWorld hands back a matrix the transform reuses
         return object == null ? null : new Matrix4f(object.transform().localToWorld());
+    }
+
+    /**
+     * The bone objects the refs name, resolved once per tree and structure: a resolve walks the whole preview tree, and the
+     * drawing and picking ask for every body's and joint's bones each frame (some 1600 walks for a big asset).
+     */
+    @Nullable
+    private ESObject[] boneObjects;
+    /** What each was resolved from: a ref is retargeted in place ({@link ESObjectRef#set}) */
+    @Nullable
+    private UUID[] boneObjectTargets;
+    @Nullable
+    private ESObjectRef[] boneObjectsOf;
+    @Nullable
+    private ESObject boneObjectsIn;
+    private int boneObjectsEpoch;
+
+    @Nullable
+    private ESObject boneObject(ESObjectRef[] bones, int joint, ESObject root) {
+        if (boneObjects == null || boneObjectsOf != bones || boneObjectsIn != root
+                || boneObjectsEpoch != root.structureEpoch()) {
+            boneObjects = new ESObject[bones.length];
+            boneObjectTargets = new UUID[bones.length];
+            for (int i = 0; i < bones.length; i++) {
+                boneObjectTargets[i] = bones[i] == null ? null : bones[i].target();
+                boneObjects[i] = bones[i] == null ? null : bones[i].resolve(root);
+            }
+            boneObjectsOf = bones;
+            boneObjectsIn = root;
+            boneObjectsEpoch = root.structureEpoch();
+        } else if (!Objects.equals(boneObjectTargets[joint], bones[joint].target())) {
+            boneObjectTargets[joint] = bones[joint].target();
+            boneObjects[joint] = bones[joint].resolve(root);
+        }
+        return boneObjects[joint];
     }
 
     public Set<String> hiddenBodies() {
@@ -669,6 +706,8 @@ public class PhysicsPreviewPanel extends UIElement {
 
     public void dispose() {
         simulation.stop();
+        drawer.release();
+        constraintDrawer.release();
         if (meshHiddenOn != null) {
             EditorVisibility.setHidden(meshHiddenOn, false);
             meshHiddenOn = null;

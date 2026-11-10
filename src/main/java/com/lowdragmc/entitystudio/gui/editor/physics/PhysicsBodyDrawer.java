@@ -1,13 +1,22 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.shaders.Uniform;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -23,6 +32,7 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
 /**
  * <b>A physics asset's bodies in the editor viewport</b>: see-through solids lit so their shape reads, each body in a
@@ -72,20 +82,82 @@ final class PhysicsBodyDrawer {
     private final Map<PhysicsShape, Cached> meshes = new IdentityHashMap<>();
     private int meshesVersion = -1;
 
-    private record Cached(PhysicsShape builtFrom, ShapeTessellation mesh) {
+    /** A shape's triangles and outline, and the same on the GPU once drawn there — in its bone's space, white */
+    private static final class Cached {
+        final PhysicsShape builtFrom;
+        final ShapeTessellation mesh;
+        @Nullable
+        private VertexBuffer solid, outline;
+        private boolean solidBuilt, outlineBuilt;
+
+        Cached(PhysicsShape builtFrom, ShapeTessellation mesh) {
+            this.builtFrom = builtFrom;
+            this.mesh = mesh;
+        }
+
+        /** Null when there are no triangles. */
+        @Nullable
+        VertexBuffer solid() {
+            if (!solidBuilt) {
+                solidBuilt = true;
+                float[] positions = mesh.positions, normals = mesh.normals;
+                solid = ModelPass.upload(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_NORMAL, out -> {
+                    for (int i = 0; i < positions.length; i += 3) {
+                        out.addVertex(positions[i], positions[i + 1], positions[i + 2]).setColor(-1)
+                                .setNormal(normals[i], normals[i + 1], normals[i + 2]);
+                    }
+                });
+            }
+            return solid;
+        }
+
+        /** Null when there are no edges. */
+        @Nullable
+        VertexBuffer outline() {
+            if (!outlineBuilt) {
+                outlineBuilt = true;
+                outline = ModelPass.upload(ESRenderTypes.gizmoLines(), out -> edges(out, mesh.edges, IDENTITY, 0xFFFFFFFF));
+            }
+            return outline;
+        }
+
+        void release() {
+            if (solid != null) {
+                solid.close();
+                solid = null;
+            }
+            if (outline != null) {
+                outline.close();
+                outline = null;
+            }
+            solidBuilt = false;
+            outlineBuilt = false;
+        }
     }
+
+    private static final Matrix4f IDENTITY = new Matrix4f();
 
     void setFollowing(Supplier<Set<String>> following) {
         this.following = following;
     }
 
-    private ShapeTessellation mesh(PhysicsShape shape) {
+    private Cached mesh(PhysicsShape shape) {
         Cached cached = meshes.get(shape);
         if (cached == null || !cached.builtFrom.equals(shape)) {
+            if (cached != null) {
+                cached.release();
+            }
             cached = new Cached(shape.copy(), ShapeTessellation.of(shape));
             meshes.put(shape, cached);
         }
-        return cached.mesh;
+        return cached;
+    }
+
+    /** The meshes kept on the GPU, given back: the editor is closing. */
+    void release() {
+        meshes.values().forEach(Cached::release);
+        meshes.clear();
+        meshesVersion = -1;
     }
 
     PhysicsBodyDrawer(PhysicsAssetEditorState state) {
@@ -93,7 +165,7 @@ final class PhysicsBodyDrawer {
     }
 
     /** @param role a selected constraint's end this body is — its colour — or -1 */
-    private record Piece(PhysicsBody body, int index, ShapeTessellation mesh, Matrix4f world, Matrix3f normals,
+    private record Piece(PhysicsBody body, int index, Cached shape, Matrix4f world, Matrix3f normals,
                          float distance, int rgb, float alpha, boolean selected, boolean bodySelected, boolean hovered,
                          int role) {
     }
@@ -113,58 +185,93 @@ final class PhysicsBodyDrawer {
         }
         boolean xray = PhysicsViewOptions.xray();
         if (mode.solid()) {
-            if (xray) {
-                fill(buffers.getBuffer(ESRenderTypes.physicsFill(false)), pieces, eye, BEHIND);
-            }
-            fill(buffers.getBuffer(ESRenderTypes.physicsFill(true)), pieces, eye, 1);
-        }
-        // outlines through the mesh too, unless the author turned that off
-        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.thinLines(!xray));
-        for (Piece piece : pieces) {
-            if (piece.selected) {
-                continue;
-            }
-            if (piece.hovered) {
-                edges(lines, piece, HOVER_EDGE, 0.9f);
-            } else if (piece.role >= 0) {
-                edges(lines, piece, piece.role, 0.9f);
-            } else if (piece.bodySelected) {
-                edges(lines, piece, SELECTION, 0.7f);
+            ShaderInstance shader = ESShaders.physicsBody();
+            if (shader != null && buffers instanceof MultiBufferSource.BufferSource batched) {
+                // ⚠️ drawn now, not batched: what was asked for before goes first, as it would have
+                batched.endBatch();
+                if (xray) {
+                    fillOnGpu(shader, pieces, eye, false, BEHIND);
+                }
+                fillOnGpu(shader, pieces, eye, true, 1);
             } else {
-                edges(lines, piece, mix(piece.rgb, 0xFFFFFF, 0.25f), mode.wire() ? 0.9f : OUTLINE_ALPHA);
+                if (xray) {
+                    fill(buffers.getBuffer(ESRenderTypes.physicsFill(false)), pieces, eye, BEHIND);
+                }
+                fill(buffers.getBuffer(ESRenderTypes.physicsFill(true)), pieces, eye, 1);
             }
         }
-        // the selection last, heavier, over everything: it is what the author is working on
-        VertexConsumer selected = buffers.getBuffer(ESRenderTypes.gizmoLines());
+        // outlines through the mesh too, unless the author turned that off; the selection last, heavier, over everything:
+        // it is what the author is working on
+        outlines(buffers, ESRenderTypes.thinLines(!xray), pieces, piece -> piece.selected ? 0 : outlineColor(piece, mode));
+        outlines(buffers, ESRenderTypes.gizmoLines(), pieces, piece -> piece.selected ? outlineColor(piece, mode) : 0);
+    }
+
+    /** A shape's outline colour, {@code 0xAARRGGBB}. */
+    private static int outlineColor(Piece piece, PhysicsViewOptions.Bodies mode) {
+        if (piece.selected) {
+            return argb(SELECTION, 1);
+        }
+        if (piece.hovered) {
+            return argb(HOVER_EDGE, 0.9f);
+        }
+        if (piece.role >= 0) {
+            return argb(piece.role, 0.9f);
+        }
+        if (piece.bodySelected) {
+            return argb(SELECTION, 0.7f);
+        }
+        return argb(mix(piece.rgb, 0xFFFFFF, 0.25f), mode.wire() ? 0.9f : OUTLINE_ALPHA);
+    }
+
+    private static int argb(int rgb, float alpha) {
+        return channel(alpha) << 24 | rgb & 0xFFFFFF;
+    }
+
+    /**
+     * Each shape's outline in the colour {@code color} gives it ({@code 0xAARRGGBB}; 0 = not drawn): from its mesh kept on the
+     * GPU where the buffers can be drawn around, written out otherwise.
+     */
+    private static void outlines(MultiBufferSource buffers, RenderType type, List<Piece> pieces, ToIntFunction<Piece> color) {
+        if (buffers instanceof MultiBufferSource.BufferSource batched) {
+            batched.endBatch();
+            ModelPass pass = ModelPass.begin(type);
+            if (pass != null) {
+                for (Piece piece : pieces) {
+                    int argb = color.applyAsInt(piece);
+                    VertexBuffer outline = argb == 0 ? null : piece.shape.outline();
+                    if (outline != null) {
+                        pass.draw(outline, piece.world, argb);
+                    }
+                }
+                pass.end();
+                return;
+            }
+        }
+        VertexConsumer out = buffers.getBuffer(type);
         for (Piece piece : pieces) {
-            if (piece.selected) {
-                edges(selected, piece, SELECTION, 1);
+            int argb = color.applyAsInt(piece);
+            if (argb != 0) {
+                edges(out, piece.shape.mesh.edges, piece.world, argb);
             }
         }
     }
 
     /** One body's outline over everything, whatever the view shows of bodies: what the hand would take. */
     void drawTarget(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, String bone, int rgb) {
-        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.gizmoLines());
-        for (Piece piece : pieces(boneWorld, eye, Set.of())) {
-            if (piece.body().bone.equals(bone)) {
-                edges(lines, piece, rgb, 1);
-            }
-        }
+        outlines(buffers, ESRenderTypes.gizmoLines(), pieces(boneWorld, eye, Set.of()),
+                piece -> piece.body().bone.equals(bone) ? argb(rgb, 1) : 0);
     }
 
     /** Every body's outline, faint and in one colour, where {@code boneWorld} puts it — the animation's target while simulating. */
     void drawGhost(MultiBufferSource buffers, Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden, int rgb) {
-        VertexConsumer lines = buffers.getBuffer(ESRenderTypes.thinLines(false));
-        for (Piece piece : pieces(boneWorld, eye, hidden)) {
-            edges(lines, piece, rgb, 0.55f);
-        }
+        int argb = argb(rgb, 0.55f);
+        outlines(buffers, ESRenderTypes.thinLines(false), pieces(boneWorld, eye, hidden), piece -> argb);
     }
 
     private List<Piece> pieces(Function<String, Matrix4f> boneWorld, Vector3f eye, Set<String> hidden) {
         PhysicsAsset asset = state.asset();
         if (meshesVersion != state.document.version()) {
-            meshes.clear();
+            release();
             meshesVersion = state.document.version();
         }
         Set<String> selectedBodies = state.selectedBodies();
@@ -206,7 +313,7 @@ final class PhysicsBodyDrawer {
             }
             for (int i = 0; i < body.shapes.size(); i++) {
                 PhysicsShape shape = body.shapes.get(i);
-                ShapeTessellation mesh = mesh(shape);
+                Cached mesh = mesh(shape);
                 PhysicsSelection.Shape key = new PhysicsSelection.Shape(body.bone, i);
                 boolean selected = state.isSelected(key);
                 boolean isHovered = key.equals(hovered);
@@ -233,10 +340,41 @@ final class PhysicsBodyDrawer {
         };
     }
 
+    /** {@link #fill} on the GPU: each shape's mesh kept there, lit by {@code es_physics_body} as {@link #fill} lights it. */
+    private static void fillOnGpu(ShaderInstance shader, List<Piece> pieces, Vector3f eye, boolean inFront, float alphaScale) {
+        RenderType type = ESRenderTypes.physicsFill(inFront);
+        type.setupRenderState();
+        shader.setDefaultUniforms(type.mode(), RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
+                Minecraft.getInstance().getWindow());
+        shader.safeGetUniform("EyePos").set(eye);
+        // ESShaders gives out the shader only with all three
+        Uniform bodyMat = shader.getUniform("BodyMat"), normalMat = shader.getUniform("NormalMat"),
+                bodyColor = shader.getUniform("BodyColor");
+        shader.apply();
+        for (Piece piece : pieces) {
+            VertexBuffer solid = piece.shape.solid();
+            if (solid == null) {
+                continue;
+            }
+            bodyMat.set(piece.world);
+            bodyMat.upload();
+            normalMat.set(piece.normals);
+            normalMat.upload();
+            bodyColor.set((piece.rgb >> 16 & 0xFF) / 255f, (piece.rgb >> 8 & 0xFF) / 255f, (piece.rgb & 0xFF) / 255f,
+                    piece.alpha * alphaScale);
+            bodyColor.upload();
+            solid.bind();
+            solid.draw();
+        }
+        VertexBuffer.unbind();
+        shader.clear();
+        type.clearRenderState();
+    }
+
     private static void fill(VertexConsumer out, List<Piece> pieces, Vector3f eye, float alphaScale) {
         Vector3f p = new Vector3f(), n = new Vector3f(), view = new Vector3f();
         for (Piece piece : pieces) {
-            float[] positions = piece.mesh.positions, normals = piece.mesh.normals;
+            float[] positions = piece.shape.mesh.positions, normals = piece.shape.mesh.normals;
             float r = (piece.rgb >> 16 & 0xFF) / 255f, g = (piece.rgb >> 8 & 0xFF) / 255f, b = (piece.rgb & 0xFF) / 255f;
             for (int i = 0; i < positions.length; i += 3) {
                 piece.world.transformPosition(positions[i], positions[i + 1], positions[i + 2], p);
@@ -252,20 +390,18 @@ final class PhysicsBodyDrawer {
         }
     }
 
-    private static void edges(VertexConsumer out, Piece piece, int rgb, float alpha) {
-        float[] edges = piece.mesh.edges;
+    private static void edges(VertexConsumer out, float[] edges, Matrix4f world, int argb) {
         Vector3f a = new Vector3f(), b = new Vector3f(), dir = new Vector3f();
-        int r = rgb >> 16 & 0xFF, g = rgb >> 8 & 0xFF, bl = rgb & 0xFF, al = channel(alpha);
         for (int i = 0; i + 5 < edges.length; i += 6) {
-            piece.world.transformPosition(edges[i], edges[i + 1], edges[i + 2], a);
-            piece.world.transformPosition(edges[i + 3], edges[i + 4], edges[i + 5], b);
+            world.transformPosition(edges[i], edges[i + 1], edges[i + 2], a);
+            world.transformPosition(edges[i + 3], edges[i + 4], edges[i + 5], b);
             b.sub(a, dir);
             if (dir.lengthSquared() < 1e-12f) {
                 continue;
             }
             dir.normalize();
-            out.addVertex(a.x, a.y, a.z).setColor(r, g, bl, al).setNormal(dir.x, dir.y, dir.z);
-            out.addVertex(b.x, b.y, b.z).setColor(r, g, bl, al).setNormal(dir.x, dir.y, dir.z);
+            out.addVertex(a.x, a.y, a.z).setColor(argb).setNormal(dir.x, dir.y, dir.z);
+            out.addVertex(b.x, b.y, b.z).setColor(argb).setNormal(dir.x, dir.y, dir.z);
         }
     }
 
