@@ -37,6 +37,8 @@ public final class Provenance {
     public static final String MASS = "mass";
     /** A body's linear and angular damping */
     public static final String DAMPING = "damping";
+    /** A body's gravity scale */
+    public static final String GRAVITY = "gravity";
     /** A constraint's angular drive back to its pose */
     public static final String DRIVE = "drive";
 

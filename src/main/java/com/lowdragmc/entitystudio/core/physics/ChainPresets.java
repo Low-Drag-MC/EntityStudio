@@ -47,6 +47,9 @@ public final class ChainPresets {
                     PhysicsChain.LimitShape.CONE, 20, 20, 5, 6, 0.2f, 1)),
             new Preset("ribbon", "Ribbon", () -> chain(GeneratorSettings.ShapeType.BOX, 0.02f,
                     PhysicsChain.LimitShape.CONE, 12, 20, 8, 3, 0.1f, 2.5f)),
+            // a quarter of gravity against strong air: at most 32 × 0.25 / 3 ≈ 2.7 blocks/s down, swinging half as fast
+            new Preset("floaty_ribbon", "Floaty Ribbon", () -> gravity(chain(GeneratorSettings.ShapeType.BOX, 0.02f,
+                    PhysicsChain.LimitShape.CONE, 15, 30, 10, 1.5f, 3, 3), 0.25f)),
             new Preset("pendant", "Pendant", () -> chain(GeneratorSettings.ShapeType.CAPSULE, 0.04f,
                     PhysicsChain.LimitShape.CONE, 25, 25, 15, 0, 0.3f, 2.5f)),
             new Preset("earring", "Earring", () -> chain(GeneratorSettings.ShapeType.CAPSULE, 0.02f,
@@ -92,6 +95,11 @@ public final class ChainPresets {
         chain.stiffnessDamping = SWAY;
         chain.linearDamping = linearDamping;
         chain.angularDamping = angularDamping;
+        return chain;
+    }
+
+    private static PhysicsChain gravity(PhysicsChain chain, float scale) {
+        chain.gravityScale = scale;
         return chain;
     }
 }

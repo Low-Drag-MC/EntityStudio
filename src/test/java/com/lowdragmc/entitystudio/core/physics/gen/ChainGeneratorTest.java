@@ -141,6 +141,27 @@ class ChainGeneratorTest {
     }
 
     @Test
+    void itsGravityScaleIsItsBodiesButOneSetByHandStays() {
+        PhysicsChain chain = new PhysicsChain();
+        chain.gravityScale = 0.25f;
+        PhysicsAsset asset = headAndChain(chain);
+        assertEquals(0.25f, asset.body("braid_1").gravityScale, 1e-6f);
+        PhysicsBody tip = asset.body("braid_5");
+        PhysicsBody before = tip.copy();
+        tip.gravityScale = 2;
+        PhysicsAssetEdits.bodyEdited(tip, before);
+        assertTrue(tip.provenance.isOverridden(Provenance.GRAVITY));
+
+        chain.gravityScale = 0.5f;
+        ChainGenerator.make(asset, chain, fits);
+        assertEquals(0.5f, asset.body("braid_3").gravityScale, 1e-6f, "the chain's again");
+        assertEquals(2, asset.body("braid_5").gravityScale, 1e-6f, "the hand's stays");
+        asset.body("braid_5").provenance.revert(Provenance.GRAVITY);
+        ChainGenerator.make(asset, chain, fits);
+        assertEquals(0.5f, asset.body("braid_5").gravityScale, 1e-6f, "given back");
+    }
+
+    @Test
     void bonesLeftOutLoseTheirBodiesButOneEditedByHandStaysAsTheAuthors() {
         PhysicsChain chain = new PhysicsChain();
         PhysicsAsset asset = headAndChain(chain);

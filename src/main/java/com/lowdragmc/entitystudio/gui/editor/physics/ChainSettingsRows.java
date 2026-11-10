@@ -21,7 +21,7 @@ final class ChainSettingsRows {
 
     /** In the page's order; the second swing only where the limits are ellipses */
     private static final String[] ROWS = {"shapeType", "thickness", "mass", "limitShape", "swing", "swing2", "twist",
-            "stiffness", "stiffnessDamping", "linearDamping", "angularDamping", "collidesWithOthers"};
+            "stiffness", "stiffnessDamping", "gravityScale", "linearDamping", "angularDamping", "collidesWithOthers"};
     private static final String[] CURVES = {"thicknessAlong", "massAlong", "swingAlong", "twistAlong", "stiffnessAlong"};
 
     private ChainSettingsRows() {

@@ -92,6 +92,10 @@ public final class PhysicsChain {
     @Configurable(name = "es.physics.chain.stiffness_damping", tips = "es.physics.chain.stiffness_damping.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
     public float stiffnessDamping = 0.6f;
+    /** Each body's Gravity Scale */
+    @Configurable(name = "es.physics.chain.gravity_scale", tips = "es.physics.chain.gravity_scale.tips")
+    @ConfigNumber(range = {-10, 10}, wheel = 0.05)
+    public float gravityScale = 1;
     @Configurable(name = "es.physics.chain.linear_damping", tips = "es.physics.chain.linear_damping.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.01)
     public float linearDamping = 0.2f;
@@ -150,6 +154,7 @@ public final class PhysicsChain {
         stiffness = o.stiffness;
         stiffnessAlong = o.stiffnessAlong.copy();
         stiffnessDamping = o.stiffnessDamping;
+        gravityScale = o.gravityScale;
         linearDamping = o.linearDamping;
         angularDamping = o.angularDamping;
         collidesWithOthers = o.collidesWithOthers;
@@ -166,7 +171,7 @@ public final class PhysicsChain {
                 && mass == o.mass && massAlong.equals(o.massAlong) && limitShape == o.limitShape && swing == o.swing
                 && swing2 == o.swing2 && swingAlong.equals(o.swingAlong) && twist == o.twist && twistAlong.equals(o.twistAlong)
                 && stiffness == o.stiffness && stiffnessAlong.equals(o.stiffnessAlong) && stiffnessDamping == o.stiffnessDamping
-                && linearDamping == o.linearDamping && angularDamping == o.angularDamping
+                && gravityScale == o.gravityScale && linearDamping == o.linearDamping && angularDamping == o.angularDamping
                 && collidesWithOthers == o.collidesWithOthers;
     }
 

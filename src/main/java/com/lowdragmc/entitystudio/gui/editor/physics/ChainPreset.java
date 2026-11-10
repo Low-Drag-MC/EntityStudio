@@ -18,6 +18,8 @@ public final class ChainPreset implements IConfigurable, StructureChanging {
     public final PhysicsChain settings;
     @Nullable
     private Runnable structureChanged;
+    /** The test rope's obstacles and point, not saved: kept here so rows made again keep them */
+    private final ChainPresetPreview.Scene scene = new ChainPresetPreview.Scene();
 
     public ChainPreset() {
         this(new PhysicsChain());
@@ -38,7 +40,7 @@ public final class ChainPreset implements IConfigurable, StructureChanging {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurator(new PanelConfigurator(new ChainPresetPreview(() -> settings)));
+        father.addConfigurator(new PanelConfigurator(new ChainPresetPreview(() -> settings, scene)));
         FieldRows.Edits edits = (name, source, mutation) -> {
             PhysicsChain.LimitShape before = settings.limitShape;
             mutation.run();

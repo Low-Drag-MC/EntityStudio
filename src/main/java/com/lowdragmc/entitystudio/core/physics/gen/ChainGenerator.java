@@ -278,6 +278,9 @@ public final class ChainGenerator {
                 body.linearDamping = chain.linearDamping;
                 body.angularDamping = chain.angularDamping;
             }
+            if (!provenance.isOverridden(Provenance.GRAVITY)) {
+                body.gravityScale = chain.gravityScale;
+            }
         }
 
         for (int joint : joints) {

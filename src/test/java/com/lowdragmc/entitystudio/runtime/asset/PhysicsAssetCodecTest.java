@@ -148,6 +148,7 @@ class PhysicsAssetCodecTest {
         chain.twist = 7;
         chain.stiffness = 3;
         chain.stiffnessDamping = 0.9f;
+        chain.gravityScale = 0.25f;
         chain.linearDamping = 0.3f;
         chain.angularDamping = 2;
         chain.collidesWithOthers = false;

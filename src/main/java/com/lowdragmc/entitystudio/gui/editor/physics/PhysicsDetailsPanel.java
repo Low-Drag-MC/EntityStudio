@@ -738,7 +738,7 @@ public class PhysicsDetailsPanel extends UIElement {
     /** What made a body writes, by its rows' fields — a row's label bold where it is the author's (doc 56 §17.14) */
     private static final Map<String, String> BODY_PARTS = Map.of("physicsType", Provenance.TYPE,
             "overrideMass", Provenance.MASS, "massKg", Provenance.MASS, "massScale", Provenance.MASS,
-            "linearDamping", Provenance.DAMPING, "angularDamping", Provenance.DAMPING);
+            "linearDamping", Provenance.DAMPING, "angularDamping", Provenance.DAMPING, "gravityScale", Provenance.GRAVITY);
     private static final Map<String, String> JOINT_PARTS = Map.of("twistMotion", Provenance.TWIST,
             "lowerTwistLimit", Provenance.TWIST, "upperTwistLimit", Provenance.TWIST, "swing1Motion", Provenance.SWING1,
             "swing1Limit", Provenance.SWING1, "swing2Motion", Provenance.SWING2, "swing2Limit", Provenance.SWING2,
@@ -746,7 +746,8 @@ public class PhysicsDetailsPanel extends UIElement {
     /** Each such part as the Details name it */
     private static final Map<String, String> PART_NAMES = Map.of(Provenance.SHAPES, "es.physics.part.shapes",
             Provenance.TYPE, "es.physics.part.type", Provenance.MASS, "es.physics.part.mass",
-            Provenance.DAMPING, "es.physics.part.damping", Provenance.FRAMES, "es.physics.part.frames",
+            Provenance.DAMPING, "es.physics.part.damping", Provenance.GRAVITY, "es.physics.part.gravity",
+            Provenance.FRAMES, "es.physics.part.frames",
             Provenance.TWIST, "es.physics.part.twist", Provenance.SWING1, "es.physics.part.swing1",
             Provenance.SWING2, "es.physics.part.swing2", Provenance.DRIVE, "es.physics.part.drive");
 

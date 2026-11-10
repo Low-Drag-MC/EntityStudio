@@ -170,6 +170,7 @@ public final class PhysicsAssetCodec {
         tag.putFloat("stiffness", chain.stiffness);
         tag.put("stiffnessAlong", RichCurveCodec.writeCurve(chain.stiffnessAlong));
         tag.putFloat("stiffnessDamping", chain.stiffnessDamping);
+        tag.putFloat("gravityScale", chain.gravityScale);
         tag.putFloat("linearDamping", chain.linearDamping);
         tag.putFloat("angularDamping", chain.angularDamping);
         tag.putBoolean("collidesWithOthers", chain.collidesWithOthers);
@@ -192,6 +193,7 @@ public final class PhysicsAssetCodec {
         chain.stiffness = number(tag, "stiffness", chain.stiffness);
         readAlong(tag, "stiffnessAlong", chain.stiffnessAlong);
         chain.stiffnessDamping = number(tag, "stiffnessDamping", chain.stiffnessDamping);
+        chain.gravityScale = number(tag, "gravityScale", chain.gravityScale);
         chain.linearDamping = number(tag, "linearDamping", chain.linearDamping);
         chain.angularDamping = number(tag, "angularDamping", chain.angularDamping);
         chain.collidesWithOthers = bool(tag, "collidesWithOthers", chain.collidesWithOthers);

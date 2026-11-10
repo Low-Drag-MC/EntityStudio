@@ -284,7 +284,9 @@ public final class Mirror {
         /** Mass, its scale and override, the centre of mass nudge and the inertia's */
         MASS,
         DAMPING,
-        /** Collision, gravity, sleep, material, physical animation… */
+        /** The gravity scale: a chain writes it */
+        GRAVITY,
+        /** Collision, gravity on or off and its falloff, sleep, material, physical animation… */
         OTHER
     }
 
@@ -342,6 +344,7 @@ public final class Mirror {
                 to.linearDamping = from.linearDamping;
                 to.angularDamping = from.angularDamping;
             }
+            case GRAVITY -> to.gravityScale = from.gravityScale;
             case OTHER -> copyOther(from, to);
         }
     }
@@ -351,7 +354,6 @@ public final class Mirror {
         to.considerForBounds = from.considerForBounds;
         to.physicalMaterial = from.physicalMaterial;
         to.enableGravity = from.enableGravity;
-        to.gravityScale = from.gravityScale;
         to.gravityFalloff = from.gravityFalloff;
         to.useCcd = from.useCcd;
         to.collideBlocks = from.collideBlocks;

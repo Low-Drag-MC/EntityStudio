@@ -319,7 +319,7 @@ public final class PhysicsAssetEdits {
 
     /**
      * A body edited by hand, {@code before} as it was: what of what made it now differs is the author's, and making it again
-     * leaves that — its shapes; for a chain's, its type, mass and damping too (doc 56 §17.14).
+     * leaves that — its shapes; for a chain's, its type, mass, damping and gravity scale too (doc 56 §17.14).
      */
     public static void bodyEdited(PhysicsBody body, PhysicsBody before) {
         Provenance provenance = body.provenance;
@@ -340,6 +340,9 @@ public final class PhysicsAssetEdits {
         }
         if (body.linearDamping != before.linearDamping || body.angularDamping != before.angularDamping) {
             provenance.override(Provenance.DAMPING);
+        }
+        if (body.gravityScale != before.gravityScale) {
+            provenance.override(Provenance.GRAVITY);
         }
     }
 }

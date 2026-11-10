@@ -250,6 +250,7 @@ public final class Symmetry {
                 case TYPE -> !hand.isOverridden(Provenance.TYPE);
                 case MASS -> !hand.isOverridden(Provenance.MASS);
                 case DAMPING -> !hand.isOverridden(Provenance.DAMPING);
+                case GRAVITY -> !hand.isOverridden(Provenance.GRAVITY);
                 case OTHER -> false;
             });
         } else if (hand.isGenerated() && !hand.isOverridden(Provenance.SHAPES)) {
@@ -584,6 +585,7 @@ public final class Symmetry {
                     case TYPE -> hand.isOverridden(Provenance.TYPE);
                     case MASS -> hand.isOverridden(Provenance.MASS);
                     case DAMPING -> hand.isOverridden(Provenance.DAMPING);
+                    case GRAVITY -> hand.isOverridden(Provenance.GRAVITY);
                     case OTHER -> false;
                 };
                 if (edited) {

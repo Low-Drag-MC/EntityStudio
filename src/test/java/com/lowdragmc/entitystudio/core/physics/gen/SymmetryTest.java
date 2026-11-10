@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 import com.lowdragmc.entitystudio.core.physics.Mirror;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
@@ -176,6 +177,36 @@ class SymmetryTest {
     }
 
     @Test
+    void aChainsGravityScaleIsEachSidesOwnMakingButOneSetByHandIsMadeOver() {
+        PhysicsAsset asset = generated();
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "leftArm");
+        PhysicsAssetEdits.deleteBody(asset, skeleton, "rightArm");
+        PhysicsChain left = new PhysicsChain();
+        left.id = ChainGenerator.newId(asset);
+        left.name = "leftArm";
+        left.roots.add("leftArm");
+        edit(asset, () -> {
+            asset.chains.add(left);
+            ChainGenerator.makeAll(asset, fits);
+        });
+        edit(asset, () -> {
+            left.gravityScale = 0.5f;
+            ChainGenerator.make(asset, left, fits);
+        });
+        assertEquals(0.5f, asset.body("rightArm").gravityScale, 1e-6f);
+        assertTrue(asset.body("rightArm").provenance.overrides().isEmpty(), "its own chain's making, not a hand edit across");
+
+        edit(asset, () -> {
+            PhysicsBody arm = asset.body("leftArm");
+            PhysicsBody before = arm.copy();
+            arm.gravityScale = 0.2f;
+            PhysicsAssetEdits.bodyEdited(arm, before);
+        });
+        assertEquals(0.2f, asset.body("rightArm").gravityScale, 1e-6f, "made over");
+        assertTrue(asset.body("rightArm").provenance.isOverridden(Provenance.GRAVITY), "and the hand's there too");
+    }
+
+    @Test
     void mirrorMakesTheSelectedOverWholeWithItsPairsAndSaysWhatHasNoneAcross() {
         PhysicsAsset asset = generated();
         asset.body("leftArm").massKg = 9;
@@ -217,6 +248,7 @@ class SymmetryTest {
         left.id = ChainGenerator.newId(asset);
         left.roots.add("leftArm");
         left.mass = 0.4f;
+        left.gravityScale = 0.3f;
         asset.chains.add(left);
         ChainGenerator.makeAll(asset, fits);
         Symmetry.mirror(asset, opposites, List.of("leftArm"), List.of(), fits);
@@ -226,5 +258,6 @@ class SymmetryTest {
         assertTrue(right.settingsEqual(left));
         assertEquals(Provenance.chain(right.id), asset.body("rightArm").provenance.source);
         assertEquals(0.4f, asset.body("rightArm").massKg, 1e-6f);
+        assertEquals(0.3f, asset.body("rightArm").gravityScale, 1e-6f);
     }
 }
