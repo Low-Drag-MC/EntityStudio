@@ -3,6 +3,8 @@
     to_start  |<     step_back  <|     play  >     pause  ||
     step_forward  |>     to_end  >|     loop  (circular arrow)
 
+and the simulation's stop, a square as heavy as play beside it.
+
 White glyphs on transparent, like LDLib2's own icon set: a button carrying the ``__white_icon__``
 class has its theme recolour the icon to suit the button face (ore's ``button.__white_icon__ >
 .__icon__ { color: #222 }``), so one white source serves every LSS. 32x32, drawn at 8x and
@@ -59,6 +61,10 @@ save(img, "transport_play")
 img = canvas(); d = ImageDraw.Draw(img)
 bar(d, s(7), CY, H, s(6)); bar(d, s(19), CY, H, s(6))
 save(img, "transport_pause")
+
+img = canvas(); d = ImageDraw.Draw(img)
+d.rectangle([s(7), s(7), s(25), s(25)], fill=WHITE)
+save(img, "transport_stop")
 
 # |<  : bar on the left, triangle pointing left
 img = canvas(); d = ImageDraw.Draw(img)

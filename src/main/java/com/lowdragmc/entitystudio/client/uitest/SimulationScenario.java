@@ -1,9 +1,15 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.input.ClientKeyEdges;
+import com.lowdragmc.entitystudio.client.simulation.GameFrame;
+import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
+import com.lowdragmc.entitystudio.mixin.client.MouseHandlerAccessor;
+import org.lwjgl.glfw.GLFW;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -17,6 +23,12 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.Screen;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -28,7 +40,24 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.world.level.block.Portal;
+import net.neoforged.neoforge.client.ClientHooks;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
@@ -36,18 +65,24 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
  * Play in the editor, in a real world, and back (doc 63): a prefab someone can wear, the mode following its
  * components until one is picked, a prefab the server cannot read refused, an unsaved edit saved and Played — the
- * editor out of the way, the saved prefab worn in a sandbox — and stopped from the pause menu; then placed, the choice
- * remembered, and stopped with {@code /es sim stop} in a frozen world; then placed in a copy of this world.
+ * editor out of the way, the saved prefab worn in a sandbox — and stopped by Play's key in Fullscreen; then placed, the
+ * choice remembered, and stopped with {@code /es sim stop} in a frozen world; then placed in a copy of this world, and
+ * stopped by the key while played in the view; last, the editor taken down mid-way, stopped from the pause menu. Started
+ * and stopped by the buttons and by the keymap's keys alike, each mode in its perspective and the player's given back.
  */
 @LDLRegisterClient(name = "es_simulation", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -59,6 +94,24 @@ public class SimulationScenario implements UIScenario {
     private static final String ANSWER = "es.sim.answer";
     private static final String EDITOR = "es.sim.editor";
     private static final String MARKER = "es.sim.marker";
+    private static final String FRAMES = "es.sim.frames";
+    private static final String WINDOW_ACTIVE = "es.sim.window_active";
+    private static final String STOOD = "es.sim.stood";
+    private static final String YAW = "es.sim.yaw";
+    private static final String HEARD = "es.sim.heard";
+    private static final String LISTENERS = "es.sim.listeners";
+    private static final String TAKEN = "es.sim.taken";
+    private static final String FOV_EFFECTS = "es.sim.fov_effects";
+    private static final String STARTED_AT = "es.sim.started_at";
+    private static final String CAMERA_BEFORE = "es.sim.camera_before";
+    private static final String GUI_SCALE = "es.sim.gui_scale";
+    /**
+     * ⚠️ A synthetic key that comes up with no screen to hand it to is heard by no one, though the game's keyboard
+     * would have posted it: the key put the editor away. Posted as the game's keyboard would, or the key stays held.
+     */
+    private static final String SCREENLESS_RELEASE = "Enter comes up in the game, as its keyboard hands it on";
+    private static final String BACK = "entitystudio.simulation.back_to_editor";
+    private static final String STOP = "entitystudio.simulation.stop";
     private static final String MODE_PREF = "simulation.mode";
     private static final String STAGE_PREF = "simulation.stage";
 
@@ -78,6 +131,27 @@ public class SimulationScenario implements UIScenario {
             BlockPos marker = sc.get(MARKER);
             if (marker != null) {
                 sc.server().overworld().setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
+            }
+        });
+        s.teardown("give back an input this left captured, the field of view's effects and the perspective", ctx -> {
+            Double fovEffects = ctx.get(FOV_EFFECTS);
+            if (fovEffects != null) {
+                ctx.mc().options.fovEffectScale().set(fovEffects);
+            }
+            CameraType camera = ctx.get(CAMERA_BEFORE);
+            if (camera != null) {
+                ctx.mc().options.setCameraType(camera);
+            }
+            Integer guiScale = ctx.get(GUI_SCALE);
+            if (guiScale != null && !guiScale.equals(ctx.mc().options.guiScale().get())) {
+                ctx.mc().options.guiScale().set(guiScale);
+                ctx.mc().resizeDisplay();
+            }
+            unlisten(ctx);
+            GameViewInput.release();
+            Boolean active = ctx.get(WINDOW_ACTIVE);
+            if (active != null) {
+                ctx.mc().setWindowActive(active);
             }
         });
         EsUiTest.restorePlayerOnTeardown(s);
@@ -115,16 +189,27 @@ public class SimulationScenario implements UIScenario {
                 // the stage is remembered across sessions: whatever the author last picked, the first two runs are flat
                 .step("choose Superflat", ctx -> stage(ctx).setValue(SimulationStage.FLAT, true))
                 .waitUntil("Play as Player is what it recommends, and what is chosen", ctx ->
-                mode(ctx) != null && mode(ctx).getValue() == SimulationMode.PLAY)
-                .screenshot("the scene's top bar, Play and the mode");
+                        EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLAY)
+                // doc 63 §11.9: the Scene's bar has Play alone, in its middle; what it starts is set on the Game view's
+                .check("Play in the middle of the Scene's bar", ctx -> centredIn(ctx, "#es_simulation_play",
+                        EsUiTest.editor(ctx).sceneView.sceneEditor.topBar))
+                .check("the mode and the stage on the Game view's bar, not the Scene's", ctx ->
+                        within(ctx, "#es_simulation_mode", EsUiTest.editor(ctx).gameView)
+                                && within(ctx, "#es_simulation_stage", EsUiTest.editor(ctx).gameView))
+                .check("Play is green", ctx -> colouredPixels(ctx, "#es_simulation_play", false) > 20
+                        && colouredPixels(ctx, "#es_simulation_play", true) == 0)
+                .check("its tooltip ends in its key", ctx -> tooltip(ctx, "#es_simulation_play").endsWith("Alt+P"))
+                .screenshot("the Scene's bar, Play alone in its middle");
 
         // ---- the mode follows the components until one is picked
         s.step("take the controls off", ctx -> {
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             root.removeComponent(root.getComponent(PlayerInputComponent.class));
-        }).waitUntil("the mode follows to Place (Prop)", ctx -> mode(ctx).getValue() == SimulationMode.PLACE_PROP)
+        }).waitUntil("the mode follows to Place (Prop)",
+                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLACE_PROP)
                 .step("put them back", ctx -> EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent()))
-                .waitUntil("and back to Play as Player", ctx -> mode(ctx).getValue() == SimulationMode.PLAY);
+                .waitUntil("and back to Play as Player",
+                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLAY);
 
         // ---- refused: the server cannot read it
         s.step("ask for a prefab the server cannot read", ctx -> ClientSimulation.requestStart(EsUiTest.editor(ctx),
@@ -143,7 +228,12 @@ public class SimulationScenario implements UIScenario {
             EsUiTest.editor(ctx).prefabRoot().setName("Wearable Edited");
             ctx.put(HOME, ctx.mc().player.position());
             ctx.put(HOME_MODE, ctx.mc().gameMode.getPlayerMode());
-        }).check("it is unsaved", ctx -> EsUiTest.editor(ctx).isCurrentProjectDirty());
+        }).check("it is unsaved", ctx -> EsUiTest.editor(ctx).isCurrentProjectDirty())
+                // neither of the two a simulation starts in, so giving it back shows
+                .step("look at the player from the front, as F5 twice does", ctx -> {
+                    ctx.put(CAMERA_BEFORE, ctx.mc().options.getCameraType());
+                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                });
         // ⚠️ a Button acts on the press, and the save dialog it opens is over it by the release — so the press and the
         // release are made by hand; the builder's click refuses a release that lands elsewhere
         s.step("press Play", ctx -> press(ctx, "#es_simulation_play"));
@@ -152,7 +242,6 @@ public class SimulationScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntil("the player is in a sandbox", ctx -> inSandbox(ctx))
                 .waitUntil("wearing the prefab", ctx -> wears(ctx, ctx.get(PREFAB)))
                 .check("as a survival player", ctx -> ctx.mc().gameMode.getPlayerMode() == GameType.SURVIVAL)
-                .waitUntil("the editor is out of the way", ctx -> ESEditor.current() == null)
                 .check("the edit was saved", ctx -> !ctx.<ESEditor>get(EDITOR).isCurrentProjectDirty())
                 .step("ask the server what it built", ctx -> ctx.state().remove(ANSWER))
                 .waitUntil("the server runs the saved prefab", ctx -> {
@@ -164,17 +253,92 @@ public class SimulationScenario implements UIScenario {
                         return worn != null && "Wearable Edited".equals(worn.root().name());
                     });
                 });
+        s.timeoutMs(30_000).waitUntil("the same editor is back once there, on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .check("played from behind the body worn",
+                        ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK)
+                .check("Stop, red, in the middle of the Game view's bar, where Play was on the Scene's", ctx ->
+                        centredIn(ctx, "#es_game_play", element(ctx, "#es_game_play").getParent())
+                                && colouredPixels(ctx, "#es_game_play", true) > 20
+                                && colouredPixels(ctx, "#es_game_play", false) == 0)
+                .check("Select clear of what is beside it", ctx -> {
+                    var select = (Toggle) element(ctx, "#es_game_select");
+                    var bounds = ElementBounds.of(select);
+                    return ElementBounds.of(select.toggleButton).right() <= bounds.right() + 0.01f
+                            && ElementBounds.of(element(ctx, "#es_game_fullscreen")).x() - bounds.right() >= 1.5f;
+                })
+                .check("the status under the picture", ctx -> ElementBounds.of(element(ctx, "#" + GameView.ID + "_status")).y()
+                        >= ElementBounds.of(element(ctx, "#" + GameView.ID + "_frame")).bottom() - 0.01f)
+                .step("count the frames", ctx -> ctx.put(FRAMES, GameFrame.copies()))
+                .waitUntil("copying the game's frame, live", ctx -> GameFrame.texture() >= 0
+                        && GameFrame.copies() > ctx.<Integer>get(FRAMES) + 3)
+                .screenshot("the Game view")
+                // ⚠️ what reaches the screen, not the copy: a frame drawn under the view's own background passed the
+                // two above and showed an empty panel
+                .check("the game in the view, the right way up: sky along its top, grass along its bottom",
+                        SimulationScenario::skyOverGrass);
 
-        s.screenshot("in the sandbox, wearing it")
+        // a death while the editor shows the game: the death screen must put the editor away, not close it
+        s.server("kill the player", sc -> sc.player().kill());
+        s.waitUntil("the death screen, the editor put away", ctx -> ctx.mc().screen instanceof DeathScreen
+                        && ESEditor.current() == null)
+                .step("respawn, as its button does", ctx -> ctx.mc().player.respawn())
+                .timeoutMs(20_000).waitUntil("respawned in the sandbox, the same editor back on the Game view",
+                        ctx -> inSandbox(ctx) && ctx.mc().player.isAlive() && sameEditorBack(ctx, "Wearable Edited")
+                                && onGameView(ctx));
+
+        // Alt+Enter: fullscreen, and in the game back again. ⚠️ In the game through its own keyboard handler, as a key
+        // comes from the window: it hands the key to the game's key mappings before anyone else hears it
+        s.key(GLFW.GLFW_KEY_ENTER, GLFW.GLFW_MOD_ALT)
+                .waitUntil("the fullscreen key puts the editor away", ctx -> ESEditor.current() == null)
+                .step(SCREENLESS_RELEASE, ctx -> keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_RELEASE))
+                .screenshot("in the sandbox, wearing it, from behind")
+                .step("the same key in the game, held", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
+                    keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_PRESS);
+                })
+                .waitUntil("brings the same editor back, on the Game view", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onGameView(ctx))
+                .step("the key repeats, still held", ctx -> {
+                    keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_REPEAT);
+                    ctx.put(STARTED_AT, ctx.mc().level.getGameTime());
+                })
+                .waitUntil("a few ticks on", ctx -> ctx.mc().level.getGameTime() > ctx.<Long>get(STARTED_AT) + 3)
+                .check("the repeat did not put it away again", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                .step("let go", ctx -> {
+                    keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_RELEASE);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                });
+        s.step("play fullscreen", ctx -> press(ctx, "#es_game_fullscreen"))
+                .waitUntil("the editor put away", ctx -> ESEditor.current() == null)
                 .step("open the pause menu", ctx -> ctx.mc().setScreen(new PauseScreen(true)))
-                .waitUntil("it offers Stop Simulation", ctx -> stopButton(ctx) != null)
-                .screenshot("the pause menu's way out")
-                .step("press it", ctx -> stopButton(ctx).onPress());
-        backHome(s, "stopped from the pause menu");
+                .waitUntil("it offers Back to Editor and Stop Simulation", ctx -> pauseButton(ctx, BACK) != null
+                        && pauseButton(ctx, STOP) != null)
+                .screenshot("the pause menu's ways out")
+                .step("back to the editor", ctx -> pauseButton(ctx, BACK).onPress())
+                .waitUntil("the same editor, on the Game view", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                .step("fullscreen again", ctx -> press(ctx, "#es_game_fullscreen"))
+                .waitUntil("put away again", ctx -> ESEditor.current() == null)
+                // Alt+P, Play's key, stops it from Fullscreen as from the editor; P alone is the game's Social
+                // Interactions, which the keyboard handler pressed before the key was posted
+                .step("the play key in the game", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                    keyboard(ctx, GLFW.GLFW_KEY_P, GLFW.GLFW_PRESS);
+                    ctx.put(TAKEN, gamePressed(ctx, GLFW.GLFW_KEY_P));
+                    keyboard(ctx, GLFW.GLFW_KEY_P, GLFW.GLFW_RELEASE);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                })
+                .check("nothing of the game's on P pressed by it", ctx -> Boolean.FALSE.equals(ctx.get(TAKEN)));
+        backHome(s, "stopped with the play key in the game");
         s.check("wearing nothing", ctx -> IESEntity.of(ctx.mc().player).esMounts().isEmpty())
                 .check("in the game mode they had", ctx -> ctx.mc().gameMode.getPlayerMode() == ctx.get(HOME_MODE))
-                .waitUntil("and the same editor is back, the document in it", ctx -> sameEditorBack(ctx, "Wearable Edited")
-                        && mode(ctx) != null);
+                .check("seen as they had it", ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
+                .waitUntil("and the same editor is back on the Scene, the document in it",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onSceneView(ctx) && mode(ctx) != null);
 
         // ---- 2. placed, the choice remembered
         s.step("choose Place (Living)", ctx -> mode(ctx).setValue(SimulationMode.PLACE_LIVING, true))
@@ -185,17 +349,218 @@ public class SimulationScenario implements UIScenario {
             root.removeComponent(root.getComponent(PlayerInputComponent.class));
         }).settleMs(300)
                 .check("a picked mode stays when the recommendation moves",
-                        ctx -> mode(ctx).getValue() == SimulationMode.PLACE_LIVING)
+                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLACE_LIVING)
                 .step("put them back and save", ctx -> {
                     EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent());
                     EsUiTest.editor(ctx).savePrefab();
                 })
                 .check("saved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty());
-        s.step("press Play", ctx -> press(ctx, "#es_simulation_play"));
+        // Alt+P, the play key
+        s.key(GLFW.GLFW_KEY_P, GLFW.GLFW_MOD_ALT);
         s.timeoutMs(30_000).waitUntil("saved, so straight into a sandbox", ctx -> inSandbox(ctx))
                 .waitUntil("a living body carrying the prefab stands there", ctx -> placed(ctx) != null)
                 .check("watched as a spectator", ctx -> ctx.mc().player.isSpectator())
-                .check("in front of the player", ctx -> placed(ctx).distanceTo(ctx.mc().player) > 4);
+                .check("through the spectator's eyes", ctx -> ctx.mc().options.getCameraType() == CameraType.FIRST_PERSON)
+                .check("in front of the player", ctx -> placed(ctx).distanceTo(ctx.mc().player) > 4)
+                .timeoutMs(30_000).waitUntil("the editor back on the Game view", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onGameView(ctx));
+
+        // narrow, as a 1080p screen at a big GUI scale leaves it: the selectors shrink, nothing slides out of the bar
+        s.step("make the GUI bigger, the Game view narrow", ctx -> {
+            ctx.put(GUI_SCALE, ctx.mc().options.guiScale().get());
+            ctx.mc().options.guiScale().set(6);
+            ctx.mc().resizeDisplay();
+        })
+                .waitUntil("laid out narrow", ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() < 400)
+                .check("the mode and the stage both in the bar, readable", ctx -> onTheLeft(ctx, "#es_simulation_mode")
+                        && onTheLeft(ctx, "#es_simulation_stage"))
+                .check("Stop still in its middle", ctx -> centredIn(ctx, "#es_game_play",
+                        element(ctx, "#es_game_play").getParent()))
+                .screenshot("the Game view's bar, narrow")
+                .step("the GUI scale back", ctx -> {
+                    ctx.mc().options.guiScale().set(ctx.<Integer>get(GUI_SCALE));
+                    ctx.mc().resizeDisplay();
+                })
+                .waitUntil("laid out wide again", ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() > 600);
+
+        // ---- the running world in the editor (doc 63 §11.8): its Hierarchy beside the document's, a body picked in the
+        // picture and boxed there, a component's live tab beside the Inspector
+        s.check("the Runtime pane in front, beside the Hierarchy", ctx -> inFront(EsUiTest.editor(ctx).runtimeView))
+                .timeoutMs(10_000).waitUntil("the placed body in it", ctx -> placed(ctx) != null
+                        && EsUiTest.editor(ctx).runtime.showsRowForTests(bodyRow(ctx)))
+                // F8, the Select key
+                .key(GLFW.GLFW_KEY_F8)
+                .waitUntil("Select on", SimulationScenario::selecting)
+                // ⚠️ off the middle of the picture and below the horizon, where it is worked out from the camera and the
+                // options rather than from what picking captured: a mirrored axis, a wrong aspect or letterbox misses
+                .step("turn a little away from the body, level, the field of view just as the options say", ctx -> {
+                    ctx.put(FOV_EFFECTS, ctx.mc().options.fovEffectScale().get());
+                    ctx.mc().options.fovEffectScale().set(0.0);
+                    var player = ctx.mc().player;
+                    player.lookAt(EntityAnchorArgument.Anchor.EYES, placed(ctx).getBoundingBox().getCenter());
+                    player.setYRot(player.getYRot() + 10);
+                    player.setXRot(0);
+                    player.yRotO = player.getYRot();
+                    player.xRotO = player.getXRot();
+                    ctx.put(STARTED_AT, ctx.mc().level.getGameTime());
+                })
+                .waitUntil("the flight's wider view eased back, the picture drawn so",
+                        ctx -> ctx.mc().level.getGameTime() > ctx.<Long>get(STARTED_AT) + 20)
+                .check("nothing boxed yet", ctx -> selectionPixels(ctx) == 0)
+                .step("click it where it is in the picture", ctx -> clickPicture(ctx, aimed(ctx)[0], aimed(ctx)[1]))
+                .waitUntil("picked: selected in the Runtime pane, unfolded down to its controls", ctx ->
+                        EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx)
+                                && EsUiTest.editor(ctx).runtime.showsRowForTests(controlsRow(ctx)))
+                .waitUntil("and boxed in the picture", ctx -> selectionPixels(ctx) > 20)
+                .step("click there mirrored left to right", ctx -> clickPicture(ctx, 1 - aimed(ctx)[0], aimed(ctx)[1]))
+                .waitUntil("nothing there: deselected", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == null)
+                .step("click it again", ctx -> clickPicture(ctx, aimed(ctx)[0], aimed(ctx)[1]))
+                .waitUntil("picked again", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx))
+                .step("click there mirrored top to bottom", ctx -> clickPicture(ctx, aimed(ctx)[0], 1 - aimed(ctx)[1]))
+                .waitUntil("nothing there either", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == null)
+                .step("click it once more", ctx -> clickPicture(ctx, aimed(ctx)[0], aimed(ctx)[1]))
+                .waitUntil("picked once more, boxed", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx)
+                        && selectionPixels(ctx) > 20)
+                .step("double-click the controls' row", ctx -> {
+                    var bounds = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(controlsRow(ctx)));
+                    for (int i = 0; i < 2; i++) {
+                        ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+                        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                    }
+                })
+                .waitUntil("their live tab opened beside the Inspector, in front", ctx -> {
+                    ESEditor editor = EsUiTest.editor(ctx);
+                    ComponentAddress address = ComponentAddress.of(controls(ctx));
+                    return editor.runtime.isShowingForTests(address)
+                            && editor.runtime.containerForTests(address) == editor.inspectorView.getViewContainer();
+                })
+                .screenshot("the running world in the editor")
+                .step("click the sky", ctx -> clickPicture(ctx, 0.5, 0.08))
+                .waitUntil("nothing selected, nothing boxed", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == null
+                        && selectionPixels(ctx) == 0)
+                .step("turn Select off, the field of view's effects back", ctx -> {
+                    press(ctx, "#es_game_select");
+                    ctx.mc().options.fovEffectScale().set(ctx.get(FOV_EFFECTS));
+                })
+                .check("off", ctx -> !selecting(ctx));
+
+        // ---- played inside the Game view: clicked into, the game has the mouse and the keyboard; Esc gives them back
+        s.step("the window has the focus, as under a player's hand", ctx -> {
+            ctx.put(WINDOW_ACTIVE, ctx.mc().isWindowActive());
+            ctx.mc().setWindowActive(true);
+        }).step("listen to what the game hears", ctx -> {
+            int[] heard = new int[2];
+            ctx.put(HEARD, heard);
+            Consumer<InputEvent.Key> keys = event -> {
+                if (event.getKey() == GLFW.GLFW_KEY_W && event.getAction() == GLFW.GLFW_PRESS) {
+                    heard[0]++;
+                }
+            };
+            Consumer<InputEvent.InteractionKeyMappingTriggered> attacks = event -> {
+                if (event.isAttack()) {
+                    heard[1]++;
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, InputEvent.Key.class, keys);
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, InputEvent.InteractionKeyMappingTriggered.class,
+                    attacks);
+            ctx.put(LISTENERS, List.of(keys, attacks));
+        }).step("click into the picture", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("the game has the input: the mouse grabbed, ES's input on", ctx -> GameViewInput.captured()
+                        && ctx.mc().mouseHandler.isMouseGrabbed() && ClientKeyEdges.gameHasInput())
+                .check("the editor still up, on the Game view", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                .check("the click that took the input attacked nothing", ctx -> ctx.<int[]>get(HEARD)[1] == 0)
+                .step("hold W", ctx -> {
+                    ctx.put(STOOD, ctx.mc().player.position());
+                    ctx.input().keyDown(GLFW.GLFW_KEY_W, 0);
+                })
+                .check("forward reads as down, though the editor's screen is up",
+                        ctx -> ctx.mc().options.keyUp.isDown())
+                .check("and the game heard it go down, as with no screen up — ES's edges too",
+                        ctx -> ctx.<int[]>get(HEARD)[0] == 1)
+                .timeoutMs(10_000).waitUntil("the spectator flies forward",
+                        ctx -> ctx.mc().player.position().distanceTo(ctx.get(STOOD)) > 1.5)
+                .step("click", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("it attacks, past the cooldown a screen puts on every tick",
+                        ctx -> ctx.<int[]>get(HEARD)[1] > 0)
+                .step("move the mouse", ctx -> {
+                    ctx.put(YAW, ctx.mc().player.getYRot());
+                    ((MouseHandlerAccessor) ctx.mc().mouseHandler).entitystudio$setAccumulatedDX(400);
+                })
+                .waitUntil("the view turns with it", ctx -> Math.abs(ctx.mc().player.getYRot() - ctx.<Float>get(YAW)) > 5)
+                .screenshot("playing in the Game view")
+                .step("press Esc, W still held", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ESCAPE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ESCAPE, 0);
+                })
+                .waitUntil("the input given back, the editor still up on the Game view", ctx -> !GameViewInput.captured()
+                        && !ctx.mc().mouseHandler.isMouseGrabbed() && !ClientKeyEdges.gameHasInput()
+                        && sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .step("click back into the picture", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("the game has it again", ctx -> GameViewInput.captured())
+                .check("W came up when the input was given back", ctx -> !ctx.mc().options.keyUp.isDown())
+                .step("let go of W, and leave the window", ctx -> {
+                    ctx.input().keyUp(GLFW.GLFW_KEY_W, 0);
+                    ctx.mc().setWindowActive(false);
+                })
+                .waitUntil("leaving the window gives the input back", ctx -> !GameViewInput.captured())
+                .step("back in the window, and into the picture once more", ctx -> {
+                    ctx.mc().setWindowActive(true);
+                    press(ctx, "#" + GameView.ID + "_frame");
+                })
+                .waitUntil("the game has it once more", ctx -> GameViewInput.captured())
+                // the simulation's keys stay the editor's while the game has the rest, as Unreal's F8 ejects mid-play
+                .key(GLFW.GLFW_KEY_F8)
+                .waitUntil("F8 while playing: the input given back, Select on", ctx -> !GameViewInput.captured()
+                        && selecting(ctx) && !ctx.mc().mouseHandler.isMouseGrabbed())
+                .step("Select off, and into the picture again", ctx -> {
+                    press(ctx, "#es_game_select");
+                    press(ctx, "#" + GameView.ID + "_frame");
+                })
+                .waitUntil("the game has it again, Select off", ctx -> GameViewInput.captured() && !selecting(ctx))
+                .step("stop listening", ctx -> unlisten(ctx))
+                // the way a real keyboard and mouse reach a screen: the game's screen events, which the synthetic input
+                // above goes around
+                .step("press W as the game's keyboard hands it to a screen", ctx -> ctx.put(TAKEN,
+                        ClientHooks.onScreenKeyPressedPre(ctx.mc().screen, GLFW.GLFW_KEY_W,
+                                Keys.scanCodeOf(GLFW.GLFW_KEY_W), 0)))
+                .check("taken before the editor sees it, and down in the game",
+                        ctx -> Boolean.TRUE.equals(ctx.get(TAKEN)) && ctx.mc().options.keyUp.isDown())
+                .step("and let it go", ctx -> ctx.put(TAKEN, ClientHooks.onScreenKeyReleasedPre(ctx.mc().screen,
+                        GLFW.GLFW_KEY_W, Keys.scanCodeOf(GLFW.GLFW_KEY_W), 0)))
+                .check("taken, and up", ctx -> Boolean.TRUE.equals(ctx.get(TAKEN)) && !ctx.mc().options.keyUp.isDown())
+                .step("press the right button the same way, wherever the hidden cursor is", ctx -> ctx.put(TAKEN,
+                        ClientHooks.onScreenMouseClickedPre(ctx.mc().screen, -5000, -5000, GLFW.GLFW_MOUSE_BUTTON_RIGHT)))
+                .check("taken, and use is down", ctx -> Boolean.TRUE.equals(ctx.get(TAKEN))
+                        && ctx.mc().options.keyUse.isDown())
+                .step("and let it go", ctx -> ClientHooks.onScreenMouseReleasedPre(ctx.mc().screen, -5000, -5000,
+                        GLFW.GLFW_MOUSE_BUTTON_RIGHT))
+                // a screen of the game's own over the editor while it is played in: the chat
+                .step("open the chat", ctx -> ctx.mc().setScreen(new ChatScreen("")))
+                .waitUntil("the input given back, the editor put away, the chat up", ctx -> !GameViewInput.captured()
+                        && ESEditor.current() == null && ctx.mc().screen instanceof ChatScreen)
+                .step("close it", ctx -> ctx.mc().setScreen(null))
+                .waitUntil("the same editor back on the Game view", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                // any LDLib2 screen but the editor's own: a block's, say
+                .step("open another LDLib2 screen over it", ctx -> ctx.mc().setScreen(new ModularUIScreen(
+                        new ModularUI(UI.of(new UIElement())), Component.empty())))
+                .waitUntil("the editor put away, not closed under it", ctx -> ESEditor.current() == null
+                        && ctx.mc().screen instanceof ModularUIScreen other
+                        && other.modularUI.ui.rootElement != ctx.<ESEditor>get(EDITOR).getWindow())
+                .step("close that", ctx -> ctx.mc().setScreen(null))
+                .waitUntil("the same editor back again", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                // a portal the client player stands in closes whatever screen is up: none starts in a sandbox
+                .step("stand in a portal, as the client sees it", ctx -> ctx.mc().player.setAsInsidePortal(
+                        (Portal) Blocks.NETHER_PORTAL, ctx.mc().player.blockPosition()))
+                .check("no portal process on the client", ctx -> ctx.mc().player.portalProcess == null)
+                .step("into the picture once more", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("the game has the input", ctx -> GameViewInput.captured());
+        // stopped by the server while the editor shows the game, and has the input: the trip's terrain screen must not
+        // close it, and the input comes back
         // ⚠️ a frozen world purges no tickets, and a chunk asked for on the server thread leaves one: a sandbox closed
         // then must drain itself as stopServer drains a level, not wait out its timeout (10 s)
         s.server("freeze the world, as a breakpoint does, and ask the sandbox for a chunk", sc -> {
@@ -204,7 +569,13 @@ public class SimulationScenario implements UIScenario {
         });
         EsUiTest.esCommand(s, "sim stop");
         backHome(s, "stopped by the command");
-        s.waitUntil("the same editor is back again", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+        s.waitUntil("the same editor there, on the Scene, the input given back", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onSceneView(ctx) && !GameViewInput.captured())
+                .check("seen as they had it again", ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
+                .check("the Hierarchy and the Inspector back in front", ctx -> inFront(EsUiTest.editor(ctx).hierarchyView)
+                        && inFront(EsUiTest.editor(ctx).inspectorView))
+                .waitUntil("the live tab closed with its body", ctx -> !EsUiTest.editor(ctx).runtime.hasTabs())
+                .step("the window's focus as it was", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(5_000).waitUntil("frozen, the sandbox is still gone well within its timeout", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
@@ -221,24 +592,72 @@ public class SimulationScenario implements UIScenario {
         s.step("choose This World", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true))
                 .check("remembered for every prefab",
                         ctx -> "world".equals(EditorPrefs.compound(STAGE_PREF).getString("last")))
+                .step("bring the Game view forward, as its tab does", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
                 .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input().moveTo(40, 300))
-                .screenshot("the stage beside the mode")
-                .step("press Play", ctx -> press(ctx, "#es_simulation_play"));
+                .waitUntil("its bar shows what Play starts", ctx -> mode(ctx).isDisplayed()
+                        && stage(ctx).getValue() == SimulationStage.WORLD && mode(ctx).getValue() == SimulationMode.PLACE_LIVING)
+                .screenshot("what Play starts, on the Game view's bar")
+                .step("press Play on it", ctx -> press(ctx, "#es_game_play"));
         s.timeoutMs(30_000).waitUntil("in a copy of the world", ctx -> inSandbox(ctx))
                 .waitUntil("where they stood", ctx -> ctx.mc().player.position().distanceTo(ctx.get(HOME)) < 0.5)
                 .waitUntil("the world's gold beside them",
                         ctx -> ctx.mc().level.getBlockState(ctx.get(MARKER)).is(Blocks.GOLD_BLOCK))
                 .waitUntil("and the placed body in front of them", ctx -> placed(ctx) != null
                         && placed(ctx).distanceTo(ctx.mc().player) > 4)
-                .screenshot("a copy of the world");
-        EsUiTest.esCommand(s, "sim stop");
-        backHome(s, "stopped in the copy");
-        s.waitUntil("the same editor is back once more", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+                .timeoutMs(30_000).waitUntil("the editor back on the Game view", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onGameView(ctx))
+                .screenshot("a copy of the world")
+                .step("into the picture, the window's focus taken", ctx -> {
+                    ctx.mc().setWindowActive(true);
+                    press(ctx, "#" + GameView.ID + "_frame");
+                })
+                .waitUntil("the game has the input", ctx -> GameViewInput.captured())
+                // the simulation's keys while playing in the view: the editor's, not the game's
+                .key(GLFW.GLFW_KEY_ENTER, GLFW.GLFW_MOD_ALT)
+                .waitUntil("Alt+Enter while playing: the input given back, the editor put away for Fullscreen",
+                        ctx -> !GameViewInput.captured() && ESEditor.current() == null)
+                .step(SCREENLESS_RELEASE, ctx -> keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_RELEASE))
+                .step("Alt+Enter in the game", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                    keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_PRESS);
+                    keyboard(ctx, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_RELEASE);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_ALT, 0);
+                })
+                .waitUntil("the same editor back on the Game view", ctx -> sameEditorBack(ctx, "Wearable Edited")
+                        && onGameView(ctx))
+                .step("into the picture again", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("the game has the input again", ctx -> GameViewInput.captured())
+                .key(GLFW.GLFW_KEY_P, GLFW.GLFW_MOD_ALT);
+        backHome(s, "stopped with the play key while playing in the view");
+        s.waitUntil("the same editor is back once more, on the Scene, the input given back", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onSceneView(ctx) && !GameViewInput.captured())
+                .step("the window's focus as it was again", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000).waitUntil("no sandbox is left on the server", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
                 });
+
+        // ---- 4. an editor taken down with a live tab open lets go of it: a state tree's holds the server's recording
+        // for it, breakpoints and all. Last: the editor is gone after it
+        s.step("press Play once more", ctx -> press(ctx, "#es_simulation_play"));
+        s.timeoutMs(30_000).waitUntil("in a sandbox again, the body in it", ctx -> inSandbox(ctx) && controls(ctx) != null)
+                .timeoutMs(30_000).waitUntil("the editor back on the Game view", ctx -> sameEditorBack(ctx,
+                        "Wearable Edited") && onGameView(ctx))
+                .step("open the body's controls in a live tab",
+                        ctx -> EsUiTest.editor(ctx).runtime.openForTests(controls(ctx)))
+                .check("open", ctx -> ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
+                .step("the game takes the editor's screen down, not putting it away", ctx -> ctx.mc().setScreen(null))
+                .waitUntil("the editor gone, and its live tab let go of", ctx -> ESEditor.current() == null
+                        && !ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
+                // with no editor to go back to, the pause menu offers only the way out
+                .step("open the pause menu", ctx -> ctx.mc().setScreen(new PauseScreen(true)))
+                .waitUntil("it offers Stop Simulation, and no Back to Editor", ctx -> pauseButton(ctx, STOP) != null
+                        && pauseButton(ctx, BACK) == null)
+                .step("stop", ctx -> pauseButton(ctx, STOP).onPress());
+        backHome(s, "stopped from the pause menu, the editor gone");
+        s.check("seen as they had it, the editor gone or not",
+                ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT);
     }
 
     /** The editor put away for the trip back as it was, the document in it — not a new one built in its place. */
@@ -317,18 +736,246 @@ public class SimulationScenario implements UIScenario {
         return found.isEmpty() ? null : (Selector<SimulationStage>) found.getFirst().element();
     }
 
+    private static UIElement element(TestContext ctx, String selector) {
+        var found = ctx.query().select(selector).list();
+        ctx.require(selector + " is there", !found.isEmpty());
+        return found.getFirst().element();
+    }
+
+    /**
+     * A key handed on as the game's keyboard handler does (1.21.1 {@code KeyboardHandler.keyPress}): to a screen's
+     * events, then the screen; with no screen, to the game's key mappings first and only then posted. Alt as the test
+     * holds it. ⚠️ Not the handler itself: LDLib2 drops what reaches it while a scripted run drives the window
+     * ({@code RawInputGate}).
+     */
+    private static void keyboard(TestContext ctx, int key, int action) {
+        int scanCode = Keys.scanCodeOf(key);
+        int modifiers = KeyState.isAltDown() ? GLFW.GLFW_MOD_ALT : 0;
+        Screen screen = ctx.mc().screen;
+        if (screen != null && (action == GLFW.GLFW_RELEASE
+                ? ClientHooks.onScreenKeyReleasedPre(screen, key, scanCode, modifiers)
+                || screen.keyReleased(key, scanCode, modifiers)
+                : ClientHooks.onScreenKeyPressedPre(screen, key, scanCode, modifiers)
+                || screen.keyPressed(key, scanCode, modifiers))) {
+            return;
+        }
+        InputConstants.Key mapped = InputConstants.getKey(key, scanCode);
+        if (action == GLFW.GLFW_RELEASE) {
+            KeyMapping.set(mapped, false);
+        } else if (ctx.mc().screen == null) {
+            KeyMapping.set(mapped, true);
+            KeyMapping.click(mapped);
+        }
+        ClientHooks.onKeyInput(key, scanCode, action, modifiers);
+    }
+
+    /** Whether any of the game's key mappings on {@code key} has a press waiting; they are taken. */
+    private static boolean gamePressed(TestContext ctx, int key) {
+        var on = InputConstants.Type.KEYSYM.getOrCreate(key);
+        boolean bound = false;
+        boolean pressed = false;
+        for (KeyMapping mapping : ctx.mc().options.keyMappings) {
+            if (on.equals(mapping.getKey())) {
+                bound = true;
+                while (mapping.consumeClick()) {
+                    pressed = true;
+                }
+            }
+        }
+        ctx.require("something of the game's is on the key", bound);
+        return pressed;
+    }
+
+    /** Wide enough to read, and inside the left of the Game view's bar rather than cut off by it. */
+    private static boolean onTheLeft(TestContext ctx, String selector) {
+        var bounds = ElementBounds.of(element(ctx, selector));
+        var side = ElementBounds.of(element(ctx, "#" + GameView.ID + "_left"));
+        return bounds.width() >= 30 && bounds.x() >= side.x() - 0.01f && bounds.right() <= side.right() + 0.01f;
+    }
+
+    private static boolean selecting(TestContext ctx) {
+        return ((Toggle) element(ctx, "#es_game_select")).isOn();
+    }
+
+    /** In the middle of {@code bar} across, and within it up and down. */
+    private static boolean centredIn(TestContext ctx, String selector, UIElement bar) {
+        var button = ElementBounds.of(element(ctx, selector));
+        var around = ElementBounds.of(bar);
+        return !button.isEmpty() && Math.abs(button.centerX() - around.centerX()) < 1
+                && button.y() >= around.y() - 0.01f && button.bottom() <= around.bottom() + 0.01f;
+    }
+
+    private static boolean within(TestContext ctx, String selector, UIElement ancestor) {
+        for (UIElement at = element(ctx, selector); at != null; at = at.getParent()) {
+            if (at == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The element's pixels on screen that are plainly red, or plainly green. */
+    private static int colouredPixels(TestContext ctx, String selector, boolean red) {
+        int count = 0;
+        for (int[] row : EsUiTest.pixelRows(element(ctx, selector))) {
+            for (int pixel : row) {
+                // ABGR
+                int r = pixel & 0xFF;
+                int g = pixel >> 8 & 0xFF;
+                int b = pixel >> 16 & 0xFF;
+                if (red ? r > g + 60 && r > b + 60 : g > r + 60 && g > b + 60) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static String tooltip(TestContext ctx, String selector) {
+        var tooltips = element(ctx, selector).getStyle().tooltips();
+        return tooltips == null || tooltips.tooltips().length == 0 ? "" : tooltips.tooltips()[0].getString();
+    }
+
     @Nullable
-    private static Button stopButton(TestContext ctx) {
+    private static Button pauseButton(TestContext ctx, String key) {
         if (!(ctx.mc().screen instanceof PauseScreen pause)) {
             return null;
         }
         for (var child : pause.children()) {
             if (child instanceof Button button && button.getMessage().getContents() instanceof TranslatableContents text
-                    && text.getKey().equals("entitystudio.simulation.stop")) {
+                    && text.getKey().equals(key)) {
                 return button;
             }
         }
         return null;
+    }
+
+    private static void unlisten(TestContext ctx) {
+        List<Object> listeners = ctx.get(LISTENERS);
+        if (listeners != null) {
+            listeners.forEach(NeoForge.EVENT_BUS::unregister);
+            ctx.state().remove(LISTENERS);
+        }
+    }
+
+    /** Read off the screen at a quarter of the picture's width, clear of the hotbar and the crosshair. */
+    private static boolean skyOverGrass(TestContext ctx) {
+        var found = ctx.query().select("#" + GameView.ID + "_frame").list();
+        if (found.isEmpty() || GameFrame.height() == 0) {
+            return false;
+        }
+        int[][] rows = EsUiTest.pixelRows(found.getFirst().element());
+        if (rows.length == 0) {
+            return false;
+        }
+        double picture = Math.min(rows.length, rows[0].length * GameFrame.height() / (double) GameFrame.width());
+        int top = (int) ((rows.length - picture) / 2);
+        int x = rows[0].length / 4;
+        int sky = rows[top + (int) (picture * 0.1)][x];
+        int grass = rows[top + (int) (picture * 0.9)][x];
+        // ABGR
+        return (sky >> 16 & 0xFF) > (sky & 0xFF) && (sky >> 16 & 0xFF) > (sky >> 8 & 0xFF)
+                && (grass >> 8 & 0xFF) > (grass & 0xFF) && (grass >> 8 & 0xFF) > (grass >> 16 & 0xFF);
+    }
+
+    private static boolean onGameView(TestContext ctx) {
+        ESEditor editor = ESEditor.current();
+        return editor != null && editor.gameView.getViewContainer() != null
+                && editor.gameView.getViewContainer().isViewSelected(editor.gameView);
+    }
+
+    private static boolean onSceneView(TestContext ctx) {
+        ESEditor editor = ESEditor.current();
+        return editor != null && editor.sceneView.getViewContainer() != null
+                && editor.sceneView.getViewContainer().isViewSelected(editor.sceneView);
+    }
+
+    private static boolean inFront(View view) {
+        return view.getViewContainer() != null && view.getViewContainer().isViewSelected(view);
+    }
+
+    private static DebugHierarchyNode bodyRow(TestContext ctx) {
+        return DebugHierarchyNode.root().entity(placed(ctx).getId());
+    }
+
+    /** The placed body's controls — its prefab's Player Input. */
+    @Nullable
+    private static ESComponent controls(TestContext ctx) {
+        StudioLivingEntity body = placed(ctx);
+        if (body == null) {
+            return null;
+        }
+        for (ESMount mount : IESEntity.of(body).esMounts()) {
+            PrefabInstance tree = mount.prefab().equals(ctx.get(PREFAB)) ? ESEntityRuntime.instance(body, mount.id())
+                    : null;
+            if (tree != null && tree.root() != null) {
+                return tree.root().getComponent(PlayerInputComponent.class);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static DebugHierarchyNode controlsRow(TestContext ctx) {
+        ESComponent controls = controls(ctx);
+        return controls == null ? null : DebugHierarchyNode.of(controls);
+    }
+
+    /**
+     * Where the placed body's middle, below the eyes, is in the picture — {@code u} and {@code v}, each 0..1 from its top
+     * left — worked out from the camera, the field of view option and the window, as the game's projection is.
+     */
+    private static double[] aimed(TestContext ctx) {
+        var player = ctx.mc().player;
+        AABB body = placed(ctx).getBoundingBox();
+        Vec3 point = new Vec3(body.getCenter().x, body.minY + 0.7, body.getCenter().z);
+        Vec3 forward = player.getViewVector(1f);
+        Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 up = right.cross(forward);
+        Vec3 to = point.subtract(player.getEyePosition(1f));
+        double depth = to.dot(forward);
+        double tanHalf = Math.tan(Math.toRadians(ctx.mc().options.fov().get()) / 2);
+        var window = ctx.mc().getWindow();
+        double x = to.dot(right) / depth / (tanHalf * window.getWidth() / window.getHeight());
+        double y = to.dot(up) / depth / tanHalf;
+        return new double[]{(x + 1) / 2, (1 - y) / 2};
+    }
+
+    /** A click at a point of the picture, {@code u} and {@code v} each 0..1 from its top left. */
+    private static void clickPicture(TestContext ctx, double u, double v) {
+        UIElement frame = ctx.query().select("#" + GameView.ID + "_frame").list().getFirst().element();
+        float aspect = GameFrame.width() / (float) GameFrame.height();
+        float width = frame.getContentWidth();
+        float height = width / aspect;
+        if (height > frame.getContentHeight()) {
+            height = frame.getContentHeight();
+            width = height * aspect;
+        }
+        float x = frame.getContentX() + (frame.getContentWidth() - width) / 2 + (float) (width * u);
+        float y = frame.getContentY() + (frame.getContentHeight() - height) / 2 + (float) (height * v);
+        ctx.input().moveTo(x, y);
+        ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+    }
+
+    /** How much of the Game view on screen is the selection box's orange — nothing else in a superflat sandbox is. */
+    private static int selectionPixels(TestContext ctx) {
+        var found = ctx.query().select("#" + GameView.ID + "_frame").list();
+        if (found.isEmpty()) {
+            return -1;
+        }
+        int count = 0;
+        for (int[] row : EsUiTest.pixelRows(found.getFirst().element())) {
+            for (int abgr : row) {
+                int r = abgr & 0xFF;
+                int g = abgr >> 8 & 0xFF;
+                int b = abgr >> 16 & 0xFF;
+                if (r > 180 && g > 70 && g < 200 && b < 100 && r - g > 40) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     /** A press and release at the centre of whatever {@code selector} picks out, if anything — an author's click. */

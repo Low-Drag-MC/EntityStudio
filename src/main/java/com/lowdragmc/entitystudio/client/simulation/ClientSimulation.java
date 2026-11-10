@@ -2,17 +2,25 @@ package com.lowdragmc.entitystudio.client.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
@@ -20,6 +28,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -28,8 +37,12 @@ import org.lwjgl.glfw.GLFW;
 import java.lang.ref.WeakReference;
 
 /**
- * The client's end of a simulation (doc 63 §5.5): the requests, the editor put away while the player plays and back
- * when they stop, and the pause menu's way out.
+ * The client's end of a simulation (doc 63 §5.5, §11): the requests; the editor put away for each trip and back on its
+ * Game view once the player has arrived; Fullscreen and the ways back and out of it; the perspective each mode starts
+ * in, and the player's own given back at the end.
+ *
+ * <p>⚠️ An editor shown as a screen is closed — not put away — by any screen that replaces it: a trip's terrain screen,
+ * a death. Everything here that puts it away does so before such a screen can come.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ClientSimulation {
@@ -37,11 +50,22 @@ public final class ClientSimulation {
     private static final int PAUSE_BUTTON_WIDTH = 204;
 
     private static WeakReference<ESEditor> requester = new WeakReference<>(null);
+    /** The editor the running simulation was started from: its Game view follows the simulation. */
+    private static WeakReference<ESEditor> simulatingIn = new WeakReference<>(null);
     private static WeakReference<ESEditor> parked = new WeakReference<>(null);
-    /** The UI the parked editor was shown in. */
     @Nullable
     private static ModularUI parkedIn;
+    /** Back on screen as soon as the game shows none. */
+    private static boolean returnWhenClear;
+    /** A game screen held back a tick while the editor it would have replaced is put away. */
+    @Nullable
+    private static Screen deferred;
+    private static WeakReference<ESEditor> deferredFrom = new WeakReference<>(null);
+    private static boolean parking;
     private static int seen;
+    /** The perspective to give back when the simulation ends; null outside one. */
+    @Nullable
+    private static CameraType cameraBefore;
 
     private ClientSimulation() {
     }
@@ -64,7 +88,6 @@ public final class ClientSimulation {
         }
     }
 
-    /** @param from the editor that asked, if one did — put away for the trip home too */
     public static void requestStop(@Nullable ESEditor from) {
         if (canRequest()) {
             putAway(from);
@@ -78,14 +101,48 @@ public final class ClientSimulation {
         }
     }
 
+    public static void playFullscreen(@Nullable ESEditor editor) {
+        if (SimulationState.active()) {
+            returnWhenClear = false;
+            putAway(editor);
+        }
+    }
+
+    public static void backToEditor() {
+        ESEditor editor = bringBack();
+        if (editor != null) {
+            editor.showGameView(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         int now = SimulationState.generation();
-        if (now == seen) {
-            return;
+        if (now != seen) {
+            seen = now;
+            onState(SimulationState.last());
         }
-        seen = now;
-        SimulationPayloads.State state = SimulationState.last();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (deferred != null) {
+            Screen screen = deferred;
+            deferred = null;
+            putAway(deferredFrom.get());
+            deferredFrom = new WeakReference<>(null);
+            // shown whether or not the editor could be put away: held back again, it would never be shown
+            parking = true;
+            try {
+                minecraft.setScreen(screen);
+            } finally {
+                parking = false;
+            }
+            returnWhenClear = true;
+        } else if (returnWhenClear && minecraft.screen == null) {
+            returnWhenClear = false;
+            backToEditor();
+        }
+    }
+
+    private static void onState(SimulationPayloads.State state) {
         ESEditor asked = requester.get();
         requester = new WeakReference<>(null);
         if (state.refused()) {
@@ -94,20 +151,57 @@ public final class ClientSimulation {
             }
             refused(asked, state);
         } else if (state.active()) {
+            if (cameraBefore == null) {
+                // watching from where a spectator's eyes are; playing, from behind the body worn
+                cameraBefore = Minecraft.getInstance().options.getCameraType();
+                perspective(state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+            }
+            if (asked != null) {
+                simulatingIn = new WeakReference<>(asked);
+            }
             EditorWindow window = asked == null ? null : asked.getWindow();
             if (window != null && window.isInOsWindow()) {
-                // it stays on its own monitor; the simulation is played in the game window
+                // it stays on its own monitor, showing the game; the game window is where it is played
+                asked.showGameView(true);
                 GLFW.glfwFocusWindow(Minecraft.getInstance().getWindow().getWindow());
+            } else if (parked.get() != null) {
+                returnWhenClear = true;
             }
         } else {
-            bringBack();
+            restorePerspective();
+            returnWhenClear = false;
+            deferred = null;
+            ESEditor back = bringBack();
+            ESEditor editor = back != null ? back : simulatingIn.get();
+            if (editor != null) {
+                editor.showGameView(false);
+            }
+            simulatingIn = new WeakReference<>(null);
         }
     }
 
-    /**
-     * ⚠️ Before the request, not on the answer: the answer comes after the trip, and a trip to another dimension
-     * replaces the open screen with the terrain screen — an editor shown as a screen would be closed, not put away.
-     */
+    /** As F5 changes it. */
+    private static void perspective(CameraType type) {
+        Minecraft minecraft = Minecraft.getInstance();
+        CameraType was = minecraft.options.getCameraType();
+        if (was == type) {
+            return;
+        }
+        minecraft.options.setCameraType(type);
+        if (was.isFirstPerson() != type.isFirstPerson()) {
+            minecraft.gameRenderer.checkEntityPostEffect(type.isFirstPerson() ? minecraft.getCameraEntity() : null);
+        }
+        minecraft.levelRenderer.needsUpdate();
+    }
+
+    /** The perspective the player had before the simulation, whatever F5 made of it since. */
+    private static void restorePerspective() {
+        if (cameraBefore != null) {
+            perspective(cameraBefore);
+            cameraBefore = null;
+        }
+    }
+
     private static void putAway(@Nullable ESEditor editor) {
         EditorWindow window = editor == null ? null : editor.getWindow();
         if (window == null || window.isInOsWindow() || !window.canMinimize() || !editor.isOnScreen()) {
@@ -115,18 +209,49 @@ public final class ClientSimulation {
         }
         parked = new WeakReference<>(editor);
         parkedIn = editor.getModularUI();
-        window.minimizeWindow();
+        parking = true;
+        try {
+            window.minimizeWindow();
+        } finally {
+            parking = false;
+        }
     }
 
-    /** Unless the author brought it back already — in a new UI, where showing it again would build a second editor. */
-    private static void bringBack() {
+    /**
+     * Unless the author brought it back already — in a new UI, where showing it again would build a second editor.
+     *
+     * @return the editor brought back, or null
+     */
+    @Nullable
+    private static ESEditor bringBack() {
         ESEditor editor = parked.get();
         ModularUI was = parkedIn;
         parked = new WeakReference<>(null);
         parkedIn = null;
         if (editor != null && was != null && editor.getModularUI() == was && !editor.isOnScreen()) {
             EditorWindow.show(ESEditor.WINDOW_ID, ESEditor::new);
+            return editor;
         }
+        return null;
+    }
+
+    /** A screen the game opens over the editor while it shows a simulation: held back a tick, the editor put away. */
+    @SubscribeEvent
+    public static void onScreenOpening(ScreenEvent.Opening event) {
+        Screen current = event.getCurrentScreen();
+        if (parking || current == null || !SimulationState.active()) {
+            return;
+        }
+        // the editor's own screen only: one in a window of its own has none
+        ESEditor editor = ESEditor.current();
+        if (editor == null || editor.getModularUI() == null || editor.getModularUI().getScreen() != current
+                || event.getNewScreen() instanceof ModularUIScreen next
+                && next.modularUI.ui.rootElement == editor.getWindow()) {
+            return;
+        }
+        event.setCanceled(true);
+        deferred = event.getNewScreen();
+        deferredFrom = new WeakReference<>(editor);
     }
 
     private static void refused(@Nullable ESEditor editor, SimulationPayloads.State state) {
@@ -139,7 +264,7 @@ public final class ClientSimulation {
         }
     }
 
-    /** Unreal stops Play In Editor with Esc; here Esc opens the pause menu, so the way out is on it. */
+    /** Unreal stops Play In Editor with Esc; here Esc opens the pause menu, so the ways back and out are on it. */
     @SubscribeEvent
     public static void onScreenInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof PauseScreen pause) || !pause.showsPauseMenu() || !SimulationState.active()) {
@@ -151,24 +276,80 @@ public final class ClientSimulation {
                 bottom = Math.max(bottom, widget.getY() + widget.getHeight());
             }
         }
+        int x = (pause.width - PAUSE_BUTTON_WIDTH) / 2;
         int y = bottom + 12;
-        if (y + 20 > pause.height) {
-            y = 4;
+        if (parked.get() != null) {
+            event.addListener(Button.builder(Component.translatable("entitystudio.simulation.back_to_editor"),
+                    button -> backToEditor()).bounds(x, Math.min(y, pause.height - 44), PAUSE_BUTTON_WIDTH, 20).build());
+            y += 24;
         }
         event.addListener(Button.builder(Component.translatable("entitystudio.simulation.stop"), button -> {
                     requestStop(null);
                     Minecraft.getInstance().setScreen(null);
                 })
-                .bounds((pause.width - PAUSE_BUTTON_WIDTH) / 2, y, PAUSE_BUTTON_WIDTH, 20)
+                .bounds(x, Math.min(y, pause.height - 20), PAUSE_BUTTON_WIDTH, 20)
                 .build());
     }
 
+    /**
+     * The editor's simulation keys while it is put away for Fullscreen, as they are while the Game view is played in:
+     * Fullscreen's back to the editor, Play's stopping; and a simulation key still held, with no screen up to take its
+     * repeats. ⚠️ Posted only once the game's key mappings have had the key — Alt+P has pressed P's Social Interactions
+     * by then — so what it pressed there is taken back.
+     */
+    @SubscribeEvent
+    public static void onKey(InputEvent.Key event) {
+        if (Minecraft.getInstance().screen != null) {
+            return;
+        }
+        if (GameViewInput.swallowed(event.getKey(), event.getAction() != GLFW.GLFW_RELEASE)) {
+            takeFromGame(event);
+            return;
+        }
+        ESEditor editor = parked.get();
+        if (event.getAction() != GLFW.GLFW_PRESS || editor == null || !SimulationState.active()) {
+            return;
+        }
+        KeyChord chord = KeyChord.of(event.getKey(), KeyState.isCtrlDown(), KeyState.isShiftDown(), KeyState.isAltDown());
+        var keymap = editor.getKeymap();
+        if (keymap.bindingsOf(ESEditorActions.SIMULATION_FULLSCREEN).matches(chord)) {
+            backToEditor();
+        } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_PLAY).matches(chord)) {
+            requestStop(null);
+        } else {
+            return;
+        }
+        takeFromGame(event);
+        GameViewInput.swallow(event.getKey());
+    }
+
+    private static void takeFromGame(InputEvent.Key event) {
+        InputConstants.Key key = InputConstants.getKey(event.getKey(), event.getScanCode());
+        for (KeyMapping mapping : Minecraft.getInstance().options.keyMappings) {
+            if (key.equals(mapping.getKey())) {
+                while (mapping.consumeClick()) {
+                    // every press it had
+                }
+                mapping.setDown(false);
+            }
+        }
+    }
+
+    /** The editor showing a simulation is put away, not closed by the screen the game leaves on. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (SimulationState.active()) {
+            putAway(ESEditor.current());
+        }
+        restorePerspective();
         SimulationState.forget();
         seen = SimulationState.generation();
         requester = new WeakReference<>(null);
+        simulatingIn = new WeakReference<>(null);
         parked = new WeakReference<>(null);
         parkedIn = null;
+        returnWhenClear = false;
+        deferred = null;
+        deferredFrom = new WeakReference<>(null);
     }
 }

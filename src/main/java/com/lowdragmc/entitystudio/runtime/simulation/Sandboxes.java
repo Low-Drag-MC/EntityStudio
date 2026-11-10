@@ -124,6 +124,12 @@ public final class Sandboxes {
         }
     }
 
+    /** By its key — what a client, which has no {@link SandboxLevel}, knows a sandbox by. */
+    public static boolean isSandbox(ResourceKey<Level> key) {
+        return key.location().getNamespace().equals(EntityStudio.MODID)
+                && key.location().getPath().startsWith(FOLDER + "/");
+    }
+
     /** Closing ones included. */
     public static List<SandboxLevel> all(MinecraftServer server) {
         var out = new ArrayList<SandboxLevel>();

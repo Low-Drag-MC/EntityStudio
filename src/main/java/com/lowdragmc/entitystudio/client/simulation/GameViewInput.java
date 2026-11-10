@@ -1,0 +1,232 @@
+package com.lowdragmc.entitystudio.client.simulation;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.mixin.client.MouseHandlerAccessor;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import org.lwjgl.glfw.GLFW;
+
+import java.lang.ref.WeakReference;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * Playing the simulation inside the editor's Game view (doc 63 §11): clicked into, the view hands the mouse and the
+ * keyboard to the game, the editor's screen counting as no screen to it (the {@code *GameViewMixin}s,
+ * {@code ClientKeyEdges.gameHasInput}). The view keeps the simulation's own shortcuts; Esc always gives the input back,
+ * as Unreal's Shift+F1 does.
+ *
+ * <p>Input arrives two ways: the game's own screen events, before the editor sees them — every key and click, wherever
+ * the hidden cursor has wandered; and the view's events, for input handed to the screen directly.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class GameViewInput {
+
+    private static WeakReference<UIElement> capturedBy = new WeakReference<>(null);
+    /** The capturing view's shortcuts: true when a chord was one, taken from the game. */
+    private static Predicate<KeyChord> shortcuts = chord -> false;
+    /** Keys down in the game while captured, to tell a repeat from a press. */
+    private static final Set<Integer> HELD = new HashSet<>();
+    /** Keys that were a shortcut, until they come up: their repeats and release are no one else's. */
+    private static final Set<Integer> SWALLOWED = new HashSet<>();
+
+    private GameViewInput() {
+    }
+
+    public static boolean captured() {
+        return capturedBy.get() != null;
+    }
+
+    public static void capture(UIElement view, Predicate<KeyChord> shortcuts) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (captured() || !minecraft.isWindowActive()) {
+            return;
+        }
+        capturedBy = new WeakReference<>(view);
+        GameViewInput.shortcuts = shortcuts;
+        view.focus();
+        var window = minecraft.getWindow();
+        var mouse = (MouseHandlerAccessor) minecraft.mouseHandler;
+        mouse.entitystudio$setMouseGrabbed(true);
+        mouse.entitystudio$setIgnoreFirstMove(true);
+        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_DISABLED, window.getScreenWidth() / 2.0,
+                window.getScreenHeight() / 2.0);
+    }
+
+    public static void release() {
+        if (!captured()) {
+            return;
+        }
+        capturedBy = new WeakReference<>(null);
+        shortcuts = chord -> false;
+        Minecraft minecraft = Minecraft.getInstance();
+        var window = minecraft.getWindow();
+        ((MouseHandlerAccessor) minecraft.mouseHandler).entitystudio$setMouseGrabbed(false);
+        InputConstants.grabOrReleaseMouse(window.getWindow(), GLFW.GLFW_CURSOR_NORMAL, window.getScreenWidth() / 2.0,
+                window.getScreenHeight() / 2.0);
+        // held keys are the game's no longer: up, or the player walks on by itself
+        KeyMapping.releaseAll();
+        HELD.clear();
+    }
+
+    /** A shortcut's key, held: the editor's until it comes up, so its repeats do not do the shortcut again. */
+    public static void swallow(int keyCode) {
+        SWALLOWED.add(keyCode);
+    }
+
+    /**
+     * @param down a press or a repeat, rather than the release
+     * @return whether the key is a shortcut's still held, and so taken; its release lets it go
+     */
+    public static boolean swallowed(int keyCode, boolean down) {
+        if (!SWALLOWED.contains(keyCode)) {
+            return false;
+        }
+        if (!down) {
+            SWALLOWED.remove(keyCode);
+        }
+        return true;
+    }
+
+    /** @return whether the key was taken from the editor — every key is while captured */
+    public static boolean key(int keyCode, int scanCode, int modifiers, boolean down) {
+        if (swallowed(keyCode, down)) {
+            return true;
+        }
+        if (!captured()) {
+            return false;
+        }
+        if (down && !HELD.contains(keyCode)) {
+            KeyChord chord = KeyChord.of(keyCode, KeyState.isCtrlDown(), KeyState.isShiftDown(), KeyState.isAltDown());
+            if (shortcuts.test(chord) || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                swallow(keyCode);
+                release();
+                return true;
+            }
+        }
+        press(InputConstants.getKey(keyCode, scanCode), down);
+        int action = !down ? GLFW.GLFW_RELEASE : HELD.add(keyCode) ? GLFW.GLFW_PRESS : GLFW.GLFW_REPEAT;
+        if (!down) {
+            HELD.remove(keyCode);
+        }
+        // ⚠️ with the screen's event cancelled the game never posts it: ES's edge counting and other mods listen to it
+        ClientHooks.onKeyInput(keyCode, scanCode, action, modifiers);
+        return true;
+    }
+
+    public static boolean button(int button, boolean down) {
+        if (!captured()) {
+            return false;
+        }
+        press(InputConstants.Type.MOUSE.getOrCreate(button), down);
+        return true;
+    }
+
+    /** What the wheel does with no screen up ({@code MouseHandler.onScroll}): the hotbar, or a spectator's speed. */
+    public static boolean scroll(double delta) {
+        var player = Minecraft.getInstance().player;
+        if (!captured() || player == null || delta == 0) {
+            return captured();
+        }
+        if (player.isSpectator()) {
+            var spectatorGui = Minecraft.getInstance().gui.getSpectatorGui();
+            if (spectatorGui.isMenuActive()) {
+                spectatorGui.onMouseScrolled((int) -Math.signum(delta));
+            } else {
+                player.getAbilities().setFlyingSpeed(Mth.clamp(player.getAbilities().getFlyingSpeed()
+                        + (float) delta * 0.005f, 0f, 0.2f));
+            }
+        } else {
+            player.getInventory().swapPaint(delta);
+        }
+        return true;
+    }
+
+    private static void press(InputConstants.Key key, boolean down) {
+        KeyMapping.set(key, down);
+        if (down) {
+            KeyMapping.click(key);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Pre event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        // a release that went elsewhere: the window was left while the key was down, or no screen was up to hear it
+        SWALLOWED.removeIf(key -> !KeyState.isKeyDown(key));
+        UIElement view = capturedBy.get();
+        if (view != null && (!minecraft.isWindowActive() || !SimulationState.active() || view.getModularUI() == null
+                || view.getModularUI().getScreen() != minecraft.screen)) {
+            release();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
+        if (key(event.getKeyCode(), event.getScanCode(), event.getModifiers(), true)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onKeyReleased(ScreenEvent.KeyReleased.Pre event) {
+        if (key(event.getKeyCode(), event.getScanCode(), event.getModifiers(), false)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCharacterTyped(ScreenEvent.CharacterTyped.Pre event) {
+        if (captured()) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMousePressed(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (button(event.getButton(), true)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMouseReleased(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (button(event.getButton(), false)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
+        if (scroll(event.getScrollDeltaY())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** A screen of the game's own — the inventory, a death — takes the input back. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onScreenOpening(ScreenEvent.Opening event) {
+        release();
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        release();
+        SWALLOWED.clear();
+    }
+}

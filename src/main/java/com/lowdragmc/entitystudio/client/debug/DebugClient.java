@@ -42,7 +42,7 @@ public final class DebugClient {
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        DebuggerWindow.quietTheUnseen();
+        DebugPanels.quietTheUnseen();
         if (!LETTING_GO.isEmpty()) {
             List<Held> gone = List.copyOf(LETTING_GO);
             LETTING_GO.clear();
@@ -149,6 +149,8 @@ public final class DebugClient {
         LETTING_GO.clear();
         DebugReceiver.reset();
         DebuggerWindow.closeAll();
+        // the editor's, which outlive the world
+        DebugPanels.closeEveryTab();
         com.lowdragmc.entitystudio.runtime.navigation.NavDebugView.reset();
     }
 }

@@ -7,15 +7,27 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeymapContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
+import com.lowdragmc.entitystudio.client.debug.DebugPanels;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
@@ -53,6 +65,27 @@ public class ESEditor extends Editor {
 
     public final PreviewSceneView sceneView = new PreviewSceneView();
     public final HierarchyView hierarchyView = new HierarchyView();
+    /** What Play starts, and starting it — before the views that show it. */
+    public final EditorSimulation simulation = new EditorSimulation(this);
+    public final GameView gameView = new GameView(this);
+    /** The running world's Hierarchy, beside the document's (doc 63 §11.8). */
+    public final View runtimeView = new View("entitystudio.view.runtime", ESIcons.RUNTIME);
+    /** What the Runtime pane shows, and a live tab per component opened from it — beside the Inspector. */
+    public final DebugPanels runtime = new DebugPanels(new DebugPanels.Host() {
+        @Override
+        public ViewContainer containerForFirstTab() {
+            ViewContainer inspector = inspectorView.getViewContainer();
+            return inspector != null ? inspector : rightWindow.getRightTop();
+        }
+
+        /** ⚠️ An editor of its own window minimised is neither drawn nor ticked, though its UI is not removed. */
+        @Override
+        public boolean onScreen() {
+            var window = getWindow();
+            var os = window == null ? null : window.getOsWindow();
+            return isOnScreen() && (os == null || os.window() == null || !os.window().isIconified());
+        }
+    });
     /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
     public final NestedPrefabEditing prefabs = new NestedPrefabEditing(this);
     /** Ticks since the document's nested prefabs were last checked against their files. */
@@ -125,6 +158,27 @@ public class ESEditor extends Editor {
         return window == null || window.getCurrentEditor() == this;
     }
 
+    /**
+     * Its live tabs closed with it: a state tree's keeps the server recording for it, breakpoints and all. ⚠️ Here
+     * as well as when it leaves the tree: closed beside another editor of its window, it stays there, hidden.
+     */
+    @Override
+    public void exit(@Nullable Runnable onFinish) {
+        super.exit(() -> {
+            runtime.closeTabs();
+            if (onFinish != null) {
+                onFinish.run();
+            }
+        });
+    }
+
+    /** Its window taken down for good: put away or moving to a window of its own, it is not told. */
+    @Override
+    protected void onRemoved() {
+        runtime.closeTabs();
+        super.onRemoved();
+    }
+
     /** Whether {@link InspectorRefresh}'s handler has been installed — once, not once per editor. */
     private static boolean hooked;
 
@@ -141,6 +195,24 @@ public class ESEditor extends Editor {
     @Nullable
     public PrefabInstance documentTree() {
         return documentTree;
+    }
+
+    /**
+     * The Game view and the Runtime pane brought forward in their panes; or the Scene, the Hierarchy and the
+     * Inspector back (doc 63 §11).
+     */
+    public void showGameView(boolean game) {
+        bringForward(game ? gameView : sceneView);
+        bringForward(game ? runtimeView : hierarchyView);
+        if (!game) {
+            bringForward(inspectorView);
+        }
+    }
+
+    public static void bringForward(View view) {
+        if (view.getViewContainer() != null) {
+            view.getViewContainer().selectView(view);
+        }
     }
 
     /** The root of the tree being edited, or null when no prefab is open. */
@@ -204,9 +276,29 @@ public class ESEditor extends Editor {
         // for good, and leaving an undismissable drop highlight behind. See DocumentPanes.
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
+        runtimeView.addChild(runtime.hierarchyContent());
+        this.leftWindow.getLeftTop().addView(runtimeView);
+        this.leftWindow.getLeftTop().selectView(hierarchyView);
+        // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
+        addEventListener(UIEvents.TICK, e -> {
+            if (runtime.hasTabs() || runtimeView.isDisplayed()) {
+                runtime.update();
+            }
+        });
         this.centerWindow.getLeftTop().addView(sceneView);
-        sceneView.sceneEditor.topBar.addChild(
-                new com.lowdragmc.entitystudio.gui.editor.simulation.SimulationControls(this));
+        this.centerWindow.getLeftTop().addView(gameView);
+        this.centerWindow.getLeftTop().selectView(sceneView);
+        // Play alone on the Scene's bar, in its middle as Unreal's and Unity's toolbars have it; what it starts is
+        // set on the Game view's
+        var play = PlayButton.create(this, "es_simulation_play");
+        play.layout(l -> {
+            l.positionType(TaffyPosition.ABSOLUTE);
+            l.leftPercent(50);
+            l.topPercent(50);
+            l.marginLeft(-PlayButton.SIZE / 2f);
+            l.marginTop(-PlayButton.SIZE / 2f);
+        });
+        sceneView.sceneEditor.topBar.addChild(play);
         hierarchyView.setEditor(this);
         // the library current with its files the moment a person is about to work in it
         com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
@@ -435,7 +527,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * The editor's shortcuts: the transport on Persona's keys, the gizmo tools on Unity's Q/W/E/R.
+     * The editor's shortcuts: the transport on Persona's keys, the gizmo tools on Unity's Q/W/E/R, the simulation on
+     * Unreal's Play In Editor keys.
      *
      * <p>Both act on <b>whatever the author is in</b> rather than on one fixed panel, resolved from
      * the focus chain — the clip editor, the montage editor and the blueprint preview each bring
@@ -498,6 +591,41 @@ public class ESEditor extends Editor {
                             gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL
                                     ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
                         }))
+                        .build(),
+
+                // Unreal's Alt+P and F8; its F11 is Minecraft's own fullscreen before any screen hears it
+                EditorAction.builder(ESEditorActions.SIMULATION_PLAY)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.alt(GLFW.GLFW_KEY_P))
+                        .when(notTyping)
+                        .onAction(context -> {
+                            simulation.playOrStop();
+                            return heldForSimulation(context);
+                        })
+                        .build(),
+                EditorAction.builder(ESEditorActions.SIMULATION_SELECT)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_F8))
+                        .when(notTyping)
+                        .onAction(context -> gameView.toggleSelect() && heldForSimulation(context))
+                        .build(),
+                EditorAction.builder(ESEditorActions.SIMULATION_FULLSCREEN)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.alt(GLFW.GLFW_KEY_ENTER))
+                        .when(notTyping)
+                        .onAction(context -> {
+                            if (!SimulationState.active()) {
+                                return false;
+                            }
+                            ClientSimulation.playFullscreen(this);
+                            return heldForSimulation(context);
+                        })
+                        .build(),
+                // heard by the Game view while the game has the input (GameView#shortcut); otherwise it passes on
+                EditorAction.builder(ESEditorActions.SIMULATION_RELEASE)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_ESCAPE))
+                        .onAction(context -> false)
                         .build());
     }
 
@@ -519,6 +647,15 @@ public class ESEditor extends Editor {
                     return transport != null && action.test(transport);
                 })
                 .build();
+    }
+
+    /**
+     * A simulation key is the editor's until it comes up: held, its repeats would do it again — put the editor away
+     * that it just brought back — or, with the editor put away, reach the game.
+     */
+    private static boolean heldForSimulation(KeymapContext context) {
+        GameViewInput.swallow(context.chord().keyCode());
+        return true;
     }
 
     /** Wraps a timeline-only operation: a graph preview has no frames to step along. */

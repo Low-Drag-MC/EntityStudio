@@ -32,6 +32,13 @@ public interface MouseHandlerAccessor {
     @Accessor("accumulatedDY")
     void entitystudio$setAccumulatedDY(double value);
 
+    /** Grabbed without {@code grabMouse}, which also closes the screen — the editor the game is played in. */
+    @Accessor("mouseGrabbed")
+    void entitystudio$setMouseGrabbed(boolean grabbed);
+
+    @Accessor("ignoreFirstMove")
+    void entitystudio$setIgnoreFirstMove(boolean ignore);
+
     /**
      * @param movementTime seconds since the last call. Read only by the cinematic-camera branch, so
      *                     a caller that has switched smooth camera off may pass anything.

@@ -41,10 +41,14 @@
     "client.CameraMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererMixin",
+    "client.GameRendererGameViewMixin",
     "client.GameRendererMixin",
     "client.KeyboardHandlerMixin",
+    "client.KeyConflictContextGameViewMixin",
     "client.LocalPlayerMixin",
+    "client.MinecraftGameViewMixin",
     "client.MouseHandlerAccessor",
+    "client.MouseHandlerGameViewMixin",
     "client.MouseHandlerMixin"
   ],
   "injectors": {

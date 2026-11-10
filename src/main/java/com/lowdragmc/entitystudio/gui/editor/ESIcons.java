@@ -74,7 +74,11 @@ public final class ESIcons {
     public static SpriteTexture TRANSPORT_STEP_FORWARD = Icons.icon(EntityStudio.MODID, "transport_step_forward");
     public static SpriteTexture TRANSPORT_TO_END = Icons.icon(EntityStudio.MODID, "transport_to_end");
     public static SpriteTexture TRANSPORT_LOOP = Icons.icon(EntityStudio.MODID, "transport_loop");
+    public static SpriteTexture TRANSPORT_STOP = Icons.icon(EntityStudio.MODID, "transport_stop");
 
     // a viewport overlay's pin; drawn by tools/make_overlay_icons.py
     public static SpriteTexture OVERLAY_PIN = Icons.icon(EntityStudio.MODID, "overlay_pin");
+
+    // view tabs; drawn by tools/make_view_icons.py
+    public static SpriteTexture RUNTIME = Icons.icon(EntityStudio.MODID, "runtime");
 }

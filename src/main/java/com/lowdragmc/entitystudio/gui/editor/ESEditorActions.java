@@ -19,6 +19,7 @@ public final class ESEditorActions {
 
     public static final String CATEGORY_PLAYBACK = "keymap.category.entitystudio.playback";
     public static final String CATEGORY_SCENE = "keymap.category.entitystudio.scene";
+    public static final String CATEGORY_SIMULATION = "keymap.category.entitystudio.simulation";
 
     // Playback — act on the transport of whichever pane the author is in
     public static final ResourceLocation PLAY_PAUSE = id("playback.play_pause");
@@ -36,4 +37,10 @@ public final class ESEditorActions {
     public static final ResourceLocation GIZMO_ROTATE = id("scene.gizmo_rotate");
     public static final ResourceLocation GIZMO_SCALE = id("scene.gizmo_scale");
     public static final ResourceLocation GIZMO_SPACE = id("scene.gizmo_space");
+
+    // Simulation — Unreal's Play In Editor keys where Minecraft leaves them free; heard while playing in the Game view
+    public static final ResourceLocation SIMULATION_PLAY = id("simulation.play");
+    public static final ResourceLocation SIMULATION_SELECT = id("simulation.select");
+    public static final ResourceLocation SIMULATION_FULLSCREEN = id("simulation.fullscreen");
+    public static final ResourceLocation SIMULATION_RELEASE = id("simulation.release");
 }

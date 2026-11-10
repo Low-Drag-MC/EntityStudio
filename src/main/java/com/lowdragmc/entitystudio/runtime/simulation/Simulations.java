@@ -123,7 +123,7 @@ public final class Simulations {
         sandbox.getChunkAt(BlockPos.containing(sandbox.start()));
         // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so
         // before the snapshot, or what was in them is lost
-        player.closeContainer();
+        closeMenus(player);
         var snapshot = new SimulationSnapshot(player.saveWithoutId(new CompoundTag()), transientModifiers(player),
                 player.level().dimension(), player.position(), player.getYRot(), player.getXRot(), prefab, mode, stage,
                 sandbox.dimension());
@@ -320,7 +320,7 @@ public final class Simulations {
         saved.put("Rotation", floats(player.getYRot(), player.getXRot()));
         saved.put("Motion", doubles(0, 0, 0));
         // the sandbox's grid, cursor and container would otherwise empty into the restored inventory on the way out
-        player.closeContainer();
+        closeMenus(player);
         // before load, so the simulated tree's teardown cannot undo what load puts back
         unmountNow(player);
         player.removeAllEffects();
@@ -347,6 +347,18 @@ public final class Simulations {
         ESMounts mounts = player.getExistingDataOrNull(ESAttachments.MOUNTS);
         if (mounts != null) {
             player.setData(ESAttachments.MOUNTS, mounts);
+        }
+    }
+
+    /**
+     * ⚠️ The client told only when a container's screen is open: a close sent for the inventory closes whatever screen
+     * the client shows — the editor watching the simulation.
+     */
+    private static void closeMenus(ServerPlayer player) {
+        if (player.containerMenu != player.inventoryMenu) {
+            player.closeContainer();
+        } else {
+            player.doCloseContainer();
         }
     }
 
