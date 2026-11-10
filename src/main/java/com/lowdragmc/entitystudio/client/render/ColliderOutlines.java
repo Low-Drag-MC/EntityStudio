@@ -133,10 +133,9 @@ public final class ColliderOutlines {
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
         bufferSource.endBatch(ESRenderTypes.xrayLines());
-        KEPT.flush(ESRenderTypes.xrayLines());
     }
 
-    /** This frame's outlines kept on the GPU — volumes and assets' bodies — drawn after the lines written out */
+    /** This frame's outlines kept on the GPU — volumes and assets' bodies */
     private static final ModelPass.Queue KEPT = new ModelPass.Queue();
     private static final Matrix4f PLACED = new Matrix4f();
 
@@ -193,7 +192,7 @@ public final class ColliderOutlines {
         KEPT.clear();
     }
 
-    private static void drawOutlines(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera,
+    private static void drawOutlines(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera,
                                      Minecraft minecraft) {
         VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
         OutlineView view = OutlineView.current();
@@ -223,6 +222,12 @@ public final class ColliderOutlines {
             AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
             PhysicsBodyOutlines.draw(poseStack, buffer, KEPT, camera, minecraft, FrameTime.partialTicks());
         }
+        // in the order they were always drawn: what is written so far, the outlines kept on the GPU over it, then the
+        // physics' joints and the rest over those
+        bufferSource.endBatch(ESRenderTypes.xrayLines());
+        KEPT.flush(ESRenderTypes.xrayLines());
+        buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
+        PhysicsBodyOutlines.drawHeldBack(buffer, poseStack.last().pose());
         if (view.animation()) {
             // where a montage is being bent toward, and what the feet are doing — the other half of "the pose is not
             // what I authored", and the only place it can be seen on real ground (the editor's preview has a flat plane)

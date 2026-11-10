@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -65,26 +66,15 @@ final class BoneListRows {
                     names.add(skeleton.joint(j).name());
                 }
             }
-            // ⚠️ the search runs off this thread: it reads this copy, never the skeleton
-            List<String> candidates = List.copyOf(names);
-            SearchComponentConfigurator<String> add = new SearchComponentConfigurator<>("es.physics.chain.add_bone",
-                    () -> "", chosen -> {
+            Consumer<String> addBone = chosen -> {
                 if (chosen != null && !chosen.isEmpty() && !bones.get().contains(chosen)) {
                     List<String> with = new ArrayList<>(bones.get());
                     with.add(chosen);
                     set.accept(with);
                 }
-            }, "", true, (word, handler) -> {
-                String search = word.toLowerCase(Locale.ROOT);
-                for (String candidate : candidates) {
-                    if (Thread.currentThread().isInterrupted()) {
-                        return;
-                    }
-                    if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
-                        handler.accept(candidate);
-                    }
-                }
-            }, value -> value, UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
+            };
+            // ⚠️ the search runs off this thread: it reads this copy, never the skeleton
+            BoneSearch add = new BoneSearch(addBone, List.copyOf(names));
             add.setTips(Component.translatable("es.physics.chain.add_bone.tips"));
             add.setId(id + "_add");
             g.addConfigurator(add);
@@ -119,6 +109,40 @@ final class BoneListRows {
         });
         group.setTips(titleKey + ".tips");
         return group;
+    }
+
+    /** Add Bone: a bone found by name, or one dragged here off a skeleton tree. */
+    private static final class BoneSearch extends SearchComponentConfigurator<String> {
+        private final Consumer<String> add;
+
+        BoneSearch(Consumer<String> add, List<String> candidates) {
+            super("es.physics.chain.add_bone", () -> "", add, "", true, (word, handler) -> {
+                String search = word.toLowerCase(Locale.ROOT);
+                for (String candidate : candidates) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return;
+                    }
+                    if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
+                        handler.accept(candidate);
+                    }
+                }
+            }, value -> value, UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
+            this.add = add;
+        }
+
+        @Override
+        protected boolean canDropObject(@Nullable Object object) {
+            return DraggedRigItem.boneOf(object) != null;
+        }
+
+        @Override
+        protected void onDropObject(@Nullable Object object) {
+            hideDroppableOverlay();
+            String bone = DraggedRigItem.boneOf(object);
+            if (bone != null) {
+                add.accept(bone);
+            }
+        }
     }
 
     private static UIElement row(String bone, Supplier<@Nullable Skeleton> rig, @Nullable Runnable remove, String removeId) {

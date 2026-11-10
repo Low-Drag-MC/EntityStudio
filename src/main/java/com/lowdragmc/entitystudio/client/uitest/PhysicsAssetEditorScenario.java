@@ -39,6 +39,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsTreeNode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -944,9 +945,15 @@ public class PhysicsAssetEditorScenario implements UIScenario {
             g.waitUntil("taken back: the hand's body made again, hung from the arm", ctx ->
                             asset(ctx).chains.getFirst().excluded.isEmpty() && asset(ctx).body("Hand_L") != null
                                     && asset(ctx).constraint("Hand_L") != null)
-                    .step("left out again, by the list", ctx -> view(ctx).commands().setChainBones(
-                            asset(ctx).chains.getFirst().id, List.of("Arm_L"), List.of("Hand_L")))
-                    .waitUntil("out", ctx -> asset(ctx).body("Hand_L") == null)
+                    .awaitElement("#es_physics_chain_excluded_0_add")
+                    .drag("the hand's row off the skeleton tree onto Left Out's Add Bone", ctx -> treeRow(ctx,
+                            PhysicsTreeNode.Kind.BODY, "Hand_L"), ctx -> {
+                        var at = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(
+                                ctx.el("#es_physics_chain_excluded_0_add").element());
+                        return new float[]{at.centerX(), at.centerY()};
+                    })
+                    .waitUntil("dropped: left out, its body gone", ctx ->
+                            asset(ctx).chains.getFirst().excluded.equals(List.of("Hand_L")) && asset(ctx).body("Hand_L") == null)
                     .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
                     .waitUntil("one undo puts the hand back in the chain, its body and joint too", ctx ->
                             asset(ctx).chains.getFirst().excluded.isEmpty() && asset(ctx).body("Hand_L") != null
@@ -1608,6 +1615,16 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     }
 
     // ---- the tab ----
+
+    /** The skeleton tree's row for a node, as drawn. */
+    private static UIElement treeRow(TestContext ctx, PhysicsTreeNode.Kind kind, String bone) {
+        for (var entry : view(ctx).tree().tree().getNodeUIs().entrySet()) {
+            if (entry.getKey().kind() == kind && entry.getKey().bone().equals(bone)) {
+                return entry.getValue();
+            }
+        }
+        throw new IllegalStateException("no " + kind + " row for " + bone);
+    }
 
     @Nullable
     private static PhysicsAssetEditorView view(TestContext ctx) {

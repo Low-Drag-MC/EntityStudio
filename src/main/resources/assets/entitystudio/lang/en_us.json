@@ -5799,7 +5799,7 @@
   "es.physics.chain.excluded.tips": "These bones, and everything below them, are not part of the chain",
   "es.physics.chain.excluded.empty": "Nothing left out",
   "es.physics.chain.add_bone": "Add Bone",
-  "es.physics.chain.add_bone.tips": "Type to find a bone by name",
+  "es.physics.chain.add_bone.tips": "Type to find a bone by name, or drag one here from the skeleton tree",
   "es.physics.chain.add_selected": "Add Selected Bones",
   "es.physics.chain.add_selected.tips": "Adds the bones selected in the skeleton tree or the viewport",
   "es.physics.chain.add_selected.none": "Select bones in the skeleton tree or the viewport first",

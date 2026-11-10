@@ -5783,7 +5783,7 @@
   "es.physics.chain.excluded.tips": "这些骨和它们下面的骨都不属于这条链",
   "es.physics.chain.excluded.empty": "没有排除的骨",
   "es.physics.chain.add_bone": "添加骨骼",
-  "es.physics.chain.add_bone.tips": "输入名字查找骨骼",
+  "es.physics.chain.add_bone.tips": "输入名字查找骨骼，或者从骨骼树拖一根骨到这里",
   "es.physics.chain.add_selected": "添加选中的骨",
   "es.physics.chain.add_selected.tips": "把骨骼树或视口里选中的骨加进来",
   "es.physics.chain.add_selected.none": "先在骨骼树或视口里选中骨",

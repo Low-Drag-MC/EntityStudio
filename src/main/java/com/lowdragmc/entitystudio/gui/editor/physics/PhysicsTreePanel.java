@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
@@ -83,6 +84,13 @@ public class PhysicsTreePanel extends UIElement {
         tree.setSelectableNodeFilter(node -> node.kind() != PhysicsTreeNode.Kind.MISSING);
         tree.setOnSelectedChanged(this::onTreeSelection);
         tree.setOnDoubleClickNode(node -> onFocus.run());
+        // a row carries its bone off, as the skeleton editor's do — into a chain's bone lists; never a reorder of the rig
+        tree.setDraggable(true)
+                .setReorderValidator(request -> false)
+                .setDragPayloadFactory(node -> switch (node.kind()) {
+                    case BONE, BODY, SHAPE -> DraggedRigItem.bone(node.bone());
+                    default -> null;
+                });
         // a right click on a row is about that row: selected first if it was not (UE)
         tree.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             PhysicsTreeNode hovered = tree.getHoveredNode();

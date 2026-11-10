@@ -21,6 +21,8 @@ import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Shape;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -70,13 +72,20 @@ public final class PhysicsBodyOutlines {
     private PhysicsBodyOutlines() {
     }
 
+    /** With the bodies kept on the GPU, the rest — joints, anchors, rigid bodies — written after them, over them */
+    private static final FloatArrayList HELD_BACK = new FloatArrayList();
+    private static final IntArrayList HELD_BACK_COLOURS = new IntArrayList();
+
     /**
      * Every tracked entity's, in level space; {@code camera} taken off, as the other outlines are.
      *
-     * @param kept where the assets' bodies go, drawn from the GPU after the buffer is; null writes them into the buffer
+     * @param kept where the assets' bodies go, drawn from the GPU after the buffer is — and then the rest is held back for
+     *             {@link #drawHeldBack}; null writes everything into the buffer
      */
     public static void draw(PoseStack poseStack, VertexConsumer buffer, @Nullable ModelPass.Queue kept, Vec3 camera,
                             Minecraft minecraft, float partialTicks) {
+        HELD_BACK.clear();
+        HELD_BACK_COLOURS.clear();
         if (minecraft.level == null) {
             return;
         }
@@ -115,6 +124,19 @@ public final class PhysicsBodyOutlines {
                 }
             }
         }
+    }
+
+    /** What {@link #draw} held back, into {@code buffer}: after the kept bodies are drawn. */
+    public static void drawHeldBack(VertexConsumer buffer, Matrix4f pose) {
+        float[] s = HELD_BACK.elements();
+        Vector3f a = new Vector3f(), b = new Vector3f();
+        for (int i = 0; i < HELD_BACK_COLOURS.size(); i++) {
+            int o = i * 6;
+            ColliderOutlines.segment(buffer, pose, a.set(s[o], s[o + 1], s[o + 2]), b.set(s[o + 3], s[o + 4], s[o + 5]),
+                    HELD_BACK_COLOURS.getInt(i));
+        }
+        HELD_BACK.clear();
+        HELD_BACK_COLOURS.clear();
     }
 
     private static void drawPoseSource(PhysicsAssetInstance bodies, boolean held, Vec3 camera, float partialTicks,
@@ -344,7 +366,17 @@ public final class PhysicsBodyOutlines {
 
         @Override
         public void segment(float ax, float ay, float az, float bx, float by, float bz) {
-            ColliderOutlines.segment(buffer, pose, a.set(ax, ay, az), b.set(bx, by, bz), colour);
+            if (kept == null) {
+                ColliderOutlines.segment(buffer, pose, a.set(ax, ay, az), b.set(bx, by, bz), colour);
+                return;
+            }
+            HELD_BACK.add(ax);
+            HELD_BACK.add(ay);
+            HELD_BACK.add(az);
+            HELD_BACK.add(bx);
+            HELD_BACK.add(by);
+            HELD_BACK.add(bz);
+            HELD_BACK_COLOURS.add(colour);
         }
     }
 }
