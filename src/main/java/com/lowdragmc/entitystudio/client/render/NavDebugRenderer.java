@@ -87,7 +87,7 @@ public final class NavDebugRenderer {
         keepCells(eye);
         PLACED.set(pose).translate((float) (keptAt.x - eye.x), (float) (keptAt.y - eye.y), (float) (keptAt.z - eye.z));
         bufferSource.endBatch(RenderType.debugQuads());
-        drawKept(squares, RenderType.debugQuads());
+        drawKept(squares, ESRenderTypes.keptDebugQuads());
         VertexConsumer quads = bufferSource.getBuffer(RenderType.debugQuads());
         if (trace != null) {
             nodes(quads, null, pose, eye, trace, true);
@@ -147,7 +147,7 @@ public final class NavDebugRenderer {
         keptWhen = System.currentTimeMillis();
         releaseAll();
         Vec3 at = new Vec3(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z));
-        squares = ModelPass.upload(RenderType.debugQuads(), out -> cellSquares(out, IDENTITY, at));
+        squares = ModelPass.upload(ESRenderTypes.keptDebugQuads(), out -> cellSquares(out, IDENTITY, at));
         outlines = ModelPass.upload(RenderType.lines(), out -> cellOutlines(out, IDENTITY, at));
         keptAt = at;
         keptVersion = NavDebugView.cellsVersion();
@@ -164,7 +164,6 @@ public final class NavDebugRenderer {
         }
     }
 
-    /** The cells kept on the GPU, given back. */
     public static void releaseAll() {
         if (squares != null) {
             squares.close();

@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -40,7 +41,8 @@ final class BoneListRows {
     static ConfiguratorGroup group(String titleKey, String emptyKey, Supplier<List<String>> bones,
                                    Consumer<List<String>> set, Supplier<@Nullable Skeleton> rig, Supplier<List<String>> picked,
                                    boolean writable, String id) {
-        return PhysicsDetailsPanel.group(() -> PhysicsText.counted(titleKey, bones.get().size()), titleKey, false, g -> {
+        ConfiguratorGroup group = PhysicsDetailsPanel.group(() -> PhysicsText.counted(titleKey, bones.get().size()), titleKey,
+                false, g -> {
             List<String> now = bones.get();
             if (now.isEmpty()) {
                 g.addConfigurator(PhysicsDetailsPanel.note(() -> Component.translatable(emptyKey), PhysicsDetailsPanel.TEXT_DIM));
@@ -99,13 +101,24 @@ final class BoneListRows {
                     set.accept(with);
                 }
             });
-            boolean any = !picked.get().isEmpty();
-            fromTree.setActive(any);
-            fromTree.style(style -> style.tooltips(Component.translatable(any ? "es.physics.chain.add_selected.tips"
-                    : "es.physics.chain.add_selected.none")));
             fromTree.layout(l -> l.widthPercent(100));
-            g.addConfigurator(new PanelConfigurator(fromTree));
+            PanelConfigurator holder = new PanelConfigurator(fromTree);
+            boolean[] shown = {false, false};
+            // ⚠️ from the holder's tick: LDLib2 does not tick an element that is not active, and the selection moves on
+            holder.addEventListener(UIEvents.TICK, e -> {
+                boolean any = !picked.get().isEmpty();
+                if (!shown[0] || shown[1] != any) {
+                    shown[0] = true;
+                    shown[1] = any;
+                    fromTree.setActive(any);
+                    fromTree.style(style -> style.tooltips(Component.translatable(any ? "es.physics.chain.add_selected.tips"
+                            : "es.physics.chain.add_selected.none")));
+                }
+            });
+            g.addConfigurator(holder);
         });
+        group.setTips(titleKey + ".tips");
+        return group;
     }
 
     private static UIElement row(String bone, Supplier<@Nullable Skeleton> rig, @Nullable Runnable remove, String removeId) {

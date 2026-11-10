@@ -23,7 +23,6 @@ public final class ChainPreset implements IConfigurable, StructureChanging {
         this(new PhysicsChain());
     }
 
-    /** A preset of {@code settings}' settings, copied. */
     public ChainPreset(PhysicsChain settings) {
         this.settings = new PhysicsChain().setSettings(settings);
     }

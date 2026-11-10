@@ -298,4 +298,21 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType overlayFill() {
         return OVERLAY_FILL;
     }
+
+    /**
+     * {@code debugQuads} kept on the GPU: drawn in no order, so writing no depth — a near square drawn first would hide the
+     * one under it rather than show through.
+     */
+    private static final RenderType KEPT_DEBUG_QUADS = create("es_kept_debug_quads", DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS, 256, false, false, RenderType.CompositeState.builder()
+                    .setShaderState(POSITION_COLOR_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
+    public static RenderType keptDebugQuads() {
+        return KEPT_DEBUG_QUADS;
+    }
 }

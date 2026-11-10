@@ -93,7 +93,7 @@ public class PhysicsChainsPanel extends UIElement {
         inspector.inspect(IConfigurable.create(father -> {
             if (state.writable) {
                 Button make = new Button();
-                make.setText("es.physics.chain.new").setOnClick(e -> NewChainDialog.show(this, state, commands))
+                make.setText("es.physics.chain.new").setOnClick(e -> NewChainDialog.show(this, commands))
                         .setId("es_physics_chain_new");
                 boolean can = commands.canMakeChain();
                 // greyed, it says why
@@ -149,12 +149,14 @@ public class PhysicsChainsPanel extends UIElement {
                             mirror,
                             state.writable ? button("es.physics.chain.delete", "es_physics_chain_delete_" + index,
                                     () -> commands.deleteChain(id)) : null));
+                    // without a model nothing can be fitted: the lists would stop matching the bodies
+                    boolean bonesEditable = commands.canMakeChain();
                     g.addConfigurator(BoneListRows.group("es.physics.chain.starts", "es.physics.chain.starts.empty",
                             () -> chain(id).roots, roots -> commands.setChainBones(id, roots, chain(id).excluded),
-                            commands::rig, commands::chainRoots, state.writable, "es_physics_chain_roots_" + index));
+                            commands::rig, commands::chainRoots, bonesEditable, "es_physics_chain_roots_" + index));
                     g.addConfigurator(BoneListRows.group("es.physics.chain.excluded", "es.physics.chain.excluded.empty",
                             () -> chain(id).excluded, excluded -> commands.setChainBones(id, chain(id).roots, excluded),
-                            commands::rig, commands::chainRoots, state.writable, "es_physics_chain_excluded_" + index));
+                            commands::rig, commands::chainRoots, bonesEditable, "es_physics_chain_excluded_" + index));
                     // one line; what a built-in preset is for on hover
                     Configurator preset = PhysicsDetailsPanel.note(() -> presetNote(chain(id)), PhysicsDetailsPanel.TEXT_DIM);
                     ChainPresets.Preset loaded = builtin(chain(id).preset);
@@ -324,7 +326,6 @@ public class PhysicsChainsPanel extends UIElement {
         row.setTips("es.physics.chain.group.tips");
         return ConfiguratorLayouts.shrinkLabel(row);
     }
-
 
     private static Button button(String textKey, String id, Runnable onClick) {
         Button button = new Button();

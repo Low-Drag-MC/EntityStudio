@@ -1263,12 +1263,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         return scaleOf[index];
     }
 
-    /** Joint {@code index}'s parent body. */
     public int jointParent(int index) {
         return jointBodies.getInt(index * 2);
     }
 
-    /** Joint {@code index}'s child body. */
     public int jointChild(int index) {
         return jointBodies.getInt(index * 2 + 1);
     }

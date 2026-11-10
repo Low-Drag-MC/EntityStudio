@@ -41,7 +41,6 @@ final class ChainSettingsRows {
         }
     }
 
-    /** The settings' curves along the chain, folded. */
     static ConfiguratorGroup curves(Supplier<PhysicsChain> chain, FieldRows.Edits edits, String idSuffix) {
         return PhysicsDetailsPanel.group(null, "es.physics.chain.along", true, along -> {
             for (String curve : CURVES) {

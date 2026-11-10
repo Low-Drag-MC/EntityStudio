@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.gen.Symmetry;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
@@ -144,7 +145,7 @@ public class PhysicsAssetEditorView extends View {
         // nothing (UE shows them in its Profiles tab)
         dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
         // ours (doc 56 §17.14): a strip of hair or cloth made and tuned as one
-        dock(toolsWindow, pane("es.physics.pane.chains", com.lowdragmc.entitystudio.gui.editor.ESIcons.CHAIN_PRESET, chains));
+        dock(toolsWindow, pane("es.physics.pane.chains", ESIcons.CHAIN_PRESET, chains));
         dock(toolsWindow, pane("es.physics.pane.asset", PhysicsAssetResource.INSTANCE.getIcon(), assetPage));
         if (toolsWindow.getViewContainer() != null) {
             toolsWindow.getViewContainer().selectView(toolsPane);

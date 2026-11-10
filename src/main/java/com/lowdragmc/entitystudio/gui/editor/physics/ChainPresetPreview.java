@@ -17,9 +17,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -61,7 +63,6 @@ final class ChainPresetPreview extends UIElement {
     /** A shake: back and forth twice, this far and this long */
     private static final float SHAKE_REACH = 0.35f, SHAKE_SECONDS = 0.8f;
 
-    /** The test rope's rig and skin, made once */
     private static final Rope ROPE_MODEL = Rope.make();
 
     private final Supplier<PhysicsChain> settings;
@@ -97,10 +98,9 @@ final class ChainPresetPreview extends UIElement {
         pose.computeFrom(ROPE_MODEL.skeleton, bind);
         setId("es_chain_preset_preview");
         // a built-in is tried here too: its tab switches clicks off under everything else
-        addClass(com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView.LIVE_WHEN_READ_ONLY);
+        addClass(InputAssetEditorView.LIVE_WHEN_READ_ONLY);
         layout(l -> l.widthPercent(100).height(HEIGHT));
-        style(style -> style.backgroundTexture(new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(0xFF1E1E1E))
-                .overflowVisible(false).tooltips(Component.translatable("es.physics.chain.preview.tips")));
+        style(style -> style.backgroundTexture(new ColorRectTexture(0xFF1E1E1E)).overflowVisible(false));
 
         UIElement bar = new UIElement();
         bar.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).right(2).top(2).flexDirection(FlexDirection.ROW).gapAll(2));
@@ -138,7 +138,6 @@ final class ChainPresetPreview extends UIElement {
         });
     }
 
-    /** The rope back at rest under the point's rest. */
     private void reset() {
         at.zero();
         shaking = -1;
@@ -205,7 +204,6 @@ final class ChainPresetPreview extends UIElement {
             int colour = bodies.isSimulating(i) ? ROPE : FOLLOWING;
             lines.body(bodies, i, frame, (ax, ay, az, bx, by, bz) -> line(guiContext, cx, cy, ax, ay, az, bx, by, bz, colour));
         }
-        // the point it hangs from
         Vector2f p = project(cx, cy, (float) at.x, (float) at.y, (float) at.z);
         DrawerHelper.drawLines(guiContext.graphics, List.of(new Vector2f(p.x - 4, p.y), new Vector2f(p.x + 4, p.y)), JOINT, JOINT, 1);
         DrawerHelper.drawLines(guiContext.graphics, List.of(new Vector2f(p.x, p.y - 4), new Vector2f(p.x, p.y + 4)), JOINT, JOINT, 1);

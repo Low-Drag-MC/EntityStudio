@@ -12,6 +12,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
@@ -31,7 +33,12 @@ final class NewChainDialog {
     private NewChainDialog() {
     }
 
-    /** A preset to start from: its name in the library, what it is shown as, and its settings (null for the defaults). */
+    private static final float WIDTH = 240, HEIGHT = 260;
+    /** One open at a time: a second, from the viewport's menu, would make a second chain from the same bones */
+    @Nullable
+    private static Dialog open;
+
+    /** @param settings null for the defaults */
     record Choice(String name, Component shown, @Nullable PhysicsChain settings) {
     }
 
@@ -51,7 +58,11 @@ final class NewChainDialog {
         return choices;
     }
 
-    static void show(UIElement parent, PhysicsAssetEditorState state, PhysicsAssetCommands commands) {
+    static void show(UIElement from, PhysicsAssetCommands commands) {
+        ModularUI ui = from.getModularUI();
+        if (ui == null || open != null && open.getModularUI() != null) {
+            return;
+        }
         List<String> roots = new ArrayList<>(commands.chainRoots());
         String[] name = {roots.isEmpty() ? "" : roots.getFirst()};
         Map<String, Choice> choices = new LinkedHashMap<>();
@@ -61,8 +72,12 @@ final class NewChainDialog {
         Dialog dialog = new Dialog();
         dialog.setId("es_physics_chain_new_dialog");
         dialog.setTitle("es.physics.chain.new_dialog.title");
+        UIElement root = ui.ui.rootElement;
+        // over the whole editor, and the editor still usable under it: bones are picked in the tree while it is open
+        dialog.windowMode(root.getPositionX() + (root.getSizeWidth() - WIDTH) / 2,
+                root.getPositionY() + (root.getSizeHeight() - HEIGHT) / 2, WIDTH, HEIGHT);
+        dialog.allowInteraction();
         dialog.setClickOutsideClose(false);
-        dialog.overlay.layout(l -> l.width(220));
 
         UIElement body = new UIElement();
         body.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
@@ -115,6 +130,25 @@ final class NewChainDialog {
         });
         dialog.addButton(create);
         dialog.addButton(cancel);
-        dialog.show(parent);
+        // it is not inside the editor that opened it: closing that document closes this too
+        UIEventListener closeWithEditor = e -> dialog.close();
+        from.addEventListener(UIEvents.REMOVED, closeWithEditor);
+        dialog.addEventListener(UIEvents.REMOVED, e -> {
+            from.removeEventListener(UIEvents.REMOVED, closeWithEditor);
+            if (open == dialog) {
+                open = null;
+            }
+            // the keys back to the document: shown on the root, the dialog took them out of it. ⚠️ The document, not the
+            // panel that opened it: a panel holding the focus does not rebuild, and the new chain would not be listed
+            UIElement document = from;
+            while (document != null && !(document instanceof PhysicsAssetEditorView)) {
+                document = document.getParent();
+            }
+            if (document != null && document.getModularUI() != null) {
+                document.focus();
+            }
+        });
+        open = dialog;
+        dialog.show(ui);
     }
 }

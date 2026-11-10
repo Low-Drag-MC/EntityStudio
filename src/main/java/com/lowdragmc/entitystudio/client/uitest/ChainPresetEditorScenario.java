@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
@@ -26,7 +29,8 @@ public class ChainPresetEditorScenario implements UIScenario {
 
     private static final String NAME = "UiTestChainPreset";
     private static final String PATH = "chain_preset_path";
-    private static final String BEFORE = "chain_preset_pixels";
+    private static final String REST = "chain_preset_rest_width";
+    private static final String WORLDS = "chain_preset_worlds";
     /** The rope's simulated links' colour */
     private static final int ROPE = 0xFFFFA040;
 
@@ -44,13 +48,14 @@ public class ChainPresetEditorScenario implements UIScenario {
                         EsUiTest.countPixels(ctx.el("#es_chain_preset_preview").element(), ROPE, 24) > 40)
                 .check("read only: no Save", ctx -> !ctx.el("#es_input_save").element().isActive())
                 .screenshot("chain_preset_01_builtin")
-                .step("keep what the rope looks like at rest", ctx ->
-                        ctx.put(BEFORE, EsUiTest.pixelSnapshot(ctx.el("#es_chain_preset_preview").element())));
+                .step("how wide it hangs at rest", ctx -> ctx.put(REST, ropeWidth(ctx)));
         EsUiTest.clickPoint(s, "Shake", EsUiTest.at("#es_chain_preset_shake"));
-        s.timeoutMs(5_000).waitUntil("the rope swings: a read-only tab still lets it be tried", ctx ->
-                        EsUiTest.pixelsDiffering(ctx.get(BEFORE),
-                                EsUiTest.pixelSnapshot(ctx.el("#es_chain_preset_preview").element()), 40) > 200)
-                .screenshot("chain_preset_02_shaken")
+        s.timeoutMs(5_000).waitUntil("the rope swings out: a read-only tab still lets it be tried", ctx ->
+                        ropeWidth(ctx) > ctx.<Integer>get(REST) + 20)
+                .screenshot("chain_preset_02_shaken");
+        EsUiTest.clickPoint(s, "Reset", EsUiTest.at("#es_chain_preset_reset"));
+        s.timeoutMs(3_000).waitUntil("hanging straight again", ctx -> ropeWidth(ctx) <= ctx.<Integer>get(REST) + 6)
+                .step("count the physics worlds held", ctx -> ctx.put(WORLDS, RigidBodySimulation.liveWorlds()))
                 .step("its tab closed: nothing in it was changed", ctx -> {
                     var element = ctx.el("#es_chain_preset_preview").element();
                     while (element != null && !(element instanceof com.lowdragmc.lowdraglib2.editor.ui.View)) {
@@ -60,7 +65,8 @@ public class ChainPresetEditorScenario implements UIScenario {
                         element.removeSelf();
                     }
                 })
-                .waitUntil("gone", ctx -> !ctx.exists("#es_chain_preset_preview"));
+                .waitUntil("gone, and its rope's physics world let go", ctx -> !ctx.exists("#es_chain_preset_preview")
+                        && RigidBodySimulation.liveWorlds() < ctx.<Integer>get(WORLDS));
 
         s.step("Add a preset, and open it", ctx -> ctx.put(PATH,
                         EsUiTest.addAndOpen(ctx, ChainPresetResource.INSTANCE, NAME, new ChainPreset())))
@@ -71,11 +77,22 @@ public class ChainPresetEditorScenario implements UIScenario {
                     row.textField.setText("2", true);
                 })
                 .waitUntil("the tab knows it is unsaved", ctx -> ctx.el("#es_input_save").element().isActive())
+                .check("a cone has no second swing", ctx -> !ctx.exists("#es_physics_physicschain_swing2_preset"))
+                .step("Limit Shape: Ellipse", ctx -> {
+                    @SuppressWarnings("unchecked")
+                    var shape = (SelectorConfigurator<PhysicsChain.LimitShape>)
+                            ctx.el("#es_physics_physicschain_limitShape_preset").element();
+                    shape.selector.setSelected(PhysicsChain.LimitShape.ELLIPSE, true);
+                })
+                .waitUntil("the rows made again with it: the second swing there", ctx ->
+                        ctx.exists("#es_physics_physicschain_swing2_preset"))
+                .check("the rope still drawn under the new rows", ctx ->
+                        ctx.exists("#es_chain_preset_preview"))
                 .screenshot("chain_preset_03_edited");
         EsUiTest.clickPoint(s, "Save", EsUiTest.at("#es_input_save"));
         s.waitUntil("written: the library's preset is two thick", ctx -> {
             ChainPreset saved = ChainPresetResource.INSTANCE.getResourceInstance().getResource(ctx.<IResourcePath>get(PATH));
-            return saved != null && saved.settings.thickness == 2;
+            return saved != null && saved.settings.thickness == 2 && saved.settings.limitShape == PhysicsChain.LimitShape.ELLIPSE;
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -92,6 +109,24 @@ public class ChainPresetEditorScenario implements UIScenario {
                 }
             }
         });
+    }
+
+    /** How far apart the rope's leftmost and rightmost pixels are: a rope swinging is wider than one hanging. */
+    private static int ropeWidth(TestContext ctx) {
+        int[][] rows = EsUiTest.pixelRows(ctx.el("#es_chain_preset_preview").element());
+        int min = Integer.MAX_VALUE, max = -1;
+        for (int[] row : rows) {
+            for (int x = 0; x < row.length; x++) {
+                int p = row[x];
+                // ABGR
+                if (Math.abs((p & 0xFF) - ((ROPE >> 16) & 0xFF)) <= 30 && Math.abs(((p >> 8) & 0xFF) - ((ROPE >> 8) & 0xFF)) <= 30
+                        && Math.abs(((p >> 16) & 0xFF) - (ROPE & 0xFF)) <= 30) {
+                    min = Math.min(min, x);
+                    max = Math.max(max, x);
+                }
+            }
+        }
+        return max < 0 ? 0 : max - min;
     }
 
     /** ⚠️ A built-in is in the built-in provider: opened through the writable library's container, nothing opens. */

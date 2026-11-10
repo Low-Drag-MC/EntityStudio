@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -890,11 +891,26 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .awaitElement("#es_physics_chain_new")
                     .waitUntil("a chain can be made from it", ctx -> ctx.el("#es_physics_chain_new").element().isActive());
             EsUiTest.clickPoint(g, "New Chain…", EsUiTest.at("#es_physics_chain_new"));
+            g.awaitElement("#es_physics_chain_cancel");
+            EsUiTest.clickPoint(g, "Cancel", EsUiTest.at("#es_physics_chain_cancel"));
+            g.waitUntil("cancelled: no dialog, no chain", ctx -> !ctx.exists("#es_physics_chain_new_dialog")
+                    && asset(ctx).chains.isEmpty());
+            EsUiTest.clickPoint(g, "New Chain… again", EsUiTest.at("#es_physics_chain_new"));
             g.awaitElement("#es_physics_chain_create")
                     .waitUntil("the dialog starts it at the selected bone, and can make it", ctx ->
                             ctx.el("#es_physics_chain_create").element().isActive())
                     .settleMs(200)
                     .screenshot("physics_25_new_chain_dialog");
+            EsUiTest.clickPoint(g, "× its start bone", EsUiTest.at("#es_physics_chain_new_bones_remove_0"));
+            g.waitUntil("no start bone: it cannot be made, and says why", ctx ->
+                            !ctx.el("#es_physics_chain_create").element().isActive()
+                                    && ctx.el("#es_physics_chain_new_why").element().isDisplayed())
+                    .step("Arm_L picked from the search", ctx -> {
+                        @SuppressWarnings("unchecked")
+                        var add = (SearchComponentConfigurator<String>) ctx.el("#es_physics_chain_new_bones_add").element();
+                        add.searchComponent.setSelected("Arm_L", true);
+                    })
+                    .waitUntil("it can be made again", ctx -> ctx.el("#es_physics_chain_create").element().isActive());
             // by the point: the page is built again as the chain is made
             EsUiTest.clickPoint(g, "Create", EsUiTest.at("#es_physics_chain_create"));
             g.waitUntil("a chain from Arm_L: the arm and the hand below it simulated, the hand hung from the arm", ctx -> {
@@ -926,6 +942,13 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .screenshot("physics_26_chain_left_out");
             EsUiTest.clickPoint(g, "× (take it back)", EsUiTest.at("#es_physics_chain_excluded_0_remove_0"));
             g.waitUntil("taken back: the hand's body made again, hung from the arm", ctx ->
+                            asset(ctx).chains.getFirst().excluded.isEmpty() && asset(ctx).body("Hand_L") != null
+                                    && asset(ctx).constraint("Hand_L") != null)
+                    .step("left out again, by the list", ctx -> view(ctx).commands().setChainBones(
+                            asset(ctx).chains.getFirst().id, List.of("Arm_L"), List.of("Hand_L")))
+                    .waitUntil("out", ctx -> asset(ctx).body("Hand_L") == null)
+                    .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("one undo puts the hand back in the chain, its body and joint too", ctx ->
                             asset(ctx).chains.getFirst().excluded.isEmpty() && asset(ctx).body("Hand_L") != null
                                     && asset(ctx).constraint("Hand_L") != null)
                     .awaitElement("#es_physics_physicschain_swing_0")
@@ -1051,11 +1074,27 @@ public class PhysicsAssetEditorScenario implements UIScenario {
             g.waitUntil("the chain gone with what it made", ctx -> asset(ctx).chains.isEmpty()
                             && asset(ctx).body("Arm_L") == null && asset(ctx).body("Hand_L") == null)
                     .step("undo all of it", ctx -> {
-                        for (int i = 0; i < 12 && !asset(ctx).equals(ctx.get(BEFORE)); i++) {
+                        for (int i = 0; i < 20 && !asset(ctx).equals(ctx.get(BEFORE)); i++) {
                             EsUiTest.editor(ctx).historyView.undo();
                         }
                     })
                     .waitUntil("as before", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
+                    .step("Arm_L selected again", ctx -> state(ctx).select(new PhysicsSelection.Body("Arm_L")))
+                    .awaitElement("#es_physics_chain_new");
+            EsUiTest.clickPoint(g, "New Chain… with a preset", EsUiTest.at("#es_physics_chain_new"));
+            g.awaitElement("#es_physics_chain_new_preset")
+                    .step("Long Hair picked", ctx -> {
+                        @SuppressWarnings("unchecked")
+                        var preset = (SelectorConfigurator<String>) ctx.el("#es_physics_chain_new_preset").element();
+                        preset.selector.setSelected(ChainPresets.byId("long_hair").name(), true);
+                    })
+                    .waitUntil("it can be made", ctx -> ctx.el("#es_physics_chain_create").element().isActive());
+            EsUiTest.clickPoint(g, "Create with Long Hair", EsUiTest.at("#es_physics_chain_create"));
+            g.waitUntil("made with Long Hair's settings, and says so", ctx -> asset(ctx).chains.size() == 1
+                            && asset(ctx).chains.getFirst().settingsEqual(longHair())
+                            && ChainPresets.byId("long_hair").name().equals(asset(ctx).chains.getFirst().preset))
+                    .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("as before again", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
                     .step("Tools in front again", ctx -> EsUiTest.bringToFront((View) view(ctx).tools().getParent()));
         });
 

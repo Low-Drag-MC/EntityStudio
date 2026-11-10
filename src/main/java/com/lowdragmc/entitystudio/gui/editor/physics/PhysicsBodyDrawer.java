@@ -96,7 +96,6 @@ final class PhysicsBodyDrawer {
             this.mesh = mesh;
         }
 
-        /** Null when there are no triangles. */
         @Nullable
         VertexBuffer solid() {
             if (!solidBuilt) {
@@ -112,7 +111,6 @@ final class PhysicsBodyDrawer {
             return solid;
         }
 
-        /** Null when there are no edges. */
         @Nullable
         VertexBuffer outline() {
             if (!outlineBuilt) {

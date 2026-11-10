@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.Mirror;
@@ -1025,7 +1026,7 @@ public final class PhysicsAssetCommands {
         // from itself emptied it
         List<String> roots = List.copyOf(wantedRoots), excluded = List.copyOf(wantedExcluded);
         PhysicsChain chain = state.asset().chain(id);
-        if (chain == null || chain.roots.equals(roots) && chain.excluded.equals(excluded)) {
+        if (chain == null || !canMakeChain() || chain.roots.equals(roots) && chain.excluded.equals(excluded)) {
             return;
         }
         boolean starts = !chain.roots.equals(roots);
@@ -1150,8 +1151,7 @@ public final class PhysicsAssetCommands {
         }
         // ours (doc 56 §17.14): a strip made from where it starts, and what a chain made given back to it
         if (canMakeChain() && anyBone) {
-            menu.leaf(com.lowdragmc.entitystudio.gui.editor.ESIcons.CHAIN_PRESET, "es.physics.menu.new_chain",
-                    () -> NewChainDialog.show(preview, state, this));
+            menu.leaf(ESIcons.CHAIN_PRESET, "es.physics.menu.new_chain", () -> NewChainDialog.show(preview, this));
         }
         if (writable && !selectedChains().isEmpty()) {
             menu.leaf("es.physics.menu.give_back", this::giveBackToChains);
