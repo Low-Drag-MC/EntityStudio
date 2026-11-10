@@ -1,0 +1,469 @@
+package com.lowdragmc.entitystudio.runtime.simulation;
+
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.entity.ESReloadPrefabsPayload;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Simulating a prefab: into a sandbox and back out as if nothing happened (doc 63 §5.2–§5.3). The snapshot is read
+ * back before the player is moved home, so the move itself resends the client everything that changed, as a trip to
+ * the Nether does. Server thread only.
+ */
+public final class Simulations {
+
+    /** The id the prefab is worn under in {@link SimulationMode#PLAY}. */
+    public static final String MOUNT_ID = "simulation";
+    private static final double PLACE_DISTANCE = 5;
+
+    /**
+     * The player this class is moving in or out — the one thing through a sandbox's walls. ⚠️ Them alone: what another
+     * mod moves along during the trip (a pet following on the dimension change) would be lost with the sandbox.
+     */
+    @Nullable
+    private static ServerPlayer moving;
+
+    private Simulations() {
+    }
+
+    public static boolean canRead(ResourceLocation prefab) {
+        return BuiltInPrefabs.has(prefab) || ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) != null;
+    }
+
+    public static SimulationMode recommend(ResourceLocation prefab) {
+        return SimulationMode.recommend(read(prefab));
+    }
+
+    @Nullable
+    public static SimulationSnapshot snapshot(ServerPlayer player) {
+        SimulationSnapshot snapshot = player.getExistingDataOrNull(ESAttachments.SIMULATION);
+        return snapshot == null || snapshot.isNone() ? null : snapshot;
+    }
+
+    public static boolean isSimulating(ServerPlayer player) {
+        return snapshot(player) != null;
+    }
+
+    static boolean isMoving(Entity entity) {
+        return moving != null && entity == moving;
+    }
+
+    /**
+     * Starts simulating {@code prefab} in a new sandbox, stopping one already running first.
+     *
+     * @return the sandbox, or null when the player could not be moved (another mod refused the trip) — nothing has
+     *         changed then
+     * @throws IllegalArgumentException when the server cannot read the prefab ({@link #canRead})
+     */
+    @Nullable
+    public static SandboxLevel start(ServerPlayer player, ResourceLocation prefab, SimulationMode mode,
+                                     SimulationStage stage) {
+        if (!canRead(prefab)) {
+            throw new IllegalArgumentException("the server cannot read prefab " + prefab);
+        }
+        if (isSimulating(player)) {
+            player = stop(player);
+            if (isSimulating(player)) {
+                return null;
+            }
+        } else if (!player.isAlive()) {
+            player = respawn(player);
+        }
+        MinecraftServer server = player.server;
+        player.stopRiding();
+        if (player.isSleeping()) {
+            // out of the bed before the snapshot, which would otherwise put them back in it without the bed knowing
+            player.stopSleepInBed(true, true);
+        }
+        SandboxLevel sandbox = Sandboxes.create(server, stage, player);
+        // made before anyone is sent, as vanilla prepares the spawn: the trip then takes a teleport, not a generation
+        sandbox.getChunkAt(BlockPos.containing(sandbox.start()));
+        // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so
+        // before the snapshot, or what was in them is lost
+        player.closeContainer();
+        var snapshot = new SimulationSnapshot(player.saveWithoutId(new CompoundTag()), transientModifiers(player),
+                player.level().dimension(), player.position(), player.getYRot(), player.getXRot(), prefab, mode, stage,
+                sandbox.dimension());
+        player.setData(ESAttachments.SIMULATION, snapshot);
+        // taken off in the world it was built in; it comes back with the snapshot
+        unmountNow(player);
+        if (!move(player, sandbox, sandbox.start(), sandbox.startYaw(), 0f)) {
+            restore(player, snapshot);
+            player.removeData(ESAttachments.SIMULATION);
+            Sandboxes.close(sandbox);
+            return null;
+        }
+        if (mode == SimulationMode.PLAY) {
+            player.setGameMode(GameType.SURVIVAL);
+            IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, prefab, playFlags(prefab)));
+        } else {
+            player.setGameMode(GameType.SPECTATOR);
+            place(sandbox, prefab, mode == SimulationMode.PLACE_LIVING);
+        }
+        SimulationNetwork.tell(player, snapshot);
+        return sandbox;
+    }
+
+    /**
+     * Ends {@code player}'s simulation: their save read back, them moved home, the sandbox closed. A dead player is
+     * respawned first.
+     *
+     * @return the player as they now are — a new object when they had to be respawned; still simulating when the move
+     *         home was refused
+     */
+    public static ServerPlayer stop(ServerPlayer player) {
+        SimulationSnapshot snapshot = snapshot(player);
+        if (snapshot == null) {
+            return player;
+        }
+        if (!player.isAlive()) {
+            player = respawn(player);
+        }
+        restore(player, snapshot);
+        if (!move(player, home(player.server, snapshot), snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
+            return player;
+        }
+        player.removeData(ESAttachments.SIMULATION);
+        closeSandbox(player.server, snapshot);
+        SimulationNetwork.tell(player, null);
+        return player;
+    }
+
+    /**
+     * {@code /es reload} for {@code player}'s sandbox alone, and its clients told to do the same.
+     *
+     * @return false when the player is not simulating
+     */
+    public static boolean reload(ServerPlayer player) {
+        SimulationSnapshot snapshot = snapshot(player);
+        if (snapshot == null || !(player.server.getLevel(snapshot.sandbox()) instanceof SandboxLevel sandbox)) {
+            return false;
+        }
+        ESAssets.reloaded();
+        ESLevelRuntime.reloadPrefabs(sandbox);
+        for (ServerPlayer inside : sandbox.players()) {
+            ESPackets.sendTo(inside, ESReloadPrefabsPayload.INSTANCE);
+        }
+        return true;
+    }
+
+    /**
+     * Logging out: put back before the save is written. A player dead long enough to be removed from the level cannot
+     * be moved, so their save is pointed home instead; one whose move is refused keeps the snapshot for the next login.
+     */
+    static void leave(ServerPlayer player) {
+        SimulationSnapshot snapshot = snapshot(player);
+        if (snapshot == null) {
+            return;
+        }
+        restore(player, snapshot);
+        ServerLevel home = home(player.server, snapshot);
+        if (player.isRemoved()) {
+            player.setServerLevel(home);
+            player.moveTo(snapshot.position().x, snapshot.position().y, snapshot.position().z,
+                    snapshot.yRot(), snapshot.xRot());
+            player.removeData(ESAttachments.SIMULATION);
+        } else if (move(player, home, snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
+            player.removeData(ESAttachments.SIMULATION);
+        }
+        closeSandbox(player.server, snapshot);
+    }
+
+    /** Logging in with a snapshot: the server stopped without letting them out, or a move home was refused. */
+    static void recover(ServerPlayer player) {
+        SimulationSnapshot snapshot = snapshot(player);
+        if (snapshot == null) {
+            return;
+        }
+        restore(player, snapshot);
+        if (move(player, home(player.server, snapshot), snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
+            player.removeData(ESAttachments.SIMULATION);
+            closeSandbox(player.server, snapshot);
+        }
+    }
+
+    /** Whoever is still in a closing sandbox. */
+    static void evict(SandboxLevel sandbox) {
+        for (ServerPlayer player : List.copyOf(sandbox.players())) {
+            if (isSimulating(player)) {
+                stop(player);
+            } else {
+                ServerLevel overworld = player.server.overworld();
+                move(player, overworld, Vec3.atBottomCenterOf(overworld.getSharedSpawnPos()), 0f, 0f);
+            }
+        }
+    }
+
+    @Nullable
+    private static ESObject read(ResourceLocation prefab) {
+        return BuiltInPrefabs.has(prefab) ? BuiltInPrefabs.instantiate(prefab)
+                : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
+    }
+
+    private static int playFlags(ResourceLocation prefab) {
+        ESObject root = read(prefab);
+        // ⚠️ CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body
+        // vanilla moves
+        return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null
+                ? ESMountFlags.REPLACE : ESMountFlags.ADDITIVE;
+    }
+
+    static Entity place(SandboxLevel sandbox, ResourceLocation prefab, boolean alive) {
+        StudioBodied body = alive ? ESEntities.STUDIO_LIVING.get().create(sandbox)
+                : ESEntities.STUDIO_ENTITY.get().create(sandbox);
+        if (body == null) {
+            throw new IllegalStateException("could not create a studio entity");
+        }
+        Entity self = body.esSelf();
+        Vec3 start = sandbox.start();
+        Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
+        float facing = sandbox.startYaw() + 180f;
+        self.moveTo(start.x + forward.x * PLACE_DISTANCE, start.y, start.z + forward.z * PLACE_DISTANCE, facing, 0f);
+        if (self instanceof LivingEntity living) {
+            living.setYBodyRot(facing);
+            living.setYHeadRot(facing);
+        }
+        sandbox.addFreshEntity(self);
+        // after it is in the world: a mount is a synced attachment, and one set before reaches nobody
+        body.setPrefabRef(prefab);
+        return self;
+    }
+
+    /**
+     * Reads the snapshot back onto the player where they stand. {@code Entity.load} only overwrites what the save
+     * holds, so what the simulation added — effects, modifiers, tags, attachments, the worn prefab — comes off first.
+     */
+    static void restore(ServerPlayer player, SimulationSnapshot snapshot) {
+        CompoundTag saved = snapshot.player().copy();
+        // load drops effects into the map without the callbacks that apply them; they go back through addEffect
+        ListTag effects = saved.getList("active_effects", Tag.TAG_COMPOUND);
+        saved.remove("active_effects");
+        // where they stand: loaded as saved they would be set down at their home coordinates inside the sandbox; the
+        // move home puts them there
+        saved.put("Pos", doubles(player.getX(), player.getY(), player.getZ()));
+        saved.put("Rotation", floats(player.getYRot(), player.getXRot()));
+        saved.put("Motion", doubles(0, 0, 0));
+        // the sandbox's grid, cursor and container would otherwise empty into the restored inventory on the way out
+        player.closeContainer();
+        // before load, so the simulated tree's teardown cannot undo what load puts back
+        unmountNow(player);
+        player.removeAllEffects();
+        dropModifiersNotIn(player, saved.getList("attributes", Tag.TAG_COMPOUND), snapshot.transientModifiers());
+        dropAttachmentsNotIn(player, saved.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY));
+        player.getTags().clear();
+        if (!saved.contains("NeoForgeData")) {
+            CompoundTag persistent = player.getPersistentData();
+            for (String key : List.copyOf(persistent.getAllKeys())) {
+                persistent.remove(key);
+            }
+        }
+        player.setGameMode(GameType.byId(saved.getInt("playerGameType")));
+        player.load(saved);
+        // the previous mode too (F3+F4), which setGameMode just made the simulation's
+        player.loadGameTypes(saved);
+        for (int i = 0; i < effects.size(); i++) {
+            MobEffectInstance effect = MobEffectInstance.load(effects.getCompound(i));
+            if (effect != null) {
+                player.addEffect(effect);
+            }
+        }
+        // load put the mounts back without telling anyone; setting them is what syncs them
+        ESMounts mounts = player.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts != null) {
+            player.setData(ESAttachments.MOUNTS, mounts);
+        }
+    }
+
+    /** Modifiers the save does not keep (equipment's, mostly), by attribute. */
+    private static Map<ResourceLocation, List<ResourceLocation>> transientModifiers(ServerPlayer player) {
+        Map<ResourceLocation, List<ResourceLocation>> out = new HashMap<>();
+        ListTag saved = player.getAttributes().save();
+        for (int i = 0; i < saved.size(); i++) {
+            CompoundTag entry = saved.getCompound(i);
+            ResourceLocation id = ResourceLocation.tryParse(entry.getString("id"));
+            AttributeInstance instance = id == null ? null : instance(player, id);
+            if (instance == null) {
+                continue;
+            }
+            Set<ResourceLocation> permanent = modifierIds(entry);
+            List<ResourceLocation> others = new ArrayList<>();
+            for (AttributeModifier modifier : instance.getModifiers()) {
+                if (!permanent.contains(modifier.id())) {
+                    others.add(modifier.id());
+                }
+            }
+            if (!others.isEmpty()) {
+                out.put(id, others);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Takes off every modifier the snapshot does not account for — {@code AttributeInstance.load} only adds the saved
+     * ones. An attribute instance made during the simulation gets its default base back.
+     */
+    private static void dropModifiersNotIn(ServerPlayer player, ListTag savedAttributes,
+                                           Map<ResourceLocation, List<ResourceLocation>> transients) {
+        Map<String, CompoundTag> before = new HashMap<>();
+        for (int i = 0; i < savedAttributes.size(); i++) {
+            before.put(savedAttributes.getCompound(i).getString("id"), savedAttributes.getCompound(i));
+        }
+        var defaults = DefaultAttributes.getSupplier(EntityType.PLAYER);
+        ListTag now = player.getAttributes().save();
+        for (int i = 0; i < now.size(); i++) {
+            ResourceLocation id = ResourceLocation.tryParse(now.getCompound(i).getString("id"));
+            var holder = id == null ? null : BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
+            AttributeInstance instance = holder == null ? null : player.getAttributes().getInstance(holder);
+            if (instance == null) {
+                continue;
+            }
+            CompoundTag was = before.get(id.toString());
+            Set<ResourceLocation> keep = was == null ? new HashSet<>() : modifierIds(was);
+            keep.addAll(transients.getOrDefault(id, List.of()));
+            for (AttributeModifier modifier : instance.getModifiers()) {
+                if (!keep.contains(modifier.id())) {
+                    instance.removeModifier(modifier.id());
+                }
+            }
+            if (was == null && defaults.hasAttribute(holder)) {
+                instance.setBaseValue(defaults.getBaseValue(holder));
+            }
+        }
+    }
+
+    private static Set<ResourceLocation> modifierIds(CompoundTag savedAttribute) {
+        Set<ResourceLocation> ids = new HashSet<>();
+        ListTag modifiers = savedAttribute.getList("modifiers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < modifiers.size(); i++) {
+            AttributeModifier modifier = AttributeModifier.load(modifiers.getCompound(i));
+            if (modifier != null) {
+                ids.add(modifier.id());
+            }
+        }
+        return ids;
+    }
+
+    @Nullable
+    private static AttributeInstance instance(ServerPlayer player, ResourceLocation id) {
+        return BuiltInRegistries.ATTRIBUTE.getHolder(id).map(holder -> player.getAttributes().getInstance(holder))
+                .orElse(null);
+    }
+
+    /** Every saved attachment the snapshot does not have, but the snapshot's own. */
+    private static void dropAttachmentsNotIn(ServerPlayer player, CompoundTag saved) {
+        CompoundTag now = player.serializeAttachments(player.registryAccess());
+        if (now == null) {
+            return;
+        }
+        for (String key : now.getAllKeys()) {
+            if (saved.contains(key)) {
+                continue;
+            }
+            ResourceLocation id = ResourceLocation.tryParse(key);
+            AttachmentType<?> type = id == null ? null : NeoForgeRegistries.ATTACHMENT_TYPES.get(id);
+            if (type != null && type != ESAttachments.SIMULATION.get()) {
+                player.removeData(type);
+            }
+        }
+    }
+
+    /**
+     * The death screen's respawn. ⚠️ {@code PlayerList.respawn} leaves pointing the connection at the new player to its
+     * caller ({@code handleClientCommand}); left on the corpse, every later packet would move a player no longer in
+     * the world.
+     */
+    private static ServerPlayer respawn(ServerPlayer player) {
+        ServerPlayer reborn = player.server.getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+        reborn.connection.player = reborn;
+        return reborn;
+    }
+
+    private static ListTag doubles(double... values) {
+        ListTag list = new ListTag();
+        for (double value : values) {
+            list.add(DoubleTag.valueOf(value));
+        }
+        return list;
+    }
+
+    private static ListTag floats(float... values) {
+        ListTag list = new ListTag();
+        for (float value : values) {
+            list.add(FloatTag.valueOf(value));
+        }
+        return list;
+    }
+
+    private static void unmountNow(ServerPlayer player) {
+        if (player.hasData(ESAttachments.MOUNTS)) {
+            player.removeData(ESAttachments.MOUNTS);
+            ESLevelRuntime.tick(player);
+        }
+    }
+
+    private static ServerLevel home(MinecraftServer server, SimulationSnapshot snapshot) {
+        ServerLevel level = server.getLevel(snapshot.dimension());
+        return level != null && !(level instanceof SandboxLevel) ? level : server.overworld();
+    }
+
+    private static void closeSandbox(MinecraftServer server, SimulationSnapshot snapshot) {
+        if (server.getLevel(snapshot.sandbox()) instanceof SandboxLevel sandbox) {
+            Sandboxes.close(sandbox);
+        }
+    }
+
+    /** As {@code /tp} moves a player — out of a bed and off a mount too. @return whether they are now in {@code level} */
+    private static boolean move(ServerPlayer player, ServerLevel level, Vec3 pos, float yRot, float xRot) {
+        ServerPlayer outer = moving;
+        moving = player;
+        try {
+            player.teleportTo(level, pos.x, pos.y, pos.z, Set.of(), yRot, xRot);
+        } finally {
+            moving = outer;
+        }
+        return player.level() == level;
+    }
+}

@@ -205,6 +205,8 @@ public class ESEditor extends Editor {
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
         this.centerWindow.getLeftTop().addView(sceneView);
+        sceneView.sceneEditor.topBar.addChild(
+                new com.lowdragmc.entitystudio.gui.editor.simulation.SimulationControls(this));
         hierarchyView.setEditor(this);
         // the library current with its files the moment a person is about to work in it
         com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();

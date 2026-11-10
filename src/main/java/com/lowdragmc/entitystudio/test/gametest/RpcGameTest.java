@@ -39,6 +39,8 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
@@ -412,6 +414,44 @@ public final class RpcGameTest {
         assertTrue(helper, "the tick built the tree and the call ran on it: " + PingComponent.CALLS,
                 PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:waited")));
         helper.succeed();
+    }
+
+    /**
+     * A level unloading mid-game — a simulation's sandbox (doc 63) — lets go of the calls held for its own entities
+     * only: one held here still runs when its tree is built.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20_000)
+    @PrefixGameTestTemplate(false)
+    public static void anotherLevelUnloadingKeepsTheCallsHeldHere(GameTestHelper helper) {
+        StudioEntity ready = mounted(helper, null);
+        PingComponent ping = pingOf(helper, ready);
+        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
+        StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        PingComponent.CALLS.clear();
+        ESStateBytes out = new ESStateBytes();
+        out.varInt(fresh.getId());
+        out.i16(runtime.rpcShapeHash());
+        out.varInt(runtime.rpcSlotOf(ping));
+        out.varInt(ping.rpcSchema().indexOf("shout"));
+        ping.rpcSchema().byName("shout").args().write(out, new Object[]{"kept", new Vector3f()});
+        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+
+        var owner = helper.makeMockServerPlayerInLevel();
+        var sandbox = Sandboxes.create(helper.getLevel().getServer(), SimulationStage.FLAT, owner);
+        try {
+            ESLevelRuntime.of(sandbox);
+            // what the sandbox's LevelEvent.Unload runs
+            ESLevelRuntime.unload(sandbox);
+            ESLevelRuntime.tick(fresh);
+            assertTrue(helper, "the call held here survived and ran: " + PingComponent.CALLS,
+                    PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:kept")));
+        } finally {
+            Sandboxes.close(sandbox);
+            helper.getLevel().getServer().getPlayerList().remove(owner);
+        }
+        helper.succeedWhen(() -> assertTrue(helper, "the sandbox is gone",
+                helper.getLevel().getServer().getLevel(sandbox.dimension()) == null));
     }
 
     /** A message from a copy whose rpc shape differs is dropped, not delivered to whatever is at that slot. */

@@ -202,7 +202,8 @@ public final class ESRpc {
      *
      * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks and then dropped, loudly.
      */
-    private record Pending(byte[] message, @Nullable ServerPlayer sender, int attemptsLeft, int ticksLeft) {
+    private record Pending(byte[] message, @Nullable ServerPlayer sender, Level level, int attemptsLeft,
+                           int ticksLeft) {
     }
 
     /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
@@ -241,7 +242,7 @@ public final class ESRpc {
             }
         }
         pending.computeIfAbsent(entity.getId(), id -> new ArrayList<>(1))
-                .add(new Pending(message, sender, PENDING_ATTEMPTS, PENDING_TTL_TICKS));
+                .add(new Pending(message, sender, entity.level(), PENDING_ATTEMPTS, PENDING_TTL_TICKS));
     }
 
     /**
@@ -265,7 +266,8 @@ public final class ESRpc {
                             "an rpc for entity {} waited {} ticks for a tree that never came and was dropped",
                             entry.getKey(), PENDING_TTL_TICKS);
                 } else {
-                    list.set(i, new Pending(call.message(), call.sender(), call.attemptsLeft(), call.ticksLeft() - 1));
+                    list.set(i, new Pending(call.message(), call.sender(), call.level(), call.attemptsLeft(),
+                            call.ticksLeft() - 1));
                 }
             }
             if (list.isEmpty()) {
@@ -298,9 +300,24 @@ public final class ESRpc {
         }
     }
 
-    /** Forgets everything held for a level that is going away. */
+    /** Forgets everything held on one side. */
     public static void clearPending(boolean clientSide) {
         pendingFor(clientSide).clear();
+    }
+
+    /**
+     * Forgets what was held for a level that is going away — that level's alone: a server unloads one at runtime
+     * (a simulation's sandbox, doc 63) while its other levels' calls still wait for their trees.
+     */
+    public static void clearPending(Level level) {
+        var byEntity = pendingFor(level.isClientSide).values().iterator();
+        while (byEntity.hasNext()) {
+            var list = byEntity.next();
+            list.removeIf(call -> call.level() == level);
+            if (list.isEmpty()) {
+                byEntity.remove();
+            }
+        }
     }
 
     /**

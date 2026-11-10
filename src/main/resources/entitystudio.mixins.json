@@ -10,12 +10,14 @@
     "ChunkMapNavMixin",
     "EntityInvoker",
     "EntityMixin",
+    "EntityPortalMixin",
     "EntityTypeAccessor",
     "GameTestInfoMixin",
     "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
     "LevelChunkNavMixin",
     "LivingEntityMixin",
+    "MinecraftServerAccessor",
     "PlayerInvoker",
     "PlayerMixin",
     "ProjectileMixin",
@@ -24,7 +26,9 @@
     "ServerLevelPartsAccessor",
     "TamableAnimalMixin",
     "ThrowableProjectileMixin",
-    "TrapDoorBlockAccessor"
+    "TimeCommandMixin",
+    "TrapDoorBlockAccessor",
+    "WeatherCommandMixin"
   ],
   "client": [
     "client.CameraAccessor",

@@ -398,10 +398,9 @@ public final class ESLevelRuntime {
      * replaced when a player changes dimension ({@code Minecraft:2126}), {@code Minecraft.disconnect}
      * ({@code :2173}), and {@code MinecraftServer.stopServer} per level ({@code :630}).
      *
-     * <p>⚠️ That last one is worth knowing: on the server the event fires <b>only at shutdown</b>.
-     * Vanilla dimensions live as long as the server, so nothing leaks — but a mod that unloads a
-     * dimension at runtime would leave an entry here, and {@link #activeLevelCount()} is how that
-     * would be noticed.
+     * <p>⚠️ On the server it also fires mid-game, for a simulation's sandbox ({@code Sandboxes}, doc 63):
+     * what is let go here must be that level's alone. A mod that unloads a dimension at runtime without
+     * the event would leave an entry here, and {@link #activeLevelCount()} is how that would be noticed.
      */
     public static void unload(Level level) {
         ESLevelRuntime runtime = LEVELS.remove(level);
@@ -418,9 +417,9 @@ public final class ESLevelRuntime {
         }
         runtime.placed.clear();
         runtime.pending = null;
-        // and the remote calls still waiting for trees on this side: nothing on a level that is
-        // going away will build one
-        ESRpc.clearPending(level.isClientSide);
+        // and the remote calls still waiting for trees on it: nothing on a level that is going away
+        // will build one
+        ESRpc.clearPending(level);
         // whatever made one again while the trees came down (a tree spawning or placing something as it goes)
         LEVELS.remove(level);
     }

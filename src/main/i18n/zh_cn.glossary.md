@@ -39,6 +39,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | English | 中文 |
 |---|---|
 | prefab | 预制体 |
+| simulation / simulate（编辑器的 Play，doc 63；不是联机的 simulated proxy） | 仿真 |
 | asset | 资产 |
 | resource | 资源 |
 | source model | 源模型 |

@@ -302,6 +302,8 @@ public class ESPrefabProject implements IProject {
                 if (prefab.openIn != null) {
                     prefab.openIn.saved(file, tag);
                 }
+                // a simulation running is rebuilt from the saved file (doc 63 §5.5)
+                com.lowdragmc.entitystudio.client.simulation.ClientSimulation.requestReload();
                 return;
             }
             super.saveProjectToFile(project, file);

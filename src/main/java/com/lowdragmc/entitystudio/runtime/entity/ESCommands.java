@@ -445,6 +445,7 @@ public final class ESCommands {
                 .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.ability())
                 .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.effect())
                 .then(com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands.create())
+                .then(com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands.create())
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 

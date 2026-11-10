@@ -100,6 +100,18 @@ public final class ESAttachments {
                     .copyOnDeath()
                     .build());
 
+    /**
+     * A simulating player's self before the simulation (doc 63 §5.2). Saved, so a quit or a crash mid-simulation is
+     * undone at the next login; {@code copyOnDeath}, so dying in the sandbox does not lose it. Not sent.
+     */
+    public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot>>
+            SIMULATION = TYPES.register("simulation", () -> AttachmentType
+                    .builder(() -> com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.NONE)
+                    .serialize(com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot.CODEC,
+                            snapshot -> !snapshot.isNone())
+                    .copyOnDeath()
+                    .build());
+
     private ESAttachments() {
     }
 
