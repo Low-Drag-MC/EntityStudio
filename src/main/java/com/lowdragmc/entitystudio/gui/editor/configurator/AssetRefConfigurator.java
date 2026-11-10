@@ -102,10 +102,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         }).addClass("configurator_preview_bg");
 
         Label label = new Label();
-        label.bindDataSource(SupplierDataSource.of(() -> {
-            String display = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(getValue());
-            return Component.literal(display.isEmpty() ? "—" : display);
-        }));
+        label.bindDataSource(SupplierDataSource.of(() -> shown(getValue())));
         // Asset names are arbitrarily long (imported clip names routinely are) while the row is
         // fixed width, and a Label draws its text at natural width outside its own rect by default
         // — which is how the name ended up painted over the neighbouring widgets. Clip to the row
@@ -286,6 +283,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
      * first — see {@code BlueprintRefConfigurator}, where a blueprint may also be one the engine or
      * a mod registered in Java and which therefore has no file to browse to.
      */
+    /** What the row says for {@code ref}: the asset's name, or a dash for none. */
+    protected Component shown(String ref) {
+        String display = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(ref);
+        return Component.literal(display.isEmpty() ? "—" : display);
+    }
+
     protected void showSelectorDialog(UIEvent event) {
         showLibraryDialog(event);
     }

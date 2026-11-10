@@ -15,6 +15,7 @@ import net.minecraft.util.Tuple;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -87,6 +88,12 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         // offer to edit something that cannot be.
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
+    }
+
+    /** What each asset's cell says instead of its file's name — a built-in's in the player's language. */
+    public InputAssetContainer<T> setNames(Function<IResourcePath, String> names) {
+        nameSupplier = names;
+        return this;
     }
 
     /** Opens the asset in an editor tab, or brings the one already open to the front. */

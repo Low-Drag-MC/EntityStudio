@@ -62,6 +62,17 @@ public final class ChainPresets {
     private ChainPresets() {
     }
 
+    /** The preset the library lists by that name — a built-in's resource name — or null. */
+    @Nullable
+    public static Preset byName(String name) {
+        for (Preset preset : ALL) {
+            if (preset.name().equals(name)) {
+                return preset;
+            }
+        }
+        return null;
+    }
+
     /** The preset of that id, or null. */
     @Nullable
     public static Preset byId(String id) {

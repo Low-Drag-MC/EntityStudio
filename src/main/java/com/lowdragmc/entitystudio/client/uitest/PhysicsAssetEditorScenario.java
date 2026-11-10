@@ -27,6 +27,9 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
+import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
@@ -92,6 +95,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static final String WORLD = "physics_scenario_world";
     private static final String SCALE = "physics_scenario_scale";
     private static final String BEFORE = "physics_scenario_before";
+    private static final String CHAIN_BEFORE = "physics_scenario_chain_before";
     private static final String FAR_END = "physics_scenario_far_end";
     private static final String BEFORE_BODY = "physics_scenario_before_body";
     private static final String DRAG_TO = "physics_scenario_drag_to";
@@ -1034,17 +1038,26 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     })
                     .frames(2);
             EsUiTest.clickPoint(g, "Load Preset", EsUiTest.at("#es_physics_chain_load_0"));
-            g.waitUntil("the library's presets", ctx -> ctx.exists("#es_physics_chain_preset_menu"))
-                    .waitUntil("every built-in one, each once, by its name", ctx -> {
-                        List<String> said = new java.util.ArrayList<>();
-                        for (var leaf : ctx.query().select(".__menu_leaf-node__").list()) {
-                            said.add(EsUiTest.textOf(leaf.element()).trim());
-                        }
-                        return ChainPresets.ALL.stream().allMatch(p -> said.stream()
-                                .filter(Component.translatable(p.nameKey()).getString()::equals).count() == 1);
+            g.waitUntil("the library's picker", ctx -> ctx.exists("#es_physics_chain_preset_picker"))
+                    .step("Long Hair picked", ctx -> {
+                        ctx.put(CHAIN_BEFORE, asset(ctx).chains.getFirst().copy());
+                        pickBuiltin(ctx, "long_hair");
                     })
-                    .screenshot("physics_28_chain_presets");
-            EsUiTest.clickMenuLeaf(g, "Long Hair", Component.translatable("es.physics.chain.preset.long_hair").getString());
+                    .waitUntil("the built-in ones listed by the names they are known by", ctx -> {
+                        String said = EsUiTest.textOf(ctx.el("#es_physics_chain_preset_picker").element());
+                        return ChainPresets.ALL.stream().allMatch(p -> said.contains(Component.translatable(p.nameKey())
+                                .getString()));
+                    })
+                    .screenshot("physics_28_chain_presets")
+                    .check("a pick alone loads nothing", ctx -> asset(ctx).chains.getFirst()
+                            .equals(ctx.get(CHAIN_BEFORE)));
+            EsUiTest.clickPoint(g, "Cancel", ctx -> centreOf(pickerButton(ctx, "__cancel-button__")));
+            g.waitUntil("cancelled: closed, nothing loaded", ctx -> !ctx.exists("#es_physics_chain_preset_picker")
+                    && asset(ctx).chains.getFirst().equals(ctx.get(CHAIN_BEFORE)));
+            EsUiTest.clickPoint(g, "Load Preset again", EsUiTest.at("#es_physics_chain_load_0"));
+            g.waitUntil("the picker again", ctx -> ctx.exists("#es_physics_chain_preset_picker"))
+                    .step("Long Hair picked", ctx -> pickBuiltin(ctx, "long_hair"));
+            EsUiTest.clickPoint(g, "Confirm", ctx -> centreOf(pickerButton(ctx, "__confirm-button__")));
             // the hand is the tip though mc_man's Tool_L is below it: a bone with no body is no link
             g.waitUntil("Long Hair's settings copied in and made into the bodies at once: the root held to the preset's "
                             + "swing at the root, the hand to its swing at the tip", ctx -> {
@@ -1112,12 +1125,17 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                     .awaitElement("#es_physics_chain_new");
             EsUiTest.clickPoint(g, "New Chain… with a preset", EsUiTest.at("#es_physics_chain_new"));
             g.awaitElement("#es_physics_chain_new_preset")
-                    .step("Long Hair picked", ctx -> {
-                        @SuppressWarnings("unchecked")
-                        var preset = (SelectorConfigurator<String>) ctx.el("#es_physics_chain_new_preset").element();
-                        preset.selector.setSelected(ChainPresets.byId("long_hair").name(), true);
-                    })
-                    .waitUntil("it can be made", ctx -> ctx.el("#es_physics_chain_create").element().isActive());
+                    .waitUntil("none picked: the defaults", ctx -> EsUiTest.textOf(ctx.el("#es_physics_chain_new_preset")
+                            .element()).contains(Component.translatable("es.physics.chain.preset.defaults").getString()));
+            EsUiTest.clickPoint(g, "its preset row: the library's picker", ctx -> centreOf(presetPick(ctx)));
+            g.waitUntil("the picker open", ctx -> picker(ctx) != null)
+                    .step("Long Hair picked in it", ctx -> pickBuiltin(ctx, "long_hair"))
+                    .waitUntil("the row says so, by the name it is listed as", ctx -> EsUiTest.textOf(
+                            ctx.el("#es_physics_chain_new_preset").element()).contains(
+                            Component.translatable("es.physics.chain.preset.long_hair").getString()));
+            EsUiTest.clickPoint(g, "Confirm", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("the picker closed, and it can be made", ctx -> picker(ctx) == null
+                    && ctx.el("#es_physics_chain_create").element().isActive());
             EsUiTest.clickPoint(g, "Create with Long Hair", EsUiTest.at("#es_physics_chain_create"));
             g.waitUntil("made with Long Hair's settings, and says so", ctx -> asset(ctx).chains.size() == 1
                             && asset(ctx).chains.getFirst().settingsEqual(longHair())
@@ -1604,6 +1622,63 @@ public class PhysicsAssetEditorScenario implements UIScenario {
 
     private static PhysicsChain longHair() {
         return ChainPresets.byId("long_hair").settings().get();
+    }
+
+    /**
+     * The built-in preset of {@code id} picked in the library picker open last — located with its selection told, as a
+     * click on its cell tells it.
+     */
+    @SuppressWarnings("unchecked")
+    private static void pickBuiltin(TestContext ctx, String id) {
+        var picker = (ResourceContainer<ChainPreset>) picker(ctx);
+        ctx.require("a picker open", picker != null);
+        for (var entry : ChainPresetResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (entry.path() instanceof BuiltinPath && ChainPresets.byId(id).name().equals(entry.getResourceName())) {
+                ctx.require("located in the picker", picker.locateResource(entry.provider(), entry.path(), true));
+                return;
+            }
+        }
+        ctx.require("a built-in " + id, false);
+    }
+
+    /** The library picker open, or null: ⚠️ the one in a dialog — the Resources panel is a resource container too. */
+    @Nullable
+    private static ResourceContainer<?> picker(TestContext ctx) {
+        for (var ref : ctx.query().type(ResourceContainer.class).list()) {
+            for (UIElement up = ref.element().getParent(); up != null; up = up.getParent()) {
+                if (up instanceof Dialog) {
+                    return (ResourceContainer<?>) ref.element();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The New Chain dialog's preset row's own picker button. */
+    private static UIElement presetPick(TestContext ctx) {
+        return descendant(ctx.el("#es_physics_chain_new_preset").element(), e -> "es_asset_pick".equals(e.getId()));
+    }
+
+    /** The Load Preset picker's button of that class. */
+    private static UIElement pickerButton(TestContext ctx, String cls) {
+        return descendant(ctx.el("#es_physics_chain_preset_picker").element(), e -> e.hasClass(cls));
+    }
+
+    private static UIElement descendant(UIElement under, java.util.function.Predicate<UIElement> which) {
+        java.util.ArrayDeque<UIElement> left = new java.util.ArrayDeque<>(under.getChildren());
+        while (!left.isEmpty()) {
+            UIElement element = left.pop();
+            if (which.test(element)) {
+                return element;
+            }
+            left.addAll(element.getChildren());
+        }
+        throw new IllegalStateException("nothing such under " + under.getId());
+    }
+
+    private static float[] centreOf(UIElement element) {
+        ElementBounds bounds = ElementBounds.of(element);
+        return new float[]{bounds.centerX(), bounds.centerY()};
     }
 
     /** Where Save as Preset puts the chain's settings to begin with: the library, under the chain's name (its root's). */

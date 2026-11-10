@@ -6,14 +6,19 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Chain presets</b> (doc 56 §17.14) — a chain's settings kept to be copied into a chain, the curve library's way (doc 53):
@@ -42,7 +47,25 @@ public class ChainPresetResource extends Resource<ChainPreset> {
 
     @Override
     public ResourceProviderContainer<ChainPreset> createResourceProviderContainer(IResourceProvider<ChainPreset> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), ESIcons.CHAIN_PRESET_BG, ChainPreset::new, ChainPreset::copy);
+        return new InputAssetContainer<>(provider, getIcon(), ESIcons.CHAIN_PRESET_BG, ChainPreset::new, ChainPreset::copy)
+                .setNames(path -> shownName(path, provider.getResourceName(path)));
+    }
+
+    /** What a preset is listed as: a built-in by its name in the player's language, one saved by its own. */
+    public static String shownName(IResourcePath path, String name) {
+        ChainPresets.Preset builtin = path instanceof BuiltinPath ? ChainPresets.byName(name) : null;
+        return builtin == null ? name : Component.translatable(builtin.nameKey()).getString();
+    }
+
+    /** The library's preset at {@code ref}, a path with its type; null when there is none. */
+    @Nullable
+    public static ResourceInstance.ResourceEntry<ChainPreset> entry(String ref) {
+        for (var entry : AssetLookup.listResourceEntries(INSTANCE)) {
+            if (entry.path().getPathWithType().equals(ref)) {
+                return entry;
+            }
+        }
+        return null;
     }
 
     @Override

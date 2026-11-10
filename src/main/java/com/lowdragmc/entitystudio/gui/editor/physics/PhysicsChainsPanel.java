@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.physics.Provenance;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.curve.CurveEditorPanel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
@@ -16,19 +15,19 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorHost;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -195,43 +194,45 @@ public class PhysicsChainsPanel extends UIElement {
                 : "es.physics.chain.from_builtin_changed", Component.translatable(builtin.nameKey()));
     }
 
-    /** The library's presets under the button: the built-in ones, then the saved ones; one picked is copied in. */
+    /**
+     * The library's presets in its picker, the one the chain was loaded from shown first; the one picked is copied in when
+     * confirmed — a pick alone loads nothing, as the load is one step to undo, not one a click.
+     */
     private void openPresets(UIElement anchor, String id) {
-        List<ResourceInstance.ResourceEntry<ChainPreset>> entries = AssetLookup.listResourceEntries(ChainPresetResource.INSTANCE);
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        for (ResourceInstance.ResourceEntry<ChainPreset> entry : entries) {
-            if (entry.path() instanceof BuiltinPath) {
-                ChainPresets.Preset builtin = builtin(entry.getResourceName());
-                ChainPreset preset = entry.getResource();
-                if (preset != null) {
-                    menu.leaf(builtin != null ? Component.translatable(builtin.nameKey())
-                            : Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), preset.settings));
-                }
+        ModularUI ui = anchor.getModularUI();
+        if (ui == null) {
+            return;
+        }
+        ResourceInstance<ChainPreset> library = ChainPresetResource.INSTANCE.getResourceInstance();
+        IResourcePath loadedFrom = null;
+        for (var entry : AssetLookup.listResourceEntries(ChainPresetResource.INSTANCE)) {
+            if (entry.getResourceName().equals(chain(id).preset)) {
+                loadedFrom = entry.path();
+                break;
             }
         }
-        menu.crossLine();
-        boolean any = false;
-        for (ResourceInstance.ResourceEntry<ChainPreset> entry : entries) {
-            ChainPreset preset = entry.getResource();
-            if (!(entry.path() instanceof BuiltinPath) && preset != null) {
-                menu.leaf(Component.literal(entry.getResourceName()), () -> load(id, entry.getResourceName(), preset.settings));
-                any = true;
+        ChainPreset[] picked = {null};
+        Dialog dialog = library.createSelectorDialog(anchor.getPositionX(), anchor.getPositionY() + anchor.getSizeHeight(),
+                preset -> picked[0] = preset, () -> picked[0] = null, loadedFrom);
+        dialog.setId("es_physics_chain_preset_picker");
+        // ⚠️ its own Confirm only closes it: the picked one is loaded here
+        for (UIElement button : dialog.buttonContainer.getChildren()) {
+            if (button instanceof Button confirm && button.hasClass("__confirm-button__")) {
+                confirm.setOnClick(e -> {
+                    var entry = picked[0] == null ? null : library.findResourceEntry(picked[0]);
+                    if (entry != null) {
+                        load(id, entry.getResourceName(), picked[0].settings);
+                    }
+                    dialog.close();
+                });
             }
         }
-        if (!any) {
-            menu.disabledLeaf(Component.translatable("es.physics.chain.no_saved_presets"));
-        }
-        CurveEditorPanel.openMenuUnder(anchor, menu, "es_physics_chain_preset_menu");
+        dialog.show(ui);
     }
 
     @Nullable
     private static ChainPresets.Preset builtin(String name) {
-        for (ChainPresets.Preset preset : ChainPresets.ALL) {
-            if (preset.name().equals(name)) {
-                return preset;
-            }
-        }
-        return null;
+        return ChainPresets.byName(name);
     }
 
     /** A preset's settings copied into the chain — made into its bodies at once — as one undo step. */

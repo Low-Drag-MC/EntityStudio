@@ -1,13 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
-import com.lowdragmc.entitystudio.core.physics.ChainPresets;
-import com.lowdragmc.entitystudio.core.physics.PhysicsChain;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -21,9 +18,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * <b>A new chain, asked for in one place</b>: where it starts (the bones selected in the tree to begin with), which preset's
@@ -39,26 +34,6 @@ final class NewChainDialog {
     @Nullable
     private static Dialog open;
 
-    /** @param settings null for the defaults */
-    record Choice(String name, Component shown, @Nullable PhysicsChain settings) {
-    }
-
-    /** The built-in presets, then the saved ones; the defaults first of all. */
-    static List<Choice> choices() {
-        List<Choice> choices = new ArrayList<>();
-        choices.add(new Choice("", Component.translatable("es.physics.chain.preset.defaults"), null));
-        for (ChainPresets.Preset preset : ChainPresets.ALL) {
-            choices.add(new Choice(preset.name(), Component.translatable(preset.nameKey()), preset.settings().get()));
-        }
-        for (var entry : AssetLookup.listResourceEntries(ChainPresetResource.INSTANCE)) {
-            ChainPreset saved = entry.getResource();
-            if (!(entry.path() instanceof BuiltinPath) && saved != null) {
-                choices.add(new Choice(entry.getResourceName(), Component.literal(entry.getResourceName()), saved.settings));
-            }
-        }
-        return choices;
-    }
-
     static void show(UIElement from, PhysicsAssetCommands commands) {
         ModularUI ui = from.getModularUI();
         if (ui == null || open != null && open.getModularUI() != null) {
@@ -66,8 +41,7 @@ final class NewChainDialog {
         }
         List<String> roots = new ArrayList<>(commands.chainRoots());
         String[] name = {roots.isEmpty() ? "" : roots.getFirst()};
-        Map<String, Choice> choices = new LinkedHashMap<>();
-        choices().forEach(choice -> choices.put(choice.name(), choice));
+        // the library's reference; none, the defaults
         String[] preset = {""};
 
         Dialog dialog = new Dialog();
@@ -112,9 +86,16 @@ final class NewChainDialog {
                         roots.addAll(list);
                         build[0].run();
                     }, commands::rig, commands::chainRoots, true, "es_physics_chain_new_bones"));
-            SelectorConfigurator<String> presetRow = new SelectorConfigurator<>("es.physics.chain.preset", () -> preset[0],
-                    v -> preset[0] = v == null ? "" : v, "", true, new ArrayList<>(choices.keySet()),
-                    key -> choices.containsKey(key) ? choices.get(key).shown().getString() : key);
+            AssetRefConfigurator<ChainPreset> presetRow = new AssetRefConfigurator<>("es.physics.chain.preset",
+                    () -> preset[0], v -> preset[0] = v, ChainPresetResource.INSTANCE, ChainPreset.class,
+                    ref -> ref.isEmpty() ? IGuiTexture.EMPTY : ChainPresetResource.INSTANCE.getIcon()) {
+                @Override
+                protected Component shown(String ref) {
+                    var entry = ChainPresetResource.entry(ref);
+                    return entry == null ? Component.translatable("es.physics.chain.preset.defaults")
+                            : Component.literal(ChainPresetResource.shownName(entry.path(), entry.getResourceName()));
+                }
+            };
             presetRow.setTips("es.physics.chain.preset.tips");
             presetRow.setId("es_physics_chain_new_preset");
             body.addChild(presetRow);
@@ -129,8 +110,10 @@ final class NewChainDialog {
             if (commands.whyNotChain(roots) != null) {
                 return;
             }
-            Choice choice = choices.getOrDefault(preset[0], choices.get(""));
-            commands.newChain(List.copyOf(roots), name[0], choice.name(), choice.settings());
+            var entry = ChainPresetResource.entry(preset[0]);
+            ChainPreset picked = entry == null ? null : entry.getResource();
+            commands.newChain(List.copyOf(roots), name[0], picked == null ? "" : entry.getResourceName(),
+                    picked == null ? null : picked.settings);
             dialog.close();
         });
         Button cancel = new Button();
