@@ -82,7 +82,8 @@ import java.util.function.Supplier;
  * editor out of the way, the saved prefab worn in a sandbox — and stopped by Play's key in Fullscreen; then placed, the
  * choice remembered, and stopped with {@code /es sim stop} in a frozen world; then placed in a copy of this world, and
  * stopped by the key while played in the view; last, the editor taken down mid-way, stopped from the pause menu. Started
- * and stopped by the buttons and by the keymap's keys alike, each mode in its perspective and the player's given back.
+ * and stopped by the buttons and by the keymap's keys alike, each mode in its perspective and the player's given back;
+ * paused, stepped a tick and resumed, a world frozen during it let go when it is over and one frozen before kept so.
  */
 @LDLRegisterClient(name = "es_simulation", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -105,6 +106,9 @@ public class SimulationScenario implements UIScenario {
     private static final String STARTED_AT = "es.sim.started_at";
     private static final String CAMERA_BEFORE = "es.sim.camera_before";
     private static final String GUI_SCALE = "es.sim.gui_scale";
+    private static final String TIME_ASKED = "es.sim.time_asked";
+    private static final String LATER = "es.sim.later";
+    private static final String SINCE = "es.sim.since";
     /**
      * ⚠️ A synthetic key that comes up with no screen to hand it to is heard by no one, though the game's keyboard
      * would have posted it: the key put the editor away. Posted as the game's keyboard would, or the key stays held.
@@ -255,6 +259,8 @@ public class SimulationScenario implements UIScenario {
                 });
         s.timeoutMs(30_000).waitUntil("the same editor is back once there, on the Game view",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .waitUntil("Pause beside Stop, nothing to resume or skip yet", ctx -> displayed(ctx, "#es_game_pause")
+                        && !displayed(ctx, "#es_game_resume") && !displayed(ctx, "#es_game_step"))
                 .check("played from behind the body worn",
                         ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK)
                 .check("Stop, red, in the middle of the Game view's bar, where Play was on the Scene's", ctx ->
@@ -520,6 +526,45 @@ public class SimulationScenario implements UIScenario {
                     press(ctx, "#" + GameView.ID + "_frame");
                 })
                 .waitUntil("the game has it again, Select off", ctx -> GameViewInput.captured() && !selecting(ctx))
+                // Unreal's Pause, Frame Skip and Resume (doc 63 §11.10), on its Pause key. ⚠️ The server's time, not this
+                // client's: the server sends its time each second even frozen, putting right a client a tick apart
+                .key(GLFW.GLFW_KEY_PAUSE)
+                .waitUntil("Pause while playing: the world frozen, the input given back, Resume and Frame Skip shown",
+                        ctx -> ClientSimulation.paused() && !GameViewInput.captured() && displayed(ctx, "#es_game_resume")
+                                && displayed(ctx, "#es_game_step") && !displayed(ctx, "#es_game_pause"))
+                .screenshot("paused")
+                .waitUntil("the server's time, paused", ctx -> remember(ctx, STARTED_AT, serverTime(ctx)))
+                .step("note the moment", ctx -> ctx.put(SINCE, System.nanoTime()))
+                .waitUntil("a quarter of a second on: five ticks, running", ctx -> millisSince(ctx) > 250)
+                .waitUntil("the server's time again", ctx -> remember(ctx, LATER, serverTime(ctx)))
+                .check("it stands still", ctx -> ctx.<Long>get(LATER).equals(ctx.get(STARTED_AT)))
+                .step("Frame Skip", ctx -> press(ctx, "#es_game_step"))
+                .waitUntil("one tick on", ctx -> {
+                    Long time = serverTime(ctx);
+                    return time != null && time == ctx.<Long>get(STARTED_AT) + 1;
+                })
+                .step("note the moment again", ctx -> ctx.put(SINCE, System.nanoTime()))
+                .waitUntil("a quarter of a second on again", ctx -> millisSince(ctx) > 250)
+                .waitUntil("the server's time once more", ctx -> remember(ctx, LATER, serverTime(ctx)))
+                .check("and no more, still paused", ctx -> ctx.<Long>get(LATER) == ctx.<Long>get(STARTED_AT) + 1
+                        && ClientSimulation.paused())
+                // Resume with the game hidden behind the Scene: it goes on, and takes no input it cannot be seen with
+                .step("the Scene in front, as its tab does", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).sceneView))
+                .waitUntil("on the Scene", SimulationScenario::onSceneView)
+                .key(GLFW.GLFW_KEY_PAUSE)
+                .waitUntil("Resume: the world goes on", ctx -> !ClientSimulation.paused())
+                .step("note the moment", ctx -> ctx.put(SINCE, System.nanoTime()))
+                .waitUntil("a few ticks on", ctx -> millisSince(ctx) > 200)
+                .check("and the hidden game took no input", ctx -> !GameViewInput.captured())
+                .step("the Game view in front again", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .waitUntil("on the Game view", SimulationScenario::onGameView)
+                .step("into the picture", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("playing", ctx -> GameViewInput.captured())
+                .key(GLFW.GLFW_KEY_PAUSE)
+                .waitUntil("paused again, the input given back", ctx -> ClientSimulation.paused() && !GameViewInput.captured())
+                .key(GLFW.GLFW_KEY_PAUSE)
+                .waitUntil("Resume in front of it: the world goes on, and the play the pause stopped is taken up again",
+                        ctx -> !ClientSimulation.paused() && GameViewInput.captured() && displayed(ctx, "#es_game_pause"))
                 .step("stop listening", ctx -> unlisten(ctx))
                 // the way a real keyboard and mouse reach a screen: the game's screen events, which the synthetic input
                 // above goes around
@@ -559,14 +604,21 @@ public class SimulationScenario implements UIScenario {
                 .check("no portal process on the client", ctx -> ctx.mc().player.portalProcess == null)
                 .step("into the picture once more", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
                 .waitUntil("the game has the input", ctx -> GameViewInput.captured());
+        // paused by anyone, the input is the editor's, as Unreal's pause gives it back; let go by anyone else, the world
+        // goes on without taking it — only this client's Resume takes up a play again
+        s.server("freeze the world, as a breakpoint does", sc -> sc.server().tickRateManager().setFrozen(true));
+        s.waitUntil("a freeze from elsewhere gives the input back too", ctx -> ClientSimulation.paused()
+                        && !GameViewInput.captured())
+                .server("let it go from elsewhere, as another's Resume or /tick unfreeze does",
+                        sc -> sc.server().tickRateManager().setFrozen(false))
+                .waitUntil("the world goes on", ctx -> !ClientSimulation.paused())
+                .step("note the moment", ctx -> ctx.put(SINCE, System.nanoTime()))
+                .waitUntil("a few ticks on", ctx -> millisSince(ctx) > 200)
+                .check("and takes nobody's input: the Resume was not this client's", ctx -> !GameViewInput.captured())
+                .step("into the picture again", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
+                .waitUntil("the game has the input again", ctx -> GameViewInput.captured());
         // stopped by the server while the editor shows the game, and has the input: the trip's terrain screen must not
         // close it, and the input comes back
-        // ⚠️ a frozen world purges no tickets, and a chunk asked for on the server thread leaves one: a sandbox closed
-        // then must drain itself as stopServer drains a level, not wait out its timeout (10 s)
-        s.server("freeze the world, as a breakpoint does, and ask the sandbox for a chunk", sc -> {
-            sc.server().tickRateManager().setFrozen(true);
-            Sandboxes.all(sc.server()).forEach(sandbox -> sandbox.getChunk(20, 20));
-        });
         EsUiTest.esCommand(s, "sim stop");
         backHome(s, "stopped by the command");
         s.waitUntil("the same editor there, on the Scene, the input given back", ctx -> sameEditorBack(ctx,
@@ -577,11 +629,10 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil("the live tab closed with its body", ctx -> !EsUiTest.editor(ctx).runtime.hasTabs())
                 .step("the window's focus as it was", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
-                .timeoutMs(5_000).waitUntil("frozen, the sandbox is still gone well within its timeout", ctx -> {
+                .timeoutMs(20_000).waitUntil("no sandbox is left", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
-                })
-                .server("let the world go on", sc -> sc.server().tickRateManager().setFrozen(false));
+                });
 
         // ---- 3. a copy of this world: entered where the player stands, with what is around them
         s.server("mark a spot beside the player in the world", sc -> {
@@ -594,8 +645,10 @@ public class SimulationScenario implements UIScenario {
                         ctx -> "world".equals(EditorPrefs.compound(STAGE_PREF).getString("last")))
                 .step("bring the Game view forward, as its tab does", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
                 .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input().moveTo(40, 300))
-                .waitUntil("its bar shows what Play starts", ctx -> mode(ctx).isDisplayed()
-                        && stage(ctx).getValue() == SimulationStage.WORLD && mode(ctx).getValue() == SimulationMode.PLACE_LIVING)
+                .waitUntil("its bar shows what Play starts, and nothing to pause", ctx -> mode(ctx).isDisplayed()
+                        && stage(ctx).getValue() == SimulationStage.WORLD && mode(ctx).getValue() == SimulationMode.PLACE_LIVING
+                        && !displayed(ctx, "#es_game_pause") && !displayed(ctx, "#es_game_resume")
+                        && !displayed(ctx, "#es_game_step"))
                 .screenshot("what Play starts, on the Game view's bar")
                 .step("press Play on it", ctx -> press(ctx, "#es_game_play"));
         s.timeoutMs(30_000).waitUntil("in a copy of the world", ctx -> inSandbox(ctx))
@@ -650,6 +703,8 @@ public class SimulationScenario implements UIScenario {
                 .step("the game takes the editor's screen down, not putting it away", ctx -> ctx.mc().setScreen(null))
                 .waitUntil("the editor gone, and its live tab let go of", ctx -> ESEditor.current() == null
                         && !ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
+                // stopped while a breakpoint holds the world: it goes on at once, as a new simulation starts running
+                .server("a breakpoint freezes the world", sc -> sc.server().tickRateManager().setFrozen(true))
                 // with no editor to go back to, the pause menu offers only the way out
                 .step("open the pause menu", ctx -> ctx.mc().setScreen(new PauseScreen(true)))
                 .waitUntil("it offers Stop Simulation, and no Back to Editor", ctx -> pauseButton(ctx, STOP) != null
@@ -657,7 +712,38 @@ public class SimulationScenario implements UIScenario {
                 .step("stop", ctx -> pauseButton(ctx, STOP).onPress());
         backHome(s, "stopped from the pause menu, the editor gone");
         s.check("seen as they had it, the editor gone or not",
-                ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT);
+                        ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
+                .step("ask the server whether the world goes on", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000).waitUntil("it does: frozen during the simulation, not before it", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> !server.tickRateManager().isFrozen());
+                })
+                .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(20_000).waitUntil("no sandbox is left", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
+                });
+
+        // ---- 5. a world an operator froze before the simulation stays frozen after it, where a pause is let go.
+        // By the commands: the editor is gone, and a body placed in a frozen world is not built before it ticks
+        s.server("freeze the world first, as an operator's /tick freeze does",
+                sc -> sc.server().tickRateManager().setFrozen(true));
+        s.server("start a simulation by the command", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es sim start " + sc.<ResourceLocation>get(PREFAB) + " place_prop flat"));
+        s.timeoutMs(30_000).waitUntil("in a sandbox, the world frozen", ctx -> inSandbox(ctx) && ClientSimulation.paused());
+        // ⚠️ a frozen world purges no tickets, and a chunk asked for on the server thread leaves one: a sandbox closed
+        // then must drain itself as stopServer drains a level, not wait out its timeout (10 s)
+        s.server("ask the sandbox for a chunk", sc -> Sandboxes.all(sc.server()).forEach(sandbox -> sandbox.getChunk(20, 20)));
+        EsUiTest.esCommand(s, "sim stop");
+        backHome(s, "stopped by the command, frozen");
+        s.step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000).waitUntil("frozen, the sandbox is still gone well within its timeout, and the world "
+                        + "frozen still, as it was before", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).isEmpty() && server.tickRateManager().isFrozen());
+                })
+                .server("let it go on", sc -> sc.server().tickRateManager().setFrozen(false));
     }
 
     /** The editor put away for the trip back as it was, the document in it — not a new one built in its place. */
@@ -791,6 +877,41 @@ public class SimulationScenario implements UIScenario {
         var bounds = ElementBounds.of(element(ctx, selector));
         var side = ElementBounds.of(element(ctx, "#" + GameView.ID + "_left"));
         return bounds.width() >= 30 && bounds.x() >= side.x() - 0.01f && bounds.right() <= side.right() + 0.01f;
+    }
+
+    /**
+     * The game time of the world the player is in, asked on the server's thread: null until it answers. ⚠️ Not this
+     * client's: a client a tick apart is put right by the server's time each second, frozen or not.
+     */
+    @Nullable
+    private static Long serverTime(TestContext ctx) {
+        CompletableFuture<Long> asked = ctx.get(TIME_ASKED);
+        if (asked == null) {
+            var server = ctx.mc().getSingleplayerServer();
+            UUID player = ctx.mc().player.getUUID();
+            ctx.put(TIME_ASKED, server.submit(() -> server.getPlayerList().getPlayer(player).serverLevel().getGameTime()));
+            return null;
+        }
+        if (!asked.isDone()) {
+            return null;
+        }
+        ctx.state().remove(TIME_ASKED);
+        return asked.join();
+    }
+
+    private static boolean remember(TestContext ctx, String key, @Nullable Long value) {
+        if (value != null) {
+            ctx.put(key, value);
+        }
+        return value != null;
+    }
+
+    private static long millisSince(TestContext ctx) {
+        return (System.nanoTime() - ctx.<Long>get(SINCE)) / 1_000_000;
+    }
+
+    private static boolean displayed(TestContext ctx, String selector) {
+        return element(ctx, selector).isDisplayed();
     }
 
     private static boolean selecting(TestContext ctx) {

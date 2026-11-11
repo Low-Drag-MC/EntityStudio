@@ -101,6 +101,35 @@ public final class ClientSimulation {
         }
     }
 
+    /** The world frozen while simulating: paused, or stopped at a breakpoint (doc 63 §11.10). */
+    public static boolean paused() {
+        var level = Minecraft.getInstance().level;
+        return SimulationState.active() && level != null && level.tickRateManager().isFrozen();
+    }
+
+    /** Pause, or Resume when paused. @return false when nothing is simulating */
+    public static boolean togglePause() {
+        if (!SimulationState.active() || !canRequest()) {
+            return false;
+        }
+        if (paused()) {
+            GameViewInput.resuming();
+            PacketDistributor.sendToServer(SimulationPayloads.Request.of(SimulationPayloads.Action.RESUME));
+        } else {
+            PacketDistributor.sendToServer(SimulationPayloads.Request.of(SimulationPayloads.Action.PAUSE));
+        }
+        return true;
+    }
+
+    /** Unreal's Frame Skip. @return false unless paused */
+    public static boolean requestStep() {
+        if (!paused() || !canRequest()) {
+            return false;
+        }
+        PacketDistributor.sendToServer(SimulationPayloads.Request.of(SimulationPayloads.Action.STEP));
+        return true;
+    }
+
     public static void playFullscreen(@Nullable ESEditor editor) {
         if (SimulationState.active()) {
             returnWhenClear = false;
@@ -293,9 +322,9 @@ public final class ClientSimulation {
 
     /**
      * The editor's simulation keys while it is put away for Fullscreen, as they are while the Game view is played in:
-     * Fullscreen's back to the editor, Play's stopping; and a simulation key still held, with no screen up to take its
-     * repeats. ⚠️ Posted only once the game's key mappings have had the key — Alt+P has pressed P's Social Interactions
-     * by then — so what it pressed there is taken back.
+     * Fullscreen's back to the editor, Play's stopping, Pause and Frame Skip; and a simulation key still held, with no
+     * screen up to take its repeats. ⚠️ Posted only once the game's key mappings have had the key — Alt+P has pressed P's
+     * Social Interactions by then — so what it pressed there is taken back.
      */
     @SubscribeEvent
     public static void onKey(InputEvent.Key event) {
@@ -316,6 +345,10 @@ public final class ClientSimulation {
             backToEditor();
         } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_PLAY).matches(chord)) {
             requestStop(null);
+        } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_PAUSE).matches(chord)) {
+            togglePause();
+        } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_STEP).matches(chord)) {
+            requestStep();
         } else {
             return;
         }

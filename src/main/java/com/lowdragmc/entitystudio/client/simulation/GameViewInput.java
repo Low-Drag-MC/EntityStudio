@@ -18,18 +18,19 @@ import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * Playing the simulation inside the editor's Game view (doc 63 §11): clicked into, the view hands the mouse and the
  * keyboard to the game, the editor's screen counting as no screen to it (the {@code *GameViewMixin}s,
  * {@code ClientKeyEdges.gameHasInput}). The view keeps the simulation's own shortcuts; Esc always gives the input back,
- * as Unreal's Shift+F1 does.
+ * as Unreal's Shift+F1 does. The world paused gives it back too, and going on takes it again for a play the pause
+ * stopped — Unreal's Pause and Resume ({@code DebuggerCommands.cpp:998-1040}).
  *
  * <p>Input arrives two ways: the game's own screen events, before the editor sees them — every key and click, wherever
  * the hidden cursor has wandered; and the view's events, for input handed to the screen directly.
@@ -37,9 +38,25 @@ import java.util.function.Predicate;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class GameViewInput {
 
+    /** The view the input is handed to. */
+    public interface Owner {
+        /** The simulation's own keys, kept from the game: true when the chord was one, and it is done. */
+        boolean shortcut(KeyChord chord);
+
+        /** Whether the play a pause stopped would be taken up again now, the world going on. */
+        boolean takesInputBack();
+    }
+
     private static WeakReference<UIElement> capturedBy = new WeakReference<>(null);
-    /** The capturing view's shortcuts: true when a chord was one, taken from the game. */
-    private static Predicate<KeyChord> shortcuts = chord -> false;
+    @Nullable
+    private static Owner owner;
+    /** The play a pause stopped, taken up again when the world goes on at this client's word. */
+    private static WeakReference<UIElement> stoppedIn = new WeakReference<>(null);
+    @Nullable
+    private static Owner stoppedFor;
+    /** This client asked for Resume: the world going on for anyone else's reason takes nobody's mouse. */
+    private static boolean resumeAsked;
+    private static boolean wasFrozen;
     /** Keys down in the game while captured, to tell a repeat from a press. */
     private static final Set<Integer> HELD = new HashSet<>();
     /** Keys that were a shortcut, until they come up: their repeats and release are no one else's. */
@@ -52,13 +69,14 @@ public final class GameViewInput {
         return capturedBy.get() != null;
     }
 
-    public static void capture(UIElement view, Predicate<KeyChord> shortcuts) {
+    public static void capture(UIElement view, Owner owner) {
         Minecraft minecraft = Minecraft.getInstance();
         if (captured() || !minecraft.isWindowActive()) {
             return;
         }
         capturedBy = new WeakReference<>(view);
-        GameViewInput.shortcuts = shortcuts;
+        GameViewInput.owner = owner;
+        forgetStoppedPlay();
         view.focus();
         var window = minecraft.getWindow();
         var mouse = (MouseHandlerAccessor) minecraft.mouseHandler;
@@ -73,7 +91,7 @@ public final class GameViewInput {
             return;
         }
         capturedBy = new WeakReference<>(null);
-        shortcuts = chord -> false;
+        owner = null;
         Minecraft minecraft = Minecraft.getInstance();
         var window = minecraft.getWindow();
         ((MouseHandlerAccessor) minecraft.mouseHandler).entitystudio$setMouseGrabbed(false);
@@ -82,6 +100,39 @@ public final class GameViewInput {
         // held keys are the game's no longer: up, or the player walks on by itself
         KeyMapping.releaseAll();
         HELD.clear();
+    }
+
+    /** The world being paused: the input given back, to be taken again when it goes on. */
+    public static void pausePlay() {
+        UIElement view = capturedBy.get();
+        if (view != null) {
+            stoppedIn = new WeakReference<>(view);
+            stoppedFor = owner;
+        }
+        release();
+    }
+
+    /** Resume asked for, here: the play the pause stopped is taken up again when the world goes on. */
+    public static void resuming() {
+        resumeAsked = true;
+    }
+
+    private static void resumePlay() {
+        UIElement view = stoppedIn.get();
+        Owner was = stoppedFor;
+        boolean asked = resumeAsked;
+        resumeAsked = false;
+        forgetStoppedPlay();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (asked && view != null && was != null && was.takesInputBack() && view.getModularUI() != null
+                && view.getModularUI().getScreen() == minecraft.screen) {
+            capture(view, was);
+        }
+    }
+
+    private static void forgetStoppedPlay() {
+        stoppedIn = new WeakReference<>(null);
+        stoppedFor = null;
     }
 
     /** A shortcut's key, held: the editor's until it comes up, so its repeats do not do the shortcut again. */
@@ -113,7 +164,12 @@ public final class GameViewInput {
         }
         if (down && !HELD.contains(keyCode)) {
             KeyChord chord = KeyChord.of(keyCode, KeyState.isCtrlDown(), KeyState.isShiftDown(), KeyState.isAltDown());
-            if (shortcuts.test(chord) || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            // the shortcut gives the input back itself, or keeps it — Frame Skip while looking round a paused world
+            if (owner != null && owner.shortcut(chord)) {
+                swallow(keyCode);
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 swallow(keyCode);
                 release();
                 return true;
@@ -174,6 +230,21 @@ public final class GameViewInput {
                 || view.getModularUI().getScreen() != minecraft.screen)) {
             release();
         }
+        if (!SimulationState.active()) {
+            forgetStoppedPlay();
+            resumeAsked = false;
+        }
+        // paused by anyone — the key, the button, a breakpoint — or let go; a Frame Skip leaves the world frozen
+        boolean frozen = minecraft.level != null && minecraft.level.tickRateManager().isFrozen();
+        if (frozen != wasFrozen) {
+            wasFrozen = frozen;
+            if (frozen) {
+                resumeAsked = false;
+                pausePlay();
+            } else {
+                resumePlay();
+            }
+        }
     }
 
     @SubscribeEvent
@@ -227,6 +298,9 @@ public final class GameViewInput {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         release();
+        forgetStoppedPlay();
+        resumeAsked = false;
         SWALLOWED.clear();
+        wasFrozen = false;
     }
 }

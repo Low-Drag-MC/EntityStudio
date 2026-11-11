@@ -621,6 +621,18 @@ public class ESEditor extends Editor {
                             return heldForSimulation(context);
                         })
                         .build(),
+                // Unreal's Pause key toggles; its Frame Skip has no key
+                EditorAction.builder(ESEditorActions.SIMULATION_PAUSE)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_PAUSE))
+                        .when(notTyping)
+                        .onAction(context -> ClientSimulation.togglePause() && heldForSimulation(context))
+                        .build(),
+                EditorAction.builder(ESEditorActions.SIMULATION_STEP)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .when(notTyping)
+                        .onAction(context -> ClientSimulation.requestStep() && heldForSimulation(context))
+                        .build(),
                 // heard by the Game view while the game has the input (GameView#shortcut); otherwise it passes on
                 EditorAction.builder(ESEditorActions.SIMULATION_RELEASE)
                         .category(ESEditorActions.CATEGORY_SIMULATION)

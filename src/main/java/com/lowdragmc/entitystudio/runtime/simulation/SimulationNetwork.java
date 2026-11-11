@@ -48,6 +48,16 @@ public final class SimulationNetwork {
             }
             case STOP -> Simulations.stop(player);
             case RELOAD -> Simulations.reload(player);
+            case PAUSE, RESUME, STEP -> {
+                if (!Simulations.isSimulating(player)) {
+                    return;
+                }
+                switch (request.action()) {
+                    case PAUSE -> SimulationPause.pause(player.server);
+                    case RESUME -> SimulationPause.resume(player.server);
+                    default -> SimulationPause.step(player.server);
+                }
+            }
         }
     }
 

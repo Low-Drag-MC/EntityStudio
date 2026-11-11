@@ -20,7 +20,11 @@ public final class SimulationPayloads {
         START,
         STOP,
         /** A prefab was saved: build the sandbox's trees again. */
-        RELOAD;
+        RELOAD,
+        PAUSE,
+        RESUME,
+        /** One tick on while paused: Unreal's Frame Skip. */
+        STEP;
 
         public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);

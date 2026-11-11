@@ -43,4 +43,6 @@ public final class ESEditorActions {
     public static final ResourceLocation SIMULATION_SELECT = id("simulation.select");
     public static final ResourceLocation SIMULATION_FULLSCREEN = id("simulation.fullscreen");
     public static final ResourceLocation SIMULATION_RELEASE = id("simulation.release");
+    public static final ResourceLocation SIMULATION_PAUSE = id("simulation.pause");
+    public static final ResourceLocation SIMULATION_STEP = id("simulation.step");
 }

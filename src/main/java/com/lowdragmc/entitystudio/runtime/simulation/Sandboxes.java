@@ -63,6 +63,7 @@ public final class Sandboxes {
         if (source != null) {
             level.getWorldBorder().applySettings(source.getWorldBorder().createSettings());
         }
+        SimulationPause.opening(server);
         server.forgeGetWorldMap().put(level.dimension(), level);
         server.markWorldsDirty();
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));
@@ -147,6 +148,9 @@ public final class Sandboxes {
      */
     public static void close(SandboxLevel level) {
         level.markClosing(Util.getMillis());
+        if (all(level.getServer()).stream().allMatch(SandboxLevel::isClosing)) {
+            SimulationPause.over(level.getServer());
+        }
     }
 
     static void tick(MinecraftServer server) {

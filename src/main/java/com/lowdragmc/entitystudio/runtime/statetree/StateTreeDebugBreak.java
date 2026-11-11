@@ -99,6 +99,34 @@ public final class StateTreeDebugBreak {
         server.tickRateManager().stepGameIfPaused(1);
     }
 
+    /**
+     * A simulation's Resume, which Unreal's breakpoints answer to as well: the world let go whoever froze it, and every
+     * breakpoint stopped at with it. ⚠️ Every one: a breakpoint hit while the world was frozen already — in a Frame Skip,
+     * in a tree on a player, whom a freeze does not stop — holds no freeze, but its hit would keep its tree from ever
+     * stopping again.
+     */
+    public static void resumeAll(MinecraftServer server) {
+        letGoOfHits();
+        frozeFor = null;
+        frozeBy = null;
+        server.tickRateManager().setFrozen(false);
+    }
+
+    /** A simulation's Frame Skip: every tree stopped at a breakpoint let go on with the world, for a tick. */
+    public static void stepAll(MinecraftServer server) {
+        letGoOfHits();
+        server.tickRateManager().stepGameIfPaused(1);
+    }
+
+    private static void letGoOfHits() {
+        for (StateTreeComponent component : TRACED) {
+            StateTreeTrace trace = component.instanceData().trace();
+            if (trace != null) {
+                trace.clearHit();
+            }
+        }
+    }
+
     /** A recording let go of: a freeze it made goes with it. */
     static void released(MinecraftServer server, StateTreeTrace trace) {
         if (frozeFor == trace) {

@@ -37,8 +37,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The editor's Game view (doc 63 §11): the game, live, beside the Scene — watched, played when clicked into, or, with
- * Select on, clicked to pick what to inspect in the Runtime pane. Its bar carries what Play starts and the simulation's
- * switches; the Scene's carries Play alone.
+ * Select on, clicked to pick what to inspect in the Runtime pane. Its bar carries what Play starts, Pause, and the
+ * simulation's switches; the Scene's carries Play alone.
  */
 public final class GameView extends View {
 
@@ -67,9 +67,35 @@ public final class GameView extends View {
     private final Label status = new Label();
     private final Toggle select;
     private final UIElement frame;
+    private final Button pause;
+    private final Button resume;
+    private final Button step;
+    /** What the input is handed to when the picture is clicked into. */
+    private final GameViewInput.Owner owner = new GameViewInput.Owner() {
+        @Override
+        public boolean shortcut(KeyChord chord) {
+            return GameView.this.shortcut(chord);
+        }
+
+        /** ⚠️ The view in front of its pane, and the editor on screen: a tab behind another hides the view, not the frame. */
+        @Override
+        public boolean takesInputBack() {
+            if (!SimulationState.active() || select.isOn() || !editor.isOnScreen() || editor.getWindow() == null
+                    || editor.getWindow().isInOsWindow()) {
+                return false;
+            }
+            for (UIElement at = frame; at != null && at != editor; at = at.getParent()) {
+                if (!at.isDisplayed()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    };
     private int shownFor = -1;
     private boolean shownCaptured;
     private boolean shownSelecting;
+    private boolean shownPaused;
     @Nullable
     private KeyChord shownRelease;
 
@@ -108,12 +134,25 @@ public final class GameView extends View {
         select.setId("es_game_select");
         ShortcutTips.keep(select, editor, "entitystudio.simulation.select.tips", ESEditorActions.SIMULATION_SELECT);
 
+        // Unreal's Pause, then Resume and Frame Skip while paused (doc 63 §11.10): beside Stop, which keeps the middle
+        pause = button("es_game_pause", ESIcons.TRANSPORT_PAUSE, "entitystudio.simulation.pause.tips",
+                ESEditorActions.SIMULATION_PAUSE);
+        pause.setOnClick(e -> ClientSimulation.togglePause());
+        resume = PlayButton.resume(editor, "es_game_resume");
+        step = button("es_game_step", ESIcons.TRANSPORT_STEP_FORWARD, "entitystudio.simulation.step.tips",
+                ESEditorActions.SIMULATION_STEP);
+        step.setOnClick(e -> ClientSimulation.requestStep());
+        pause.setDisplay(false);
+        resume.setDisplay(false);
+        step.setDisplay(false);
+        UIElement space = new UIElement();
+        space.layout(l -> l.flexGrow(1));
+
         // what Play starts on the left, Play itself in the middle where the Scene has it, the switches on the right
         UIElement left = side(new SimulationControls(editor));
         left.setId(ID + "_left");
-        UIElement right = side(select, fullscreen);
-        right.layout(l -> l.justifyContent(AlignContent.FLEX_END));
-        UIElement bar = bar(left, PlayButton.create(editor, "es_game_play"), right);
+        UIElement bar = bar(left, PlayButton.create(editor, "es_game_play"),
+                side(pause, resume, step, space, select, fullscreen));
 
         frame = new UIElement() {
             @Override
@@ -140,7 +179,7 @@ public final class GameView extends View {
                 pick(e.x, e.y);
                 e.stopPropagation();
             } else if (SimulationState.active() && editor.getWindow() != null && !editor.getWindow().isInOsWindow()) {
-                GameViewInput.capture(frame, this::shortcut);
+                GameViewInput.capture(frame, owner);
                 e.stopPropagation();
             }
         });
@@ -251,6 +290,12 @@ public final class GameView extends View {
         } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_FULLSCREEN).matches(chord)) {
             GameViewInput.release();
             ClientSimulation.playFullscreen(editor);
+        } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_PAUSE).matches(chord)) {
+            GameViewInput.pausePlay();
+            ClientSimulation.togglePause();
+        } else if (keymap.bindingsOf(ESEditorActions.SIMULATION_STEP).matches(chord)) {
+            // the input kept: looking round a paused world, a tick at a time
+            ClientSimulation.requestStep();
         } else {
             return false;
         }
@@ -288,19 +333,25 @@ public final class GameView extends View {
     private void refresh() {
         boolean captured = GameViewInput.captured();
         boolean selecting = select.isOn();
+        boolean paused = ClientSimulation.paused();
         KeyChord release = editor.getKeymap().bindingsOf(ESEditorActions.SIMULATION_RELEASE).primary();
         if (shownFor == SimulationState.generation() && shownCaptured == captured && shownSelecting == selecting
-                && release.equals(shownRelease)) {
+                && shownPaused == paused && release.equals(shownRelease)) {
             return;
         }
         shownFor = SimulationState.generation();
         shownCaptured = captured;
         shownSelecting = selecting;
+        shownPaused = paused;
         shownRelease = release;
         SimulationPayloads.State state = SimulationState.last();
+        pause.setDisplay(state.active() && !paused);
+        resume.setDisplay(paused);
+        step.setDisplay(paused);
         // Esc gives the input back whatever the keymap says, so it is never lost
         String releaseKey = release.isBound() ? release.toDisplayString() : "Esc";
         status.setText(captured ? Component.translatable("entitystudio.simulation.game.captured", releaseKey)
+                : paused ? Component.translatable("entitystudio.simulation.game.paused")
                 : state.active() && selecting ? Component.translatable("entitystudio.simulation.game.selecting")
                 : state.active() ? Component.translatable("entitystudio.simulation.game.running",
                         state.prefab().toString(), Component.translatable(state.mode().translationKey()),
