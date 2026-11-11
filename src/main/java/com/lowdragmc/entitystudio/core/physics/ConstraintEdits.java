@@ -105,7 +105,7 @@ public final class ConstraintEdits {
             relative.getTranslation(constraint.parentPosition);
         }
         if (parts.contains(Snap.PARENT_ROTATION)) {
-            constraint.parentRotation.set(relative.getNormalizedRotation(new Quaternionf()));
+            constraint.parentRotation.set(relative.getUnnormalizedRotation(new Quaternionf()));
         }
     }
 
@@ -146,7 +146,7 @@ public final class ConstraintEdits {
     private static void setChildFrame(PhysicsConstraint constraint, Skeleton skeleton, int child, Matrix4f world) {
         Matrix4f local = bind(skeleton, child).invertAffine().mul(world);
         local.getTranslation(constraint.childPosition);
-        constraint.childRotation.set(local.getNormalizedRotation(new Quaternionf()));
+        constraint.childRotation.set(local.getUnnormalizedRotation(new Quaternionf()));
     }
 
     private static Matrix4f bind(Skeleton skeleton, int joint) {
@@ -316,8 +316,8 @@ public final class ConstraintEdits {
         if (child < 0 || parent < 0) {
             return new Quaternionf();
         }
-        Quaternionf parentFrame = bind(skeleton, parent).getNormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
-        Quaternionf childFrame = bind(skeleton, child).getNormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
+        Quaternionf parentFrame = bind(skeleton, parent).getUnnormalizedRotation(new Quaternionf()).mul(constraint.parentRotation);
+        Quaternionf childFrame = bind(skeleton, child).getUnnormalizedRotation(new Quaternionf()).mul(constraint.childRotation);
         return parentFrame.invert().mul(childFrame).normalize();
     }
 

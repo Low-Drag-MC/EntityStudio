@@ -180,7 +180,7 @@ public class CameraComponent extends ESComponent {
                         .mul(chainBelow(arm.owner()));
                 Vector3f offset = lens.getTranslation(new Vector3f());
                 dest.position.add(offset.x, offset.y, offset.z);
-                lens.getNormalizedRotation(dest.rotation);
+                lens.getUnnormalizedRotation(dest.rotation);
             }
         } else {
             Vector3f offset = offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
@@ -351,7 +351,7 @@ public class CameraComponent extends ESComponent {
         if (object == null || tree == null) {
             return null;
         }
-        Quaternionf rotation = object.transform().localToWorld().getNormalizedRotation(new Quaternionf());
+        Quaternionf rotation = object.transform().localToWorld().getUnnormalizedRotation(new Quaternionf());
         Entity host = tree.host();
         if (host == null) {
             dest.identity();

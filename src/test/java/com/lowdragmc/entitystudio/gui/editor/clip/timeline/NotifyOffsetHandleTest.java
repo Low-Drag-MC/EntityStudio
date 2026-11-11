@@ -99,6 +99,31 @@ class NotifyOffsetHandleTest {
         assertSameRotation(new Quaternionf().rotateX((float) Math.toRadians(30)), handle.localRotation());
     }
 
+    /** On a bone scaled as a Mixamo export's are, a turn reads and writes as on one that is not. */
+    @Test
+    void onAScaledBoneATurnReadsAndWritesTheSame() {
+        BoneLocator scaledHand = new BoneLocator() {
+            @Override
+            public boolean boneWorld(String bone, Matrix4f dest) {
+                if ("Hand".equals(bone)) {
+                    dest.translation(1f, 2f, 3f).rotateY((float) Math.toRadians(90)).scale(0.01f);
+                    return true;
+                }
+                return false;
+            }
+        };
+        Placed placed = new Placed();
+        placed.bone = "Hand";
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, scaledHand, null, () -> true, () -> {
+        });
+        assertSameRotation(new Quaternionf().rotateY((float) Math.toRadians(90)), handle.rotation());
+        Quaternionf world = new Quaternionf().rotateY((float) Math.toRadians(90))
+                .mul(new Quaternionf().rotateX((float) Math.toRadians(30)));
+        handle.rotation(world);
+        assertNear(new Vector3f(30f, 0f, 0f), placed.rotation);
+        assertSameRotation(world, handle.rotation());
+    }
+
     @Test
     void scaleIsLocalAndWrittenAsIs() {
         Placed placed = new Placed();

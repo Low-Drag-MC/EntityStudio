@@ -181,7 +181,7 @@ public final class Mirror {
      * the frame (its x reversed from the reflection's), then — {@code turned} — half round its z.
      */
     static void across(Vector3f position, Quaternionf rotation, Matrix4f from, Matrix4f to, boolean turned) {
-        Quaternionf fromTurn = from.getNormalizedRotation(new Quaternionf());
+        Quaternionf fromTurn = from.getUnnormalizedRotation(new Quaternionf());
         Vector3f at = fromTurn.transform(position, new Vector3f()).add(from.m30(), from.m31(), from.m32());
         Quaternionf turn = fromTurn.mul(rotation, new Quaternionf());
         at.x = -at.x;
@@ -189,14 +189,14 @@ public final class Mirror {
         if (turned) {
             turn.mul(HALF_TURN_Z);
         }
-        Quaternionf toTurn = to.getNormalizedRotation(new Quaternionf()).conjugate();
+        Quaternionf toTurn = to.getUnnormalizedRotation(new Quaternionf()).conjugate();
         toTurn.transform(at.sub(to.m30(), to.m31(), to.m32()), position);
         toTurn.mul(turn, rotation).normalize();
     }
 
     /** The frame's x in model space: a joint's twist axis, a pose of {@code bone}'s. */
     private static Vector3f axisX(Quaternionf rotation, Matrix4f bone) {
-        return bone.getNormalizedRotation(new Quaternionf()).mul(rotation).transform(new Vector3f(1, 0, 0));
+        return bone.getUnnormalizedRotation(new Quaternionf()).mul(rotation).transform(new Vector3f(1, 0, 0));
     }
 
     /**
@@ -220,9 +220,9 @@ public final class Mirror {
 
     /** A direction in {@code from}'s frame made over into {@code to}'s, in place. */
     static void acrossDirection(Vector3f direction, Matrix4f from, Matrix4f to) {
-        from.getNormalizedRotation(new Quaternionf()).transform(direction);
+        from.getUnnormalizedRotation(new Quaternionf()).transform(direction);
         direction.x = -direction.x;
-        to.getNormalizedRotation(new Quaternionf()).conjugate().transform(direction);
+        to.getUnnormalizedRotation(new Quaternionf()).conjugate().transform(direction);
     }
 
     /** {@code shape} on {@code from}'s bone made over onto {@code to}'s: a copy, its name the other side's when it says one. */

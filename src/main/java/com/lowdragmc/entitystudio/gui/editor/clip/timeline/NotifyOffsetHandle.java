@@ -143,7 +143,7 @@ public final class NotifyOffsetHandle implements ITransform {
     @Override
     public Quaternionf rotation() {
         anchored();
-        return anchorMatrix.getNormalizedRotation(new Quaternionf()).mul(localRotation());
+        return anchorMatrix.getUnnormalizedRotation(new Quaternionf()).mul(localRotation());
     }
 
     @Override
@@ -163,7 +163,7 @@ public final class NotifyOffsetHandle implements ITransform {
             return;
         }
         anchored();
-        Quaternionf anchorRotation = anchorMatrix.getNormalizedRotation(new Quaternionf());
+        Quaternionf anchorRotation = anchorMatrix.getUnnormalizedRotation(new Quaternionf());
         Quaternionf local = anchorRotation.invert().mul(worldRotation, new Quaternionf()).normalize();
         float[] euler = AdditiveBake.quaternionToEuler(local);
         placed.setRotationOffset(new Vector3f(euler[0], euler[1], euler[2]));

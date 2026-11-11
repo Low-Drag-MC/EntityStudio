@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>Where an effect is, and whether that place still exists.</b>
@@ -43,4 +48,13 @@ public interface FxAnchor {
      * true — as Unreal's attached component goes with its actor.
      */
     boolean alive();
+
+    /**
+     * An effect hung on {@code world}, an anchor's matrix: {@code offset} in the anchor's frame — its scale included, as
+     * Unreal scales an attached component's relative location — and {@code rotation} composed onto the anchor's turn.
+     */
+    static void place(Matrix4fc world, Vector3fc offset, Quaternionfc rotation, Vector3f position, Quaternionf orientation) {
+        world.transformPosition(offset, position);
+        world.getUnnormalizedRotation(orientation).mul(rotation);
+    }
 }

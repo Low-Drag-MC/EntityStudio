@@ -628,8 +628,8 @@ public final class PhysicsAssetGenerator {
         Quaternionf frame = new Quaternionf().setFromNormalized(new Matrix3f(x, y, z));
 
         PhysicsConstraint constraint = new PhysicsConstraint(skeleton.joint(child).name(), skeleton.joint(parent).name());
-        childBind.getNormalizedRotation(constraint.childRotation).conjugate().mul(frame).normalize();
-        parentBind.getNormalizedRotation(constraint.parentRotation).conjugate().mul(frame).normalize();
+        childBind.getUnnormalizedRotation(constraint.childRotation).conjugate().mul(frame).normalize();
+        parentBind.getUnnormalizedRotation(constraint.parentRotation).conjugate().mul(frame).normalize();
         parentBind.invertAffine(scratch).transformPosition(origin, constraint.parentPosition);
 
         ConstraintProfile profile = constraint.profile;

@@ -68,7 +68,7 @@ public final class PoseSnapshot {
                 pose.matrix(joint.parent()).invertAffine(parentInverse).mul(pose.matrix(i), local);
             }
             local.getTranslation(at);
-            local.getNormalizedRotation(turn);
+            local.getUnnormalizedRotation(turn);
             local.getScale(scale);
             locals.setTranslation(i, at.x, at.y, at.z);
             locals.setRotation(i, turn.x, turn.y, turn.z, turn.w);

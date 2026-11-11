@@ -7,7 +7,10 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionfc;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -91,6 +94,69 @@ public final class PhysicsTestModels {
             top -= 4;
         }
         return b.build("braid_and_cape");
+    }
+
+    /**
+     * {@code plain} as a Mixamo export has it: every bone under an {@code Armature} turned by {@code turn} and scaled by
+     * {@code scale}, its translation in the armature's units — each bone where it was, its frame turned and scaled with the
+     * armature, the mesh the same. ⚠️ {@code plain}'s bones unturned, as this class builds them.
+     */
+    public static Model underArmature(Model plain, Quaternionfc turn, float scale) {
+        return rebuilt(plain, turn, scale, null, 1);
+    }
+
+    /** {@link #underArmature}, with {@code bone} scaled in its own bind pose too: a joint between two scales. */
+    public static Model underArmature(Model plain, Quaternionfc turn, float scale, String bone, float boneScale) {
+        return rebuilt(plain, turn, scale, bone, boneScale);
+    }
+
+    /** {@code plain} with {@code bone} scaled in its own bind pose and its children with it, each where it was. */
+    public static Model withBoneScaled(Model plain, String bone, float scale) {
+        return rebuilt(plain, null, 1, bone, scale);
+    }
+
+    private static Model rebuilt(Model plain, @Nullable Quaternionfc armatureTurn, float armatureScale,
+                                 @Nullable String scaledBone, float boneScale) {
+        Skeleton source = plain.skeleton();
+        int offset = armatureTurn != null ? 1 : 0;
+        int n = source.jointCount() + offset;
+        Joint[] joints = new Joint[n];
+        Matrix4f[] world = new Matrix4f[n];
+        LocalPose bind = new LocalPose(n);
+        bind.identity();
+        if (armatureTurn != null) {
+            joints[0] = new Joint("Armature", -1);
+            world[0] = new Matrix4f().rotation(armatureTurn).scale(armatureScale);
+            bind.setRotation(0, armatureTurn.x(), armatureTurn.y(), armatureTurn.z(), armatureTurn.w());
+            bind.setScale(0, armatureScale, armatureScale, armatureScale);
+        }
+        Matrix4f scratch = new Matrix4f();
+        for (int j = 0; j < source.jointCount(); j++) {
+            int parent = source.joint(j).parent();
+            int at = j + offset;
+            int newParent = parent >= 0 ? parent + offset : offset - 1;
+            joints[at] = new Joint(source.joint(j).name(), newParent);
+            Vector3f pivot = source.bindComponentTransform(j, new Matrix4f(), scratch).getTranslation(new Vector3f());
+            Matrix4f parentWorld = newParent < 0 ? new Matrix4f() : world[newParent];
+            Vector3f local = parentWorld.invertAffine(new Matrix4f()).transformPosition(pivot, new Vector3f());
+            float k = source.joint(j).name().equals(scaledBone) ? boneScale : 1;
+            bind.setTranslation(at, local.x, local.y, local.z);
+            bind.setScale(at, k, k, k);
+            world[at] = new Matrix4f(parentWorld).translate(local).scale(k);
+        }
+        Skeleton skeleton = new Skeleton(joints, bind);
+        Mesh mesh = plain.mesh();
+        String[] names = new String[mesh.skinJointCount()];
+        Matrix4f[] inverseBinds = new Matrix4f[names.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = mesh.skinJointName(i);
+            inverseBinds[i] = world[skeleton.indexOf(names[i])].invertAffine(new Matrix4f());
+        }
+        SubMesh[] submeshes = new SubMesh[mesh.submeshCount()];
+        for (int i = 0; i < submeshes.length; i++) {
+            submeshes[i] = mesh.submesh(i);
+        }
+        return new Model(skeleton, new Mesh(mesh.name(), names, inverseBinds, submeshes));
     }
 
     /** Joints at model-space pivots in pixels, unturned (as Blockbench's), and cuboids weighted wholly to one each. */

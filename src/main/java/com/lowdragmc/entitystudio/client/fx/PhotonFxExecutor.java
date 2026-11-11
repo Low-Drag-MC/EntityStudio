@@ -206,8 +206,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * halfway between where it let go and where the anchor has got to.
      */
     private void place(IFXObject root, float weight) {
-        anchorMatrix.transformPosition(offset, position);
-        anchorMatrix.getNormalizedRotation(orientation).mul(rotation);
+        FxAnchor.place(anchorMatrix, offset, rotation, position, orientation);
         if (weight < 1f) {
             if (!holding) {
                 // the first frame of a partial follow: remember where it is, or the blend would have

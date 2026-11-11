@@ -196,7 +196,7 @@ final class PhysicsConstraintDrawer {
                 keptAt[i] = new Matrix4f();
             }
         }
-        parentFrame.getNormalizedRotation(parentTurn);
+        parentFrame.getUnnormalizedRotation(parentTurn);
         keptAt[kept].translation(joint).rotate(parentTurn).scale(length);
         keptShapes[kept++] = shape;
     }
@@ -312,8 +312,8 @@ final class PhysicsConstraintDrawer {
 
     /** UE's dials — the child's swing and twist against the limits, marked where past — and the linear limits. */
     private void dials(ConstraintProfile profile, float length) {
-        parentFrame.getNormalizedRotation(parentTurn);
-        childFrame.getNormalizedRotation(childTurn);
+        parentFrame.getUnnormalizedRotation(parentTurn);
+        childFrame.getUnnormalizedRotation(childTurn);
         angles.set(parentTurn, childTurn);
         boolean marks = PhysicsViewOptions.violatedLimits();
         if (!ConstraintShapes.swingLocked(profile)) {

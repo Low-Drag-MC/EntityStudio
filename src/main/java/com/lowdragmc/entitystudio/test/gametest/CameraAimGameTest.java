@@ -321,6 +321,50 @@ public final class CameraAimGameTest {
         helper.succeed();
     }
 
+    /** The same lens on an arm whose object is twice the size: hung further out, turned the same. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLensOnAScaledArmLooksTheWayItsObjectIsTurned(GameTestHelper helper) {
+        ESObject root = new ESObject("CameraRig");
+        ESObject boom = rig(root, arm(4f), new CameraComponent());
+        boom.transform().localScale(new Vector3f(2f));
+        ESObject lens = boom.childObjects().get(0);
+        Quaternionf tipped = new Quaternionf().rotationX((float) Math.toRadians(-20f));
+        lens.transform().localRotation(tipped);
+
+        CameraView view = restingCamera(helper, root).restView(true, new CameraView());
+        assertTrue(helper, "a turn, not a turn and a scale: " + view.rotation,
+                Math.abs(view.rotation.lengthSquared() - 1) < 1e-4f);
+        assertNear(helper, "looking where its object is turned", tipped.transform(new Vector3f(0f, 0f, -1f)),
+                view.forward(new Vector3f()));
+        assertNear(helper, "up as its object has it", tipped.transform(new Vector3f(0f, 1f, 0f)), view.up(new Vector3f()));
+        helper.succeed();
+    }
+
+    /** A fixed camera with no arm under an object twice the size still looks down its object's −Z. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFixedCameraUnderAScaledObjectLooksDownItsZ(GameTestHelper helper) {
+        Quaternionf turned = com.lowdragmc.entitystudio.core.movement.Orientation.toQuaternion(
+                70f, 20f, 0f, new Quaternionf());
+        ESObject root = new ESObject("FixedCamera");
+        ESObject scaled = new ESObject("Big");
+        scaled.transform().localScale(new Vector3f(2f));
+        ESObject carrier = new ESObject("Camera");
+        carrier.transform().localRotation(new Quaternionf(turned));
+        CameraComponent fixed = new CameraComponent();
+        fixed.followViewRotation = false;
+        carrier.addComponent(fixed);
+        scaled.addChild(carrier);
+        root.addChild(scaled);
+
+        CameraView view = restingCamera(helper, root).restView(true, new CameraView());
+        assertTrue(helper, "a turn, not a turn and a scale: " + view.rotation,
+                Math.abs(view.rotation.lengthSquared() - 1) < 1e-4f);
+        assertNear(helper, "down its object's -Z", turned.transform(new Vector3f(0f, 0f, -1f)), view.forward(new Vector3f()));
+        helper.succeed();
+    }
+
     /** A prefab that shapes its body says where the eyes are, as it does in the game (doc 28). */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

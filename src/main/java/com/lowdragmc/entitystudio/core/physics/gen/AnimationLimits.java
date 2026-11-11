@@ -71,8 +71,8 @@ public final class AnimationLimits {
                 clip.sample(Math.min(time, clip.duration() * 0.9999f), binding, pose, cursors);
                 model.computeFrom(skeleton, pose);
                 for (Reach reach : reaches) {
-                    model.matrix(reach.child).getNormalizedRotation(childFrame).mul(reach.constraint.childRotation);
-                    model.matrix(reach.parent).getNormalizedRotation(parentFrame).mul(reach.constraint.parentRotation);
+                    model.matrix(reach.child).getUnnormalizedRotation(childFrame).mul(reach.constraint.childRotation);
+                    model.matrix(reach.parent).getUnnormalizedRotation(parentFrame).mul(reach.constraint.parentRotation);
                     reach.add(angles.set(parentFrame, childFrame));
                 }
                 frames++;

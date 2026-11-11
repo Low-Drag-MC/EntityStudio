@@ -40,13 +40,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 @GameTestHolder(EntityStudio.MODID)
 public final class PoseSourcePhysicsGameTest {
 
-    private static final float FRAME = 1 / 60f;
+    static final float FRAME = 1 / 60f;
 
     private PoseSourcePhysicsGameTest() {
     }
 
     /** All a pose source is to its physics: a rig, the animation's pose, the pose drawn, where it stands. */
     static final class Rig implements PoseSourcePhysics.Host {
+        final PhysicsTestModels.Model model;
         final Skeleton skeleton;
         final LocalPose animation;
         final ModelPose drawn;
@@ -54,6 +55,7 @@ public final class PoseSourcePhysicsGameTest {
         final PoseSourcePhysics physics = new PoseSourcePhysics(this);
 
         Rig(PhysicsTestModels.Model model, double x, double y, double z) {
+            this.model = model;
             skeleton = model.skeleton();
             animation = new LocalPose(skeleton.jointCount());
             skeleton.copyBindPoseTo(animation);
@@ -453,7 +455,7 @@ public final class PoseSourcePhysicsGameTest {
     }
 
     /** The angle between two turns, the short way round. */
-    private static float degrees(Quaternionf a, Quaternionf b) {
+    static float degrees(Quaternionf a, Quaternionf b) {
         float angle = (float) Math.toDegrees(a.difference(b, new Quaternionf()).angle());
         return Math.min(angle, 360 - angle);
     }
@@ -608,7 +610,7 @@ public final class PoseSourcePhysicsGameTest {
         rig.physics.forEachBoneBelow(bone, true, each -> rig.physics.setPhysicalAnimation(PULLER, each, data, strength));
     }
 
-    private static PhysicalAnimationSettings pull(boolean local, float hertz) {
+    static PhysicalAnimationSettings pull(boolean local, float hertz) {
         PhysicalAnimationSettings settings = new PhysicalAnimationSettings();
         settings.local = local;
         settings.orientation.frequency = hertz;
@@ -617,7 +619,7 @@ public final class PoseSourcePhysicsGameTest {
     }
 
     /** Every joint free to turn, so only what the test drives moves them. */
-    private static PhysicsAsset free(PhysicsAsset asset) {
+    static PhysicsAsset free(PhysicsAsset asset) {
         for (var constraint : asset.constraints) {
             constraint.profile.angularMotion(JointMotion.FREE, JointMotion.FREE, JointMotion.FREE);
         }
@@ -625,13 +627,13 @@ public final class PoseSourcePhysicsGameTest {
     }
 
     /** The animation turns a bone back about x by {@code degrees} from where it is. */
-    private static void raise(Rig rig, String bone, float degrees) {
+    static void raise(Rig rig, String bone, float degrees) {
         int joint = rig.skeleton.indexOf(bone);
         Quaternionf turn = rig.animation.getRotation(joint, new Quaternionf()).rotateLocalX((float) Math.toRadians(degrees));
         rig.animation.setRotation(joint, turn.x, turn.y, turn.z, turn.w);
     }
 
-    private static ModelPose animated(Rig rig) {
+    static ModelPose animated(Rig rig) {
         ModelPose pose = new ModelPose(rig.skeleton.jointCount());
         pose.computeFrom(rig.skeleton, rig.animation);
         return pose;

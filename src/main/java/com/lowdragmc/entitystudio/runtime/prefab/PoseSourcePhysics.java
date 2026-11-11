@@ -219,6 +219,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     private final Vector3f at = new Vector3f();
     private final Vector3f physicsAt = new Vector3f();
     private final Vector3f scale = new Vector3f();
+    private final Vector3f boneScale = new Vector3f();
     /** By joint, where the physics has it in model space this blend (UE's {@code WorldBoneTMs}), and whether it is worked out */
     private Matrix4f[] places = new Matrix4f[0];
     private boolean[] placed = new boolean[0];
@@ -583,7 +584,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         host.modelToWorld(modelToWorld, 1f);
         Matrix4d bone = modelToWorld.mul(new Matrix4d(pose.matrix(joint)), new Matrix4d());
         running.body(body).setTransform(bone.m30(), bone.m31(), bone.m32(),
-                new Matrix4f(bone).getNormalizedRotation(new Quaternionf()));
+                new Matrix4f(bone).getUnnormalizedRotation(new Quaternionf()));
     }
 
     // ---- pushing ---------------------------------------------------------------------------------------------------
@@ -1487,13 +1488,13 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             }
             Matrix4f child = pose.matrix(running.boneOf(pull.body));
             if (pull.above >= 0) {
-                pose.matrix(running.boneOf(pull.above)).getNormalizedRotation(turnTo).conjugate()
-                        .mul(child.getNormalizedRotation(new Quaternionf()));
+                pose.matrix(running.boneOf(pull.above)).getUnnormalizedRotation(turnTo).conjugate()
+                        .mul(child.getUnnormalizedRotation(new Quaternionf()));
                 at.zero();
             } else {
                 modelToWorld.mul(new Matrix4d(child), bone);
                 bone.getTranslation(at);
-                new Matrix4f(bone).getNormalizedRotation(turnTo);
+                new Matrix4f(bone).getUnnormalizedRotation(turnTo);
             }
             velocity.zero();
             spin.zero();
@@ -1553,8 +1554,8 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             if (child <= 0 || parent < 0 || !isBelow(skeleton, child, parent)) {
                 continue;
             }
-            pose.matrix(parent).getNormalizedRotation(a).mul(source.parentRotation);
-            pose.matrix(child).getNormalizedRotation(b).mul(source.childRotation);
+            pose.matrix(parent).getUnnormalizedRotation(a).mul(source.parentRotation);
+            pose.matrix(child).getUnnormalizedRotation(b).mul(source.childRotation);
             a.conjugate().mul(b);
             int o = i * 4;
             float same = a.x * jointAims[o] + a.y * jointAims[o + 1] + a.z * jointAims[o + 2] + a.w * jointAims[o + 3];
@@ -2004,7 +2005,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         float partial = scene.partialTick();
         host.modelToWorld(modelToWorld, partial);
         modelToWorld.invertAffine(worldToModel);
-        worldToModelF.set(worldToModel).getNormalizedRotation(toModel);
+        worldToModelF.set(worldToModel).getUnnormalizedRotation(toModel);
         if (places.length != pose.size()) {
             places = new Matrix4f[pose.size()];
             animationPlaces = new Matrix4f[pose.size()];
@@ -2030,7 +2031,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 running.readBody(body, partial, bodyAt, bodyTurn);
                 worldToModel.transformPosition(bodyAt);
                 modelTurn.set(toModel).mul(bodyTurn);
-                places[i].translationRotate((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z, modelTurn);
+                // ⚠️ the bone's own scale kept: a body has none, and what hangs from the bone hangs at it
+                animationPlace(skeleton, local, i).getScale(boneScale);
+                places[i].translationRotateScale((float) bodyAt.x, (float) bodyAt.y, (float) bodyAt.z,
+                        modelTurn.x, modelTurn.y, modelTurn.z, modelTurn.w, boneScale.x, boneScale.y, boneScale.z);
                 placed[i] = true;
             }
             boolean off = body >= 0 && running.isDisabled(body);
@@ -2040,7 +2044,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
                 if (parent >= 0) {
                     Matrix4f parentPlace = place(skeleton, local, parent);
                     parentPlace.invertAffine(parentInverse).transformPosition(physicsAt);
-                    parentPlace.getNormalizedRotation(parentTurn).conjugate().mul(modelTurn, modelTurn);
+                    parentPlace.getUnnormalizedRotation(parentTurn).conjugate().mul(modelTurn, modelTurn);
                 }
                 at.lerp(physicsAt, weight);
                 turn.nlerp(modelTurn, weight);
