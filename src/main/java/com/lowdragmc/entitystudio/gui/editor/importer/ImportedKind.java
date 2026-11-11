@@ -3,14 +3,17 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
+import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import net.minecraft.nbt.CompoundTag;
@@ -29,7 +32,7 @@ import java.util.Map;
  * folder it is parsed into, the resource type that lists it, and how a value becomes the file that
  * resource type reads.
  *
- * <p>The four were written out by hand in each place that needed them — the cache providers
+ * <p>They were written out by hand in each place that needed them — the cache providers
  * attached at startup, the cache writer, the source panel's drawer — and an import now writes in two
  * places, a source's cache and a folder of separate assets.
  */
@@ -37,7 +40,9 @@ public enum ImportedKind {
     SKELETON("skeleton"),
     MESH("mesh"),
     MATERIAL("material"),
-    ANIMATION("animation");
+    ANIMATION("animation"),
+    /** Made only when the settings ask, see {@link ImportPhysics} */
+    PHYSICS("physics");
 
     /** The sub-folder of {@code cache/<uuid>/} this kind is parsed into. */
     public final String folder;
@@ -53,6 +58,7 @@ public enum ImportedKind {
             case MESH -> MeshResource.INSTANCE;
             case MATERIAL -> MaterialResource.INSTANCE;
             case ANIMATION -> ClipResource.INSTANCE;
+            case PHYSICS -> PhysicsAssetResource.INSTANCE;
         };
     }
 
@@ -68,6 +74,7 @@ public enum ImportedKind {
             case MESH -> "es.import.kind.mesh";
             case MATERIAL -> "es.import.kind.material";
             case ANIMATION -> "es.import.kind.animation";
+            case PHYSICS -> "es.import.kind.physics";
         };
     }
 
@@ -84,7 +91,7 @@ public enum ImportedKind {
     /**
      * What an import holds of this kind, by the name each is written under, in the order it was
      * converted. The skeleton is the one asset without a name of its own and is written under the
-     * source file's, as the cache always has.
+     * source file's, as the cache always has; the physics asset made for it too.
      */
     public List<String> names(ImportResult result, String baseName) {
         return assets(result, baseName).stream().map(Map.Entry::getKey).toList();
@@ -102,6 +109,11 @@ public enum ImportedKind {
             case MESH -> result.meshes().forEach(mesh -> assets.add(Map.entry(mesh.name(), mesh)));
             case MATERIAL -> result.materials().forEach(material -> assets.add(Map.entry(material.name(), material)));
             case ANIMATION -> result.clips().forEach(clip -> assets.add(Map.entry(clip.name(), clip)));
+            case PHYSICS -> {
+                if (result.physics() != null) {
+                    assets.add(Map.entry(baseName, result.physics()));
+                }
+            }
         }
         return assets;
     }
@@ -113,6 +125,7 @@ public enum ImportedKind {
             case MESH -> MeshCodec.write((Mesh) asset);
             case MATERIAL -> MaterialCodec.write((Material) asset);
             case ANIMATION -> ClipCodec.write((Clip) asset);
+            case PHYSICS -> PhysicsAssetCodec.write((PhysicsAsset) asset);
         };
     }
 
@@ -123,6 +136,7 @@ public enum ImportedKind {
             case MESH -> MeshCodec.read(data);
             case MATERIAL -> MaterialCodec.read(data);
             case ANIMATION -> ClipCodec.read(data);
+            case PHYSICS -> PhysicsAssetCodec.read(data);
         };
     }
 

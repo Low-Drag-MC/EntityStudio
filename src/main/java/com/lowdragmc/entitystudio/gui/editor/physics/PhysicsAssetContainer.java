@@ -4,13 +4,17 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
@@ -56,7 +60,9 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
             return;
         }
         PhysicsAssetDocument document = new PhysicsAssetDocument(asset.copy());
-        document.setPreviewSubject(EditorMeta.previewSubject(path));
+        PreviewSubject chosen = EditorMeta.previewSubject(path);
+        // one made on import is shown on the model it was made for until something else is chosen
+        document.setPreviewSubject(chosen.equals(PreviewSubject.NONE) ? ImportPhysics.madeFor(path) : chosen);
         document.setPreviewAnimation(EditorMeta.previewAnimation(path));
         PhysicsAssetEditorState state = new PhysicsAssetEditorState(document, resourceProvider.canEdit(path));
 
@@ -98,6 +104,14 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
                 opened.setA(to);
                 opened.getB().setAssetPath(to);
             }
+        }
+    }
+
+    /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
+    @Override
+    protected void onFilesDropped(UIEvent event) {
+        if (!ModelImportDialog.acceptDrop(this, event)) {
+            super.onFilesDropped(event);
         }
     }
 

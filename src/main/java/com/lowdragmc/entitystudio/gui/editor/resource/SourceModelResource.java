@@ -94,6 +94,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("extractRootMotionTurn", source.settings().extractRootMotionTurn());
         settings.put("selection", source.settings().selection().toTag());
         settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
+        settings.putBoolean("createPhysicsAsset", source.settings().createPhysicsAsset());
         tag.put("settings", settings);
         return tag;
     }
@@ -130,7 +131,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                                     : settings.getBoolean("extractRootMotionTurn"),
                             ImportSelection.fromTag(settings.getCompound("selection")),
                             // absent reads as false, which is the default: nothing baked
-                            settings.getBoolean("bakeHelperJoints")));
+                            settings.getBoolean("bakeHelperJoints"),
+                            settings.getBoolean("createPhysicsAsset")));
         }
         return SourceModel.create("missing.glb");
     }

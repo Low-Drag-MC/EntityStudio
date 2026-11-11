@@ -61,10 +61,10 @@ public final class ImportSettingsEditor {
 
     /**
      * The kinds a size or a facing reaches: everything with positions baked into it — the rig's bind
-     * pose, the vertices, the clips' tracks. A material has none.
+     * pose, the vertices, the clips' tracks, the bodies' shapes. A material has none.
      */
     private static final Set<ImportedKind> SHAPED =
-            EnumSet.of(ImportedKind.SKELETON, ImportedKind.MESH, ImportedKind.ANIMATION);
+            EnumSet.of(ImportedKind.SKELETON, ImportedKind.MESH, ImportedKind.ANIMATION, ImportedKind.PHYSICS);
 
     /** Whether any setting changes what an import of {@code kinds} writes. */
     public static boolean hasSettingsFor(Set<ImportedKind> kinds) {
@@ -73,7 +73,7 @@ public final class ImportSettingsEditor {
 
     /**
      * The conversion settings that reach {@code kinds}: size and facing for anything with positions in
-     * it, loop and root motion for clips alone.
+     * it, Create Physics Asset for physics, loop and root motion for clips alone.
      */
     public static void addSettingRows(ConfiguratorGroup group, Supplier<ImportSettings> settings,
                                       Consumer<ImportSettings> onChange, Set<ImportedKind> kinds) {
@@ -90,6 +90,11 @@ public final class ImportSettingsEditor {
             group.addConfigurator(bool("es.import.rotate_y180", "es.import.rotate_y180.tips",
                     () -> settings.get().rotateY180(),
                     value -> onChange.accept(settings.get().withRotateY180(value))));
+        }
+        if (kinds.contains(ImportedKind.PHYSICS)) {
+            group.addConfigurator(bool("es.import.create_physics_asset", "es.import.create_physics_asset.tips",
+                    () -> settings.get().createPhysicsAsset(),
+                    value -> onChange.accept(settings.get().withPhysicsAssetCreated(value))));
         }
         if (!kinds.contains(ImportedKind.ANIMATION)) {
             return;

@@ -47,7 +47,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final ResourceInstance<T> resourceInstance;
     /** {@code <gamedir>/ldlib2/assets/entitystudio/cache} — parent of all uuid folders. */
     private final File cacheRoot;
-    /** Sub-folder inside each uuid folder holding this type: "skeleton"/"mesh"/"material"/"animation". */
+    /** Sub-folder inside each uuid folder holding this type: {@link ImportedKind#folder}. */
     private final String kind;
     private final String resourceSuffix;
 

@@ -141,9 +141,10 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
         Set<String> used = texturesUsedBy(materials);
         Map<String, List<String>> slots = new LinkedHashMap<>();
         meshes.forEach(mesh -> slots.put(mesh.name(), result.meshMaterials().getOrDefault(mesh.name(), List.of())));
+        boolean physics = result.physics() != null && includes(ImportedKind.PHYSICS, baseName);
         return new ImportResult(skeleton ? result.skeleton() : null, meshes, materials,
                 result.textures().stream().filter(texture -> used.contains(texture.name())).toList(),
-                clips, slots, result.issues());
+                clips, slots, result.issues(), physics ? result.physics() : null);
     }
 
     /** The texture names {@code materials} bind — files, not the sources the game supplies. */

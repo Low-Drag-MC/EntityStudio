@@ -91,7 +91,7 @@ public final class ModelImport {
         ModelImporter importer = ModelImporter.forFile(file);
         ImportResult result = importer == null
                 ? ImportResult.failure(List.of(ImportIssue.error("source_format", "Nothing can import " + file.getName() + ".")))
-                : importer.importModel(file, settings);
+                : ImportPhysics.withPhysics(importer.importModel(file, settings), settings);
         return new Scan(file, settings, result, ModelImporter.baseName(file.getName()));
     }
 

@@ -12,6 +12,11 @@ import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.importer.GltfImporter;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportResult;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicalMaterialCodec;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
@@ -35,6 +40,7 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import java.io.File;
 import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -139,6 +145,75 @@ public final class PhysicsAssetGameTest {
                     assertTrue(helper, body.name() + " fell, near where it was dropped: " + at,
                             at.y < 2 && Math.abs(at.x) < 3 && Math.abs(at.z) < 3);
                     assertTrue(helper, body.name() + " at rest: " + body.linearVelocity(v), body.linearVelocity(v).length() < 0.1f);
+                }
+                withinLimits(helper, ragdoll);
+            } finally {
+                ragdoll.close();
+                physics.close();
+                unforce(helper, 6, 6);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A ragdoll made in Blender and exported by the {@code KHR_physics_rigid_bodies} add-on (the importer's test resource
+     * {@code khr_ragdoll.gltf}), imported with Create Physics Asset: its own bodies and joints, dropped on blocks, land in one
+     * piece — nothing through the floor, every joint holding and within the limits Blender gave it.
+     */
+    @GameTest(template = "empty", batch = "es_khr_ragdoll", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollFromBlenderFallsOntoBlocksInOnePiece(GameTestHelper helper) {
+        // the run folder is runs/<name> under the project
+        File file = new File("../../src/test/resources/importer/khr_ragdoll.gltf");
+        assertTrue(helper, "the Blender export is there: " + file.getAbsolutePath(), file.isFile());
+        ImportSettings asked = new ImportSettings(1f, false, true, false, 0f).withPhysicsAssetCreated(true);
+        ImportResult imported = ImportPhysics.withPhysics(new GltfImporter().importModel(file, asked), asked);
+        PhysicsAsset asset = imported.physics();
+        assertTrue(helper, "its own physics was read: " + imported.issues(), asset != null && asset.bodies.size() == 5
+                && asset.constraints.size() == 4);
+        floor(helper, 6, 6);
+        LevelPhysics physics = physics(helper);
+        Vec3 feet = helper.absoluteVec(new Vec3(3, 3, 3));
+        Matrix4d modelToWorld = new Matrix4d().translation(feet.x, feet.y, feet.z).rotateX(-0.5);
+        PhysicsAssetInstance ragdoll = PhysicsAssetInstance.create(physics.world(), asset, imported.skeleton(),
+                bindPose(imported.skeleton()), modelToWorld, new PhysicsAssetInstance.Settings());
+        double floorTop = helper.absoluteVec(new Vec3(0, 2, 0)).y;
+        double[] worst = new double[2];
+        String[] where = {""};
+        int[] ticks = new int[1];
+        helper.onEachTick(() -> {
+            int t = ticks[0]++;
+            if (t >= 160) {
+                return;
+            }
+            physics.tick();
+            worst[1] = Math.max(worst[1], stretch(ragdoll));
+            ragdoll.afterStep();
+            double sunk = sunk(physics, helper, floorTop, 7);
+            if (sunk > worst[0]) {
+                worst[0] = sunk;
+                where[0] = "tick " + t + ", " + deepest(ragdoll, floorTop);
+            }
+        });
+        helper.runAfterDelay(161, () -> {
+            try {
+                assertTrue(helper, "no joint broke", ragdoll.jointCount() == 4 && allWhole(ragdoll));
+                assertTrue(helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
+                double resting = sunk(physics, helper, floorTop, 7);
+                assertTrue(helper, "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
+                        resting < SINK);
+                assertTrue(helper, "no joint came apart, even landing: " + worst[1], worst[1] < STRETCH_LANDING);
+                float holding = stretch(ragdoll);
+                assertTrue(helper, "at rest every joint holds: " + holding, holding < STRETCH);
+                Vector3d at = new Vector3d();
+                Vector3f v = new Vector3f();
+                for (int i = 0; i < ragdoll.bodyCount(); i++) {
+                    Body body = ragdoll.body(i);
+                    body.position(at).sub(feet.x, feet.y, feet.z);
+                    assertTrue(helper, body.name() + " fell, near where it was dropped: " + at,
+                            at.y < 0 && Math.abs(at.x) < 3 && Math.abs(at.z) < 3);
+                    assertTrue(helper, body.name() + " at rest: " + body.linearVelocity(v), v.length() < 0.1f);
                 }
                 withinLimits(helper, ragdoll);
             } finally {
@@ -428,10 +503,14 @@ public final class PhysicsAssetGameTest {
     }
 
     private static ModelPose bindPose(PhysicsTestModels.Model model) {
-        LocalPose local = new LocalPose(model.skeleton().jointCount());
-        model.skeleton().copyBindPoseTo(local);
-        ModelPose pose = new ModelPose(model.skeleton().jointCount());
-        pose.computeFrom(model.skeleton(), local);
+        return bindPose(model.skeleton());
+    }
+
+    private static ModelPose bindPose(Skeleton skeleton) {
+        LocalPose local = new LocalPose(skeleton.jointCount());
+        skeleton.copyBindPoseTo(local);
+        ModelPose pose = new ModelPose(skeleton.jointCount());
+        pose.computeFrom(skeleton, local);
         return pose;
     }
 

@@ -155,7 +155,7 @@ public final class NestedPrefabEditing {
         if (!inDocument(parent)) {
             return null;
         }
-        ESObject built = PrefabBuilder.instantiate(parent, source);
+        ESObject built = PrefabBuilder.instantiate(parent, source, true);
         if (built == null) {
             tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.hierarchy.source_empty",
                     source.fileName()));

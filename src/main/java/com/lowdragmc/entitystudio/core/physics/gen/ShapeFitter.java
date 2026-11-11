@@ -18,7 +18,7 @@ import java.util.List;
  * and their triangles' own edges. UE stops at the principal axes, which cannot turn a box to a square cross-section — a
  * blocky model's limb turned in its bone comes out loose; a triangle's edges give that cuboid exactly.
  */
-final class ShapeFitter {
+public final class ShapeFitter {
 
     /** UE's MinPrimSize, half a centimetre: no half extent smaller */
     static final float MIN_EXTENT = 0.005f;
@@ -114,11 +114,15 @@ final class ShapeFitter {
 
     /** One hull of at most {@code maxVertices} corners; points in one plane get the box instead. */
     static PhysicsShape convex(float[] points, int count, int maxVertices, Box fallback) {
+        PhysicsShape hull = hull(points, count, maxVertices);
+        return hull != null ? hull : primitive(GeneratorSettings.ShapeType.BOX, fallback);
+    }
+
+    /** One hull of at most {@code maxVertices} corners around the first {@code count} points; null when they hold no volume. */
+    @Nullable
+    public static PhysicsShape hull(float[] points, int count, int maxVertices) {
         QuickHull.Hull hull = QuickHull.build(points, count, clampHull(maxVertices));
-        if (hull == null || QuickHull.volume(hull) <= 1.0e-9) {
-            return primitive(GeneratorSettings.ShapeType.BOX, fallback);
-        }
-        return hullShape(hull);
+        return hull == null || QuickHull.volume(hull) <= 1.0e-9 ? null : hullShape(hull);
     }
 
     /**

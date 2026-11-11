@@ -438,7 +438,10 @@ public class AnimPreviewPanel extends UIElement {
         }
     }
 
-    /** The physics asset whose editor previews {@code subject}, or {@code ""}: the first the library lists. */
+    /**
+     * The physics asset whose editor previews {@code subject} — the first the library lists — else the one made with the
+     * model on import, or {@code ""}.
+     */
     private static String physicsAssetOf(PreviewSubject subject) {
         for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
                 com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource.INSTANCE)) {
@@ -447,7 +450,7 @@ public class AnimPreviewPanel extends UIElement {
                 return entry.getKey();
             }
         }
-        return "";
+        return com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics.madeWith(subject.sourceRef());
     }
 
     /** The wireframe ground plane and the owner's overlay, inside the scene's render pass. */

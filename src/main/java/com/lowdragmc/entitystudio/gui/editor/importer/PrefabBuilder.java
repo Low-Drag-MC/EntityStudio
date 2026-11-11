@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -44,6 +45,16 @@ public final class PrefabBuilder {
     /** @return the created model root (already parented under {@code parent}), or null when the cache is empty. */
     @Nullable
     public static ESObject instantiate(ESObject parent, SourceModel source) {
+        return instantiate(parent, source, false);
+    }
+
+    /**
+     * @param withPhysics the physics asset made with the model held by its Animation component, as Unreal's skeletal mesh
+     *                    holds the one made with it — for a model the author puts in a Hierarchy; examples and previews
+     *                    say their own
+     */
+    @Nullable
+    public static ESObject instantiate(ESObject parent, SourceModel source, boolean withPhysics) {
         File dir = SourceCache.cacheDir(source.uuid());
         if (!dir.isDirectory()) {
             return null;
@@ -112,9 +123,18 @@ public final class PrefabBuilder {
         // sources with clips get an Animation component on the model root, ready to play — so
         // "import a model" already produces something that moves, before any graph is authored
         File[] clipFiles = new File(dir, ImportedKind.ANIMATION.folder).listFiles((d, name) -> name.endsWith(".nbt"));
-        if (clipFiles != null && clipFiles.length > 0) {
+        File[] physicsFiles = withPhysics
+                ? new File(dir, ImportedKind.PHYSICS.folder).listFiles((d, name) -> name.endsWith(".nbt")) : null;
+        boolean clips = clipFiles != null && clipFiles.length > 0;
+        boolean physics = physicsFiles != null && physicsFiles.length > 0;
+        if (clips || physics) {
             var animation = modelRoot.addComponent(new AnimationComponent());
-            animation.setClipName(refOf(clipFiles[0]));
+            if (clips) {
+                animation.setClipName(refOf(clipFiles[0]));
+            }
+            if (physics) {
+                animation.setPhysicsAssetRef(AssetRef.of(refOf(physicsFiles[0])));
+            }
             // stated at import: a component plays a clip ON a skeleton. It does not go looking for
             // one whose joint names happen to match, which picks a different answer the day a
             // second character is imported.

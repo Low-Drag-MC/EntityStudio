@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into
- * {@code cache/<uuid>/{skeleton|mesh|material|animation|textures}/}; each type's folders are
+ * {@code cache/<uuid>/{skeleton|mesh|material|animation|physics|textures}/}; each type's folders are
  * exposed to the matching resource panel through ONE {@link CacheResourceProvider} spanning
  * ALL uuids (READ-ONLY, reference-only). Validity = (source content hash, settings hash)
  * recorded in manifest.nbt.
@@ -166,10 +166,10 @@ public final class SourceCache {
 
     /**
      * How this class lays a cache out, for the stamp below: 2 = materials bind their textures by path, 3 = materials
-     * are written in the typed envelope (doc 48), the only one {@code MaterialCodec} reads. A change here re-parses
-     * every cache written the old way, whichever importer wrote it.
+     * are written in the typed envelope (doc 48), the only one {@code MaterialCodec} reads, 4 = a physics asset when
+     * asked for. A change here re-parses every cache written the old way, whichever importer wrote it.
      */
-    private static final int LAYOUT = 3;
+    private static final int LAYOUT = 4;
 
     /** What a cache is stamped with besides its file: the settings, which importer wrote it, and how it is laid out. */
     private static int settingsHash(SourceModel source, ModelImporter importer) {
@@ -245,7 +245,7 @@ public final class SourceCache {
 
     private static List<ImportIssue> parse(ModelImporter importer, SourceModel source, File file,
                                            File dir, String sourceHash, int settingsHash) {
-        ImportResult converted = importer.importModel(file, source.settings());
+        ImportResult converted = ImportPhysics.withPhysics(importer.importModel(file, source.settings()), source.settings());
         if (!converted.success()) {
             return converted.issues();
         }

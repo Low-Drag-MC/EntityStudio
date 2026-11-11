@@ -83,8 +83,8 @@ public final class ModelImportDialog {
 
     private final File file;
     private final Request request;
-    private final ModelImport.Scan scan;
-    private final Map<ImportedKind, List<String>> contents;
+    private ModelImport.Scan scan;
+    private Map<ImportedKind, List<String>> contents;
     /** The library's source of this same file, which a source import can write over. */
     @Nullable
     private final Map.Entry<IResourcePath, SourceModel> existing;
@@ -110,11 +110,28 @@ public final class ModelImportDialog {
         this.folder = request.folder();
         this.existing = ModelImport.existingSource(file);
         ImportSettings start = existing != null ? existing.getValue().settings() : ImportSettings.DEFAULT;
+        if (request.only() == ImportedKind.PHYSICS) {
+            // a model dropped on the physics asset panel asks for one
+            start = start.withPhysicsAssetCreated(true);
+        }
         this.settings = request.preselect() != null ? start.withSelection(request.preselect()) : start;
-        this.scan = ModelImport.scan(file, settings);
+        rescan();
+    }
+
+    private void rescan() {
+        scan = ModelImport.scan(file, settings);
         Map<ImportedKind, List<String>> all = scan.contents();
-        this.contents = request.only() == null ? all
-                : Map.of(request.only(), all.getOrDefault(request.only(), List.of()));
+        contents = request.only() == null ? all : Map.of(request.only(), all.getOrDefault(request.only(), List.of()));
+    }
+
+    /** Create Physics Asset is the one setting that changes which assets there are: the file is converted again. */
+    private void changeSettings(ImportSettings value) {
+        boolean physics = value.createPhysicsAsset() != settings.createPhysicsAsset();
+        settings = value;
+        if (physics) {
+            rescan();
+            rebuild = true;
+        }
     }
 
     /** The kinds this dialog imports: the one a type's panel asked for, or all of them. */
@@ -283,7 +300,7 @@ public final class ModelImportDialog {
         if (ImportSettingsEditor.hasSettingsFor(kinds())) {
             ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");
             settingsGroup.setId("es_import_settings");
-            ImportSettingsEditor.addSettingRows(settingsGroup, () -> settings, value -> settings = value, kinds());
+            ImportSettingsEditor.addSettingRows(settingsGroup, () -> settings, this::changeSettings, kinds());
             group.addConfigurator(settingsGroup);
         }
         addIssues(group);

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -156,7 +157,7 @@ public final class GltfImporter implements ModelImporter {
 
     // ------------------------------------------------------------------------------------
 
-    private static final class Conversion {
+    static final class Conversion {
         final GltfModel model;
         final ImportSettings settings;
         final List<ImportIssue> issues;
@@ -234,10 +235,23 @@ public final class GltfImporter implements ModelImporter {
             if (convertClips) {
                 convertAnimations();
             }
+            // only when asked: a physics asset the import does not make has nothing to report
+            PhysicsAsset physics = convertClips && settings.createPhysicsAsset() ? readPhysics() : null;
             if (issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR)) {
                 return ImportResult.failure(issues);
             }
-            return new ImportResult(skeleton, meshes, materials, textures, clips, meshMaterials, issues);
+            return new ImportResult(skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics);
+        }
+
+        /** The file's own physics; a broken one loses only itself, not the model. */
+        @Nullable
+        PhysicsAsset readPhysics() {
+            try {
+                return KhrPhysics.read(this);
+            } catch (RuntimeException e) {
+                issues.add(ImportIssue.warning("physics_unreadable", "The file's physics could not be read: " + e));
+                return null;
+            }
         }
 
         // ---- skeleton -----------------------------------------------------------------
