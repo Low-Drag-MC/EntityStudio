@@ -23,6 +23,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -98,6 +99,25 @@ public final class ClientSimulation {
     public static void requestReload() {
         if (SimulationState.active() && canRequest()) {
             PacketDistributor.sendToServer(SimulationPayloads.Request.of(SimulationPayloads.Action.RELOAD));
+        }
+    }
+
+    /** {@code prefab} put down in the sandbox at {@code at}, from the Game view (doc 63 §11.12). */
+    public static void requestPlace(ResourceLocation prefab, Vec3 at) {
+        if (SimulationState.active() && canRequest()) {
+            PacketDistributor.sendToServer(SimulationPayloads.Change.place(prefab, at));
+        }
+    }
+
+    public static void requestMove(int entity, Vec3 at, float yaw) {
+        if (SimulationState.active() && canRequest()) {
+            PacketDistributor.sendToServer(SimulationPayloads.Change.move(entity, at, yaw));
+        }
+    }
+
+    public static void requestRemove(int entity) {
+        if (SimulationState.active() && canRequest()) {
+            PacketDistributor.sendToServer(SimulationPayloads.Change.remove(entity));
         }
     }
 

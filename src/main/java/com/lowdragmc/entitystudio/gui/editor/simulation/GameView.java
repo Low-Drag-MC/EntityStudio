@@ -1,16 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.simulation;
 
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
+import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -30,10 +34,16 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
 
 /**
  * The editor's Game view (doc 63 §11): the game, live, beside the Scene — watched, played when clicked into, or, with
@@ -44,6 +54,10 @@ public final class GameView extends View {
 
     public static final String ID = "es_game_view";
     private static final int SIZE = PlayButton.SIZE;
+    /** Two seconds for a dropped body to arrive and be listed. */
+    private static final int SELECT_PLACED_TICKS = 40;
+    /** What a drag of a gizmo handle carries. */
+    private static final Object GIZMO_DRAG = new Object();
 
     private static final IGuiTexture FRAME = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
         int texture = GameFrame.texture();
@@ -70,6 +84,7 @@ public final class GameView extends View {
     private final Button pause;
     private final Button resume;
     private final Button step;
+    private final GameGizmo gizmo = new GameGizmo();
     /** What the input is handed to when the picture is clicked into. */
     private final GameViewInput.Owner owner = new GameViewInput.Owner() {
         @Override
@@ -92,6 +107,9 @@ public final class GameView extends View {
             return true;
         }
     };
+    /** The body a drop put down, until it is selected or given up on. */
+    private int placing = -1;
+    private int placingTicks;
     private int shownFor = -1;
     private boolean shownCaptured;
     private boolean shownSelecting;
@@ -161,6 +179,10 @@ public final class GameView extends View {
                 float[] picture = picture();
                 if (picture != null) {
                     context.drawTexture(FRAME, picture[0], picture[1], picture[2], picture[3]);
+                    Entity selected = gizmoTarget();
+                    if (selected != null) {
+                        gizmo.draw(context.graphics, picture, selected, context.mouseX, context.mouseY);
+                    }
                 }
             }
         };
@@ -173,7 +195,12 @@ public final class GameView extends View {
                 .addClass("__ui-editor-view_canvas__");
         // clicked into, it plays the game (GameViewInput); these carry the input handed to the screen directly
         frame.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            Entity selected = gizmoTarget();
+            float[] picture = picture();
             if (GameViewInput.button(e.button, true)) {
+                e.stopPropagation();
+            } else if (selected != null && picture != null && e.button == 0 && gizmo.grab(selected, picture, e.x, e.y)) {
+                frame.startDrag(GIZMO_DRAG, null);
                 e.stopPropagation();
             } else if (select.isOn()) {
                 pick(e.x, e.y);
@@ -203,6 +230,37 @@ public final class GameView extends View {
                 e.stopPropagation();
             }
         });
+        frame.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
+            float[] picture = picture();
+            if (e.dragHandler != null && e.dragHandler.getDraggingObject() == GIZMO_DRAG && picture != null) {
+                gizmo.drag(picture, e.x, e.y);
+            }
+        });
+        frame.addEventListener(UIEvents.DRAG_END, e -> {
+            if (e.dragHandler != null && e.dragHandler.getDraggingObject() == GIZMO_DRAG) {
+                gizmo.release();
+                sendMove();
+            }
+        });
+        // a prefab dragged in from the Resources panel, put down where it is dropped — in the sandbox alone
+        frame.addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (!SimulationState.active()
+                    || !(e.dragHandler.getDraggingObject() instanceof AssetBrowser.DraggedAssets assets)) {
+                return;
+            }
+            float[] picture = picture();
+            Vec3 at = picture == null ? null
+                    : GameSelection.dropAt((e.x - picture[0]) / picture[2], (e.y - picture[1]) / picture[3]);
+            if (at == null) {
+                return;
+            }
+            for (File file : assets.files()) {
+                ResourceLocation prefab = PrefabLoader.idFor(file);
+                if (prefab != null) {
+                    ClientSimulation.requestPlace(prefab, at);
+                }
+            }
+        });
 
         status.setId(ID + "_status");
         status.textStyle(style -> style.textAlignVertical(Vertical.CENTER)).layout(l -> {
@@ -210,7 +268,11 @@ public final class GameView extends View {
             l.flex(1);
         }).moveInlineAsDefault();
         addChildren(bar, frame, bar(status));
-        addEventListener(UIEvents.TICK, e -> refresh());
+        addEventListener(UIEvents.TICK, e -> {
+            refresh();
+            selectPlaced();
+            sendMove();
+        });
     }
 
     private static UIElement bar(UIElement... children) {
@@ -317,6 +379,66 @@ public final class GameView extends View {
         }
         return new float[]{frame.getContentX() + (frame.getContentWidth() - width) / 2,
                 frame.getContentY() + (frame.getContentHeight() - height) / 2, width, height};
+    }
+
+    public GameGizmo gizmo() {
+        return gizmo;
+    }
+
+    /** See {@link GameGizmo#arrowForTests}; null with no gizmo drawn. */
+    @Nullable
+    public float[] arrowForTests(int axis) {
+        Entity target = gizmoTarget();
+        float[] picture = picture();
+        return target == null || picture == null ? null : gizmo.arrowForTests(target, picture, axis);
+    }
+
+    /** See {@link GameGizmo#ringForTests}; null with no gizmo drawn. */
+    @Nullable
+    public float[] ringForTests(double degrees) {
+        Entity target = gizmoTarget();
+        float[] picture = picture();
+        return target == null || picture == null ? null : gizmo.ringForTests(target, picture, degrees);
+    }
+
+    /**
+     * What the gizmo is on: the body selected in the running world, while Select is on — Unreal's ejected viewport. Not a
+     * player, whom the server will not move (one's own self included, picked while seen from behind).
+     */
+    @Nullable
+    private Entity gizmoTarget() {
+        Entity selected = editor.runtime.selectedEntity();
+        return SimulationState.active() && select.isOn() && selected != null && selected.isAlive()
+                && !(selected instanceof Player) ? selected : null;
+    }
+
+    /** Where a drag has put the body, told to the server once a tick, and once more when it is let go. */
+    private void sendMove() {
+        GameGizmo.Change change = gizmo.takeChange();
+        if (change != null) {
+            ClientSimulation.requestMove(change.entity().getId(), change.position(), change.yaw());
+        }
+    }
+
+    /** The body a drop put down, selected once it has arrived and the Runtime pane can list it, as Unreal's is. */
+    private void selectPlaced() {
+        int placed = SimulationState.takePlaced();
+        if (placed >= 0) {
+            placing = placed;
+            placingTicks = SELECT_PLACED_TICKS;
+        }
+        if (placing < 0) {
+            return;
+        }
+        var level = Minecraft.getInstance().level;
+        Entity entity = level == null ? null : level.getEntity(placing);
+        if (entity != null && DebugHierarchyNode.hasDebugger(entity)) {
+            editor.runtime.select(entity);
+            ESEditor.bringForward(editor.runtimeView);
+            placing = -1;
+        } else if (--placingTicks <= 0) {
+            placing = -1;
+        }
     }
 
     /** What is under the click, selected in the Runtime pane and shown there; a click on nothing deselects. */

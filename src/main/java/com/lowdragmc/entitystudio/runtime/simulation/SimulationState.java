@@ -27,6 +27,20 @@ public final class SimulationState {
         return last.active();
     }
 
+    /** The body the last placement put down, until taken; -1 with none. */
+    private static volatile int placed = -1;
+
+    static void placed(int entity) {
+        placed = entity;
+    }
+
+    /** @return the body the server last said it placed for this client, once; -1 with none new */
+    public static int takePlaced() {
+        int entity = placed;
+        placed = -1;
+        return entity;
+    }
+
     /** The client left the server it was simulating on. */
     public static void forget() {
         if (last.active() || last.refused()) {

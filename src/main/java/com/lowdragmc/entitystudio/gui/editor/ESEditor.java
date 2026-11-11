@@ -14,12 +14,16 @@ import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
+import com.lowdragmc.lowdraglib2.editor.keymap.EditorKeymapDispatcher;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeymapContext;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.entitystudio.client.debug.DebugPanels;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -586,11 +590,17 @@ public class ESEditor extends Editor {
                         .category(ESEditorActions.CATEGORY_SCENE)
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_X))
                         .when(gizmoUsable)
-                        .onAction(context -> withScene(scene -> {
-                            var gizmo = scene.getTransformGizmo();
-                            gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL
-                                    ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
-                        }))
+                        .onAction(context -> {
+                            if (inGameView(context)) {
+                                gameView.gizmo().toggleSpace();
+                                return true;
+                            }
+                            return withScene(scene -> {
+                                var gizmo = scene.getTransformGizmo();
+                                gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL
+                                        ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
+                            });
+                        })
                         .build(),
 
                 // Unreal's Alt+P and F8; its F11 is Minecraft's own fullscreen before any screen hears it
@@ -633,6 +643,20 @@ public class ESEditor extends Editor {
                         .when(notTyping)
                         .onAction(context -> ClientSimulation.requestStep() && heldForSimulation(context))
                         .build(),
+                // Unreal's Delete on what is selected in the running world, from its Runtime pane or its Game view
+                EditorAction.builder(ESEditorActions.SIMULATION_DELETE)
+                        .category(ESEditorActions.CATEGORY_SIMULATION)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_DELETE))
+                        .when(notTyping.and(KeyContext.of(this::inRunningWorld, KeyContext.SPECIFICITY_FOCUS)))
+                        .onAction(context -> {
+                            Entity selected = runtime.selectedEntity();
+                            if (!SimulationState.active() || selected == null || selected instanceof Player) {
+                                return false;
+                            }
+                            ClientSimulation.requestRemove(selected.getId());
+                            return true;
+                        })
+                        .build(),
                 // heard by the Game view while the game has the input (GameView#shortcut); otherwise it passes on
                 EditorAction.builder(ESEditorActions.SIMULATION_RELEASE)
                         .category(ESEditorActions.CATEGORY_SIMULATION)
@@ -661,6 +685,33 @@ public class ESEditor extends Editor {
                 .build();
     }
 
+    /** The focus in the Game view or the Runtime pane: what is selected in the running world is what a key acts on. */
+    private boolean inRunningWorld(KeymapContext context) {
+        UIElement focused = context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        return focused != null && (holds(focused, gameView) || holds(focused, runtimeView));
+    }
+
+    /**
+     * The focus inside {@code view}, or on the pane showing it in front. ⚠️ A click on what cannot take the focus — a
+     * row of the Runtime pane — gives it to the nearest that can: the pane, not the view.
+     */
+    private boolean holds(UIElement focused, View view) {
+        if (!view.isDisplayed()) {
+            return false;
+        }
+        for (UIElement at = focused; at != null && at != this; at = at.getParent()) {
+            if (at == view) {
+                return true;
+            }
+        }
+        for (UIElement at = view; at != null && at != this; at = at.getParent()) {
+            if (at == focused) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * A simulation key is the editor's until it comes up: held, its repeats would do it again — put the editor away
      * that it just brought back — or, with the editor put away, reach the game.
@@ -679,14 +730,36 @@ public class ESEditor extends Editor {
         };
     }
 
-    /** Switching to the mode it already has still counts as handled — see Photon's editor. */
+    /**
+     * Switching to the mode it already has still counts as handled — see Photon's editor. In the Game view, its own
+     * gizmo's, which moves and turns a body and has nothing to scale.
+     */
     private EditorAction gizmoAction(ResourceLocation id, TransformGizmo.Mode mode, int key, KeyContext when) {
         return EditorAction.builder(id)
                 .category(ESEditorActions.CATEGORY_SCENE)
                 .defaultChord(KeyChord.key(key))
                 .when(when)
-                .onAction(context -> withScene(scene -> scene.getTransformGizmo().setMode(mode)))
+                .onAction(context -> {
+                    if (inGameView(context)) {
+                        GameGizmo.Mode game = switch (mode) {
+                            case NONE -> GameGizmo.Mode.NONE;
+                            case TRANSLATE -> GameGizmo.Mode.MOVE;
+                            case ROTATE -> GameGizmo.Mode.TURN;
+                            default -> null;
+                        };
+                        if (game != null) {
+                            gameView.gizmo().setMode(game);
+                        }
+                        return game != null;
+                    }
+                    return withScene(scene -> scene.getTransformGizmo().setMode(mode));
+                })
                 .build();
+    }
+
+    private boolean inGameView(KeymapContext context) {
+        UIElement focused = context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        return focused != null && holds(focused, gameView);
     }
 
     /** Persona's speed selector, one step at a time. */

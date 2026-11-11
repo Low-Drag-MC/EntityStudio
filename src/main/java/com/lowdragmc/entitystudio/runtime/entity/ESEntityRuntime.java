@@ -567,6 +567,23 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * Whether {@link #build} would make a tree now: a mount with none from its prefab, and not waiting to try that
+     * prefab again. What a frozen world, whose ticks do not run, asks of a body that arrived or was reloaded in it.
+     */
+    public boolean waitsToBeBuilt(ESMounts mounts) {
+        for (ESMount mount : mounts.mounts()) {
+            if (mount.prefab().equals(builtFrom.get(mount.id()))) {
+                continue;
+            }
+            Integer wait = retries.get(mount.id());
+            if (wait == null || wait <= 0 || !mount.prefab().equals(failedFrom.get(mount.id()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * <b>The building half of {@link #sync}, on its own</b>: the trees made, repointed or dropped to match the
      * mounts, and nothing ticked.
      */

@@ -34,6 +34,9 @@ import java.util.Optional;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class GameSelection {
 
+    /** Blocks out along the ray to a drop onto nothing. */
+    private static final double DROP_DISTANCE = 8;
+    private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
     private static final Matrix4f INVERSE_VIEW_PROJECTION = new Matrix4f();
     private static Vec3 cameraAt = Vec3.ZERO;
     private static boolean seen;
@@ -49,7 +52,8 @@ public final class GameSelection {
                 || event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
             return;
         }
-        INVERSE_VIEW_PROJECTION.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix()).invert();
+        VIEW_PROJECTION.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
+        INVERSE_VIEW_PROJECTION.set(VIEW_PROJECTION).invert();
         cameraAt = event.getCamera().getPosition();
         seen = true;
         ESEditor editor = ESEditor.current();
@@ -108,6 +112,63 @@ public final class GameSelection {
             }
         }
         return nearest;
+    }
+
+    /**
+     * Where something dropped at the picture's {@code (u, v)} goes: the block face under it, or, with none, a little way
+     * out along the ray. Null before the picture has been seen.
+     */
+    @Nullable
+    public static Vec3 dropAt(double u, double v) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (!seen || level == null) {
+            return null;
+        }
+        float x = (float) (u * 2 - 1);
+        float y = (float) (1 - v * 2);
+        Vec3 from = unproject(x, y, -1);
+        Vec3 to = unproject(x, y, 1);
+        var wall = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE,
+                CollisionContext.empty()));
+        if (wall.getType() != HitResult.Type.MISS) {
+            // off the face it met, so a side is not inside its block: the server sets it down on the floor from there
+            var out = wall.getDirection().getNormal();
+            return wall.getLocation().add(out.getX() * 0.5, out.getY() * 0.5, out.getZ() * 0.5);
+        }
+        return from.add(to.subtract(from).normalize().scale(DROP_DISTANCE));
+    }
+
+    /**
+     * Where {@code point} is in the picture, {@code u} and {@code v} each 0..1 from its top left — the inverse of
+     * {@link #ray}. Null behind the camera, or before anything was drawn.
+     */
+    @Nullable
+    public static double[] toPicture(Vec3 point) {
+        if (!seen) {
+            return null;
+        }
+        Vector4f clip = VIEW_PROJECTION.transform(new Vector4f((float) (point.x - cameraAt.x),
+                (float) (point.y - cameraAt.y), (float) (point.z - cameraAt.z), 1));
+        if (clip.w <= 1e-4f) {
+            return null;
+        }
+        return new double[]{(clip.x / clip.w + 1) / 2, (1 - clip.y / clip.w) / 2};
+    }
+
+    /** The ray through the picture's {@code (u, v)}: from the near plane to the far one. Null before anything was drawn. */
+    @Nullable
+    public static Vec3[] ray(double u, double v) {
+        if (!seen) {
+            return null;
+        }
+        float x = (float) (u * 2 - 1);
+        float y = (float) (1 - v * 2);
+        return new Vec3[]{unproject(x, y, -1), unproject(x, y, 1)};
+    }
+
+    /** How far {@code point} is from the camera of the frame last drawn. */
+    public static double distance(Vec3 point) {
+        return point.distanceTo(cameraAt);
     }
 
     private static Vec3 unproject(float x, float y, float depth) {

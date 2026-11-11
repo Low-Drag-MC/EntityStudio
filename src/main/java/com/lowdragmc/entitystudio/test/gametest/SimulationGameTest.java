@@ -859,7 +859,9 @@ public final class SimulationGameTest {
                         throw e;
                     }
                 })
-                .thenWaitUntil(() -> assertTrue(helper, "read again", reread.getFirst().isDone()))
+                // ⚠️ an assertion above fails the test but not the sequence, whose next step runs in the same tick: an
+                // empty list here would crash the whole server rather than report it
+                .thenWaitUntil(() -> assertTrue(helper, "read again", !reread.isEmpty() && reread.getFirst().isDone()))
                 .thenExecute(() -> {
                     try {
                         assertTrue(helper, "a copy gone stays gone", reread.getFirst().join().getEntities()

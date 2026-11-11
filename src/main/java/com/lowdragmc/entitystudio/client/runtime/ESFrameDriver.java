@@ -1,14 +1,21 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>The frame pass, driven once per frame, in one place.</b>
@@ -164,14 +171,20 @@ public final class ESFrameDriver {
         // going on, and the body left wherever the ones that were frozen had put it. The editor's own
         // trees keep the real frame (frameSeconds): its preview is what the pause is for
         float worldDelta = minecraft.isPaused() ? 0f : lastDeltaSeconds;
-        com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(worldDelta);
+        // ⚠️ and a world frozen — /tick freeze, a simulation's pause, a breakpoint — stands still as its ticks do
+        // (deltaFor); a Frame Skip runs it normally for that tick
+        boolean frozen = !minecraft.level.tickRateManager().runsNormally();
+        com.lowdragmc.entitystudio.runtime.prefab.FrameTime.advanceWorld(frozen ? 0f : worldDelta);
+        if (frozen) {
+            beginWhatArrivedFrozen(minecraft.level);
+        }
         // Rigid Body nodes not evaluated for a while give their physics worlds back — whoever is not drawn is not
         // updated at all, so this is the one place that sees them (no pose is being evaluated: awaited above)
         com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation.sweepIdle();
         WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
-            handle.updateFrame(frame, worldDelta, seen, parallel ? WORKERS : null);
+            handle.updateFrame(frame, deltaFor(handle.entity()), seen, parallel ? WORKERS : null);
         }
         // the prefabs standing by themselves, in the order they were put up: a target actor follows the aim
         // before the reticle it put up after itself turns where it has just been moved
@@ -183,6 +196,47 @@ public final class ESFrameDriver {
             ESAnimParallel.submit(WORKERS);
         }
         com.lowdragmc.entitystudio.runtime.StudioProfiler.endPass(started);
+    }
+
+    /**
+     * What a body's trees advance by this frame: nothing while the game is paused, nor while the world is frozen and
+     * the body with it — a player is not, nor what carries one, as their ticks are not ({@code
+     * TickRateManager.isEntityFrozen}). Unreal's pause stops the animation with the world.
+     */
+    public static float deltaFor(Entity entity) {
+        return Minecraft.getInstance().isPaused() || entity.level().tickRateManager().isEntityFrozen(entity)
+                ? 0f : lastDeltaSeconds;
+    }
+
+    /**
+     * ⚠️ A body that arrives while the world is frozen — spawned in a pause, come into view of a player moving about a
+     * frozen world — or whose trees a reload dropped, waits for a tick that does not come, with nothing built to draw
+     * or list: given that tick, as Unreal's client begins what arrives whether it is paused or not.
+     */
+    private static void beginWhatArrivedFrozen(net.minecraft.world.level.Level level) {
+        if (!(level instanceof net.minecraft.client.multiplayer.ClientLevel client)) {
+            return;
+        }
+        List<Entity> waiting = null;
+        for (Entity entity : client.entitiesForRendering()) {
+            ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+            if (mounts == null || mounts.isEmpty() || !level.tickRateManager().isEntityFrozen(entity)) {
+                continue;
+            }
+            ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+            if (runtime == null || runtime.waitsToBeBuilt(mounts)) {
+                if (waiting == null) {
+                    waiting = new ArrayList<>();
+                }
+                waiting.add(entity);
+            }
+        }
+        // after the walk: a first tick may add to or take from the level being walked
+        if (waiting != null) {
+            for (Entity entity : waiting) {
+                ESEntityTicker.tickTrees(entity);
+            }
+        }
     }
 
     /**

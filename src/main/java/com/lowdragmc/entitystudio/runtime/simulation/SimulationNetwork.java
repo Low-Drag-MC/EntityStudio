@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -11,6 +13,9 @@ import org.jetbrains.annotations.Nullable;
 
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SimulationNetwork {
+
+    /** How far from the player a body may be put down: what the Game view shows of the sandbox, and more. */
+    private static final double REACH = 128;
 
     private SimulationNetwork() {
     }
@@ -22,6 +27,44 @@ public final class SimulationNetwork {
                 SimulationNetwork::onRequest);
         registrar.playToClient(SimulationPayloads.State.TYPE, SimulationPayloads.State.STREAM_CODEC,
                 (state, context) -> SimulationState.receive(state));
+        registrar.playToServer(SimulationPayloads.Change.TYPE, SimulationPayloads.Change.STREAM_CODEC,
+                SimulationNetwork::onChange);
+        registrar.playToClient(SimulationPayloads.Placed.TYPE, SimulationPayloads.Placed.STREAM_CODEC,
+                (placed, context) -> SimulationState.placed(placed.entity()));
+    }
+
+    /** What the editor's Game view changes in its player's sandbox, and nothing outside it (doc 63 §11.12). */
+    private static void onChange(SimulationPayloads.Change change, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player) || !mayUse(player)) {
+            return;
+        }
+        SimulationSnapshot snapshot = Simulations.snapshot(player);
+        if (snapshot == null || !(player.level() instanceof SandboxLevel sandbox)
+                || !sandbox.dimension().equals(snapshot.sandbox())) {
+            return;
+        }
+        switch (change.kind()) {
+            case PLACE -> {
+                if (Simulations.canRead(change.prefab()) && change.position().distanceTo(player.position()) <= REACH) {
+                    Entity placed = Simulations.placeAt(sandbox, change.prefab(), change.position(),
+                            player.getEyePosition());
+                    ESPackets.sendTo(player, new SimulationPayloads.Placed(placed.getId()));
+                }
+            }
+            case REMOVE -> {
+                Entity entity = sandbox.getEntity(change.entity());
+                if (entity != null && !(entity instanceof Player)) {
+                    entity.discard();
+                }
+            }
+            case MOVE -> {
+                Entity entity = sandbox.getEntity(change.entity());
+                if (entity != null && !(entity instanceof Player)
+                        && change.position().distanceTo(player.position()) <= REACH) {
+                    Simulations.moveTo(entity, change.position(), change.yaw());
+                }
+            }
+        }
     }
 
     /** A singleplayer host or an operator, as for {@code /es} and the debugger. */

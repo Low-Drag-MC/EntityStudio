@@ -38,6 +38,11 @@ public final class ESEntityTicker {
         if (!studio.hasESContent() && !ESLevelRuntime.isTracked(entity)) {
             return;
         }
+        tickTrees(entity);
+    }
+
+    /** Its trees' tick: built if they are not, run, and what they publish sent or taken in. */
+    public static void tickTrees(Entity entity) {
         ESEntityRuntime runtime = ESLevelRuntime.tick(entity);
         // after the trees ran, so what is published is this tick's answer and not last tick's —
         // which is what the movement mode used to cost when the entity published it before the pump.

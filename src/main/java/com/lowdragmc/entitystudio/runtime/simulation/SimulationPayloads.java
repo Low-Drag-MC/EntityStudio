@@ -6,6 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 /** The editor asking for a simulation, and the server saying where it stands (doc 63 §5.5). */
 public final class SimulationPayloads {
@@ -50,6 +51,69 @@ public final class SimulationPayloads {
         public static Request of(Action action) {
             return new Request(action, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT);
         }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    private static final StreamCodec<ByteBuf, Vec3> VEC3 = StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new);
+
+    /** A change to what is in the sandbox, made from the editor's Game view (doc 63 §11.12). */
+    public record Change(Kind kind, ResourceLocation prefab, int entity, Vec3 position, float yaw)
+            implements CustomPacketPayload {
+
+        public enum Kind {
+            /** The prefab put down at the position. */
+            PLACE,
+            /** The entity taken out. */
+            REMOVE,
+            /** The entity put at the position, facing the yaw. */
+            MOVE;
+
+            public static final StreamCodec<ByteBuf, Kind> STREAM_CODEC =
+                    ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
+        }
+
+        public static final Type<Change> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_change"));
+
+        public static final StreamCodec<ByteBuf, Change> STREAM_CODEC = StreamCodec.composite(
+                Kind.STREAM_CODEC, Change::kind,
+                ResourceLocation.STREAM_CODEC, Change::prefab,
+                ByteBufCodecs.VAR_INT, Change::entity,
+                VEC3, Change::position,
+                ByteBufCodecs.FLOAT, Change::yaw,
+                Change::new);
+
+        public static Change place(ResourceLocation prefab, Vec3 at) {
+            return new Change(Kind.PLACE, prefab, -1, at, 0f);
+        }
+
+        public static Change remove(int entity) {
+            return new Change(Kind.REMOVE, NO_PREFAB, entity, Vec3.ZERO, 0f);
+        }
+
+        public static Change move(int entity, Vec3 at, float yaw) {
+            return new Change(Kind.MOVE, NO_PREFAB, entity, at, yaw);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** What a {@link Change} placed, to its editor: selected once it has arrived, as Unreal selects what is dropped. */
+    public record Placed(int entity) implements CustomPacketPayload {
+
+        public static final Type<Placed> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_placed"));
+
+        public static final StreamCodec<ByteBuf, Placed> STREAM_CODEC =
+                ByteBufCodecs.VAR_INT.map(Placed::new, Placed::entity);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

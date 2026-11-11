@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
@@ -58,6 +60,8 @@ public final class Simulations {
     /** The id the prefab is worn under in {@link SimulationMode#PLAY}. */
     public static final String MOUNT_ID = "simulation";
     private static final double PLACE_DISTANCE = 5;
+    /** How far a body dropped into the air comes down to a floor; beyond that it is left where it was dropped. */
+    private static final int PLACE_FALL = 16;
 
     /**
      * The player this class is moving in or out — the one thing through a sandbox's walls. ⚠️ Them alone: what another
@@ -252,18 +256,51 @@ public final class Simulations {
     }
 
     static Entity place(SandboxLevel sandbox, ResourceLocation prefab, boolean alive) {
+        Vec3 start = sandbox.start();
+        Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
+        BlockPos at = ground(sandbox, BlockPos.containing(start.x + forward.x * PLACE_DISTANCE, start.y,
+                start.z + forward.z * PLACE_DISTANCE), 16);
+        return put(sandbox, prefab, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f);
+    }
+
+    /**
+     * {@code prefab} dropped into the sandbox from the editor's Game view (doc 63 §11.12): set down on the floor under
+     * {@code at}, facing {@code viewer} — as living as Play would put it, a prop when it would be watched as one.
+     */
+    static Entity placeAt(SandboxLevel sandbox, ResourceLocation prefab, Vec3 at, Vec3 viewer) {
+        BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
+        float facing = (float) Math.toDegrees(Math.atan2(-(viewer.x - at.x), viewer.z - at.z));
+        return put(sandbox, prefab, recommend(prefab) != SimulationMode.PLACE_PROP, new Vec3(at.x, floor.getY(), at.z),
+                facing);
+    }
+
+    /**
+     * A body put somewhere else by the editor's Game view (doc 63 §11.12): there, facing so, and still — by its mover
+     * when one drives it, whose own facing is what it faces. As vanilla's own teleports do, it takes no account of what
+     * it is put into.
+     */
+    public static void moveTo(Entity entity, Vec3 at, float yaw) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(entity);
+        if (mover != null) {
+            mover.placeNow(at.x, at.y, at.z, yaw);
+            return;
+        }
+        entity.moveTo(at.x, at.y, at.z, yaw, entity.getXRot());
+        entity.setDeltaMovement(Vec3.ZERO);
+        if (entity instanceof LivingEntity living) {
+            living.setYBodyRot(yaw);
+            living.setYHeadRot(yaw);
+        }
+    }
+
+    private static Entity put(SandboxLevel sandbox, ResourceLocation prefab, boolean alive, Vec3 at, float facing) {
         StudioBodied body = alive ? ESEntities.STUDIO_LIVING.get().create(sandbox)
                 : ESEntities.STUDIO_ENTITY.get().create(sandbox);
         if (body == null) {
             throw new IllegalStateException("could not create a studio entity");
         }
         Entity self = body.esSelf();
-        Vec3 start = sandbox.start();
-        Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
-        float facing = sandbox.startYaw() + 180f;
-        BlockPos at = ground(sandbox, BlockPos.containing(start.x + forward.x * PLACE_DISTANCE, start.y,
-                start.z + forward.z * PLACE_DISTANCE), 16);
-        self.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, facing, 0f);
+        self.moveTo(at.x, at.y, at.z, facing, 0f);
         if (self instanceof LivingEntity living) {
             living.setYBodyRot(facing);
             living.setYHeadRot(facing);

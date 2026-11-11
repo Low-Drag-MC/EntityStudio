@@ -143,8 +143,8 @@ public final class ESMountRenderer {
         // includes whatever is coming into view right now: without this it would be drawn once with
         // the pose it froze at, or with the bind pose if it had never been drawn at all. Normally
         // this does nothing, because the driver already stamped this frame.
-        handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.lastDeltaSeconds(), true);
         Entity entity = studio.esSelf();
+        handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.deltaFor(entity), true);
         // How big this is on screen, for the next frame's update rate. Measured here rather than in
         // the driver because here the camera is set up and the entity is in hand — see ESViewMetrics.
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);

@@ -2376,6 +2376,39 @@ public abstract class MovementComponent extends ESComponent
         return teleports;
     }
 
+    /**
+     * <b>Put somewhere else by the editor</b> (doc 63 §11.12) — the Game view's gizmo moving or turning a body in a
+     * simulation, as Unreal's editor moves an actor in a session it shows: there and facing so at once, and still.
+     * What a {@link com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect} with a facing does on the tick it
+     * runs, on this copy and without waiting for a tick — a frozen world has none — and exactly where it is told, as a
+     * gizmo is. A proxy told so shows it until the server's next frame says where the body is.
+     */
+    public void placeNow(double x, double y, double z, float yaw) {
+        Entity entity = hostEntity();
+        if (entity == null) {
+            return;
+        }
+        if (target != null) {
+            target.teleportTo(x, y, z);
+        } else {
+            entity.setPos(x, y, z);
+        }
+        // the state's facing, which the drawing reads and the next tick writes back over the body's
+        state.yaw = yaw;
+        renderYawO = yaw;
+        state.velocity.set(0f, 0f, 0f);
+        // on nothing, as a teleport leaves it: what it stood on would carry it on the next tick
+        env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.CommonBlackboard.LAST_FLOOR_RESULT);
+        state.setMovementBase(null);
+        env.baseCarry.zero();
+        env.baseVelocity.zero();
+        env.baseCarryYaw = 0f;
+        // a jump, to a Rigid Body node, as a teleport effect's is
+        teleports++;
+        syncLocationFromWorld();
+        applyOrientation();
+    }
+
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
     /** Reused for the request's suggested mode — see {@link #applyInstantEffects}. */
