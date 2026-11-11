@@ -34,6 +34,7 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -110,6 +111,16 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     @Configurable(name = "es.physics_constraint.profile", tips = "es.physics_constraint.profile.tips", subConfigurable = true)
     private final ConstraintProfile profile = new ConstraintProfile();
+    /**
+     * Unreal's {@code AngularRotationOffset}: Frame 2, Component 2's, turned from the component's own frame by these degrees
+     * about X, Y and Z — the limits and the drives' targets read from there, so a swing goes further one way than the other
+     */
+    @Configurable(name = "es.physics_constraint.angular_rotation_offset", tips = "es.physics_constraint.angular_rotation_offset.tips")
+    @ConfigNumber(range = {-180, 180}, wheel = 1)
+    private final Vector3f angularRotationOffset = new Vector3f();
+    /** Unreal's {@code bScaleLinearLimits}: the linear limit times the component's scale, its smallest axis's */
+    @Configurable(name = "es.physics_constraint.scale_linear_limits", tips = "es.physics_constraint.scale_linear_limits.tips")
+    private boolean scaleLinearLimits = true;
 
     /** What a broken joint hands over — Unreal's {@code FConstraintBrokenSignature}: a component's is always 0. */
     public record ConstraintBroken(int constraintIndex) {
@@ -264,6 +275,24 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         return profile;
     }
 
+    /**
+     * Unreal's {@code AngularRotationOffset}, degrees about X, Y and Z: read when the joint is made, its frames worked out —
+     * set before that (Unreal gives no Blueprint setter; C++ joins again after).
+     */
+    public Vector3f angularRotationOffset() {
+        return angularRotationOffset;
+    }
+
+    public boolean scaleLinearLimits() {
+        return scaleLinearLimits;
+    }
+
+    /** Unreal's {@code bScaleLinearLimits}, the running joint's limit too. */
+    public void setScaleLinearLimits(boolean scale) {
+        scaleLinearLimits = scale;
+        apply();
+    }
+
     // ---- each tick: made once its bodies are, made again if one is made again ----
 
     @Override
@@ -331,7 +360,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             frame2.forget();
         }
         place(frame1, a, frame);
-        place(frame2, b, frame);
+        place(frame2, b, new Matrix4d(frame).rotate(new Quaterniond().rotateXYZ(Math.toRadians(angularRotationOffset.x),
+                Math.toRadians(angularRotationOffset.y), Math.toRadians(angularRotationOffset.z))));
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         local(frame2, parent, at, turn);
@@ -340,7 +370,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         def.localFrameB((float) at.x, (float) at.y, (float) at.z, turn);
         def.thresholds(threshold(profile.linearBreakable, profile.linearBreakThreshold),
                 threshold(profile.angularBreakable, profile.angularBreakThreshold));
-        PhysicsAssetInstance.toJoint(safe(profile), def.settings);
+        PhysicsAssetInstance.toJoint(safe(profile), def.settings, linearScale());
         try {
             joint = now.world().createJoint(def);
         } catch (RuntimeException refused) {
@@ -437,6 +467,19 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
 
     /** Where this component's object is, in the level, unscaled; null with nowhere to be. */
     @Nullable
+    /** Unreal's {@code GetConstraintScale}: the component's scale, its smallest axis's — 1 when not scaling linear limits */
+    private float linearScale() {
+        ESObject owner = owner();
+        PrefabInstance tree = tree();
+        if (!scaleLinearLimits || owner == null || tree == null) {
+            return 1;
+        }
+        Vec3 origin = tree.levelOrigin(1f);
+        Vector3f scale = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z).getScale(new Vector3f()).absolute();
+        float smallest = Math.min(scale.x, Math.min(scale.y, scale.z));
+        return Float.isFinite(smallest) && smallest > 0 ? smallest : 1;
+    }
+
     private Matrix4d framePlace() {
         ESObject owner = owner();
         PrefabInstance tree = tree();
@@ -446,7 +489,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         Vec3 origin = tree.levelOrigin(1f);
         Matrix4f place = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Vector3f t = place.getTranslation(new Vector3f());
-        Quaternionf turn = place.getNormalizedRotation(new Quaternionf());
+        // ⚠️ JOML's "normalized" one takes the axes as unit length already: on a scaled object, not a unit quaternion
+        Quaternionf turn = place.getUnnormalizedRotation(new Quaternionf());
         if (!t.isFinite() || !turn.isFinite()) {
             return null;
         }
@@ -1521,7 +1565,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             return;
         }
         ConstraintJointSettings settings = new ConstraintJointSettings();
-        PhysicsAssetInstance.toJoint(safe(profile), settings);
+        PhysicsAssetInstance.toJoint(safe(profile), settings, linearScale());
         try {
             joint.setSettings(settings);
             joint.setCollideConnected(!profile.disableCollision);

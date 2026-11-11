@@ -1019,6 +1019,7 @@ public class PhysicsDetailsPanel extends UIElement {
             g.addConfigurator(profileRow("linearYMotion"));
             g.addConfigurator(profileRow("linearZMotion"));
             g.addConfigurator(profileRow("linearLimit"));
+            g.addConfigurator(FieldRows.row(PhysicsConstraint.class, "scaleLinearLimits", this::constraints, jointEdits));
             g.addConfigurator(limitGroup("linear", p -> p.linearLimitSettings));
         }));
         add.accept(group(null, "es.physics.group.angular_motor", true, g -> {

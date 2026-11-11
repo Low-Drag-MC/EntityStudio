@@ -327,7 +327,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 (float) (at.y - origin.y), (float) (at.z - origin.z), turn));
         Matrix4f local = owner.transform().parentSpace(new Matrix4f()).invert().mul(inTree);
         owner.transform().localPosition(local.getTranslation(new Vector3f()));
-        owner.transform().localRotation(local.getNormalizedRotation(new Quaternionf()));
+        owner.transform().localRotation(local.getUnnormalizedRotation(new Quaternionf()));
     }
 
     /** Not simulating: to its object, by velocity, so what it meets is pushed. */
@@ -552,7 +552,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         Matrix4f self = owner.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         Matrix4f unscaled = new Matrix4f().translationRotate(self.getTranslation(new Vector3f()),
-                self.getNormalizedRotation(new Quaternionf()));
+                self.getUnnormalizedRotation(new Quaternionf()));
         dest.set(unscaled.invert()).mul(place);
         return true;
     }
@@ -588,7 +588,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /** The shape where {@code relative} puts it, in the body's frame. */
     static Geometry geometry(EsShape shape, Matrix4f relative) {
         Vector3f centre = relative.getTranslation(new Vector3f());
-        Quaternionf turn = relative.getNormalizedRotation(new Quaternionf());
+        Quaternionf turn = relative.getUnnormalizedRotation(new Quaternionf());
         return switch (shape.kind) {
             case SPHERE -> new Geometry.Sphere(centre.x, centre.y, centre.z, size(shape.radius));
             case CAPSULE -> {

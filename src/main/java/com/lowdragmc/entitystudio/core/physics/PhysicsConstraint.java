@@ -32,6 +32,9 @@ public final class PhysicsConstraint {
     @ConfigNumber(range = {-16, 16}, wheel = 0.01)
     public final Vector3f parentPosition = new Vector3f();
     public final Quaternionf parentRotation = new Quaternionf();
+    /** UE's {@code bScaleLinearLimits}: on a body made bigger or smaller, the linear limit with it */
+    @Configurable(name = "es.physics.constraint.scale_linear_limits", tips = "es.physics.constraint.scale_linear_limits.tips")
+    public boolean scaleLinearLimits = true;
     /** What it does when no named profile is applied */
     public final ConstraintProfile profile = new ConstraintProfile();
     /** By name; a constraint in none of the asset's profiles keeps {@link #profile} when one is applied (UE) */
@@ -67,6 +70,7 @@ public final class PhysicsConstraint {
         childRotation.set(o.childRotation);
         parentPosition.set(o.parentPosition);
         parentRotation.set(o.parentRotation);
+        scaleLinearLimits = o.scaleLinearLimits;
         profile.set(o.profile);
         profiles.clear();
         o.profiles.forEach((key, value) -> profiles.put(key, value.copy()));
@@ -83,7 +87,8 @@ public final class PhysicsConstraint {
         return x instanceof PhysicsConstraint o && name.equals(o.name) && childBone.equals(o.childBone)
                 && parentBone.equals(o.parentBone) && childPosition.equals(o.childPosition)
                 && childRotation.equals(o.childRotation) && parentPosition.equals(o.parentPosition)
-                && parentRotation.equals(o.parentRotation) && profile.equals(o.profile) && profiles.equals(o.profiles)
+                && parentRotation.equals(o.parentRotation) && scaleLinearLimits == o.scaleLinearLimits
+                && profile.equals(o.profile) && profiles.equals(o.profiles)
                 && provenance.equals(o.provenance);
     }
 

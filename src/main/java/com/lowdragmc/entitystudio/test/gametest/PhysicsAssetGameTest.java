@@ -151,6 +151,51 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
+     * UE's {@code bScaleLinearLimits}, on by default: a ragdoll made at twice the size has its joints' linear limits twice
+     * as far — as made, after its profile is swapped, and turned off on the asset while it runs, as far as the asset says.
+     */
+    @GameTest(template = "empty", batch = "es_ragdoll_scaled_limit", timeoutTicks = 20)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollMadeBiggerHasItsLinearLimitsBigger(GameTestHelper helper) {
+        LevelPhysics physics = LevelPhysics.create(helper.getLevel(), new WorldDef().gravity(0, 0, 0));
+        if (physics == null) {
+            helper.fail("Box3D is not available: physics could not start");
+            return;
+        }
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.shapeType = GeneratorSettings.ShapeType.BLOCK_PARTS;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        for (var constraint : asset.constraints) {
+            constraint.profile.linearMotion(JointMotion.LIMITED);
+            constraint.profile.linearLimit = 0.25f;
+        }
+        Vec3 at = helper.absoluteVec(new Vec3(3, 3, 3));
+        PhysicsAssetInstance big = PhysicsAssetInstance.create(physics.world(), asset, model.skeleton(), bindPose(model),
+                new Matrix4d().translation(at.x, at.y, at.z).scale(2), new PhysicsAssetInstance.Settings());
+        try {
+            assertTrue(helper, "made twice the size: twice the limit, " + linearLimit(big), near(linearLimit(big), 0.5f));
+            big.setProfile(null, true);
+            assertTrue(helper, "and so after a profile swap: " + linearLimit(big), near(linearLimit(big), 0.5f));
+            asset.constraints.getFirst().scaleLinearLimits = false;
+            assertTrue(helper, "turned off while it runs, the asset's edit taken in place", big.refresh());
+            assertTrue(helper, "then as far as the asset says: " + linearLimit(big), near(linearLimit(big), 0.25f));
+        } finally {
+            big.close();
+            physics.close();
+        }
+        helper.succeed();
+    }
+
+    private static float linearLimit(PhysicsAssetInstance ragdoll) {
+        return ragdoll.joint(0).settings(new com.lowdragmc.minebox3d.physics.ConstraintJointSettings()).linearLimit;
+    }
+
+    private static boolean near(float value, float wanted) {
+        return Math.abs(value - wanted) < 1e-3f;
+    }
+
+    /**
      * ⭐ Plasticity on an asset's joint (doc 56 §21.11.3): a limb spun hard against its SLERP drive stays bent — the joint
      * runs on its own copy of the profile (made when the bodies are), which moved its target and said so by index; the
      * asset's profile, which every ragdoll of it shares, is untouched.

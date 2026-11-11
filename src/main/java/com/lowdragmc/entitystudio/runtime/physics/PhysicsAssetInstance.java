@@ -226,7 +226,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                             source.childPosition.z * scaleOf[child], source.childRotation)
                     .collideConnected(!chosen.disableCollision);
             breakThresholds(chosen, def);
-            toJoint(chosen, def.settings);
+            toJoint(chosen, def.settings, source.scaleLinearLimits ? scaleOf[parent] : 1);
             this.joints.add(world.createJoint(def));
             jointBodies.add(parent);
             jointBodies.add(child);
@@ -266,7 +266,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 || source.physicsType == PhysicsType.DEFAULT && settings.simulate;
         Vector3d position = boneToWorld.getTranslation(new Vector3d());
         Quaternionf rotation = new Quaternionf();
-        new Matrix4f(boneToWorld).getNormalizedRotation(rotation);
+        new Matrix4f(boneToWorld).getUnnormalizedRotation(rotation);
         // made moving whatever it will be: Box3D weighs only a moving body's shapes, and what a following one weighs is
         // read off it too (UE's kinematic bodies keep their mass)
         BodyDef def = new BodyDef().type(BodyType.DYNAMIC)
@@ -452,10 +452,15 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** A profile as the joint takes it: degrees to radians, the author's springs to (k, c), parent dominates to a scale. */
     public static void toJoint(ConstraintProfile p, ConstraintJointSettings s) {
+        toJoint(p, s, 1);
+    }
+
+    /** @param linearScale what the linear limit is scaled by: UE's {@code bScaleLinearLimits}, the scale it is placed at */
+    public static void toJoint(ConstraintProfile p, ConstraintJointSettings s, float linearScale) {
         s.linearMotionX = motion(p.linearXMotion);
         s.linearMotionY = motion(p.linearYMotion);
         s.linearMotionZ = motion(p.linearZMotion);
-        s.linearLimit = p.linearLimit;
+        s.linearLimit = p.linearLimit * linearScale;
         response(p.linearLimitSettings, s.linearLimitResponse);
         s.twistMotion = motion(p.twistMotion);
         s.swing1Motion = motion(p.swing1Motion);
@@ -562,13 +567,18 @@ public final class PhysicsAssetInstance implements AutoCloseable {
             }
             // ⚠️ a copy: what runs is changed by gameplay (motors, limits), and the asset is every body's
             applied.put(source, chosen.copy());
-            toJoint(chosen, settings);
+            toJoint(chosen, settings, linearScale(i));
             joint.setSettings(settings);
             joint.setCollideConnected(!chosen.disableCollision);
             joint.setForceThreshold(chosen.linearBreakable ? chosen.linearBreakThreshold : Float.MAX_VALUE);
             joint.setTorqueThreshold(chosen.angularBreakable ? chosen.angularBreakThreshold : Float.MAX_VALUE);
         }
         applyPairs();
+    }
+
+    /** What joint {@code index}'s linear limit is scaled by: its parent body's scale, as its frame on that body is (UE). */
+    private float linearScale(int index) {
+        return jointSources.get(index).scaleLinearLimits ? scaleOf[jointParent(index)] : 1;
     }
 
     // ---- the asset edited while it runs --------------------------------------------------------------------------------
@@ -701,9 +711,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 joint.setLocalFrameB(now.childPosition.x * scaleOf[child], now.childPosition.y * scaleOf[child],
                         now.childPosition.z * scaleOf[child], now.childRotation);
             }
-            if (!chosen.equals(before)) {
+            if (!chosen.equals(before) || now.scaleLinearLimits != was.scaleLinearLimits) {
                 ConstraintJointSettings settings = new ConstraintJointSettings();
-                toJoint(chosen, settings);
+                toJoint(chosen, settings, linearScale(index));
                 joint.setSettings(settings);
                 joint.setCollideConnected(!chosen.disableCollision);
                 joint.setForceThreshold(chosen.linearBreakable ? chosen.linearBreakThreshold : Float.MAX_VALUE);
@@ -894,7 +904,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Quaternionf rotation = new Quaternionf();
         for (int k = 0; k < kinematicBodies.length; k++) {
             boneToWorld(pose, jointOf[kinematicBodies[k]], modelToWorld, bone);
-            new Matrix4f(bone).getNormalizedRotation(rotation);
+            new Matrix4f(bone).getUnnormalizedRotation(rotation);
             int o = k * BodyBatch.TRANSFORM;
             kinematicTargets[o] = bone.m30();
             kinematicTargets[o + 1] = bone.m31();
@@ -1193,7 +1203,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         release();
         ConstraintProfile p = runningProfile(index);
         ConstraintJointSettings s = new ConstraintJointSettings();
-        toJoint(p, s);
+        toJoint(p, s, linearScale(index));
         joint.setSettings(s);
         joint.setCollideConnected(!p.disableCollision);
         joint.setForceThreshold(p.linearBreakable ? p.linearBreakThreshold : Float.MAX_VALUE);

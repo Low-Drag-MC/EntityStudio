@@ -318,7 +318,8 @@ public final class Mirror {
                 || !before.parentRotation.equals(after.parentRotation)) {
             parts.add(JointPart.FRAMES);
         }
-        if (!before.profile.equals(after.profile) || !before.profiles.equals(after.profiles)) {
+        if (!before.profile.equals(after.profile) || !before.profiles.equals(after.profiles)
+                || before.scaleLinearLimits != after.scaleLinearLimits) {
             parts.add(JointPart.SETTINGS);
         }
         return parts;
@@ -401,6 +402,7 @@ public final class Mirror {
         PhysicsConstraint before = to.copy();
         if (part == JointPart.SETTINGS) {
             across(from.profile, to.profile, turned);
+            to.scaleLinearLimits = from.scaleLinearLimits;
             to.profiles.clear();
             from.profiles.forEach((name, profile) -> {
                 ConstraintProfile made = new ConstraintProfile();

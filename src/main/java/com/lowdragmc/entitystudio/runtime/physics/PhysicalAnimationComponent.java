@@ -307,7 +307,7 @@ public class PhysicalAnimationComponent extends ESComponent {
             return new BodyTarget(new Vector3d(), new Quaternionf());
         }
         return new BodyTarget(place.getTranslation(new Vector3d()),
-                new Matrix4f(place).getNormalizedRotation(new Quaternionf()));
+                new Matrix4f(place).getUnnormalizedRotation(new Quaternionf()));
     }
 
     @Nullable

@@ -31,6 +31,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -212,6 +213,110 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(40, () -> {
             assertTrue(helper, "it swung down through the bottom: " + lowest[0], lowest[0] < -1.3);
             assertTrue(helper, "never further than its length allows: off by " + furthest[0], furthest[0] < 0.05);
+            helper.succeed();
+        });
+    }
+
+    /** A bob held to the world a block and a half out, every way locked; Frame 2 turned by {@code offsetZ} degrees. */
+    private static ESObject lockedBob(float offsetZ) {
+        ESObject root = new ESObject("Locked");
+        ESObject bob = new ESObject("Bob");
+        bob.transform().localPosition(1.5f, 0f, 0f);
+        bob.addComponent(box(0.2f));
+        RigidBodyComponent body = new RigidBodyComponent();
+        bob.addComponent(body);
+        root.addChild(bob);
+        ESObject pivot = new ESObject("Pivot");
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(body, null);
+        joint.profile().twistMotion = JointMotion.LOCKED;
+        joint.profile().swing1Motion = JointMotion.LOCKED;
+        joint.profile().swing2Motion = JointMotion.LOCKED;
+        joint.angularRotationOffset().set(0, 0, offsetZ);
+        pivot.addComponent(joint);
+        root.addChild(pivot);
+        return root;
+    }
+
+    /**
+     * ⭐ Unreal's Angular Rotation Offset: Frame 2 turned from the component's own frame, what the joint holds the child to
+     * is turned with it — a bob locked every way is held turned the offset about the pivot from one with none, at its
+     * length, in the plane the offset turns in.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_rotation_offset", timeoutTicks = 80)
+    @PrefixGameTestTemplate(false)
+    public static void anAngularRotationOffsetTurnsWhereTheJointHolds(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity plain = carrying(helper, new BlockPos(2, 6, 2), () -> lockedBob(0));
+        StudioEntity turned = carrying(helper, new BlockPos(2, 6, 6), () -> lockedBob(60));
+        helper.runAfterDelay(40, () -> {
+            Vector3d plainArm = arm(plain), turnedArm = arm(turned);
+            assertTrue(helper, "both held", plainArm != null && turnedArm != null);
+            double angle = Math.toDegrees(plainArm.angle(turnedArm));
+            assertTrue(helper, "held turned 60° from the one with none: " + angle, Math.abs(angle - 60) < 4);
+            assertTrue(helper, "each at its length: " + plainArm.length() + ", " + turnedArm.length(),
+                    Math.abs(plainArm.length() - 1.5) < 0.05 && Math.abs(turnedArm.length() - 1.5) < 0.05);
+            assertTrue(helper, "turned about Z: still in the plane " + turnedArm, Math.abs(turnedArm.z) < 0.05);
+            helper.succeed();
+        });
+    }
+
+    /** From the pivot to the bob, or null before it is held. */
+    @Nullable
+    private static Vector3d arm(StudioEntity holder) {
+        RigidBodyComponent bob = component(root(holder), "Bob", RigidBodyComponent.class);
+        if (bob == null || bob.currentBody() == null) {
+            return null;
+        }
+        Vec3 pivot = holder.position();
+        return bob.currentBody().position(new Vector3d()).sub(pivot.x, pivot.y, pivot.z);
+    }
+
+    /** A bob free to turn, its linear limit half a block from the pivot; the pivot object twice the size. */
+    private static ESObject slidingBob(boolean scaleLimits) {
+        ESObject root = new ESObject("Sliding");
+        ESObject bob = new ESObject("Bob");
+        bob.addComponent(box(0.1f));
+        RigidBodyComponent body = new RigidBodyComponent();
+        bob.addComponent(body);
+        root.addChild(bob);
+        ESObject pivot = new ESObject("Pivot");
+        pivot.transform().localScale(2, 2, 2);
+        PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
+        joint.setComponents(body, null);
+        joint.profile().linearMotion(JointMotion.LIMITED);
+        joint.profile().linearLimit = 0.5f;
+        joint.profile().twistMotion = JointMotion.FREE;
+        joint.profile().swing1Motion = JointMotion.FREE;
+        joint.profile().swing2Motion = JointMotion.FREE;
+        joint.setScaleLinearLimits(scaleLimits);
+        pivot.addComponent(joint);
+        root.addChild(pivot);
+        return root;
+    }
+
+    /**
+     * ⭐ Unreal's Scale Linear Limits, on by default: on a component twice the size, a bob hanging on its linear limit hangs
+     * a block down, twice the half block it says; turned off, the half block.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_scaled_limit", timeoutTicks = 80)
+    @PrefixGameTestTemplate(false)
+    public static void aComponentTwiceTheSizeHasTwiceItsLinearLimit(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity scaled = carrying(helper, new BlockPos(2, 6, 2), () -> slidingBob(true));
+        StudioEntity asSaid = carrying(helper, new BlockPos(2, 6, 6), () -> slidingBob(false));
+        helper.runAfterDelay(40, () -> {
+            Vector3d scaledArm = arm(scaled), asSaidArm = arm(asSaid);
+            assertTrue(helper, "both held", scaledArm != null && asSaidArm != null);
+            assertTrue(helper, "scaled: hangs a block down, " + scaledArm, scaledArm.y < -0.95 && scaledArm.y > -1.05);
+            assertTrue(helper, "not scaled: hangs half a block down, " + asSaidArm,
+                    asSaidArm.y < -0.45 && asSaidArm.y > -0.55);
             helper.succeed();
         });
     }

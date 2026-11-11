@@ -417,7 +417,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         for (int i = 0; i < b.bodyCount(); i++) {
             Body body = b.body(i);
             m.set(modelToWorld).mul(n.set(input.matrix(b.boneOf(i))));
-            m.getNormalizedRotation(qd);
+            m.getUnnormalizedRotation(qd);
             body.setTransform(m.m30(), m.m31(), m.m32(), qf.set(qd));
             if (body.type() != BodyType.STATIC) {
                 body.setLinearVelocity(0, 0, 0);
@@ -446,10 +446,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
             int joint = b.boneOf(i);
             m.set(modelToWorld).mul(n.set(before.matrix(joint)));
             m.getTranslation(p);
-            m.getNormalizedRotation(was);
+            m.getUnnormalizedRotation(was);
             m.set(modelToWorld).mul(n.set(input.matrix(joint)));
             m.getTranslation(q);
-            m.getNormalizedRotation(now);
+            m.getUnnormalizedRotation(now);
             transferLinear[i].set(q.sub(p).div(dt));
             angularVelocity(was, now, dt, p);
             transferAngular[i].set(p);
@@ -465,7 +465,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
 
     /** Carries every body by {@code delta}: with their speeds turned, when they are speeds in the space. */
     private void carry(PhysicsAssetInstance b, Matrix4d delta, boolean turnSpeeds) {
-        Quaterniond turn = delta.getNormalizedRotation(new Quaterniond());
+        Quaterniond turn = delta.getUnnormalizedRotation(new Quaterniond());
         Quaterniond rotation = new Quaterniond();
         for (int i = 0; i < b.bodyCount(); i++) {
             Body body = b.body(i);
@@ -782,7 +782,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         plan.radial = radial;
 
         boolean worldSpace = s.simulationSpace == RigidBodySimulationSpace.WorldSpace;
-        Quaterniond spaceTurn = space.getNormalizedRotation(new Quaterniond());
+        Quaterniond spaceTurn = space.getUnnormalizedRotation(new Quaterniond());
         plan.spaceTurn.set(spaceTurn);
         space.getTranslation(plan.spaceOrigin);
 
@@ -887,8 +887,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Vector3d b = new Vector3d(feed.sampleAnchors[to]).add(at.x, at.y, at.z);
         linear.set(b).sub(a).div(seconds);
         Quaternionf turn = new Quaternionf();
-        Quaterniond was = new Quaterniond(feed.sampleRigs[from].getNormalizedRotation(turn));
-        Quaterniond now = new Quaterniond(feed.sampleRigs[to].getNormalizedRotation(turn));
+        Quaterniond was = new Quaterniond(feed.sampleRigs[from].getUnnormalizedRotation(turn));
+        Quaterniond now = new Quaterniond(feed.sampleRigs[to].getUnnormalizedRotation(turn));
         angularVelocity(was, now, seconds, angular);
     }
 
@@ -898,7 +898,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Quaterniond rotation = new Quaterniond();
         m.set(input.matrix(baseBone));
         m.getTranslation(position);
-        m.getNormalizedRotation(rotation);
+        m.getUnnormalizedRotation(rotation);
         if (reset || baseSamples == 0 || !(dt > 0)) {
             lastBaseVelocity.zero();
             lastBaseSpin.zero();
@@ -939,7 +939,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Vector3d offset = modelToWorld.transformDirection(new Vector3d(lastBasePosition));
         Vector3d v = modelToWorld.transformDirection(new Vector3d(baseVelocity));
         Vector3d a = modelToWorld.transformDirection(new Vector3d(baseAcceleration));
-        Quaterniond turn = modelToWorld.getNormalizedRotation(new Quaterniond());
+        Quaterniond turn = modelToWorld.getUnnormalizedRotation(new Quaterniond());
         Vector3d spin = turn.transform(new Vector3d(baseSpin));
         Vector3d spinAcc = turn.transform(new Vector3d(baseSpinAcceleration));
         Vector3d omega = new Vector3d(angular);

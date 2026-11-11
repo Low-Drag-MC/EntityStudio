@@ -84,6 +84,7 @@ class PhysicsAssetCodecTest {
         body.shapes.add(PhysicsShape.sphere(0.3f));
 
         PhysicsConstraint constraint = asset.constraints.get(0);
+        constraint.scaleLinearLimits = false;
         every(constraint.profile);
         ConstraintProfile ragdoll = constraint.profile.copy();
         ragdoll.twistMotion = JointMotion.FREE;

@@ -357,6 +357,7 @@ public final class PhysicsAssetCodec {
         tag.putIntArray("childRotation", rotation(constraint.childRotation));
         tag.putIntArray("parentPosition", vector(constraint.parentPosition));
         tag.putIntArray("parentRotation", rotation(constraint.parentRotation));
+        tag.putBoolean("scaleLinearLimits", constraint.scaleLinearLimits);
         tag.put("profile", writeProfile(constraint.profile));
         ListTag profiles = new ListTag();
         constraint.profiles.forEach((name, profile) -> {
@@ -378,6 +379,7 @@ public final class PhysicsAssetCodec {
         readRotation(tag, "childRotation", constraint.childRotation);
         readVector(tag, "parentPosition", constraint.parentPosition);
         readRotation(tag, "parentRotation", constraint.parentRotation);
+        constraint.scaleLinearLimits = bool(tag, "scaleLinearLimits", constraint.scaleLinearLimits);
         readProfile(tag.getCompound("profile"), constraint.profile);
         for (CompoundTag entry : compounds(tag, "profiles")) {
             String name = entry.getString("profileName");
