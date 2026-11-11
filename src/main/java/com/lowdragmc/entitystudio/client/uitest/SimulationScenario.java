@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.client.input.ClientKeyEdges;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
-import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
+import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import net.minecraft.util.Mth;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -15,6 +15,18 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
+import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.simulation.ServerCopies;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import net.minecraft.server.MinecraftServer;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -76,9 +88,11 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -100,6 +114,9 @@ public class SimulationScenario implements UIScenario {
 
     private static final String PREFAB = "es.sim.prefab";
     private static final String MOVER = "es.sim.mover";
+    private static final String EMPTY = "es.sim.empty";
+    private static final String BODY = "es.sim.body";
+    private static final String HISTORY = "es.sim.history";
     private static final String HOME = "es.sim.home";
     private static final String HOME_MODE = "es.sim.home_mode";
     private static final String ANSWER = "es.sim.answer";
@@ -125,6 +142,10 @@ public class SimulationScenario implements UIScenario {
     private static final String FACED = "es.sim.faced";
     private static final String AXIS = "es.sim.axis";
     private static final String BUILT = "es.sim.built";
+    private static final String SLID_TO = "es.sim.slid_to";
+    private static final String FIRST_AT = "es.sim.first_at";
+    private static final String DROPPED_AT = "es.sim.dropped_at";
+    private static final String GRABBED = "es.sim.grabbed";
     /**
      * ⚠️ A synthetic key that comes up with no screen to hand it to is heard by no one, though the game's keyboard
      * would have posted it: the key put the editor away. Posted as the game's keyboard would, or the key stays held.
@@ -176,7 +197,7 @@ public class SimulationScenario implements UIScenario {
         });
         EsUiTest.restorePlayerOnTeardown(s);
         s.teardown("delete the prefabs this wrote, and the mode remembered for them", ctx -> {
-            for (String key : List.of(PREFAB, MOVER)) {
+            for (String key : List.of(PREFAB, MOVER, EMPTY)) {
                 ResourceLocation id = ctx.get(key);
                 if (id == null) {
                     continue;
@@ -200,6 +221,10 @@ public class SimulationScenario implements UIScenario {
             ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_mover", root);
             forgetMode(id);
             ctx.put(MOVER, id);
+        }).step("and one with nothing on it", ctx -> {
+            ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_empty", new ESObject("Empty"));
+            forgetMode(id);
+            ctx.put(EMPTY, id);
         }).step("open it", ctx -> {
             var file = PrefabLoader.fileFor(ctx.get(PREFAB));
             try {
@@ -310,7 +335,8 @@ public class SimulationScenario implements UIScenario {
                 .screenshot("the Game view")
                 // ⚠️ what reaches the screen, not the copy: a frame drawn under the view's own background passed the
                 // two above and showed an empty panel
-                .check("the game in the view, the right way up: sky along its top, grass along its bottom",
+                // ⚠️ waited for: the sandbox's ground can still be coming in, a chunk's dark side where the grass will be
+                .waitUntil("the game in the view, the right way up: sky along its top, grass along its bottom",
                         SimulationScenario::skyOverGrass);
 
         // a death while the editor shows the game: the death screen must put the editor away, not close it
@@ -389,7 +415,9 @@ public class SimulationScenario implements UIScenario {
                     EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent());
                     EsUiTest.editor(ctx).savePrefab();
                 })
-                .check("saved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty());
+                .check("saved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty())
+                .step("select the document's root, as a click on its Hierarchy row does",
+                        ctx -> EsUiTest.editor(ctx).hierarchyView.select(EsUiTest.editor(ctx).prefabRoot()));
         // Alt+P, the play key
         s.key(GLFW.GLFW_KEY_P, GLFW.GLFW_MOD_ALT);
         s.timeoutMs(30_000).waitUntil("saved, so straight into a sandbox", ctx -> inSandbox(ctx))
@@ -447,6 +475,9 @@ public class SimulationScenario implements UIScenario {
                         EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx)
                                 && EsUiTest.editor(ctx).runtime.showsRowForTests(controlsRow(ctx)))
                 .waitUntil("and boxed in the picture", ctx -> selectionPixels(ctx) > 20)
+                // ⚠️ handles put away: a press on one grabs it instead of picking, and the arrows reach across the picture
+                .key(GLFW.GLFW_KEY_Q)
+                .waitUntil("no handles", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode() == TransformGizmo.Mode.NONE)
                 .step("click there mirrored left to right", ctx -> clickPicture(ctx, 1 - aimed(ctx)[0], aimed(ctx)[1]))
                 .waitUntil("nothing there: deselected", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == null)
                 .step("click it again", ctx -> clickPicture(ctx, aimed(ctx)[0], aimed(ctx)[1]))
@@ -456,15 +487,13 @@ public class SimulationScenario implements UIScenario {
                 .step("click it once more", ctx -> clickPicture(ctx, aimed(ctx)[0], aimed(ctx)[1]))
                 .waitUntil("picked once more, boxed", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx)
                         && selectionPixels(ctx) > 20)
-                // Unreal's transform widget on what is selected (doc 63 §11.12): its arrows drawn over the picture, red
-                // along X; one dragged moves the body along its axis alone, the ring turns it where it stands
+                .key(GLFW.GLFW_KEY_W)
                 .waitUntil("its arrows drawn over it", ctx -> gizmoRed(ctx) > 20)
                 .screenshot("the selected body's handles")
                 .step("note where it stands, which way it faces, and the level arrow that looks the longer", ctx -> {
                     ctx.put(STOOD_AT, placed(ctx).position());
                     ctx.put(FACED, placed(ctx).getYRot());
-                    var view = EsUiTest.editor(ctx).gameView;
-                    ctx.put(AXIS, view.arrowForTests(0)[4] >= view.arrowForTests(2)[4] ? 0 : 2);
+                    ctx.put(AXIS, arrowLength(ctx, 0) >= arrowLength(ctx, 2) ? 0 : 2);
                 });
         // frozen, a drag shows here at once: nothing comes from the server till the body ticks. Running, the body shows
         // what the server says — put here as well, the server's word pulled it back every tick, a flicker
@@ -472,6 +501,7 @@ public class SimulationScenario implements UIScenario {
         s.waitUntil("frozen here too", ctx -> ClientSimulation.paused());
         dragNotedArrow(s, "drag that arrow out along itself, frozen", "out along it here at once",
                 ctx -> alongAxis(ctx) > 0.25);
+        dragFloorIntoTheSky(s);
         s.server("let the world go on", sc -> sc.server().tickRateManager().setFrozen(false));
         s.waitUntil("running", ctx -> !ClientSimulation.paused())
                 .step("ask the server where the body is", ctx -> ctx.state().remove(ANSWER))
@@ -496,12 +526,10 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil("here where the server has it, and noted", SimulationScenario::noteWhereTheServerHasIt)
                 // E with the focus in the Game view: its gizmo turns, not the Scene's
                 .key(GLFW.GLFW_KEY_E)
-                .waitUntil("the ring instead, the Scene's gizmo as it was", ctx ->
-                        EsUiTest.editor(ctx).gameView.gizmo().mode() == GameGizmo.Mode.TURN
+                .waitUntil("the rings instead, the Scene's gizmo as it was", ctx ->
+                        EsUiTest.editor(ctx).gameView.gizmo().mode() == TransformGizmo.Mode.ROTATE
                                 && sceneGizmo(ctx) == TransformGizmo.Mode.TRANSLATE);
-        EsUiTest.drag(s, "drag a quarter of the way round the ring",
-                ctx -> EsUiTest.editor(ctx).gameView.ringForTests(-60),
-                ctx -> EsUiTest.editor(ctx).gameView.ringForTests(30));
+        dragRing(s, "drag a quarter of the way round the ring about up", SimulationScenario::placed);
         s.step("ask the server which way it faces", ctx -> ctx.state().remove(ANSWER))
                 .waitUntil("turned on the server, where it stood", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
@@ -514,7 +542,8 @@ public class SimulationScenario implements UIScenario {
                                             && entity.position().distanceTo(stood) < 0.01));
                 })
                 .key(GLFW.GLFW_KEY_W)
-                .waitUntil("the arrows back", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode() == GameGizmo.Mode.MOVE)
+                .waitUntil("the arrows back", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode()
+                        == TransformGizmo.Mode.TRANSLATE)
                 .step("double-click the controls' row", ctx -> {
                     var bounds = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(controlsRow(ctx)));
                     for (int i = 0; i < 2; i++) {
@@ -531,8 +560,9 @@ public class SimulationScenario implements UIScenario {
                 })
                 .screenshot("the running world in the editor")
                 .step("click the sky", ctx -> clickPicture(ctx, 0.5, 0.08))
-                .waitUntil("nothing selected, nothing boxed", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == null
-                        && selectionPixels(ctx) == 0)
+                .waitUntil("nothing selected, nothing boxed, nothing of it in the Inspector", ctx ->
+                        EsUiTest.editor(ctx).runtime.selectedEntity() == null && selectionPixels(ctx) == 0
+                                && running(ctx) == null)
                 .step("turn Select off, the field of view's effects back", ctx -> {
                     press(ctx, "#es_game_select");
                     ctx.mc().options.fovEffectScale().set(ctx.get(FOV_EFFECTS));
@@ -566,16 +596,203 @@ public class SimulationScenario implements UIScenario {
                 })
                 .screenshot("a body dragged in")
                 .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE).removeSelf())
+                .waitUntil("its tree's root in the Inspector, in front", ctx -> running(ctx) != null
+                        && running(ctx).object() == droppedRoot(ctx) && inFront(EsUiTest.editor(ctx).inspectorView))
+                .step("note the History; hide the root here, as a script of its might", ctx -> {
+                    ctx.put(HISTORY, historyMark(ctx));
+                    droppedRoot(ctx).setVisible(false);
+                })
+                .waitUntil("the Inspector's Visible goes off with it", ctx -> !visibleRow(ctx).getValue())
+                .step("click the Inspector's Visible", ctx -> {
+                    var toggle = ElementBounds.of(visibleRow(ctx).toggle.toggleButton);
+                    ctx.input().moveTo(toggle.centerX(), toggle.centerY());
+                    ctx.input().mouseDown(toggle.centerX(), toggle.centerY(), Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(toggle.centerX(), toggle.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("shown again on this client, by the Inspector", ctx -> droppedRoot(ctx).isVisible()
+                        && visibleRow(ctx).getValue())
+                .check("and nothing put on the document's History", ctx -> historyMark(ctx).equals(ctx.get(HISTORY)))
+                .step("click its mover's row in the Runtime pane", ctx -> {
+                    var row = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(DebugHierarchyNode.of(
+                            droppedMover(ctx), DebugHierarchyNode.Listing.EVERYTHING)));
+                    ctx.input().moveTo(row.centerX(), row.centerY());
+                    ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("the Inspector on the object it is on, opened at its group", ctx -> running(ctx) != null
+                        && running(ctx).object() == droppedRoot(ctx) && running(ctx).groupOf(droppedMover(ctx)) != null
+                        && !running(ctx).groupOf(droppedMover(ctx)).isCollapse())
+                .screenshot("the running world's object in the Inspector")
+                .step("double-click its mover's row", ctx -> {
+                    var row = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(DebugHierarchyNode.of(
+                            droppedMover(ctx), DebugHierarchyNode.Listing.EVERYTHING)));
+                    for (int i = 0; i < 2; i++) {
+                        ctx.input().moveTo(row.centerX(), row.centerY());
+                        ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                        ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                    }
+                })
+                .waitUntil("its live tab, in front", ctx -> EsUiTest.editor(ctx).runtime.isShowingForTests(
+                        ComponentAddress.of(droppedMover(ctx))))
+                .step("note what the Inspector shows; drop the trees here, the pane to look before they are built", ctx -> {
+                    ctx.put(BUILT, running(ctx).object());
+                    ESLevelRuntime.reloadPrefabs(ctx.mc().level);
+                    DebugHierarchyNode.nextPeriodForTests();
+                })
+                .timeoutMs(10_000).waitUntil("the Inspector on the root built anew, its mover's row selected again", ctx -> {
+                    DebugHierarchyNode selected = EsUiTest.editor(ctx).runtime.selectedRow();
+                    return running(ctx) != null && running(ctx).object() != ctx.get(BUILT)
+                            && running(ctx).object() == droppedRoot(ctx) && selected != null
+                            && selected.kind() == DebugHierarchyNode.Kind.COMPONENT
+                            && selected.resolveComponent() == droppedMover(ctx);
+                })
+                .check("the live tab still in front", ctx -> EsUiTest.editor(ctx).runtime.isShowingForTests(
+                        ComponentAddress.of(droppedMover(ctx))))
+                .step("note the body; show the server's copy", ctx -> {
+                    ctx.put(BODY, dropped(ctx).getUUID());
+                    runtimeCopy(ctx).setValue(RuntimeCopy.SERVER, true);
+                })
+                .waitUntil("the server's copy in the Inspector, in front: one of its own, of the same object", ctx -> {
+                    RuntimeObjectInspector shown = running(ctx);
+                    return shown != null && shown.copy() == RuntimeCopy.SERVER && shown.object() != droppedRoot(ctx)
+                            && shown.object().uuid().equals(droppedRoot(ctx).uuid())
+                            && inFront(EsUiTest.editor(ctx).inspectorView);
+                })
+                .server("hide the root on the server alone", sc -> serverRoot(sc.server(), sc.get(BODY)).setVisible(false))
+                .waitUntil("the Inspector's Visible goes off with the server's, this client's still shown", ctx ->
+                        !visibleRow(ctx).getValue() && droppedRoot(ctx).isVisible())
+                // ⚠️ opened at the mover, the object's own rows are scrolled out of view
+                .step("scroll the Inspector to its top", ctx -> EsUiTest.editor(ctx).inspectorView.inspector.scrollerView
+                        .verticalScroller.setNormalizedValue(0))
+                .step("note the History; click the Inspector's Visible", ctx -> {
+                    ctx.put(HISTORY, historyMark(ctx));
+                    clickBox(ctx, visibleRow(ctx));
+                })
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("shown again on the server, by the Inspector", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID body = ctx.get(BODY);
+                    return serverSays(ctx, () -> serverRoot(server, body).isVisible());
+                })
+                .check("nothing put on the document's History", ctx -> historyMark(ctx).equals(ctx.get(HISTORY)))
+                .waitUntil("the mover's group opened in it", ctx -> serverMoverSwitch(ctx) != null)
+                .screenshot("the server's copy in the Inspector")
+                .step("click the server's mover's switch", ctx -> clickBox(ctx, serverMoverSwitch(ctx)))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("its mover stopped on the server", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID body = ctx.get(BODY);
+                    return serverSays(ctx, () -> !serverRoot(server, body)
+                            .getComponent(CharacterMovementComponent.class).isActive());
+                })
+                .waitUntil("the switch shows it off", ctx -> !serverMoverSwitch(ctx).getValue())
+                .step("click it again", ctx -> clickBox(ctx, serverMoverSwitch(ctx)))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("its mover going again", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID body = ctx.get(BODY);
+                    return serverSays(ctx, () -> serverRoot(server, body)
+                            .getComponent(CharacterMovementComponent.class).isActive());
+                })
+                .check("a plain field of the server's mover in its group, not yet 0.75",
+                        ctx -> serverMoverField(ctx, "eventSchedulingMinDelay") != null
+                                && serverMoverField(ctx, "eventSchedulingMinDelay").getValue().floatValue() != 0.75f)
+                .step("type 0.75 into it", ctx -> serverMoverField(ctx, "eventSchedulingMinDelay").textField
+                        .setText("0.75", true))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("the server's mover has it", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID body = ctx.get(BODY);
+                    return serverSays(ctx, () -> serverRoot(server, body)
+                            .getComponent(CharacterMovementComponent.class).eventSchedulingMinDelay() == 0.75f);
+                })
+                .waitUntil("and the copy the server sends back says so", ctx ->
+                        serverMoverField(ctx, "eventSchedulingMinDelay").getValue().floatValue() == 0.75f)
+                .check("a number in a group the mover builds by hand greyed: the server could not set it", ctx ->
+                        serverMoverField(ctx, "maxSpeed") != null
+                                && !serverMoverField(ctx, "maxSpeed").inlineContainer.isActive()
+                                && serverMoverField(ctx, "eventSchedulingMinDelay").inlineContainer.isActive())
+                .step("an edit to an object the server no longer has, as one sent just as it went", ctx ->
+                        PacketDistributor.sendToServer(new SimulationPayloads.Edit(
+                                new ObjectAddress(-1, ESMount.BODY, UUID.randomUUID()), Optional.empty(),
+                                List.of(ServerCopies.VISIBLE), new CompoundTag(), SimulationState.nextEdit())))
+                .server("hide the root on the server again", sc -> serverRoot(sc.server(), sc.get(BODY)).setVisible(false))
+                .waitUntil("its copies still come: the Inspector's Visible goes off", ctx -> !visibleRow(ctx).getValue())
+                .server("show it again", sc -> serverRoot(sc.server(), sc.get(BODY)).setVisible(true))
+                .waitUntil("and on", ctx -> visibleRow(ctx).getValue())
+                .step("this client's copy again", ctx -> runtimeCopy(ctx).setValue(RuntimeCopy.CLIENT, true))
+                .waitUntil("the Inspector on the live root again", ctx -> running(ctx) != null
+                        && running(ctx).copy() == RuntimeCopy.CLIENT && running(ctx).object() == droppedRoot(ctx))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("and the server sends its copy no more", ctx -> {
+                    UUID player = ctx.mc().player.getUUID();
+                    return serverSays(ctx, () -> ServerCopies.watchedBy(player) == null);
+                })
+                .step("note what the Inspector shows", ctx -> ctx.put(BUILT, running(ctx).object()));
+        s.server("reload the sandbox, as a save does", sc -> Simulations.reload(sc.player()));
+        // ⚠️ the selected row goes with the old tree only if the pane looks between the two: then it is picked again
+        s.timeoutMs(10_000).waitUntil("the Inspector on the root built anew, a row of it selected", ctx -> {
+                    DebugHierarchyNode selected = EsUiTest.editor(ctx).runtime.selectedRow();
+                    return running(ctx) != null && running(ctx).object() != ctx.get(BUILT)
+                            && running(ctx).object() == droppedRoot(ctx)
+                            && selected != null && selected.resolveObject() == droppedRoot(ctx);
+                })
                 // ⚠️ its mover writes the facing it keeps over the body every tick: one given to the body alone is gone
                 // the tick after
                 .step("turn Select on", ctx -> press(ctx, "#es_game_select"))
                 .waitUntil("on, the dropped body's arrows drawn", ctx -> selecting(ctx) && gizmoRed(ctx) > 20)
+                .step("note where both bodies stand; the pointer off in a corner", ctx -> {
+                    ctx.put(DROPPED_AT, dropped(ctx).position());
+                    ctx.put(FIRST_AT, placed(ctx).position());
+                    float[] corner = pictureXY(ctx, 0.02, 0.98);
+                    ctx.input().moveTo(corner[0], corner[1]);
+                })
+                // ⚠️ with no frame drawn since the pointer was in the corner: the press is where it is pressed
+                .step("press on the dropped body's longer level arrow, well out along it", ctx -> {
+                    float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(
+                            arrowLength(ctx, 0) >= arrowLength(ctx, 2) ? 0 : 2, 0.7);
+                    ctx.put(GRABBED, arrow);
+                    ctx.input().mouseDown(arrow[0], arrow[1], Keys.MOUSE_LEFT);
+                })
+                .waitUntil("held", ctx -> EsUiTest.editor(ctx).gameView.gizmo().isDragging())
+                .step("drag it out along itself", ctx -> dragAlongGrabbed(ctx, 30))
+                .waitUntil("out", ctx -> dropped(ctx).position().distanceTo(ctx.get(DROPPED_AT)) > 0.2)
+                .step("select the first body in the Runtime pane, the button still down",
+                        ctx -> EsUiTest.editor(ctx).runtime.select(placed(ctx)))
+                .waitUntil("the drag over, the handles on the first body", ctx ->
+                        EsUiTest.editor(ctx).runtime.selectedEntity() == placed(ctx)
+                                && !EsUiTest.editor(ctx).gameView.gizmo().isDragging())
+                .step("drag on", ctx -> dragAlongGrabbed(ctx, 60))
+                .waitUntil("the server's time", ctx -> remember(ctx, STARTED_AT, serverTime(ctx)))
+                .waitUntil("five ticks on", ctx -> {
+                    Long now = serverTime(ctx);
+                    return now != null && now >= ctx.<Long>get(STARTED_AT) + 5;
+                })
+                .step("let go", ctx -> {
+                    float[] arrow = ctx.get(GRABBED);
+                    ctx.input().mouseUp(arrow[0] + arrow[2] * 60, arrow[1] + arrow[3] * 60, Keys.MOUSE_LEFT);
+                })
+                .step("ask the server where the two are", ctx -> ctx.state().remove(ANSWER))
+                .waitUntil("the first where it stood, the dropped one out where the drag left it", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    UUID first = placed(ctx).getUUID();
+                    UUID other = dropped(ctx).getUUID();
+                    Vec3 firstAt = ctx.get(FIRST_AT);
+                    Vec3 droppedAt = ctx.get(DROPPED_AT);
+                    return serverSays(ctx, () -> Sandboxes.all(server).stream().anyMatch(sandbox -> {
+                        Entity one = sandbox.getEntity(first);
+                        Entity two = sandbox.getEntity(other);
+                        return one != null && two != null && one.position().distanceTo(firstAt) < 0.01
+                                && two.position().distanceTo(droppedAt) > 0.2;
+                    }));
+                })
+                .step("select the dropped body again", ctx -> EsUiTest.editor(ctx).runtime.select(dropped(ctx)))
+                .waitUntil("its arrows drawn", ctx -> EsUiTest.editor(ctx).runtime.selectedEntity() == dropped(ctx)
+                        && gizmoRed(ctx) > 20)
                 .step("note which way it faces", ctx -> ctx.put(FACED, dropped(ctx).getYRot()))
                 .key(GLFW.GLFW_KEY_E)
-                .waitUntil("its ring", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode() == GameGizmo.Mode.TURN);
-        EsUiTest.drag(s, "drag a quarter of the way round its ring",
-                ctx -> EsUiTest.editor(ctx).gameView.ringForTests(-60),
-                ctx -> EsUiTest.editor(ctx).gameView.ringForTests(30));
+                .waitUntil("its rings", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode() == TransformGizmo.Mode.ROTATE);
+        dragRing(s, "drag a quarter of the way round its ring about up", SimulationScenario::dropped);
         s.step("ask the server which way it faces", ctx -> ctx.state().remove(ANSWER))
                 .waitUntil("turned on the server, and its mover facing so", SimulationScenario::moverTurned)
                 .waitUntil("the server's time", ctx -> remember(ctx, STARTED_AT, serverTime(ctx)))
@@ -586,19 +803,33 @@ public class SimulationScenario implements UIScenario {
                 .step("ask the server again", ctx -> ctx.state().remove(ANSWER))
                 .waitUntil("still turned: its mover kept the facing it was given", SimulationScenario::moverTurned)
                 .key(GLFW.GLFW_KEY_W)
-                .waitUntil("the arrows back", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode() == GameGizmo.Mode.MOVE)
-                .step("click its row in the Runtime pane", ctx -> {
-                    var row = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(
-                            DebugHierarchyNode.root().entity(dropped(ctx).getId())));
-                    ctx.input().moveTo(row.centerX(), row.centerY());
-                    ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
-                    ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
-                })
+                .waitUntil("the arrows back", ctx -> EsUiTest.editor(ctx).gameView.gizmo().mode()
+                        == TransformGizmo.Mode.TRANSLATE)
+                .step("click its row in the Runtime pane", ctx -> clickRuntimeRow(ctx, dropped(ctx)))
                 .key(GLFW.GLFW_KEY_DELETE)
                 .timeoutMs(10_000).waitUntil("Delete takes it out, the first body left", ctx -> dropped(ctx) == null
                         && ctx.mc().level.getEntity(ctx.<Integer>get(FIRST_BODY)) != null)
+                .waitUntil("and the Inspector lets go of it", ctx -> running(ctx) == null)
                 .step("turn Select off", ctx -> press(ctx, "#es_game_select"))
                 .check("off again", ctx -> !selecting(ctx));
+        // an empty prefab is listed, selected and deleted as any (the user's new.esprefab looked as if it had not gone in)
+        s.step("arm a drag of the empty prefab's file", ctx -> EsUiTest.armFileDrag(ctx,
+                PrefabLoader.fileFor(ctx.get(EMPTY)), "prefab"));
+        EsUiTest.drag(s, "drag it onto the ground", ctx -> {
+            var source = ElementBounds.of(element(ctx, EsUiTest.DRAG_SOURCE));
+            return new float[]{source.centerX(), source.centerY()};
+        }, ctx -> pictureXY(ctx, 0.5, 0.8));
+        s.timeoutMs(10_000).waitUntil("there, listed and selected in the Runtime pane, its root in the Inspector",
+                        ctx -> {
+                            Entity empty = carrying(ctx, EMPTY);
+                            return empty != null && EsUiTest.editor(ctx).runtime.selectedEntity() == empty
+                                    && EsUiTest.editor(ctx).runtime.showsRowForTests(runtimeRoot().entity(empty.getId()))
+                                    && running(ctx) != null && "Empty".equals(running(ctx).object().name());
+                        })
+                .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE).removeSelf())
+                .step("click its row", ctx -> clickRuntimeRow(ctx, carrying(ctx, EMPTY)))
+                .key(GLFW.GLFW_KEY_DELETE)
+                .timeoutMs(10_000).waitUntil("Delete takes it out", ctx -> carrying(ctx, EMPTY) == null);
 
         // ---- played inside the Game view: clicked into, the game has the mouse and the keyboard; Esc gives them back
         s.step("the window has the focus, as under a player's hand", ctx -> {
@@ -765,7 +996,9 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil("a few ticks on", ctx -> millisSince(ctx) > 200)
                 .check("and takes nobody's input: the Resume was not this client's", ctx -> !GameViewInput.captured())
                 .step("into the picture again", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
-                .waitUntil("the game has the input again", ctx -> GameViewInput.captured());
+                .waitUntil("the game has the input again", ctx -> GameViewInput.captured())
+                .step("the placed body selected in the Runtime pane", ctx -> EsUiTest.editor(ctx).runtime.select(placed(ctx)))
+                .waitUntil("its root in the Inspector", ctx -> running(ctx) != null);
         // stopped by the server while the editor shows the game, and has the input: the trip's terrain screen must not
         // close it, and the input comes back
         EsUiTest.esCommand(s, "sim stop");
@@ -775,6 +1008,11 @@ public class SimulationScenario implements UIScenario {
                 .check("seen as they had it again", ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
                 .check("the Hierarchy and the Inspector back in front", ctx -> inFront(EsUiTest.editor(ctx).hierarchyView)
                         && inFront(EsUiTest.editor(ctx).inspectorView))
+                // ⚠️ a stop the server makes takes the bodies away a tick before it says so: the Inspector let go of them
+                // first is owed back all the same
+                .check("the document's root back in the Inspector", ctx -> EsUiTest.editor(ctx).inspectorView.inspector
+                        .getInspectedConfigurable() instanceof ESObjectInspector shown
+                        && shown.object() == EsUiTest.editor(ctx).prefabRoot())
                 .waitUntil("the live tab closed with its body", ctx -> !EsUiTest.editor(ctx).runtime.hasTabs())
                 .step("the window's focus as it was", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
@@ -1184,7 +1422,11 @@ public class SimulationScenario implements UIScenario {
     }
 
     private static DebugHierarchyNode bodyRow(TestContext ctx) {
-        return DebugHierarchyNode.root().entity(placed(ctx).getId());
+        return runtimeRoot().entity(placed(ctx).getId());
+    }
+
+    private static DebugHierarchyNode runtimeRoot() {
+        return DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING);
     }
 
     /** The placed body's controls — its prefab's Player Input. */
@@ -1207,7 +1449,7 @@ public class SimulationScenario implements UIScenario {
     @Nullable
     private static DebugHierarchyNode controlsRow(TestContext ctx) {
         ESComponent controls = controls(ctx);
-        return controls == null ? null : DebugHierarchyNode.of(controls);
+        return controls == null ? null : DebugHierarchyNode.of(controls, DebugHierarchyNode.Listing.EVERYTHING);
     }
 
     /**
@@ -1277,7 +1519,8 @@ public class SimulationScenario implements UIScenario {
         float[] start = new float[2];
         float[] end = new float[2];
         s.step(label + " :aim", ctx -> {
-            float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(ctx.get(AXIS));
+            // well out along the shaft: near the body the plane squares and the centre box crowd it
+            float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(ctx.get(AXIS), 0.7);
             start[0] = arrow[0];
             start[1] = arrow[1];
             end[0] = arrow[0] + arrow[2] * 40;
@@ -1293,6 +1536,78 @@ public class SimulationScenario implements UIScenario {
         s.step(label + " :drop", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT));
     }
 
+    /**
+     * The floor's square dragged towards the horizon, then on into the sky, where the pointer meets the floor only behind
+     * the eye — which had flung the body there. Frozen, so the body shows here at once.
+     */
+    private static void dragFloorIntoTheSky(ScenarioBuilder s) {
+        float[] square = new float[2];
+        String label = "drag the floor's square";
+        s.step(label + " :aim", ctx -> {
+            float[] at = EsUiTest.editor(ctx).gameView.pointForTests(TransformGizmo.PLANE_CENTRE, 0,
+                    TransformGizmo.PLANE_CENTRE);
+            square[0] = at[0];
+            square[1] = at[1];
+            ctx.put(STOOD_AT, placed(ctx).position());
+            ctx.input().moveTo(square[0], square[1]);
+        });
+        s.step(label + " :press", ctx -> ctx.input().mouseDown(square[0], square[1], Keys.MOUSE_LEFT))
+                .waitUntil(label + " :held", ctx -> EsUiTest.editor(ctx).gameView.gizmo().isDragging());
+        s.step(label + " :nudge", ctx -> ctx.input().dragTo(square[0] + 1, square[1] + 1, Keys.MOUSE_LEFT));
+        s.step(label + " :a third of the way to the horizon, slid along the floor here at once", ctx -> {
+            // looking level: the horizon is across the picture's middle
+            float horizon = pictureXY(ctx, 0.5, 0.5)[1];
+            ctx.input().dragTo(square[0], square[1] + (horizon - square[1]) / 3, Keys.MOUSE_LEFT);
+            Vec3 slid = placed(ctx).position().subtract(ctx.<Vec3>get(STOOD_AT));
+            ctx.require("slid along the floor", slid.horizontalDistance() > 0.05 && Math.abs(slid.y) < 1e-3);
+            ctx.put(SLID_TO, placed(ctx).position());
+        });
+        // a frame on, the drawing's pointer applied as well: still exactly where the drag put it
+        s.step(label + " :held there a frame, no further", ctx -> {
+            double off = placed(ctx).position().distanceTo(ctx.get(SLID_TO));
+            ctx.require("no further (" + off + " off)", off < 1e-3);
+        });
+        s.step(label + " :on up into the sky", ctx -> {
+            float sky = pictureXY(ctx, 0.5, 0.05)[1];
+            ctx.input().dragTo(square[0], sky, Keys.MOUSE_LEFT);
+            ctx.input().dragTo(square[0] + 1, sky, Keys.MOUSE_LEFT);
+        });
+        s.step(label + " :left where it was a frame on, not flung behind the eye", ctx -> {
+            double off = placed(ctx).position().distanceTo(ctx.get(SLID_TO));
+            ctx.require("left where it was (" + off + " off)", off < 1e-3);
+        });
+        s.step(label + " :drop", ctx -> ctx.input().mouseUp(square[0] + 1, pictureXY(ctx, 0.5, 0.05)[1],
+                Keys.MOUSE_LEFT));
+    }
+
+    /** The pointer {@code pixels} out along the arrow pressed on, the button still down. */
+    private static void dragAlongGrabbed(TestContext ctx, float pixels) {
+        float[] arrow = ctx.get(GRABBED);
+        ctx.input().dragTo(arrow[0] + arrow[2] * pixels, arrow[1] + arrow[3] * pixels, Keys.MOUSE_LEFT);
+    }
+
+    private static double arrowLength(TestContext ctx, int axis) {
+        float[] base = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 0);
+        float[] tip = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 1);
+        return base == null || tip == null ? 0 : Math.hypot(tip[0] - base[0], tip[1] - base[1]);
+    }
+
+    /**
+     * A quarter of the way round the ring about up, grabbed on its near half — the only half drawn and grabbed — and off
+     * where the other two rings cross it.
+     */
+    private static void dragRing(ScenarioBuilder s, String label, java.util.function.Function<TestContext, Entity> body) {
+        double[] arc = new double[2];
+        EsUiTest.drag(s, label, ctx -> {
+            Vec3 toCamera = GameSelection.cameraAt().subtract(body.apply(ctx).position());
+            double from = Math.toDegrees(Math.atan2(toCamera.z, toCamera.x)) - 45;
+            double offAxis = Math.abs(Mth.wrapDegrees(from) % 90);
+            arc[0] = offAxis < 15 || offAxis > 75 ? from + 20 : from;
+            arc[1] = arc[0] + 90;
+            return EsUiTest.editor(ctx).gameView.ringForTests(arc[0]);
+        }, ctx -> EsUiTest.editor(ctx).gameView.ringForTests(arc[1]));
+    }
+
     /** How far the placed body here has gone along the noted axis since it was noted. */
     private static double alongAxis(TestContext ctx) {
         Vec3 moved = placed(ctx).position().subtract(ctx.<Vec3>get(STOOD_AT));
@@ -1304,8 +1619,9 @@ public class SimulationScenario implements UIScenario {
         var server = ctx.mc().getSingleplayerServer();
         UUID body = placed(ctx).getUUID();
         Vec3 here = placed(ctx).position();
+        // ⚠️ to a thousandth: vanilla sends a position in 4096ths of a block, so this copy can stand that far off it
         boolean there = serverSays(ctx, () -> Sandboxes.all(server).stream().map(sandbox -> sandbox.getEntity(body))
-                .filter(java.util.Objects::nonNull).anyMatch(entity -> entity.position().distanceTo(here) < 1e-4));
+                .filter(java.util.Objects::nonNull).anyMatch(entity -> entity.position().distanceTo(here) < 1e-3));
         if (there) {
             ctx.put(STOOD_AT, here);
         }
@@ -1315,13 +1631,119 @@ public class SimulationScenario implements UIScenario {
     /** The body carrying the moving prefab: the one dropped in. */
     @Nullable
     private static Entity dropped(TestContext ctx) {
-        ResourceLocation prefab = ctx.get(MOVER);
+        return carrying(ctx, MOVER);
+    }
+
+    /** A body here carrying the prefab noted under {@code key}. */
+    @Nullable
+    private static Entity carrying(TestContext ctx, String key) {
+        ResourceLocation prefab = ctx.get(key);
         for (var entity : ctx.mc().level.entitiesForRendering()) {
             if (IESEntity.of(entity).esMounts().stream().anyMatch(mount -> mount.prefab().equals(prefab))) {
                 return entity;
             }
         }
         return null;
+    }
+
+    /** This client's copy of the dropped body's tree root. */
+    @Nullable
+    private static ESObject droppedRoot(TestContext ctx) {
+        Entity dropped = dropped(ctx);
+        PrefabInstance tree = dropped == null ? null : ESEntityRuntime.instance(dropped, ESMount.BODY);
+        return tree == null ? null : tree.root();
+    }
+
+    @Nullable
+    private static ESComponent droppedMover(TestContext ctx) {
+        ESObject root = droppedRoot(ctx);
+        return root == null ? null : root.getComponent(CharacterMovementComponent.class);
+    }
+
+    @Nullable
+    private static RuntimeObjectInspector running(TestContext ctx) {
+        return EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable()
+                instanceof RuntimeObjectInspector running ? running : null;
+    }
+
+    private static BooleanConfigurator visibleRow(TestContext ctx) {
+        return (BooleanConfigurator) element(ctx, "#es_runtime_visible");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<RuntimeCopy> runtimeCopy(TestContext ctx) {
+        return (Selector<RuntimeCopy>) element(ctx, "#es_runtime_copy");
+    }
+
+    /** The switch of the mover on the server's copy in the Inspector, once its group is open. */
+    @Nullable
+    private static BooleanConfigurator serverMoverSwitch(TestContext ctx) {
+        RuntimeObjectInspector shown = running(ctx);
+        ESComponent mover = shown == null || shown.copy() != RuntimeCopy.SERVER ? null
+                : shown.object().getComponent(CharacterMovementComponent.class);
+        ConfiguratorGroup group = mover == null ? null : shown.groupOf(mover);
+        return group == null || group.isCollapse() || group.getConfigurators().isEmpty()
+                || !(group.getConfigurators().getFirst() instanceof BooleanConfigurator first) ? null : first;
+    }
+
+    /** The row of one of the server mover's number fields in the Inspector, by the field's name. */
+    @Nullable
+    private static NumberConfigurator serverMoverField(TestContext ctx, String field) {
+        RuntimeObjectInspector shown = running(ctx);
+        ESComponent mover = shown == null || shown.copy() != RuntimeCopy.SERVER ? null
+                : shown.object().getComponent(CharacterMovementComponent.class);
+        ConfiguratorGroup group = mover == null ? null : shown.groupOf(mover);
+        return group == null ? null : numberRow(group, field);
+    }
+
+    @Nullable
+    private static NumberConfigurator numberRow(UIElement at, String field) {
+        if (at instanceof NumberConfigurator row && row.getSourceField() != null
+                && row.getSourceField().getName().equals(field)) {
+            return row;
+        }
+        for (UIElement child : at.getChildren()) {
+            NumberConfigurator found = numberRow(child, field);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** A press and release on a check box — its box, the only part of it that takes a click. */
+    private static void clickBox(TestContext ctx, BooleanConfigurator row) {
+        var box = ElementBounds.of(row.toggle.toggleButton);
+        ctx.input().moveTo(box.centerX(), box.centerY());
+        ctx.input().mouseDown(box.centerX(), box.centerY(), Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(box.centerX(), box.centerY(), Keys.MOUSE_LEFT);
+    }
+
+    /** The server's copy of the dropped body's tree root. Server thread. */
+    @Nullable
+    private static ESObject serverRoot(MinecraftServer server, UUID body) {
+        for (var sandbox : Sandboxes.all(server)) {
+            Entity entity = sandbox.getEntity(body);
+            if (entity != null) {
+                PrefabInstance tree = ESEntityRuntime.instance(entity, ESMount.BODY);
+                return tree == null ? null : tree.root();
+            }
+        }
+        return null;
+    }
+
+    /** Changes when an edit is recorded on the document's History. */
+    private static List<Object> historyMark(TestContext ctx) {
+        var history = EsUiTest.editor(ctx).historyView;
+        return java.util.Arrays.asList(history.getUndoStack().size(), history.getCurrentHistory());
+    }
+
+    /** A press and release on a body's row in the Runtime pane — what gives the pane the keyboard. */
+    private static void clickRuntimeRow(TestContext ctx, Entity body) {
+        var row = ElementBounds.of(EsUiTest.editor(ctx).runtime.rowForTests(runtimeRoot().entity(body.getId())));
+        ctx.input().moveTo(row.centerX(), row.centerY());
+        ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
     }
 
     /**

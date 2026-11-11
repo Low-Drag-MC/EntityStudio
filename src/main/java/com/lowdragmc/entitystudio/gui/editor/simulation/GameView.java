@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
@@ -31,17 +32,18 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 import java.io.File;
 
@@ -85,6 +87,9 @@ public final class GameView extends View {
     private final Button resume;
     private final Button step;
     private final GameGizmo gizmo = new GameGizmo();
+    /** {@code u, v} of the picture, from its top left. */
+    private double pointerU = -1;
+    private double pointerV = -1;
     /** What the input is handed to when the picture is clicked into. */
     private final GameViewInput.Owner owner = new GameViewInput.Owner() {
         @Override
@@ -179,10 +184,16 @@ public final class GameView extends View {
                 float[] picture = picture();
                 if (picture != null) {
                     context.drawTexture(FRAME, picture[0], picture[1], picture[2], picture[3]);
-                    Entity selected = gizmoTarget();
-                    if (selected != null) {
-                        gizmo.draw(context.graphics, picture, selected, context.mouseX, context.mouseY);
+                    if (gizmo.isDragging() && !draggingHandle()) {
+                        gizmo.release();
+                        sendMove();
                     }
+                    // ⚠️ while dragging, the drag events' pointer: the context's is in whole pixels, and following both
+                    // jittered between them — far along a floor, a third of a block a pixel
+                    if (!gizmo.isDragging()) {
+                        pointer(picture, context.mouseX, context.mouseY);
+                    }
+                    gizmo.frame(gizmoTarget(), pointerU, pointerV, 0);
                 }
             }
         };
@@ -197,9 +208,13 @@ public final class GameView extends View {
         frame.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             Entity selected = gizmoTarget();
             float[] picture = picture();
-            if (GameViewInput.button(e.button, true)) {
+            if (gizmo.isDragging()) {
+                // another button mid-drag picks nothing
                 e.stopPropagation();
-            } else if (selected != null && picture != null && e.button == 0 && gizmo.grab(selected, picture, e.x, e.y)) {
+            } else if (GameViewInput.button(e.button, true)) {
+                e.stopPropagation();
+            } else if (selected != null && picture != null && e.button == 0
+                    && pointer(picture, e.x, e.y) && gizmo.press(pointerU, pointerV)) {
                 frame.startDrag(GIZMO_DRAG, null);
                 e.stopPropagation();
             } else if (select.isOn()) {
@@ -233,7 +248,8 @@ public final class GameView extends View {
         frame.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
             float[] picture = picture();
             if (e.dragHandler != null && e.dragHandler.getDraggingObject() == GIZMO_DRAG && picture != null) {
-                gizmo.drag(picture, e.x, e.y);
+                pointer(picture, e.x, e.y);
+                gizmo.frame(gizmoTarget(), pointerU, pointerV, 0);
             }
         });
         frame.addEventListener(UIEvents.DRAG_END, e -> {
@@ -385,26 +401,57 @@ public final class GameView extends View {
         return gizmo;
     }
 
-    /** See {@link GameGizmo#arrowForTests}; null with no gizmo drawn. */
-    @Nullable
-    public float[] arrowForTests(int axis) {
-        Entity target = gizmoTarget();
-        float[] picture = picture();
-        return target == null || picture == null ? null : gizmo.arrowForTests(target, picture, axis);
+    /** Into the game's picture rather than over the view, so it stays on the body however the picture is laid out. */
+    public void drawGizmo(Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers,
+                          float partialTicks) {
+        if (gizmoTarget() != null && frame.isDisplayed() && isDisplayed()) {
+            gizmo.draw(cameraTurn, cameraAt, buffers, partialTicks);
+        }
     }
 
-    /** See {@link GameGizmo#ringForTests}; null with no gizmo drawn. */
+    /** @return true, so it can sit in a condition */
+    private boolean pointer(float[] picture, float x, float y) {
+        pointerU = (x - picture[0]) / picture[2];
+        pointerV = (y - picture[1]) / picture[3];
+        return true;
+    }
+
+    /** Screen {@code x, y} of a point along the arrow on {@code axis}, and its direction {@code dx, dy}; null off screen. */
+    @Nullable
+    public float[] arrowForTests(int axis, double along) {
+        float[] picture = picture();
+        double[] at = picture == null ? null : gizmo.arrowForTests(axis, along);
+        double[] further = picture == null ? null : gizmo.arrowForTests(axis, along + 0.1);
+        if (at == null || further == null) {
+            return null;
+        }
+        float x = (float) (picture[0] + at[0] * picture[2]);
+        float y = (float) (picture[1] + at[1] * picture[3]);
+        float dx = (float) ((further[0] - at[0]) * picture[2]);
+        float dy = (float) ((further[1] - at[1]) * picture[3]);
+        float length = (float) Math.hypot(dx, dy);
+        return length < 1e-3f ? null : new float[]{x, y, dx / length, dy / length};
+    }
+
+    /** Screen {@code x, y} of a point in the gizmo's own units; null off screen. */
+    @Nullable
+    public float[] pointForTests(float x, float y, float z) {
+        float[] picture = picture();
+        double[] at = picture == null ? null : gizmo.pointForTests(x, y, z);
+        return at == null ? null
+                : new float[]{(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
+    }
+
+    /** Screen {@code x, y} of the ring about up at {@code degrees} from the world's east; null off screen. */
     @Nullable
     public float[] ringForTests(double degrees) {
-        Entity target = gizmoTarget();
         float[] picture = picture();
-        return target == null || picture == null ? null : gizmo.ringForTests(target, picture, degrees);
+        double[] at = picture == null ? null : gizmo.ringForTests(degrees);
+        return at == null ? null
+                : new float[]{(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
     }
 
-    /**
-     * What the gizmo is on: the body selected in the running world, while Select is on — Unreal's ejected viewport. Not a
-     * player, whom the server will not move (one's own self included, picked while seen from behind).
-     */
+    /** The selected body while Select is on. Not a player: the server will not move one. */
     @Nullable
     private Entity gizmoTarget() {
         Entity selected = editor.runtime.selectedEntity();
@@ -412,12 +459,19 @@ public final class GameView extends View {
                 && !(selected instanceof Player) ? selected : null;
     }
 
-    /** Where a drag has put the body, told to the server once a tick, and once more when it is let go. */
+    /** Once a tick, and once more on release. */
     private void sendMove() {
-        GameGizmo.Change change = gizmo.takeChange();
-        if (change != null) {
-            ClientSimulation.requestMove(change.entity().getId(), change.position(), change.yaw());
+        for (GameGizmo.Change change : gizmo.takeChanges()) {
+            ClientSimulation.requestMove(change.entityId(), change.position(), change.yaw());
         }
+    }
+
+    /**
+     * ⚠️ A drag the screen ended without telling this view would leave the gizmo following the pointer, no button down.
+     */
+    private boolean draggingHandle() {
+        ModularUI ui = frame.getModularUI();
+        return ui != null && ui.getDragHandler().isDragging() && ui.getDragHandler().getDraggingObject() == GIZMO_DRAG;
     }
 
     /** The body a drop put down, selected once it has arrived and the Runtime pane can list it, as Unreal's is. */
@@ -432,7 +486,7 @@ public final class GameView extends View {
         }
         var level = Minecraft.getInstance().level;
         Entity entity = level == null ? null : level.getEntity(placing);
-        if (entity != null && DebugHierarchyNode.hasDebugger(entity)) {
+        if (entity != null && DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)) {
             editor.runtime.select(entity);
             ESEditor.bringForward(editor.runtimeView);
             placing = -1;

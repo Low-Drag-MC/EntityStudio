@@ -396,6 +396,7 @@ public final class ClientSimulation {
         }
         restorePerspective();
         SimulationState.forget();
+        ESEditor.open().forEach(ESEditor::letGoOfRunning);
         seen = SimulationState.generation();
         requester = new WeakReference<>(null);
         simulatingIn = new WeakReference<>(null);

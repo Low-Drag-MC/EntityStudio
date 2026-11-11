@@ -22,14 +22,15 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.Optional;
 
 /**
  * What the Game view's Select picks and how it shows it (doc 63 §11.8): a ray from the camera of the frame last drawn,
- * through a point of the picture, to the first body the debugger can show — as a click in Unreal's ejected viewport
- * selects — and a box round the body selected in the on-screen editor's Runtime pane, drawn into the world.
+ * through a point of the picture, to the first body the Runtime pane lists — as a click in Unreal's ejected viewport
+ * selects — and a box round the selected body, drawn into the world.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class GameSelection {
@@ -39,6 +40,8 @@ public final class GameSelection {
     private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
     private static final Matrix4f INVERSE_VIEW_PROJECTION = new Matrix4f();
     private static Vec3 cameraAt = Vec3.ZERO;
+    private static final Vector3f LOOK = new Vector3f(0, 0, 1);
+    private static float tanHalfFov = 1;
     private static boolean seen;
 
     private GameSelection() {
@@ -48,13 +51,25 @@ public final class GameSelection {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         // the game's own camera: not a shader pack's shadow pass, nor a preview drawn to a target of its own
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
-                || event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
+        if (event.getCamera() != minecraft.gameRenderer.getMainCamera()) {
+            return;
+        }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            ESEditor editor = ESEditor.current();
+            if (editor != null) {
+                editor.gameView.drawGizmo(event.getModelViewMatrix(), cameraAt, minecraft.renderBuffers().bufferSource(),
+                        event.getPartialTick().getGameTimeDeltaPartialTick(false));
+            }
+            return;
+        }
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
         }
         VIEW_PROJECTION.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
         INVERSE_VIEW_PROJECTION.set(VIEW_PROJECTION).invert();
         cameraAt = event.getCamera().getPosition();
+        LOOK.set(event.getCamera().getLookVector());
+        tanHalfFov = 1 / event.getProjectionMatrix().m11();
         seen = true;
         ESEditor editor = ESEditor.current();
         Entity selected = editor == null ? null : editor.runtime.selectedEntity();
@@ -102,7 +117,8 @@ public final class GameSelection {
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(level)) {
             Entity entity = handle.entity();
             // only what the Runtime pane lists: anything else could be picked and never shown there
-            if (entity == null || entity == viewer || !entity.isAlive() || !DebugHierarchyNode.hasDebugger(entity)) {
+            if (entity == null || entity == viewer || !entity.isAlive()
+                    || !DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)) {
                 continue;
             }
             Optional<Vec3> hit = entity.getBoundingBox().inflate(entity.getPickRadius()).clip(from, to);
@@ -169,6 +185,19 @@ public final class GameSelection {
     /** How far {@code point} is from the camera of the frame last drawn. */
     public static double distance(Vec3 point) {
         return point.distanceTo(cameraAt);
+    }
+
+    /** Of the frame last drawn, as {@link #look()} and {@link #viewHalfHeight}. */
+    public static Vec3 cameraAt() {
+        return cameraAt;
+    }
+
+    public static Vector3f look() {
+        return new Vector3f(LOOK);
+    }
+
+    public static float viewHalfHeight(float distance) {
+        return distance * tanHalfFov;
     }
 
     private static Vec3 unproject(float x, float y, float depth) {

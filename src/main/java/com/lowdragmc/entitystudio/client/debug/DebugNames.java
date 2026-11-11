@@ -56,9 +56,10 @@ public final class DebugNames {
     /** {@code body › Root › Arm} — which mount and which object, from the mount down. */
     public static String path(ESComponent component) {
         ESObject owner = component.owner();
-        if (owner == null) {
-            return "";
-        }
+        return owner == null ? "" : path(owner);
+    }
+
+    public static String path(ESObject owner) {
         List<String> steps = new ArrayList<>();
         for (ESObject at = owner; at != null; at = at.parent()) {
             steps.add(object(at));

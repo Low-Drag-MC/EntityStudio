@@ -1,12 +1,19 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 /** The editor asking for a simulation, and the server saying where it stands (doc 63 §5.5). */
 public final class SimulationPayloads {
@@ -114,6 +121,71 @@ public final class SimulationPayloads {
 
         public static final StreamCodec<ByteBuf, Placed> STREAM_CODEC =
                 ByteBufCodecs.VAR_INT.map(Placed::new, Placed::entity);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** The object whose server copy the editor's Inspector shows (doc 63 §11.15); none to stop. */
+    public record Inspect(Optional<ObjectAddress> address) implements CustomPacketPayload {
+
+        public static final Inspect NONE = new Inspect(Optional.empty());
+
+        public static final Type<Inspect> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_inspect"));
+
+        public static final StreamCodec<ByteBuf, Inspect> STREAM_CODEC =
+                ByteBufCodecs.optional(ObjectAddress.STREAM_CODEC).map(Inspect::new, Inspect::address);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * @param object none when the server has no such object
+     * @param edit   the watcher's last {@link Edit#sequence()} applied when this was read: a copy older than an edit the
+     *               editor sent would undo it
+     */
+    public record ServerCopy(ObjectAddress address, Optional<CompoundTag> object, int edit)
+            implements CustomPacketPayload {
+
+        public static final Type<ServerCopy> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_server_copy"));
+
+        public static final StreamCodec<ByteBuf, ServerCopy> STREAM_CODEC = StreamCodec.composite(
+                ObjectAddress.STREAM_CODEC, ServerCopy::address,
+                ByteBufCodecs.optional(ByteBufCodecs.COMPOUND_TAG), ServerCopy::object,
+                ByteBufCodecs.VAR_INT, ServerCopy::edit,
+                ServerCopy::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * One property edited on the server's copy: see {@link ServerCopies#apply}.
+     *
+     * @param sequence counts the editor's edits, so a copy read before this one was applied can be told apart
+     */
+    public record Edit(ObjectAddress address, Optional<UUID> component, List<String> path, CompoundTag data,
+                       int sequence) implements CustomPacketPayload {
+
+        public static final Type<Edit> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_edit"));
+
+        public static final StreamCodec<ByteBuf, Edit> STREAM_CODEC = StreamCodec.composite(
+                ObjectAddress.STREAM_CODEC, Edit::address,
+                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), Edit::component,
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list(16)), Edit::path,
+                ByteBufCodecs.COMPOUND_TAG, Edit::data,
+                ByteBufCodecs.VAR_INT, Edit::sequence,
+                Edit::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

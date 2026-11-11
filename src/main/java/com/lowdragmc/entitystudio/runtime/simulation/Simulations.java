@@ -87,6 +87,14 @@ public final class Simulations {
         return snapshot == null || snapshot.isNone() ? null : snapshot;
     }
 
+    /** The sandbox the player simulates and stands in, if they may change it from the editor; null otherwise. */
+    @Nullable
+    public static SandboxLevel ownSandbox(ServerPlayer player) {
+        SimulationSnapshot snapshot = snapshot(player);
+        return snapshot != null && SimulationNetwork.mayUse(player) && player.level() instanceof SandboxLevel sandbox
+                && sandbox.dimension().equals(snapshot.sandbox()) ? sandbox : null;
+    }
+
     public static boolean isSimulating(ServerPlayer player) {
         return snapshot(player) != null;
     }

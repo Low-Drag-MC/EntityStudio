@@ -7,14 +7,31 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.simulation.ServerCopyPending;
+import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
-import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
@@ -89,6 +106,16 @@ public class ESEditor extends Editor {
             var os = window == null ? null : window.getOsWindow();
             return isOnScreen() && (os == null || os.window() == null || !os.window().isIconified());
         }
+
+        @Override
+        public DebugHierarchyNode.Listing listing() {
+            return DebugHierarchyNode.Listing.EVERYTHING;
+        }
+
+        @Override
+        public void selected(@Nullable DebugHierarchyNode row) {
+            inspectRunning(row);
+        }
     });
     /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
     public final NestedPrefabEditing prefabs = new NestedPrefabEditing(this);
@@ -98,6 +125,11 @@ public class ESEditor extends Editor {
     /** Last object shown in the inspector — what {@link InspectorRefresh} re-inspects. */
     @Nullable
     private ESObject lastSelected;
+    /** The Runtime pane has the Inspector: given back to {@link #lastSelected} when the simulation ends. */
+    private boolean inspectorOnRunning;
+    private RuntimeCopy runtimeCopy = RuntimeCopy.CLIENT;
+    @Nullable
+    private ObjectAddress watching;
 
     /**
      * Every editor built this session, oldest first, held weakly.
@@ -210,6 +242,214 @@ public class ESEditor extends Editor {
         bringForward(game ? runtimeView : hierarchyView);
         if (!game) {
             bringForward(inspectorView);
+            letGoOfRunning();
+        }
+    }
+
+    /**
+     * The running object a Runtime pane row stands for, in the Inspector (doc 63 §11.14): a body or a mount as its tree's
+     * root, a component as its owner opened at it. Nothing selected empties it, as Unreal's Details panel.
+     */
+    private void inspectRunning(@Nullable DebugHierarchyNode row) {
+        ESObject object = row == null ? null : runningObject(row);
+        DebugHierarchyNode objectRow = object == null ? null : DebugHierarchyNode.of(object, row.listing());
+        var shown = inspectorView.inspector.getInspectedConfigurable();
+        if (objectRow == null) {
+            // ⚠️ a rebuilt tree takes its rows and the selection away for a tick: keep showing it
+            DebugHierarchyNode was = shown instanceof RuntimeObjectInspector running ? running.row()
+                    : shown instanceof ServerCopyPending pending ? pending.row() : null;
+            if (was != null && !was.awaitsItsTree()) {
+                inspectorView.clear();
+            }
+            return;
+        }
+        ESComponent component = row.kind() == DebugHierarchyNode.Kind.COMPONENT ? row.resolveComponent() : null;
+        inspectorOnRunning = true;
+        bringForward(inspectorView);
+        if (runtimeCopy == RuntimeCopy.SERVER) {
+            inspectServerCopy(objectRow, object, component, shown);
+            return;
+        }
+        if (!(shown instanceof RuntimeObjectInspector running) || running.copy() != RuntimeCopy.CLIENT
+                || running.object() != object) {
+            showRunning(new RuntimeObjectInspector(objectRow, object, component));
+        } else {
+            running.reveal(component);
+        }
+        revealing = component;
+        revealTicks = 0;
+    }
+
+    /** Asks for the server's copy, the Inspector waiting on it; one already shown is just opened at the component. */
+    private void inspectServerCopy(DebugHierarchyNode objectRow, ESObject object, @Nullable ESComponent component,
+                                   @Nullable Object shown) {
+        ObjectAddress address = ObjectAddress.of(object);
+        if (address == null) {
+            return;
+        }
+        UUID revealed = component == null ? null : component.id();
+        if (shown instanceof RuntimeObjectInspector running && address.equals(running.address())) {
+            ESComponent copyOfIt = revealed == null ? null : running.object().componentById(revealed);
+            running.reveal(copyOfIt);
+            revealing = copyOfIt;
+            revealTicks = 0;
+            return;
+        }
+        watch(address);
+        inspectorView.inspect(new ServerCopyPending(objectRow, address, revealed, false));
+    }
+
+    private void showRunning(RuntimeObjectInspector inspector) {
+        inspectorView.inspect(inspector, inspector.copy() == RuntimeCopy.SERVER ? row -> sendEdit(inspector, row) : null);
+    }
+
+    /** The edited row's path with its component's (or the object's own) data: the server sets only that property. */
+    private void sendEdit(RuntimeObjectInspector inspector, Configurator row) {
+        ObjectAddress address = inspector.address();
+        List<String> path = inspector.pathOf(row);
+        if (address == null || path == null || !ClientSimulation.canRequest()) {
+            return;
+        }
+        ESComponent component = inspector.componentOf(row);
+        PacketDistributor.sendToServer(new SimulationPayloads.Edit(address,
+                Optional.ofNullable(component).map(ESComponent::id), path,
+                component == null ? inspector.object().ownProperties() : component.serialize(),
+                SimulationState.nextEdit()));
+        inspector.sent();
+    }
+
+    /** Sent only on a change; not at all while nothing may be asked of the server, so it is asked once it may. */
+    private void watch(@Nullable ObjectAddress address) {
+        if (!ClientSimulation.canRequest()) {
+            watching = null;
+            return;
+        }
+        if (Objects.equals(address, watching)) {
+            return;
+        }
+        watching = address;
+        PacketDistributor.sendToServer(new SimulationPayloads.Inspect(Optional.ofNullable(address)));
+    }
+
+    @Nullable
+    private static ESObject runningObject(DebugHierarchyNode row) {
+        return switch (row.kind()) {
+            case ROOT -> null;
+            case ENTITY -> {
+                Entity body = row.resolveEntity();
+                ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
+                PrefabInstance tree = runtime == null ? null : runtime.instance(ESMount.BODY);
+                if (tree == null && runtime != null && !runtime.isEmpty()) {
+                    tree = runtime.all().getFirst();
+                }
+                yield tree == null ? null : tree.root();
+            }
+            case MOUNT -> {
+                PrefabInstance tree = row.resolveMount();
+                yield tree == null ? null : tree.root();
+            }
+            case OBJECT -> row.resolveObject();
+            case COMPONENT -> {
+                ESComponent component = row.resolveComponent();
+                yield component == null ? null : component.owner();
+            }
+        };
+    }
+
+    /** Rebuilt when its tree is (a reload) or its components change, dropped when it is gone. */
+    private void followRunning() {
+        var shown = inspectorView.inspector.getInspectedConfigurable();
+        if (shown instanceof ServerCopyPending pending) {
+            followServerCopy(pending.row(), pending.address(), pending.revealed(), null, pending.gone());
+            return;
+        }
+        if (shown instanceof RuntimeObjectInspector server && server.copy() == RuntimeCopy.SERVER
+                && server.address() != null) {
+            followServerCopy(server.row(), server.address(), server.revealed(), server, false);
+            return;
+        }
+        watch(null);
+        if (!(shown instanceof RuntimeObjectInspector running) || running.isCurrent()) {
+            return;
+        }
+        ESObject now = running.row().resolveObject();
+        if (now == null) {
+            if (!running.row().awaitsItsTree()) {
+                inspectorView.clear();
+            }
+            return;
+        }
+        ESComponent revealed = running.revealed() == null ? null : now.componentById(running.revealed());
+        DebugHierarchyNode objectRow = DebugHierarchyNode.of(now, running.row().listing());
+        if (objectRow == null) {
+            return;
+        }
+        showRunning(new RuntimeObjectInspector(objectRow, now, revealed));
+        // quietly: the Inspector shows it already, and must not come in front of a live tab for it
+        if (runtime.selectedRow() == null) {
+            DebugHierarchyNode row = revealed == null ? objectRow
+                    : DebugHierarchyNode.of(revealed, running.row().listing());
+            runtime.reselect(row == null ? objectRow : row);
+        }
+    }
+
+    /** The server's latest copy: refreshed in place with the same components, rebuilt without, or said to be gone. */
+    private void followServerCopy(DebugHierarchyNode row, ObjectAddress address, @Nullable UUID revealed,
+                                  @Nullable RuntimeObjectInspector shown, boolean saidGone) {
+        watch(address);
+        takeBackRow(row, revealed);
+        SimulationPayloads.ServerCopy copy = SimulationState.takeServerCopy();
+        // ⚠️ read before our last edit was applied: showing it would undo the edit, a number being typed among them
+        if (copy == null || !copy.address().equals(address) || copy.edit() < SimulationState.editsSent()) {
+            return;
+        }
+        if (copy.object().isEmpty()) {
+            if (!saidGone) {
+                inspectorView.inspect(new ServerCopyPending(row, address, revealed, true));
+            }
+            return;
+        }
+        CompoundTag sent = copy.object().get();
+        if (shown != null && shown.sameShape(sent)) {
+            shown.refresh(sent);
+            return;
+        }
+        RuntimeObjectInspector built = RuntimeObjectInspector.server(row, address, sent, revealed);
+        showRunning(built);
+        revealing = revealed == null ? null : built.object().componentById(revealed);
+        revealTicks = 0;
+    }
+
+    /** Quietly selects the shown object's row again if a tree rebuilt on this client took the selection away. */
+    private void takeBackRow(DebugHierarchyNode row, @Nullable UUID revealed) {
+        ESObject now = runtime.selectedRow() == null ? row.resolveObject() : null;
+        if (now == null) {
+            return;
+        }
+        ESComponent component = revealed == null ? null : now.componentById(revealed);
+        DebugHierarchyNode take = component != null ? DebugHierarchyNode.of(component, row.listing())
+                : DebugHierarchyNode.of(now, row.listing());
+        if (take != null) {
+            runtime.reselect(take);
+        }
+    }
+
+    /**
+     * Gives the Inspector back to the document even if it shows nothing running any more: a stop the server makes
+     * takes the bodies away a tick before it says so. ⚠️ Also on logging out, parked editors too: held, the running
+     * world's objects and bodies keep its whole client level alive.
+     */
+    public void letGoOfRunning() {
+        watch(null);
+        gameView.gizmo().forget();
+        if (!inspectorOnRunning) {
+            return;
+        }
+        inspectorOnRunning = false;
+        if (lastSelected != null) {
+            onObjectSelected(lastSelected);
+        } else {
+            inspectorView.clear();
         }
     }
 
@@ -269,7 +509,15 @@ public class ESEditor extends Editor {
             hooked = true;
             InspectorRefresh.setHandler(() -> {
                 ESEditor editor = current();
-                if (editor != null && editor.lastSelected != null) {
+                if (editor == null) {
+                    return;
+                }
+                var shown = editor.inspectorView.inspector.getInspectedConfigurable();
+                if (shown instanceof RuntimeObjectInspector running) {
+                    editor.showRunning(running.rebuilt());
+                } else if (shown instanceof ServerCopyPending) {
+                    return;
+                } else if (editor.lastSelected != null) {
                     editor.onObjectSelected(editor.lastSelected);
                 }
             });
@@ -280,7 +528,26 @@ public class ESEditor extends Editor {
         // for good, and leaving an undismissable drop highlight behind. See DocumentPanes.
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
-        runtimeView.addChild(runtime.hierarchyContent());
+        var copy = new Selector<RuntimeCopy>()
+                .setCandidates(List.of(RuntimeCopy.values()))
+                .setValue(runtimeCopy, false)
+                .setOnValueChanged(picked -> {
+                    if (picked != null && picked != runtimeCopy) {
+                        runtimeCopy = picked;
+                        inspectRunning(runtime.selectedRow());
+                    }
+                })
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT)
+                                .textAlignVertical(Vertical.CENTER))
+                        .setText(candidate == null ? Component.literal("---")
+                                : Component.translatable(candidate.translationKey())));
+        copy.setId("es_runtime_copy");
+        copy.layout(l -> l.height(14).flexShrink(0));
+        copy.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.copy.tips")))
+                .moveInlineAsDefault();
+        runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
+        runtimeView.addChildren(copy, runtime.hierarchyContent());
         this.leftWindow.getLeftTop().addView(runtimeView);
         this.leftWindow.getLeftTop().selectView(hierarchyView);
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
@@ -288,6 +555,7 @@ public class ESEditor extends Editor {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
                 runtime.update();
             }
+            followRunning();
         });
         this.centerWindow.getLeftTop().addView(sceneView);
         this.centerWindow.getLeftTop().addView(gameView);
@@ -478,8 +746,9 @@ public class ESEditor extends Editor {
         if (revealing == null) {
             return;
         }
-        ConfiguratorGroup group = inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                ? shown.groupOf(revealing) : null;
+        var inspected = inspectorView.inspector.getInspectedConfigurable();
+        ConfiguratorGroup group = inspected instanceof ESObjectInspector shown ? shown.groupOf(revealing)
+                : inspected instanceof RuntimeObjectInspector running ? running.groupOf(revealing) : null;
         if (++revealTicks > 40) {
             revealing = null;
             return;
@@ -508,6 +777,7 @@ public class ESEditor extends Editor {
     /** Hierarchy selection -> inspector shows the object (name/transform/components) + gizmo. */
     public void onObjectSelected(ESObject object) {
         lastSelected = object;
+        inspectorOnRunning = false;
         sceneView.adapter.setSelected(object);
         var proxy = sceneView.adapter.proxyFor(object);
         // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
@@ -741,16 +1011,7 @@ public class ESEditor extends Editor {
                 .when(when)
                 .onAction(context -> {
                     if (inGameView(context)) {
-                        GameGizmo.Mode game = switch (mode) {
-                            case NONE -> GameGizmo.Mode.NONE;
-                            case TRANSLATE -> GameGizmo.Mode.MOVE;
-                            case ROTATE -> GameGizmo.Mode.TURN;
-                            default -> null;
-                        };
-                        if (game != null) {
-                            gameView.gizmo().setMode(game);
-                        }
-                        return game != null;
+                        return gameView.gizmo().setMode(mode);
                     }
                     return withScene(scene -> scene.getTransformGizmo().setMode(mode));
                 })

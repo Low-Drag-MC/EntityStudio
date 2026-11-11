@@ -2,276 +2,194 @@ package com.lowdragmc.entitystudio.client.simulation;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.GizmoView;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.math.ITransform;
+import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
- * Unreal's transform widget in the Game view (doc 63 §11.12): arrows along each axis to move the body selected in the
- * Runtime pane, and a ring to turn it about up — a body faces one way and no other. W, E and Q switch, X between the
- * world's axes and the body's own, as in the Scene. Drawn over the picture, where it stays on top, and grabbed where
- * it is drawn: {@code picture} is where the picture is on screen, {@code x, y, width, height}.
+ * The Game view's transform gizmo (doc 63 §11.16): the Scene's {@link TransformGizmo}, seen through the game's camera, on
+ * the body selected in the Runtime pane — Unreal's widget in its ejected viewport. A body has only a position and a
+ * facing: no scale, and a rotation only turns it about up.
  */
 public final class GameGizmo {
 
-    public enum Mode { NONE, MOVE, TURN }
-
-    /** Where a drag has put a body, to be told to the server. */
-    public record Change(Entity entity, Vec3 position, float yaw) {
-    }
-
-    /** How long an arrow, and how wide the ring, look on screen. */
-    private static final float HANDLE_PIXELS = 60;
-    /** How near a press must be to grab a handle, and to light it. */
-    private static final float GRAB_PIXELS = 5;
-    private static final float WIDTH = 2;
-    private static final int RING_SEGMENTS = 48;
-    private static final Vec3[] WORLD_AXES = {new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1)};
-    private static final int[] COLOURS = {0xFFE04040, 0xFF40D040, 0xFF4070FF};
-    /** Unreal's, for the handle under the pointer and the one held. */
-    private static final int LIT = 0xFFFFE040;
-    /** The ring's number, after the three arrows. */
-    private static final int RING = 3;
-    /** An arrow within about eight degrees of the view, seen almost end on. */
-    private static final double ALONG_VIEW = 0.02;
-    private static final float MIN_ARROW_PIXELS = 8;
-    /** The furthest one drag takes a body from where it was grabbed, well inside what the server lets the view reach. */
-    private static final double MAX_DRAG = 64;
-
-    private Mode mode = Mode.MOVE;
-    private boolean local;
-
-    @Nullable
-    private Entity dragging;
-    private int held = -1;
-    private Vec3 startPos = Vec3.ZERO;
-    private Vec3 nowPos = Vec3.ZERO;
-    private float startYaw;
-    private float nowYaw;
-    /** Where along the arrow the press was; or, on the ring, the angle last seen and how far it has turned. */
-    private double grabbed;
-    private double lastAngle;
-    private double turned;
-    /** The body a drag moved, until where it was left has been sent — after the release, too. */
-    @Nullable
-    private Entity moved;
-    private boolean unsent;
-
-    public Mode mode() {
-        return mode;
-    }
-
-    public void setMode(Mode mode) {
-        this.mode = mode;
-    }
-
-    public boolean isLocal() {
-        return local;
-    }
-
-    public void toggleSpace() {
-        local = !local;
-    }
-
-    public boolean isDragging() {
-        return dragging != null;
-    }
-
-    /** The axes the arrows point along: the world's, or the body's, turned with it. */
-    private Vec3[] axes(float yaw) {
-        if (!local) {
-            return WORLD_AXES;
-        }
-        float radians = yaw * Mth.DEG_TO_RAD;
-        return new Vec3[]{new Vec3(Mth.cos(radians), 0, Mth.sin(radians)), WORLD_AXES[1],
-                Vec3.directionFromRotation(0f, yaw)};
-    }
-
-    /** Where it stands: the body's feet, where it would be put down — or where a drag has it. */
-    private Vec3 origin(Entity entity) {
-        return dragging == entity ? nowPos : entity.position();
-    }
-
-    private float yaw(Entity entity) {
-        return dragging == entity ? nowYaw : entity.getYRot();
-    }
-
-    @Nullable
-    private static float[] screen(Vec3 point, float[] picture) {
-        double[] uv = GameSelection.toPicture(point);
-        return uv == null ? null
-                : new float[]{(float) (picture[0] + uv[0] * picture[2]), (float) (picture[1] + uv[1] * picture[3])};
-    }
-
-    /** How long, in blocks, a handle is at {@code origin} to look {@link #HANDLE_PIXELS} long, however far it is. */
-    private static double length(Vec3 origin, float[] picture) {
-        Vec3[] ray = GameSelection.ray(0.5, 0.5);
-        if (ray == null) {
-            return 1;
-        }
-        Vec3 view = ray[1].subtract(ray[0]).normalize();
-        Vec3 across = Math.abs(view.y) > 0.99 ? WORLD_AXES[0] : view.cross(WORLD_AXES[1]).normalize();
-        double probe = Math.max(0.1, GameSelection.distance(origin) * 0.05);
-        float[] at = screen(origin, picture);
-        float[] beside = screen(origin.add(across.scale(probe)), picture);
-        if (at == null || beside == null) {
-            return 1;
-        }
-        double pixelsPerBlock = Math.hypot(beside[0] - at[0], beside[1] - at[1]) / probe;
-        return pixelsPerBlock < 1e-3 ? 1 : HANDLE_PIXELS / pixelsPerBlock;
-    }
-
-    /** The handle {@code (x, y)} on screen is on, nearest first; -1 for none. */
-    public int handleAt(Entity entity, float[] picture, float x, float y) {
-        if (mode == Mode.NONE) {
-            return -1;
-        }
-        Vec3 origin = origin(entity);
-        double length = length(origin, picture);
-        float[] at = screen(origin, picture);
-        if (at == null) {
-            return -1;
-        }
-        int best = -1;
-        double nearest = GRAB_PIXELS;
-        if (mode == Mode.MOVE) {
-            Vec3[] axes = axes(yaw(entity));
-            for (int axis = 0; axis < 3; axis++) {
-                float[] end = screen(origin.add(axes[axis].scale(length)), picture);
-                // an arrow seen end on is not grabbed: dragging it says nothing of where along it
-                double distance = end == null || Math.hypot(end[0] - at[0], end[1] - at[1]) < MIN_ARROW_PIXELS
-                        ? Double.MAX_VALUE : toSegment(x, y, at, end);
-                if (distance < nearest) {
-                    nearest = distance;
-                    best = axis;
-                }
-            }
-        } else {
-            float[] previous = null;
-            for (int i = 0; i <= RING_SEGMENTS; i++) {
-                float[] point = screen(ringPoint(origin, length, i), picture);
-                if (previous != null && point != null && toSegment(x, y, previous, point) < nearest) {
-                    nearest = toSegment(x, y, previous, point);
-                    best = RING;
-                }
-                previous = point;
-            }
-        }
-        return best;
+    public record Change(int entityId, Vec3 position, float yaw) {
     }
 
     /**
-     * For tests: an arrow's middle on screen, which way along it is out, and how long it looks — {@code x, y, dx, dy,
-     * length}; null off screen.
+     * Furthest a drag takes a body from where it was grabbed, in blocks: towards the horizon a handle meets its plane or
+     * line ever further out, and the server would put the body where nothing is loaded.
      */
+    private static final double REACH = 64;
+
+    private final TransformGizmo gizmo = new TransformGizmo();
+    private final Camera camera = new Camera();
+    /** ⚠️ A new one for each body: the gizmo ends a drag only when handed a different transform. */
     @Nullable
-    public float[] arrowForTests(Entity entity, float[] picture, int axis) {
-        Vec3 origin = origin(entity);
-        float[] at = screen(origin, picture);
-        float[] end = screen(origin.add(axes(yaw(entity))[axis].scale(length(origin, picture))), picture);
-        if (at == null || end == null) {
-            return null;
-        }
-        float dx = end[0] - at[0];
-        float dy = end[1] - at[1];
-        float length = (float) Math.hypot(dx, dy);
-        return new float[]{(at[0] + end[0]) / 2, (at[1] + end[1]) / 2, dx / length, dy / length, length};
+    private Body body;
+    /** Not yet sent to the server, by body: kept past the release. */
+    private final Map<Integer, Change> unsent = new LinkedHashMap<>();
+
+    public GameGizmo() {
+        gizmo.setView(camera);
+        gizmo.setMode(TransformGizmo.Mode.TRANSLATE);
+        gizmo.setSpace(TransformGizmo.Space.GLOBAL);
     }
 
-    /** For tests: where on screen the ring is at {@code degrees} round from the world's east; null off screen. */
-    @Nullable
-    public float[] ringForTests(Entity entity, float[] picture, double degrees) {
-        Vec3 origin = origin(entity);
-        double radius = length(origin, picture);
-        double radians = Math.toRadians(degrees);
-        return screen(origin.add(Math.cos(radians) * radius, 0, Math.sin(radians) * radius), picture);
+    public TransformGizmo.Mode mode() {
+        return gizmo.getMode();
     }
 
-    private static Vec3 ringPoint(Vec3 origin, double radius, int segment) {
-        double angle = segment * Math.PI * 2 / RING_SEGMENTS;
-        return origin.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-    }
-
-    private static double toSegment(float x, float y, float[] a, float[] b) {
-        double dx = b[0] - a[0];
-        double dy = b[1] - a[1];
-        double lengthSquared = dx * dx + dy * dy;
-        double t = lengthSquared < 1e-6 ? 0 : Mth.clamp(((x - a[0]) * dx + (y - a[1]) * dy) / lengthSquared, 0, 1);
-        return Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy));
-    }
-
-    /** A press at {@code (x, y)}: a drag of the handle it is on begun. @return whether it was on one */
-    public boolean grab(Entity entity, float[] picture, float x, float y) {
-        int handle = handleAt(entity, picture, x, y);
-        if (handle < 0) {
+    /** @return false for {@code SCALE}: bodies are not scaled */
+    public boolean setMode(TransformGizmo.Mode mode) {
+        if (mode == TransformGizmo.Mode.SCALE) {
             return false;
         }
-        startPos = nowPos = entity.position();
-        startYaw = nowYaw = entity.getYRot();
-        dragging = entity;
-        held = handle;
-        Double along = along(picture, x, y);
-        if (along == null) {
-            release();
-            return false;
-        }
-        grabbed = along;
-        lastAngle = along;
-        turned = 0;
+        gizmo.setMode(mode);
         return true;
     }
 
-    /** The pointer at {@code (x, y)} with a handle held: the body where the handle would have it, here too. */
-    public void drag(float[] picture, float x, float y) {
-        if (dragging == null) {
-            return;
+    public TransformGizmo.Space space() {
+        return gizmo.getSpace();
+    }
+
+    public void toggleSpace() {
+        gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL ? TransformGizmo.Space.GLOBAL
+                : TransformGizmo.Space.LOCAL);
+    }
+
+    public boolean isDragging() {
+        return gizmo.getDragHandle() != null;
+    }
+
+    /** Once a frame, with the selected body and the pointer as {@code u, v} of the picture. */
+    public void frame(@Nullable Entity on, double u, double v, float partialTicks) {
+        if (on != (body == null ? null : body.entity)) {
+            body = on == null ? null : new Body(on);
+            gizmo.setTargetTransform(body);
         }
-        Double along = along(picture, x, y);
-        if (along == null) {
-            return;
+        camera.u = u;
+        camera.v = v;
+        gizmo.updateFrame(partialTicks);
+        if (body != null && !isDragging()) {
+            body.letGo();
         }
-        if (held == RING) {
-            turned += Mth.wrapDegrees(along - lastAngle);
-            lastAngle = along;
-            nowYaw = Mth.wrapDegrees((float) (startYaw + turned));
-        } else {
-            nowPos = startPos.add(axes(startYaw)[held].scale(Mth.clamp(along - grabbed, -MAX_DRAG, MAX_DRAG)));
+    }
+
+    /** @return whether a handle was pressed, its drag begun */
+    public boolean press(double u, double v) {
+        if (body == null) {
+            return false;
         }
-        moved = dragging;
-        unsent = true;
-        // ⚠️ on this client at once only while it is frozen, when it takes nothing from the server until it ticks again.
-        // Running, it shows what the server says, a beat behind the handle: put here too, the server's every tick
-        // pulled it back to where it had been and the drag put it forward again, a flicker for as long as it lasted
-        if (dragging.level().tickRateManager().isEntityFrozen(dragging)) {
-            place(dragging, nowPos, nowYaw);
+        camera.u = u;
+        camera.v = v;
+        body.grab();
+        if (camera.mouseRay().map(gizmo::onMouseClick).orElse(false)) {
+            return true;
         }
+        body.letGo();
+        return false;
     }
 
     public void release() {
-        dragging = null;
-        held = -1;
+        gizmo.onMouseRelease(null);
+        if (body != null) {
+            body.letGo();
+        }
     }
 
-    /** What a drag has done since last asked, to be sent; null with nothing new. */
+    public List<Change> takeChanges() {
+        if (unsent.isEmpty()) {
+            return List.of();
+        }
+        List<Change> changes = List.copyOf(unsent.values());
+        unsent.clear();
+        return changes;
+    }
+
+    /** Lets go of the body and whatever was not sent: the world it is in is going. */
+    public void forget() {
+        body = null;
+        gizmo.setTargetTransform(null);
+        unsent.clear();
+    }
+
+    /**
+     * Into the game's picture after the world. ⚠️ By then the world's renderer has popped the camera's rotation off the
+     * model-view, and may have left the depth test on (clouds off, rain, the world border), which the gizmo's no-depth
+     * render types do not turn off.
+     */
+    public void draw(Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
+        if (body == null || gizmo.getMode() == TransformGizmo.Mode.NONE) {
+            return;
+        }
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            gizmo.preDraw(partialTicks);
+            modelView.mul(cameraTurn);
+            RenderSystem.applyModelViewMatrix();
+            PoseStack pose = new PoseStack();
+            pose.translate(-cameraAt.x, -cameraAt.y, -cameraAt.z);
+            gizmo.draw(pose, buffers, partialTicks);
+            buffers.endBatch();
+        } finally {
+            gizmo.postDraw(partialTicks);
+            modelView.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
+    }
+
+    /** Picture {@code u, v} of the point {@code along} the arrow on {@code axis}; null with no body or off screen. */
     @Nullable
-    public Change takeChange() {
-        if (!unsent || moved == null) {
+    public double[] arrowForTests(int axis, double along) {
+        float out = (float) (TransformGizmo.AXIS_LENGTH * along);
+        return pointForTests(axis == 0 ? out : 0, axis == 1 ? out : 0, axis == 2 ? out : 0);
+    }
+
+    /** Picture {@code u, v} of a point in the gizmo's own units; null with no body or off screen. */
+    @Nullable
+    public double[] pointForTests(float x, float y, float z) {
+        if (body == null) {
             return null;
         }
-        unsent = false;
-        return new Change(moved, nowPos, nowYaw);
+        Vector3f point = new Vector3f(x, y, z);
+        if (gizmo.getSpace() == TransformGizmo.Space.LOCAL) {
+            body.rotation().transform(point);
+        }
+        Vector3f at = body.position().add(point.mul(gizmo.getGizmoScale()));
+        return GameSelection.toPicture(new Vec3(at.x, at.y, at.z));
+    }
+
+    /** Picture {@code u, v} of the ring about up at {@code degrees} from the world's east. */
+    @Nullable
+    public double[] ringForTests(double degrees) {
+        if (body == null) {
+            return null;
+        }
+        double radians = Math.toRadians(degrees);
+        double radius = TransformGizmo.RING_RADIUS * gizmo.getGizmoScale();
+        Vector3f at = body.position();
+        return GameSelection.toPicture(new Vec3(at.x + Math.cos(radians) * radius, at.y,
+                at.z + Math.sin(radians) * radius));
     }
 
     /** As {@code Simulations.moveTo} does on the server: by the body's mover when one drives it. */
@@ -291,124 +209,169 @@ public final class GameGizmo {
         }
     }
 
-    /**
-     * Where the pointer is along the held handle: how far along the arrow's line from where the drag began, or the
-     * angle about up on the ring's plane. Null where the pointer's ray says nothing of it — along the arrow itself, or
-     * level with the ring.
-     */
-    @Nullable
-    private Double along(float[] picture, float x, float y) {
-        Vec3[] ray = GameSelection.ray((x - picture[0]) / picture[2], (y - picture[1]) / picture[3]);
-        if (ray == null) {
-            return null;
-        }
-        Vec3 from = ray[0];
-        Vec3 direction = ray[1].subtract(ray[0]).normalize();
-        if (held == RING) {
-            if (Math.abs(direction.y) < 1e-6) {
-                return null;
-            }
-            double s = (startPos.y - from.y) / direction.y;
-            if (s < 0) {
-                return null;
-            }
-            Vec3 on = from.add(direction.scale(s));
-            return Math.toDegrees(Math.atan2(-(on.x - startPos.x), on.z - startPos.z));
-        }
-        // the point of the arrow's line nearest the pointer's ray — ⚠️ none for an arrow nearly along the view, where a
-        // pixel is a hundred blocks, nor behind the camera
-        Vec3 axis = axes(startYaw)[held];
-        Vec3 between = startPos.subtract(from);
-        double b = axis.dot(direction);
-        double denominator = 1 - b * b;
-        if (denominator < ALONG_VIEW) {
-            return null;
-        }
-        double t = (b * direction.dot(between) - axis.dot(between)) / denominator;
-        return direction.dot(between) + b * t > 0 ? t : null;
+    private static Vector3f floats(Vec3 at) {
+        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
     }
 
-    /** Over the picture, {@code mouseX, mouseY} lighting the handle under it. */
-    public void draw(GuiGraphics graphics, float[] picture, Entity entity, float mouseX, float mouseY) {
-        if (mode == Mode.NONE) {
-            return;
+    /** The body as a transform: its position and its yaw as a turn about up — while grabbed, where the drag has it. */
+    private final class Body implements ITransform {
+
+        /**
+         * Closer than this to the last position, in blocks, is no move: a press without a move, and every frame of a held
+         * drag, come back as the same position a float's last bit off.
+         */
+        private static final double STILL = 1e-3;
+
+        private final Entity entity;
+        /** Null between drags. */
+        @Nullable
+        private Vec3 grabbedAt;
+        /** As the gizmo has it, in floats: what it measures the drag from. */
+        private Vector3f grabbedAtAsGiven = new Vector3f();
+        private Vec3 nowPos = Vec3.ZERO;
+        private float nowYaw;
+
+        Body(Entity entity) {
+            this.entity = entity;
         }
-        Vec3 origin = origin(entity);
-        float[] at = screen(origin, picture);
-        if (at == null) {
-            return;
+
+        void grab() {
+            grabbedAt = entity.position();
+            grabbedAtAsGiven = floats(grabbedAt);
+            nowPos = grabbedAt;
+            nowYaw = entity.getYRot();
         }
-        double length = length(origin, picture);
-        int lit = dragging == entity ? held : handleAt(entity, picture, mouseX, mouseY);
-        graphics.flush();
-        Matrix4f pose = graphics.pose().last().pose();
-        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        if (mode == Mode.MOVE) {
-            Vec3[] axes = axes(yaw(entity));
-            for (int axis = 0; axis < 3; axis++) {
-                float[] end = screen(origin.add(axes[axis].scale(length)), picture);
-                if (end != null) {
-                    arrow(buffer, pose, at, end, lit == axis ? LIT : COLOURS[axis]);
-                }
-            }
-        } else {
-            int colour = lit == RING ? LIT : COLOURS[1];
-            float[] previous = null;
-            for (int i = 0; i <= RING_SEGMENTS; i++) {
-                float[] point = screen(ringPoint(origin, length, i), picture);
-                if (previous != null && point != null) {
-                    line(buffer, pose, previous, point, WIDTH, colour);
-                }
-                previous = point;
-            }
-            // which way it faces, for the turn to be read
-            float[] facing = screen(origin.add(Vec3.directionFromRotation(0f, yaw(entity)).scale(length)), picture);
-            if (facing != null) {
-                line(buffer, pose, at, facing, WIDTH / 2, colour);
+
+        void letGo() {
+            grabbedAt = null;
+        }
+
+        /**
+         * ⚠️ Placed on this client only while frozen. Running, it shows what the server says: placed here too, every
+         * server update pulled it back a tick and the drag pushed it on again — a flicker.
+         */
+        private void moved() {
+            unsent.put(entity.getId(), new Change(entity.getId(), nowPos, nowYaw));
+            if (entity.level().tickRateManager().isEntityFrozen(entity)) {
+                place(entity, nowPos, nowYaw);
             }
         }
-        // ⚠️ nothing to draw when every handle falls on one point (a picture squeezed to nothing, the camera at the body)
-        MeshData mesh = buffer.build();
-        if (mesh != null) {
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            BufferUploader.drawWithShader(mesh);
+
+        @Override
+        public Vector3f position() {
+            return floats(grabbedAt != null ? nowPos : entity.position());
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf().rotationY(-(grabbedAt != null ? nowYaw : entity.getYRot()) * Mth.DEG_TO_RAD);
+        }
+
+        /** Applied as an offset from the grab in doubles, so axes the drag did not move stay exact. */
+        @Override
+        public void position(Vector3f position) {
+            if (grabbedAt == null || !position.isFinite()) {
+                return;
+            }
+            Vec3 offset = new Vec3(position.x - grabbedAtAsGiven.x, position.y - grabbedAtAsGiven.y,
+                    position.z - grabbedAtAsGiven.z);
+            if (offset.lengthSqr() > REACH * REACH) {
+                offset = offset.normalize().scale(REACH);
+            }
+            Vec3 at = grabbedAt.add(offset);
+            if (at.distanceToSqr(nowPos) < STILL * STILL) {
+                return;
+            }
+            nowPos = at;
+            moved();
+        }
+
+        /**
+         * Only the twist about up. ⚠️ Not read off where the front points: past a quarter turn about a level axis the
+         * front swings over and that yaw jumps by half a turn.
+         */
+        @Override
+        public void rotation(Quaternionf rotation) {
+            if (grabbedAt == null || rotation.y * rotation.y + rotation.w * rotation.w < 1e-8f) {
+                return;
+            }
+            float yaw = Mth.wrapDegrees((float) Math.toDegrees(-2 * Math.atan2(rotation.y, rotation.w)));
+            if (Mth.degreesDifferenceAbs(yaw, nowYaw) < 1e-3f) {
+                return;
+            }
+            nowYaw = yaw;
+            moved();
+        }
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            return new Vector3f(1, 1, 1);
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {
+            rotation(localRotation);
+        }
+
+        @Override
+        public void localScale(Vector3f localScale) {
         }
     }
 
-    private static void arrow(BufferBuilder buffer, Matrix4f pose, float[] from, float[] to, int colour) {
-        line(buffer, pose, from, to, WIDTH, colour);
-        float dx = to[0] - from[0];
-        float dy = to[1] - from[1];
-        float length = (float) Math.hypot(dx, dy);
-        if (length < 1e-3f) {
-            return;
-        }
-        float ux = dx / length;
-        float uy = dy / length;
-        float tipX = to[0] + ux * 6;
-        float tipY = to[1] + uy * 6;
-        vertex(buffer, pose, to[0] - uy * 3, to[1] + ux * 3, colour);
-        vertex(buffer, pose, tipX, tipY, colour);
-        vertex(buffer, pose, tipX, tipY, colour);
-        vertex(buffer, pose, to[0] + uy * 3, to[1] - ux * 3, colour);
-    }
+    /** The game's camera as last drawn, and the pointer's ray through the picture. */
+    private static final class Camera implements GizmoView {
 
-    private static void line(BufferBuilder buffer, Matrix4f pose, float[] from, float[] to, float width, int colour) {
-        float dx = to[0] - from[0];
-        float dy = to[1] - from[1];
-        float length = (float) Math.hypot(dx, dy);
-        if (length < 1e-3f) {
-            return;
-        }
-        float nx = -dy / length * width / 2;
-        float ny = dx / length * width / 2;
-        vertex(buffer, pose, from[0] + nx, from[1] + ny, colour);
-        vertex(buffer, pose, to[0] + nx, to[1] + ny, colour);
-        vertex(buffer, pose, to[0] - nx, to[1] - ny, colour);
-        vertex(buffer, pose, from[0] - nx, from[1] - ny, colour);
-    }
+        private double u = -1;
+        private double v = -1;
 
-    private static void vertex(BufferBuilder buffer, Matrix4f pose, float x, float y, int colour) {
-        buffer.addVertex(pose, x, y, 0).setColor(colour);
+        @Override
+        public Vector3f eyePos() {
+            return floats(GameSelection.cameraAt());
+        }
+
+        @Override
+        public Vector3f lookAt() {
+            return eyePos().add(GameSelection.look());
+        }
+
+        @Override
+        public Vector3f worldUp() {
+            return new Vector3f(0, 1, 0);
+        }
+
+        @Override
+        public boolean isOrtho() {
+            return false;
+        }
+
+        @Override
+        public float viewHalfHeight(float distance) {
+            return GameSelection.viewHalfHeight(distance);
+        }
+
+        @Override
+        public Optional<Ray> mouseRay() {
+            Vec3[] ray = GameSelection.ray(u, v);
+            if (ray == null) {
+                return Optional.empty();
+            }
+            Vec3 along = ray[1].subtract(ray[0]);
+            return Optional.of(Ray.create(floats(ray[0]), floats(along).normalize(), (float) along.length()));
+        }
     }
 }

@@ -31,18 +31,20 @@ public final class SimulationNetwork {
                 SimulationNetwork::onChange);
         registrar.playToClient(SimulationPayloads.Placed.TYPE, SimulationPayloads.Placed.STREAM_CODEC,
                 (placed, context) -> SimulationState.placed(placed.entity()));
+        registrar.playToServer(SimulationPayloads.Inspect.TYPE, SimulationPayloads.Inspect.STREAM_CODEC,
+                ServerCopies::inspect);
+        registrar.playToServer(SimulationPayloads.Edit.TYPE, SimulationPayloads.Edit.STREAM_CODEC, ServerCopies::edit);
+        registrar.playToClient(SimulationPayloads.ServerCopy.TYPE, SimulationPayloads.ServerCopy.STREAM_CODEC,
+                (copy, context) -> SimulationState.serverCopy(copy));
     }
 
     /** What the editor's Game view changes in its player's sandbox, and nothing outside it (doc 63 §11.12). */
     private static void onChange(SimulationPayloads.Change change, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player) || !mayUse(player)) {
+        SandboxLevel sandbox = context.player() instanceof ServerPlayer player ? Simulations.ownSandbox(player) : null;
+        if (sandbox == null) {
             return;
         }
-        SimulationSnapshot snapshot = Simulations.snapshot(player);
-        if (snapshot == null || !(player.level() instanceof SandboxLevel sandbox)
-                || !sandbox.dimension().equals(snapshot.sandbox())) {
-            return;
-        }
+        ServerPlayer player = (ServerPlayer) context.player();
         switch (change.kind()) {
             case PLACE -> {
                 if (Simulations.canRead(change.prefab()) && change.position().distanceTo(player.position()) <= REACH) {

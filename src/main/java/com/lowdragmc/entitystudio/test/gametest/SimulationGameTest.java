@@ -14,9 +14,12 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.ServerCopies;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -35,6 +38,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -63,12 +67,14 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -259,6 +265,90 @@ public final class SimulationGameTest {
                     Simulations.stop(player);
                     assertTrue(helper, "one not simulating has nothing to reload", !Simulations.reload(player));
                     leave(helper, player);
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    private static SimulationPayloads.Edit hide(ObjectAddress address, ESObject root, int sequence) {
+        ESObject copy = ESObject.deserialize(ServerCopies.copyOf(root));
+        copy.setVisible(false);
+        return new SimulationPayloads.Edit(address, Optional.empty(), List.of(ServerCopies.VISIBLE),
+                copy.ownProperties(), sequence);
+    }
+
+    /** ⚠️ Not {@code PlayerList.op}: on a GameTest server that gives level 0, and simulating takes 2. */
+    private static void op(ServerPlayer player) {
+        player.server.getPlayerList().getOps().add(new ServerOpListEntry(player.getGameProfile(), 2, false));
+    }
+
+    private static void deop(ServerPlayer player) {
+        player.server.getPlayerList().getOps().remove(player.getGameProfile());
+    }
+
+    @Nullable
+    private static ESObject propRoot(SandboxLevel sandbox) {
+        var props = placed(sandbox, StudioEntity.class);
+        var tree = props.isEmpty() ? null : props.getFirst().esInstance(ESMount.BODY);
+        return tree == null ? null : tree.root();
+    }
+
+    /** The server's copy: only for one who may simulate, in their own sandbox, and let go of once they are home. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void theServerCopyIsOnlyForOneWhoMaySimulateInTheirOwnSandbox(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the prop's tree is built", propRoot(sandbox) != null))
+                .thenExecute(() -> {
+                    try {
+                        ESObject root = propRoot(sandbox);
+                        ObjectAddress address = ObjectAddress.of(root);
+                        assertTrue(helper, "one who may not simulate is refused", !ServerCopies.watch(player, address)
+                                && !ServerCopies.edit(player, hide(address, root, 1)) && root.isVisible());
+                        op(player);
+                        assertTrue(helper, "an op in their own sandbox watches it", ServerCopies.watch(player, address)
+                                && address.equals(ServerCopies.watchedBy(player.getUUID())));
+                        assertTrue(helper, "and edits it", ServerCopies.edit(player, hide(address, root, 2))
+                                && !root.isVisible());
+                        Simulations.stop(player);
+                        assertTrue(helper, "home again, an edit is refused",
+                                !ServerCopies.edit(player, hide(address, root, 3)));
+                    } catch (RuntimeException e) {
+                        deop(player);
+                        leave(helper, player);
+                        throw e;
+                    }
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "and let go of at the next send",
+                        ServerCopies.watchedBy(player.getUUID()) == null))
+                .thenExecute(() -> {
+                    deop(player);
+                    leave(helper, player);
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void loggingOutLetsGoOfTheServerCopy(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the prop's tree is built", propRoot(sandbox) != null))
+                .thenExecute(() -> {
+                    op(player);
+                    try {
+                        assertTrue(helper, "watched", ServerCopies.watch(player, ObjectAddress.of(propRoot(sandbox))));
+                    } finally {
+                        leave(helper, player);
+                        deop(player);
+                    }
+                    assertTrue(helper, "let go of as they log out", ServerCopies.watchedBy(player.getUUID()) == null);
                 })
                 .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
                 .thenSucceed();

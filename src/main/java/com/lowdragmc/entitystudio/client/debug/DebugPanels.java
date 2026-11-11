@@ -67,6 +67,14 @@ public final class DebugPanels {
 
         /** Whether it is drawn at all: the tabs of one that is not are told they are out of sight. */
         boolean onScreen();
+
+        default DebugHierarchyNode.Listing listing() {
+            return DebugHierarchyNode.Listing.DEBUGGABLE;
+        }
+
+        /** By a click or by {@link #select}, not by {@link #reselect}; null for none. */
+        default void selected(@Nullable DebugHierarchyNode row) {
+        }
     }
 
     /**
@@ -80,7 +88,7 @@ public final class DebugPanels {
     private static boolean anyUpdated;
 
     private final Host host;
-    private final TreeList<DebugHierarchyNode> hierarchy = new TreeList<>(DebugHierarchyNode.root());
+    private final TreeList<DebugHierarchyNode> hierarchy;
     private final ScrollerView hierarchyContent = new ScrollerView();
     /** The open tabs, by the component each is of, in the order they were opened. */
     private final Map<ComponentAddress, ComponentTab> tabs = new LinkedHashMap<>();
@@ -93,21 +101,25 @@ public final class DebugPanels {
     /** A body's row being unfolded down to its components, until it is — see {@link #keepRevealing}. */
     @Nullable
     private DebugHierarchyNode revealing;
+    private boolean revealNotifies = true;
 
     public DebugPanels(Host host) {
         this.host = host;
+        this.hierarchy = new TreeList<>(DebugHierarchyNode.root(host.listing()));
         // ⚠️ The root is a row of its own ("World"), expanded, rather than flattened away: TreeList
         // re-diffs the children of EXPANDED rows every tick, and a flattened root is never one — its
         // children were read once, when the window opened, so a body spawned afterwards never appeared.
         hierarchy.setFlattenRoot(false);
         hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebugPanels::iconOf, DebugPanels::labelOf));
         hierarchy.setClickToExpand(false);
-        // a component's row opens its tab; any other row's double-click is the tree's own: fold or unfold
+        // other rows keep the tree's own double-click: fold or unfold
         hierarchy.setOnDoubleClickNode(node -> {
-            if (node.kind() == DebugHierarchyNode.Kind.COMPONENT) {
+            ESComponent component = node.kind() == DebugHierarchyNode.Kind.COMPONENT ? node.resolveComponent() : null;
+            if (component != null && ComponentDebuggers.has(component)) {
                 open(node);
             }
         });
+        hierarchy.setOnSelectedChanged(rows -> host.selected(rows.isEmpty() ? null : rows.iterator().next()));
         // and expanded by keepWorldOpen, on the first update that finds anything in it
         hierarchy.reloadList();
         hierarchyContent.layout(l -> l.widthPercent(100).heightPercent(100));
@@ -137,18 +149,40 @@ public final class DebugPanels {
      * not list, deselects.
      */
     public void select(@Nullable Entity entity) {
-        revealing = entity == null ? null : DebugHierarchyNode.root().entity(entity.getId());
+        select(entity == null ? null : hierarchy.getRoot().entity(entity.getId()));
+    }
+
+    /** Every row above it unfolded, and a body's own row down to what is on it. */
+    public void select(@Nullable DebugHierarchyNode row) {
+        select(row, true);
+    }
+
+    /**
+     * Without telling the host: for a row it already shows, lost for a tick while its tree was built again.
+     */
+    public void reselect(DebugHierarchyNode row) {
+        select(row, false);
+    }
+
+    private void select(@Nullable DebugHierarchyNode row, boolean notify) {
+        revealing = row;
+        revealNotifies = notify;
         if (revealing == null) {
-            hierarchy.setSelected(List.of(), true);
+            hierarchy.setSelected(List.of(), notify);
         } else {
             keepRevealing();
         }
     }
 
+    @Nullable
+    public DebugHierarchyNode selectedRow() {
+        var selected = hierarchy.getSelected();
+        return selected.isEmpty() ? null : selected.iterator().next();
+    }
+
     /**
-     * Unfolds the way down to the row being revealed, and everything under it, then selects it. ⚠️ Over as many
-     * ticks as it takes: a row's children are drawn only once it is unfolded, so a body's row is not there to unfold
-     * until the World has been.
+     * ⚠️ Over as many ticks as it takes: a row's children are drawn only once it is unfolded, so a body's row is not there
+     * to unfold until the World has been.
      */
     private void keepRevealing() {
         DebugHierarchyNode row = revealing;
@@ -156,25 +190,48 @@ public final class DebugPanels {
             return;
         }
         Entity entity = row.resolveEntity();
-        if (entity == null || !entity.isAlive() || !DebugHierarchyNode.hasDebugger(entity)) {
+        if (entity == null || !entity.isAlive() || !DebugHierarchyNode.lists(entity, row.listing())) {
             // a row there will never be
             revealing = null;
-            hierarchy.setSelected(List.of(), true);
+            hierarchy.setSelected(List.of(), revealNotifies);
             return;
         }
-        hierarchy.expandNode(hierarchy.getRoot());
+        List<DebugHierarchyNode> above = new ArrayList<>();
+        for (DebugHierarchyNode at = row.getParent(); at != null; at = at.getParent()) {
+            above.addFirst(at);
+        }
+        for (DebugHierarchyNode at : above) {
+            if (at.kind() != DebugHierarchyNode.Kind.ROOT && !hierarchy.getNodeUIs().containsKey(at)) {
+                return;
+            }
+            hierarchy.expandNode(at);
+        }
         if (!hierarchy.getNodeUIs().containsKey(row)) {
             return;
         }
-        hierarchy.expandAllNodesIf(row, node -> true);
-        hierarchy.setSelected(List.of(row), true);
-        if (allUnfolded(row)) {
+        boolean body = row.kind() == DebugHierarchyNode.Kind.ENTITY;
+        if (body) {
+            hierarchy.expandAllNodesIf(row, DebugPanels::unfoldedOnReveal);
+        }
+        if (!hierarchy.isNodeSelected(row) || hierarchy.getSelected().size() != 1) {
+            hierarchy.setSelected(List.of(row), revealNotifies);
+        }
+        if (!body || allUnfolded(row)) {
             revealing = null;
         }
     }
 
+    /** Listing everything, only down to the mounts' roots: a skeleton is not unfolded bone by bone. */
+    private static boolean unfoldedOnReveal(DebugHierarchyNode node) {
+        if (node.listing() == DebugHierarchyNode.Listing.DEBUGGABLE) {
+            return true;
+        }
+        return node.kind() != DebugHierarchyNode.Kind.OBJECT
+                || node.getParent() != null && node.getParent().kind() == DebugHierarchyNode.Kind.MOUNT;
+    }
+
     private boolean allUnfolded(DebugHierarchyNode row) {
-        if (row.isLeaf()) {
+        if (row.isLeaf() || !unfoldedOnReveal(row)) {
             return true;
         }
         if (!hierarchy.isNodeExpanded(row) || !hierarchy.getNodeUIs().containsKey(row)) {
@@ -648,7 +705,7 @@ public final class DebugPanels {
      * click — for a scenario that opens every component a body has, after one opened by a real double-click.
      */
     public void openForTests(ESComponent component) {
-        DebugHierarchyNode row = DebugHierarchyNode.of(component);
+        DebugHierarchyNode row = DebugHierarchyNode.of(component, hierarchy.getRoot().listing());
         if (row != null) {
             open(row);
         }
