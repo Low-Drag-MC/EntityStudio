@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -44,6 +45,7 @@ public class YunlingHairMotionScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "physics", "rigid_body")
                 .guiScale(2)
                 .scenarioTimeoutMs(300_000)

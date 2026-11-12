@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -55,6 +56,7 @@ public class StateTreeDebuggerScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "ai", "debugger")
                 .guiScale(2)
                 .scenarioTimeoutMs(300_000)

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -54,8 +55,9 @@ public class MpAresChainScenario implements MPScenario {
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
-                .tags("entitystudio", "montage", "abilities", "replication")
-                .scenarioTimeoutMs(360_000);
+                .tags("entitystudio", "montage", "abilities", "replication", "needs-library")
+                .scenarioTimeoutMs(360_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

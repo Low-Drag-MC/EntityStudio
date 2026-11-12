@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -56,6 +57,7 @@ public class EventGraphScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "abp", "event")
                 .guiScale(2)
                 .scenarioTimeoutMs(180_000)

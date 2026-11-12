@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputContextWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -149,6 +150,7 @@ public class SnowSwordScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "runtime", "animation", "abilities")
                 .guiScale(2)
                 .scenarioTimeoutMs(900_000)

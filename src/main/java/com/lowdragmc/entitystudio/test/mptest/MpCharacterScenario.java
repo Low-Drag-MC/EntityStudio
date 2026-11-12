@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
@@ -29,11 +30,10 @@ import org.joml.Vector3f;
  *
  * <h2>⚠️ This one needs a seeded library, and says so</h2>
  *
- * <p>Geometry comes from a {@code .glb}, and no {@code .glb} is in the repository. So all three
- * processes are seeded from {@code runs/client/ldlib2} by the {@code syncMpAssets} Gradle task, and
- * this scenario is <b>machine-dependent by construction</b> — exactly as the whole solo UI suite
- * already is. It checks its own precondition first and fails with something actionable rather than
- * passing quietly, because a scenario that silently skips is worse than one that is absent.
+ * <p>Geometry comes from a {@code .glb}, and no {@code .glb} is in the repository: all three processes
+ * are seeded from the private dev-assets library by the {@code syncMpAssets} Gradle task, and without
+ * it the scenario is reported as skipped. With it, it checks its own precondition first and fails with
+ * something actionable rather than passing quietly.
  *
  * <p><b>Seeding the dedicated server matters as much as seeding the clients.</b> It resolves the
  * {@code .esprefab} through {@code PrefabLoader} against its own game directory, and without the file
@@ -86,14 +86,15 @@ public class MpCharacterScenario implements MPScenario {
     private static final String MISSING =
             "this process has no " + CHARACTER + " — the example character comes from a .glb that is "
                     + "not in the repository. Build it once with "
-                    + "`gradlew runClient -PldTest=es_character`, then re-run runMpTest (syncMpAssets "
-                    + "copies runs/client/ldlib2 into every multi-process run directory).";
+                    + "`gradlew runParTest -PldTest=es_character -PldTestJobs=1`, then re-run runMpTest "
+                    + "with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "movement", "render", "character", "needs-library")
-                .scenarioTimeoutMs(300_000);
+                .scenarioTimeoutMs(300_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

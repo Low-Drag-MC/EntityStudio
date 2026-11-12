@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.*;
@@ -194,6 +195,7 @@ public class SwordCharacterScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "runtime", "movement", "animation", "montage")
                 .guiScale(2)
                 .scenarioTimeoutMs(600_000)

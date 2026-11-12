@@ -65,6 +65,7 @@ import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -242,6 +243,7 @@ public class AresWitherQueenScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "runtime", "animation", "abilities")
                 .guiScale(2)
                 .scenarioTimeoutMs(900_000)

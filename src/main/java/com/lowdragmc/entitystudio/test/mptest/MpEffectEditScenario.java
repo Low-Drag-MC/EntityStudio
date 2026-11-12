@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -74,8 +75,9 @@ public class MpEffectEditScenario implements MPScenario {
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
-                .tags("entitystudio", "ability", "effects", "replication")
-                .scenarioTimeoutMs(180_000);
+                .tags("entitystudio", "ability", "effects", "replication", "needs-library")
+                .scenarioTimeoutMs(180_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

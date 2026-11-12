@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -62,8 +63,9 @@ public class MpAbilityCheatsScenario implements MPScenario {
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
-                .tags("entitystudio", "ability", "replication", "prediction")
-                .scenarioTimeoutMs(240_000);
+                .tags("entitystudio", "ability", "replication", "prediction", "needs-library")
+                .scenarioTimeoutMs(240_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

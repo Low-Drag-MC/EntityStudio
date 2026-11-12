@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -83,6 +84,7 @@ public class FxPlayerWorldScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "world", "fx")
                 .guiScale(2)
                 .scenarioTimeoutMs(300_000)

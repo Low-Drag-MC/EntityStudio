@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -72,8 +73,8 @@ public class MpDodgeScenario implements MPScenario {
     private static final String MISSING =
             "this process has no " + CHARACTER + " — the example character comes from a .glb that is "
                     + "not in the repository. Build it once with "
-                    + "`gradlew runClient -PldTest=es_character`, then re-run runMpTest (syncMpAssets "
-                    + "copies runs/client/ldlib2 into every multi-process run directory).";
+                    + "`gradlew runParTest -PldTest=es_character -PldTestJobs=1`, then re-run runMpTest "
+                    + "with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     /** Where the server had the driver when the measured roll started — a field, because these run there. */
     private double serverStartX;
@@ -86,7 +87,8 @@ public class MpDodgeScenario implements MPScenario {
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "movement", "montage", "prediction", "needs-library")
-                .scenarioTimeoutMs(300_000);
+                .scenarioTimeoutMs(300_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

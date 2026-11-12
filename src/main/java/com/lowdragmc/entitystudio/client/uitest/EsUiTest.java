@@ -274,12 +274,9 @@ public final class EsUiTest {
      * lands on whichever provider is first — usually {@code built-in}, which is empty — so the
      * panel looks broken rather than merely unfocused.
      *
-     * <p>⚠️ The Resources view shares its dock with Preview, and the editor <b>remembers which of
-     * them was last on top</b> — a layout that rides along into every parallel shard, because the
-     * asset seed copies the whole of {@code runs/client/ldlib2} and the layouts live in it. Leave
-     * the view behind Preview and the grid is still in the element tree, so {@code hasCell} and
-     * every other query answers as usual, but the double-click lands on whatever is drawn over it.
-     * That reads as "opening the asset does nothing" in three scenarios at once. So bring the view
+     * <p>⚠️ The Resources view shares its dock with Preview, and the editor remembers which of them
+     * was last on top. Left behind Preview, the grid is still in the element tree, so {@code hasCell}
+     * answers as usual, but a double-click lands on whatever is drawn over it. So bring the view
      * itself to the front, not just the type tab inside it.
      */
     @SuppressWarnings("unchecked")

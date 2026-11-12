@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -179,8 +180,9 @@ public class MpGameplayCueScenario implements MPScenario {
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
-                .tags("entitystudio", "ability", "replication", "prediction", "cue")
-                .scenarioTimeoutMs(240_000);
+                .tags("entitystudio", "ability", "replication", "prediction", "cue", "needs-library")
+                .scenarioTimeoutMs(240_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

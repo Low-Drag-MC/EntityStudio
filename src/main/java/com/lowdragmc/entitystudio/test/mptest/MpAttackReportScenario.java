@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -62,7 +63,7 @@ public class MpAttackReportScenario implements MPScenario {
     private static final String MISSING =
             "this process has no " + PREFAB + " — the sword character comes from hf_man.glb, which is not "
                     + "in the repository. Build it once with `gradlew runClient -PldTest=es_sword`, then re-run "
-                    + "runMpTest (syncMpAssets copies runs/client/ldlib2 into every multi-process run directory).";
+                    + "runMpTest with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     /** ⚠️ Fields, not the scratch map: every server segment runs in the one server process (MpColliderHitScenario). */
     private static volatile int manId = -1;
@@ -80,7 +81,8 @@ public class MpAttackReportScenario implements MPScenario {
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "montage", "rpc", "combat", "needs-library")
-                .scenarioTimeoutMs(240_000);
+                .scenarioTimeoutMs(240_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

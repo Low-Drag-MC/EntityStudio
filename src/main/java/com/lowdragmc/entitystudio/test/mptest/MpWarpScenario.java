@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -68,14 +69,15 @@ public class MpWarpScenario implements MPScenario {
     private static final String SERVER_Z = "es.mp.warp.server_z";
     private static final String MISSING =
             "this process has no " + PREFAB + " — the sword character comes from hf_man.glb, which is not "
-                    + "in the repository. Build it once with `gradlew runClient -PldTest=es_sword`, then re-run "
-                    + "runMpTest (syncMpAssets copies runs/client/ldlib2 into every multi-process run directory).";
+                    + "in the repository. Build it with `gradlew runParTest -PldTest=es_sword -PldTestJobs=1`, then "
+                    + "re-run runMpTest with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "montage", "warp", "movement", "replication", "needs-library")
-                .scenarioTimeoutMs(240_000);
+                .scenarioTimeoutMs(240_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

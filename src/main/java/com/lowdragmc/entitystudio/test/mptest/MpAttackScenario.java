@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -79,15 +80,16 @@ public class MpAttackScenario implements MPScenario {
 
     private static final String MISSING =
             "this process has no " + CHARACTER + " — the example character comes from a .glb that is "
-                    + "not in the repository. Build it once with `gradlew runClient -PldTest=es_character` "
+                    + "not in the repository. Build it with `gradlew runParTest -PldTest=es_character -PldTestJobs=1` "
                     + "(which also refreshes a character built before it could attack), then re-run "
-                    + "runMpTest (syncMpAssets copies runs/client/ldlib2 into every multi-process run directory).";
+                    + "runMpTest with -PldMpSeedFrom=runs/uiTestShard0/ldlib2.";
 
     @Override
     public void configure(MPScenarioOptions options) {
         options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "montage", "script", "rpc", "character", "needs-library")
-                .scenarioTimeoutMs(300_000);
+                .scenarioTimeoutMs(300_000)
+                .skipUnless(DevAssets.present(), DevAssets.MISSING);
     }
 
     @Override

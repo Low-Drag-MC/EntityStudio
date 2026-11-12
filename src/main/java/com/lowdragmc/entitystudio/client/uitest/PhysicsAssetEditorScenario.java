@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
@@ -110,6 +111,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "physics", "physics_asset").guiScale(2).settleAfterAssertions(false);
     }
 
@@ -1527,18 +1529,22 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                                     .overrides()
                                                     .isEmpty())
                             .step("no preset left saved where Save as Preset puts it", ctx -> deleteSavedPreset())
-                            .waitUntil("the page scrolled up to Load Preset", ctx -> {
+                            // wholly inside the pane: how far it has to scroll depends on the editor's layout
+                            .waitUntil("the page scrolled to Load Preset", ctx -> {
                                 UIElement pane = ctx.el(".es-physics-chains").element();
                                 UIElement button =
                                         ctx.el("#es_physics_chain_load_0").element();
-                                if (button.getPositionY() > pane.getPositionY() + 4) {
+                                float top = pane.getPositionY() + 4;
+                                float bottom = pane.getPositionY() + pane.getSizeHeight() - 4;
+                                if (button.getPositionY() >= top
+                                        && button.getPositionY() + button.getSizeHeight() <= bottom) {
                                     return true;
                                 }
                                 ctx.input()
                                         .scroll(
                                                 pane.getPositionX() + pane.getSizeWidth() / 2,
                                                 pane.getPositionY() + pane.getSizeHeight() / 2,
-                                                1);
+                                                button.getPositionY() < top ? 1 : -1);
                                 return false;
                             })
                             .frames(2);

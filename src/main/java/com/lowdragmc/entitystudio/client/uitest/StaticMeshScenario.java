@@ -118,6 +118,7 @@ public class StaticMeshScenario implements UIScenario {
                 .step("drop an obj into the source library", ctx -> {
                     var dir = SourceCache.sourcesDir();
                     try {
+                        Files.createDirectories(dir.toPath());
                         Files.writeString(new File(dir, "es_prop.obj").toPath(), PROP_OBJ);
                         Files.writeString(new File(dir, "es_prop.mtl").toPath(), PROP_MTL);
                     } catch (IOException e) {
